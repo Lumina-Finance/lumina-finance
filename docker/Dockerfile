@@ -1,5 +1,5 @@
 # Python minor version of the dependency and runtime images
-ARG PYTHON_VERSION=3.14
+ARG PYTHON_VERSION=3.15
 
 # Frontend build
 FROM dhi.io/node:26.13.1-debian13-sfw-dev AS frontend-builder
