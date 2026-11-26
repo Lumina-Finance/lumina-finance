@@ -36,6 +36,7 @@ from app.models.cache_state import UserCacheState
 from app.models.category import Category
 from app.models.group import Group, GroupMember
 from app.models.import_rule import ImportRule, ImportRuleTag
+from app.models.import_run import ImportRun
 from app.models.merchant import Merchant
 from app.models.tag import Tag
 from app.models.transaction import Transaction
@@ -48,6 +49,7 @@ from tests.routes.support.bank_sync_helpers import (
     _build_external_account,
     _build_ledger_transaction,
     _build_pending_transaction,
+    _build_waiting_file_row,
 )
 from tests.routes.support.identity_helpers import _act_as, _count_visible, _seed_users
 
@@ -892,3 +894,25 @@ async def test_import_rule_tag_on_another_users_rule_or_naming_another_users_tag
             session.add(link)
             with pytest.raises(ProgrammingError, match="row-level security"):
                 await session.flush()
+
+
+async def test_waiting_file_row_naming_another_users_import_run_is_refused(users):
+    """A user can't point a waiting file row on their own account at someone else's import run, found by id
+
+    Foreign keys skip row-level security, so the write check is what keeps the other user's undo from
+    deleting a row it never wrote
+    """
+    user_a, user_b = users
+    async with TestSession() as session:
+        run_a = ImportRun(owner_id=user_a.id, expected_transaction_count=1)
+        run_b = ImportRun(owner_id=user_b.id, expected_transaction_count=1)
+        account_b = _build_account(user_b.id, "B Everyday")
+        session.add_all([run_a, run_b, account_b])
+        await session.commit()
+
+    async with _act_as(user_b.id) as session:
+        session.add(_build_waiting_file_row(account_b, run_b.id))
+        await session.flush()
+        session.add(_build_waiting_file_row(account_b, run_a.id))
+        with pytest.raises(ProgrammingError, match="row-level security"):
+            await session.flush()
