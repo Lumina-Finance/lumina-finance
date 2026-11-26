@@ -1,17 +1,32 @@
 """User model"""
 
+import enum
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import VARCHAR, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, check_values
 from app.preferences import DATE_FORMATS, DEFAULT_DATE_FORMAT
 
 DATE_FORMAT_MAX_LENGTH = 32
+IMPORT_RULES_MODE_MAX_LENGTH = 16
 
 _DATE_FORMAT_CHECK_VALUES = ", ".join(f"'{value}'" for value in DATE_FORMATS)
+
+
+class ImportRulesMode(enum.StrEnum):
+    """When a user's import rules fill in what they import"""
+
+    # Imported transactions wait for review with only what the file or bank provides
+    MANUAL = "manual"
+
+    # Rules fill in each transaction as it is imported, and it waits for review
+    AUTOMATIC = "automatic"
+
+    # As automatic, and a new bank transaction the rules give a merchant and category goes straight to the ledger
+    SKIP_REVIEW = "skip_review"
 
 
 class User(Base):
@@ -20,6 +35,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(f"date_format IN ({_DATE_FORMAT_CHECK_VALUES})", name="ck_users_date_format"),
+        CheckConstraint(f"import_rules_mode IN ({check_values(ImportRulesMode)})", name="ck_users_import_rules_mode"),
         # An address is one account whatever the capitals of its letters A to Z. The lookups in
         # app.db.rls.functions and app.services.auth.user_lookup.fold_email fold the same way
         Index("uq_users_email_lower", text('lower(email COLLATE "C")'), unique=True),
@@ -39,6 +55,15 @@ class User(Base):
     # Fits the longest date format name with room for later formats
     date_format: Mapped[str] = mapped_column(
         VARCHAR(DATE_FORMAT_MAX_LENGTH), nullable=False, default=DEFAULT_DATE_FORMAT, server_default=DEFAULT_DATE_FORMAT
+    )
+
+    # Read by every sync of the user's bank connections and by a file import when it is staged. The
+    # mode a file import was staged under is kept on its run, so changing it meanwhile can't change that save
+    import_rules_mode: Mapped[str] = mapped_column(
+        VARCHAR(IMPORT_RULES_MODE_MAX_LENGTH),
+        nullable=False,
+        default=ImportRulesMode.AUTOMATIC,
+        server_default=ImportRulesMode.AUTOMATIC.value,
     )
 
     # Set when a recovery-code login wipes every factor, forcing re-enrolment before the account unlocks

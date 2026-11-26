@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.allowance_hook import AllowanceKind
+from app.models.user import ImportRulesMode
 from app.preferences import DateFormat
 from app.schemas.auth import validate_iana_timezone
 from app.schemas.fx import FxStatus
@@ -32,6 +33,7 @@ class UserProfile(ProfilePreferences):
     tz: str
     base_currency: str
     created_at: datetime
+    import_rules_mode: ImportRulesMode
 
     # The sentence the installed allowance check gave when it refuses records in a currency other
     # than the main one, or None. Filled by build_user_profile, since the user row holds no such column
@@ -84,6 +86,7 @@ class UpdateProfileRequest(BaseModel):
     tz: str | None = Field(None, max_length=MAX_TIMEZONE_LENGTH)
     base_currency: str | None = Field(None, min_length=3, max_length=3)
     date_format: DateFormat | None = None
+    import_rules_mode: ImportRulesMode | None = None
 
     @field_validator("tz")
     @classmethod

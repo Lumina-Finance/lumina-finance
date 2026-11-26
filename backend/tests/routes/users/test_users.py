@@ -1,7 +1,7 @@
 import pytest
 
 from app.allowance_hook import AllowanceKind
-from tests.routes.support import SIGNUP_PAYLOAD, _create_user, _get_auth_header
+from tests.routes.support import SIGNUP_PAYLOAD, _create_second_user, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, seed_usd_currency
 
 # --- GET /me ---
@@ -399,3 +399,54 @@ async def test_patch_null_date_format_returns_422(client):
     resp = await client.patch("/me", json={"date_format": None}, headers=headers)
 
     assert resp.status_code == 422
+
+
+async def test_new_user_applies_import_rules_automatically(client):
+    """A new account has its import rules fill in each import until it chooses otherwise, and another account's choice never reaches it"""
+    first = await _create_user(client)
+    second = await _create_second_user(client)
+
+    await client.patch("/me", json={"import_rules_mode": "manual"}, headers=_get_auth_header(first))
+
+    mine = await client.get("/me", headers=_get_auth_header(first))
+    theirs = await client.get("/me", headers=_get_auth_header(second))
+    assert mine.json()["import_rules_mode"] == "manual"
+    assert theirs.json()["import_rules_mode"] == "automatic"
+
+
+async def test_the_sign_in_and_the_session_refresh_carry_the_choice_of_when_import_rules_apply(client):
+    """The app takes its user from these answers, so a missing choice leaves the settings with none selected"""
+    signup = await _create_user(client)
+    await client.patch("/me", json={"import_rules_mode": "skip_review"}, headers=_get_auth_header(signup))
+
+    login = await client.post("/auth/login", json={"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]})
+
+    assert signup.json()["user"]["import_rules_mode"] == "automatic"
+    assert login.json()["user"]["import_rules_mode"] == "skip_review"
+
+
+@pytest.mark.parametrize("mode", ["manual", "skip_review", "automatic"])
+async def test_patch_saves_each_import_rules_mode(client, mode):
+    """Each offered choice of when import rules apply is saved and read back on the next request"""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+
+    resp = await client.patch("/me", json={"import_rules_mode": mode}, headers=headers)
+    reread = await client.get("/me", headers=headers)
+
+    assert resp.status_code == 200
+    assert resp.json()["import_rules_mode"] == mode
+    assert reread.json()["import_rules_mode"] == mode
+
+
+@pytest.mark.parametrize("mode", ["sometimes", "", None])
+async def test_patch_unknown_or_null_import_rules_mode_returns_422(client, mode):
+    """PATCH /me refuses a choice the app doesn't offer and a null, and keeps the saved one"""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+
+    resp = await client.patch("/me", json={"import_rules_mode": mode}, headers=headers)
+    reread = await client.get("/me", headers=headers)
+
+    assert resp.status_code == 422
+    assert reread.json()["import_rules_mode"] == "automatic"
