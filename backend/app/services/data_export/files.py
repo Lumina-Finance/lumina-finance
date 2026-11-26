@@ -33,6 +33,7 @@ from app.services.csv_export import EXPORT_CHUNK_SIZE, format_minor_units, neutr
 from app.services.data_export.labels import (
     ACCOUNT_KINDS,
     ACCOUNT_TYPES,
+    BANK_ITEM_SOURCES,
     BANK_LINK_STATES,
     BANK_REVIEW_STATUSES,
     CATEGORY_KINDS,
@@ -494,6 +495,7 @@ async def _bank_items_rows(db: AsyncSession, user_id: uuid.UUID, references: Exp
             BankTransaction.note,
             BankTransaction.disposition,
             BankTransaction.removed_at,
+            BankTransaction.source,
         )
         .where(BankTransaction.owner_id == user_id, BankTransaction.account_id.in_(personal_account_ids(user_id)))
         .order_by(BankTransaction.received_at, BankTransaction.id)
@@ -510,6 +512,7 @@ async def _bank_items_rows(db: AsyncSession, user_id: uuid.UUID, references: Exp
                 _cell(row.note),
                 _cell(label(BANK_REVIEW_STATUSES, row.disposition)),
                 _cell(row.removed_at),
+                _cell(label(BANK_ITEM_SOURCES, row.source)),
             ]
             for row in rows
         ]
@@ -635,6 +638,7 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Note",
             "Review status",
             "Removed",
+            "Source",
         ),
         _bank_items_rows,
     ),

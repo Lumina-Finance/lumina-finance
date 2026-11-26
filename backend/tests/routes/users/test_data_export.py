@@ -402,10 +402,11 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
         "Note",
         "Review status",
         "Removed",
+        "Source",
     ]
     assert len(files["bank_items.csv"]) == 2, "only the item on the user's own account, none on a group's or another user's"
     assert files["bank_items.csv"][1][:5] == ["Checking", "1", "2026-10-03", "-12.50", "CAD"]
-    assert files["bank_items.csv"][1][8:] == ["Needs review", ""]
+    assert files["bank_items.csv"][1][8:] == ["Needs review", "", "Bank"]
     assert _mask_instants(files["imports.csv"]) == [
         ["Source", "File name", "Started", "Saved", "Transaction count"],
         ["CSV", "", "<instant>", "<instant>", "1"],
