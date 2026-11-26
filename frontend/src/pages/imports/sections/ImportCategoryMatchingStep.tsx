@@ -1,7 +1,4 @@
-import {
-  CLEARED_CATEGORY_SOURCES_EXPLANATION,
-  CLEARED_CATEGORY_SOURCES_TITLE,
-} from '@/pages/imports/constants'
+import { CLEARED_CATEGORY_SOURCES_EXPLANATION, CLEARED_CATEGORY_SOURCES_TITLE } from '@/pages/imports/constants'
 import { ImportNotice } from '@/pages/imports/components'
 import type { TransactionImportWorkflow } from '@/pages/imports/hooks'
 import {
@@ -63,7 +60,10 @@ export function ImportCategoryMatchingStep({
       index="04"
       description="Match each category in this import to one of yours, or queue a new one."
       sourceLabel="Category from file"
-      empty={{ title: 'No categories yet', description: 'Upload a file to list the categories its rows are filed under.' }}
+      empty={{
+        title: 'No categories yet',
+        description: 'Upload a file to list the categories its rows are filed under.',
+      }}
       rows={importedCategories.map((category) => {
         const value = categoryMappings[category] ?? ''
         const detailKind = getCategoryMatchKind(
@@ -99,10 +99,8 @@ export function ImportCategoryMatchingStep({
           onDetailKindChange: (kind) => setCategoryCreateKinds((current) => ({ ...current, [category]: kind })),
           value: reused?.id ?? value,
           onChange: (nextValue) => setCategoryMappings((current) => ({ ...current, [category]: nextValue })),
-          rename: getImportCategoryRenameField(
-            category,
-            categoryRenames[category],
-            (name) => setCategoryCreateNames((current) => ({ ...current, [category]: name })),
+          rename: getImportCategoryRenameField(category, categoryRenames[category], (name) =>
+            setCategoryCreateNames((current) => ({ ...current, [category]: name })),
           ),
         }
       })}
