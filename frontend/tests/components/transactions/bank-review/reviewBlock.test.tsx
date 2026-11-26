@@ -108,6 +108,16 @@ describe('the rows the block shows', () => {
     expect(renderBlock(ITEMS.slice(0, 4), false)).not.toContain('Show all')
   })
 
+  it('draws a bank for a list of bank items, and a file once a row of an imported file waits in it', () => {
+    const fileRow = createReviewItem('file-row', 'new', 'everyday', { source: 'file', provider_name: 'Statement' })
+    const header = (markup: string) => markup.slice(0, markup.indexOf('Imported items stay out'))
+
+    expect(header(renderBlock(ITEMS, false))).toContain('lucide-landmark')
+    expect(header(renderBlock(ITEMS, false))).not.toContain('lucide-file-text')
+    expect(header(renderBlock([...ITEMS.slice(0, 2), fileRow], false))).toContain('lucide-file-text')
+    expect(header(renderBlock([...ITEMS.slice(0, 2), fileRow], false))).not.toContain('lucide-landmark')
+  })
+
   it('strikes through the ledger amount a removal would take out, and colours money in', () => {
     const refund = createReviewItem('refund', 'new', 'everyday')
     const markup = renderBlock(
@@ -146,7 +156,7 @@ describe('Approve all beside the line under the header', () => {
 
   it('is drawn once, beside the line under the header and above the rows, at every width', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions })
-    const line = markup.indexOf('Bank items stay out of every balance')
+    const line = markup.indexOf('Imported items stay out of every balance')
     const beside = markup.indexOf('Approve all', line)
 
     expect(markup.indexOf('Approve all')).toBe(beside)
@@ -156,7 +166,7 @@ describe('Approve all beside the line under the header', () => {
 
   it('leaves the header to the title, the count and the toggle, so the toggle is its only control', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions })
-    const header = markup.slice(0, markup.indexOf('Bank items stay out of every balance'))
+    const header = markup.slice(0, markup.indexOf('Imported items stay out of every balance'))
 
     expect(header).toContain('aria-expanded=')
     expect(header).not.toContain('Approve all')
@@ -188,7 +198,7 @@ describe('the offer to apply the rules again', () => {
 
   it('shows under the first line, with its button, once the rules changed', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions })
-    const first = markup.indexOf('Bank items stay out of every balance')
+    const first = markup.indexOf('Imported items stay out of every balance')
     const offer = markup.indexOf(LINE)
 
     expect(offer).toBeGreaterThan(first)
@@ -199,10 +209,19 @@ describe('the offer to apply the rules again', () => {
     expect(markup).toMatch(/role="status"[^>]*>Your import rules changed/)
   })
 
+  it('says some items have not been through the current rules, with Apply rules, for someone who applies their rules themselves', () => {
+    const markup = renderBlock(ITEMS, false, { ruleActions: { ...ruleActions, appliesRulesByHand: true } })
+
+    expect(markup).not.toContain(LINE)
+    expect(markup).toMatch(/role="status"[^>]*>Some items here haven&#x27;t been through your current import rules\.</)
+    expect(markup).not.toContain('Reapply updated rules')
+    expect(buttonsNamed(markup, 'Apply rules')).toHaveLength(1)
+  })
+
   it('draws the import rules icon before its sentence, hidden from assistive technology, and none without the offer', () => {
     // Between the first line and the rows, the offer's icon is the only drawing, found by what it is: hidden from assistive technology
     const hiddenDrawings = (markup: string) => {
-      const start = markup.indexOf('Bank items stay out of every balance')
+      const start = markup.indexOf('Imported items stay out of every balance')
       const between = markup.slice(start, markup.indexOf('role="list"'))
       return [...between.matchAll(/<svg[^>]*aria-hidden="true"[^>]*>/g)].map((match) => ({ at: start + match.index }))
     }
@@ -247,7 +266,8 @@ describe('the offer to apply the rules again', () => {
     for (const button of named(running)) expect(button).toContain('aria-busy="true"')
     expect(named(waiting).length).toBeGreaterThan(0)
     for (const button of named(waiting)) {
-      expect(button).toMatch(/ disabled=""/)
+      // Approve all holds off as a disabled button, and the rules link through aria-disabled, so it keeps focus
+      expect(button).toMatch(waiting === 'Approve all' ? / disabled=""/ : / aria-disabled="true"/)
       expect(button).toContain('aria-busy="false"')
     }
   })

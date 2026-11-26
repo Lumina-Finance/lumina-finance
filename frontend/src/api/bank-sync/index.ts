@@ -49,7 +49,7 @@ export type {
 
 export type { ReviewResolution } from '@/api/bank-sync/requests'
 
-export { isBankSyncNotSetUp, offersBankSync } from '@/api/bank-sync/availability'
+export { isBankSyncNotSetUp, offersBankSync, readsBankItems } from '@/api/bank-sync/availability'
 
 export {
   useAccountBankStatus,

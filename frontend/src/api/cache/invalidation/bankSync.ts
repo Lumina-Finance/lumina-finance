@@ -5,9 +5,11 @@ import { invalidateTargets, type InvalidationTarget } from '@/api/cache/invalida
 // The review inbox with its backlogs
 const reviewItemTargets: InvalidationTarget[] = [{ queryKey: bankSyncKeys.reviewAll }]
 
-// What waits outside the ledger: the review items, the pending strip and the holds
+// What waits outside the ledger: the review items, the pending strip and the holds, and the providers,
+// whose answer says whether any item waits
 const reviewTargets: InvalidationTarget[] = [
   ...reviewItemTargets,
+  { queryKey: bankSyncKeys.providers(), exact: true },
   { queryKey: bankSyncKeys.pendingAll },
   { queryKey: bankSyncKeys.holdsAll },
 ]

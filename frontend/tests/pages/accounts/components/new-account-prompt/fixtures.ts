@@ -31,6 +31,7 @@ export function createProviders({ mayLink = true, offered = true } = {}): BankPr
   return {
     may_link: mayLink,
     sync_running: true,
+    has_waiting_items: false,
     providers: [
       {
         id: 'simplefin',

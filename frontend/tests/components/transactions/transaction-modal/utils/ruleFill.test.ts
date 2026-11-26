@@ -172,3 +172,50 @@ describe('the lines for a category or tags the rules could not fill', () => {
     expect(getRuleFillLines(one, { ...form, tag_ids: ['mine'] }).tags).toBeNull()
   })
 })
+
+describe('the values an imported file gave a waiting row', () => {
+  const FILE_FILL: BankReviewRuleFill = {
+    merchant: { id: 'acme', name: 'Acme', rule: null },
+    category: { id: 'salary', name: 'Salary', kind: 'income', rule: null },
+    tags: [{ id: 'work', name: 'Work', rule: null }],
+    category_left_out: null,
+    tags_left_out: null,
+  }
+
+  it('are filled into the form and carry no line saying a rule filled them in', () => {
+    const filled = reviewForm(200000, FILE_FILL)
+
+    expect(filled).toMatchObject({ merchant_id: 'acme', category_id: 'salary', tag_ids: ['work'] })
+    expect(getRuleFillLines(FILE_FILL, filled)).toEqual({ merchant: null, category: null, tags: null })
+  })
+
+  it('name only the rules behind the tags a rule added beside the file tags', () => {
+    const fill = { ...FILE_FILL, tags: [...FILE_FILL.tags, given('daily', 'Daily', COFFEE)] }
+
+    expect(getRuleFillLines(fill, reviewForm(200000, fill)).tags?.text).toBe('Filled in by Coffee')
+  })
+
+  it('open with the file note and its transfer counterparty, not the file text as the note', () => {
+    const form = buildReviewItemForm(
+      {
+        account_id: 'everyday',
+        source: 'file',
+        counterparty_account_id: 'savings',
+        counterparty_account_scope: 'tracked',
+        bank: {
+          date: '2026-09-21',
+          amount: -5000,
+          raw_amount: null,
+          description: 'HARBOUR COFFEE',
+          note: 'morning',
+          merchant: null,
+        },
+        rule_fill: null,
+      },
+      'CAD',
+      currencies,
+    )
+
+    expect(form).toMatchObject({ notes: 'morning', counterparty_account_id: 'savings' })
+  })
+})

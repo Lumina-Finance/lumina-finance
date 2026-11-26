@@ -37,6 +37,9 @@ const ITEM: BankReviewItem = {
   account_id: 'everyday',
   provider: 'simplefin',
   provider_name: 'SimpleFIN',
+  source: 'bank',
+  counterparty_account_id: null,
+  counterparty_account_scope: null,
   received_at: '2026-09-22T03:04:00Z',
   version: 1,
   bank: {
@@ -125,6 +128,14 @@ describe('the filing card', () => {
     const fields = new Map(fieldsOf(renderCard(withBank({ amount: null, raw_amount: '-42.105' }))))
 
     expect(fields.get('Amount')).toBe(`${MINUS}$42.105`)
+  })
+
+  it('is titled by the kind of file for an imported row, never the institution of the account it sits in', () => {
+    const markup = renderCard({ ...ITEM, source: 'file', provider: null, provider_name: 'Statement import' })
+
+    expect(textOf(markup).slice(0, 3)).toEqual(['Statement import', 'Statement import', 'New'])
+    expect(markup).not.toContain('Example Bank')
+    expect(markup).not.toContain('Chequing')
   })
 
   it('is headed by the account in the app when its link is not known', () => {

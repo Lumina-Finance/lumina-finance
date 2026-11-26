@@ -74,12 +74,16 @@ export default function BankFilingCard({ item, link, accountName, currency, time
   const { formatMovedCurrency } = useMoneyFormatters()
   const amount = getReviewItemAmount(item, currency, formatMovedCurrency)
 
+  // A row of an imported file has no bank behind it, even in an account that is linked to one now, so the
+  // card is headed by the kind of file and names no institution or bank account
+  const isFileRow = item.source === 'file'
+
   return (
     <FilingCardSheet
       providerName={item.provider_name}
-      heading={link?.institution_name ?? accountName}
+      heading={isFileRow ? item.provider_name : (link?.institution_name ?? accountName)}
       kindLabel={REVIEW_KIND_LABELS[item.kind]}
-      bankAccountName={link?.external_account_name}
+      bankAccountName={isFileRow ? undefined : link?.external_account_name}
       merchant={item.bank.merchant}
       note={item.bank.note}
       amountText={amount.text}

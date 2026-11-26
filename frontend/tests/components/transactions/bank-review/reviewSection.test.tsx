@@ -112,7 +112,7 @@ describe('the block for every account', () => {
 
     expect(markup).toContain('Waiting for review')
     expect(markup).toMatch(/>3<\/span>/)
-    expect(markup).toContain('Bank items stay out of every balance until you add them to your ledger.')
+    expect(markup).toContain('Imported items stay out of every balance until you add them to your ledger.')
     expect(textOf(markup)).toMatch(/The bank changed the amountCOUNTDOWN 123\s· Sep 21 · Visa/)
     expect(textOf(markup)).toMatch(/UncategorizedGROCER everyday-1\s· Sep 21 · Everyday/)
     expect(markup).toContain(`${MINUS}$23.10`)

@@ -97,6 +97,9 @@ export type BankProvidersResponse = {
    * sync. Adding a connection and linking are refused with a reason until it is back
    */
   sync_running: boolean
+
+  /** Whether any item waits for the user's review, from a bank or an imported file */
+  has_waiting_items: boolean
   providers: BankProvider[]
 }
 
@@ -626,11 +629,14 @@ export type BankReviewRuleReference = {
   name: string
 }
 
-/** A merchant, category or tag the import rules give a waiting item, with the rule that gave it */
+/**
+ * A merchant, category or tag a waiting item is given, with the rule that gave it. The rule is null
+ * for one the imported file gave the item itself
+ */
 export type BankReviewGivenValue = {
   id: string
   name: string
-  rule: BankReviewRuleReference
+  rule: BankReviewRuleReference | null
 }
 
 /** A category the rules give an item, with its kind */
@@ -657,7 +663,8 @@ export type BankReviewRuleFill = {
   tags: BankReviewGivenValue[]
 
   /** The category the rules gave that doesn't fit the item, so the item isn't filled with it */
-  category_left_out: (BankReviewGivenCategory & { reason: CategoryLeftOutReason }) | null
+  category_left_out:
+    (Omit<BankReviewGivenCategory, 'rule'> & { rule: BankReviewRuleReference; reason: CategoryLeftOutReason }) | null
 
   /** The tags the rules give that together pass what one transaction carries, so none is filled in */
   tags_left_out: {
@@ -693,8 +700,14 @@ export type BankReviewItem = {
   id: string
   kind: BankReviewItemKind
   account_id: string
-  provider: BankProviderId
+  /** Null for a row of an imported file, since a file has no provider */
+  provider: BankProviderId | null
+
+  /** What the item says it came from: the provider's name, or the kind of file for an imported row */
   provider_name: string
+
+  /** Whether the bank sent the item or an imported file holds it */
+  source: 'bank' | 'file'
   received_at: string
 
   /** Moves on whenever the item changes, so a bulk add or dismiss takes only what the list showed */
@@ -715,6 +728,10 @@ export type BankReviewItem = {
 
   /** What the import rules fill in. Null on a correction or removal, and on a new item no rule matches */
   rule_fill: BankReviewRuleFill | null
+
+  /** The transfer counterparty an imported file gave the item, or null */
+  counterparty_account_id: string | null
+  counterparty_account_scope: TransferCounterpartyScope | null
 }
 
 /**

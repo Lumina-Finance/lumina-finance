@@ -57,7 +57,7 @@ import TransactionDetailsSection from '@/components/transactions/transaction-mod
 import TransactionModalFooter from '@/components/transactions/transaction-modal/layout/Footer'
 import TransactionReviewFooter from '@/components/transactions/transaction-modal/layout/ReviewFooter'
 import BankFilingCard from '@/components/transactions/transaction-modal/controls/BankFilingCard'
-import { Landmark, ReceiptText } from 'lucide-react'
+import { FileText, Landmark, ReceiptText } from 'lucide-react'
 import { useAsideRoom } from '@/components/modal/asideRoom'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { FormError } from '@/components/forms/FormError'
@@ -610,7 +610,9 @@ export default function CreateTransactionModal({
             level={level}
             title={
               reviewItem
-                ? 'Review bank item'
+                ? reviewItem.source === 'file'
+                  ? 'Review imported transaction'
+                  : 'Review bank item'
                 : editing
                   ? 'Edit transaction'
                   : refunding
@@ -644,7 +646,7 @@ export default function CreateTransactionModal({
                 />
               ) : undefined
             }
-            RailIcon={reviewItem ? Landmark : ReceiptText}
+            RailIcon={reviewItem ? (reviewItem.source === 'file' ? FileText : Landmark) : ReceiptText}
             railLabel={reviewItem ? 'Review' : 'Transaction'}
             extraPanelClassName={editing || refunding ? undefined : 'min-h-(--app-transaction-window-height)'}
             onClose={closeModal}

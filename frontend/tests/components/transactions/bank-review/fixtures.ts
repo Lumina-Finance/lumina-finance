@@ -60,6 +60,7 @@ export function createReviewItem(
     account_id: accountId,
     provider: 'simplefin',
     provider_name: 'SimpleFIN',
+    source: 'bank',
     received_at: '2026-09-22T12:00:00Z',
     version: 1,
     bank,
@@ -68,6 +69,8 @@ export function createReviewItem(
     changed_fields: kind === 'correction' ? ['amount'] : [],
     protected_fields: [],
     rule_fill: null,
+    counterparty_account_id: null,
+    counterparty_account_scope: null,
     ...overrides,
   }
 }

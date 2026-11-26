@@ -128,7 +128,8 @@ function buildFormFromTransaction(
  * @param currency - The currency of the item's account, the one the amount is in
  */
 export function buildReviewItemForm(
-  item: Pick<BankReviewItem, 'account_id' | 'bank' | 'rule_fill'>,
+  item: Pick<BankReviewItem, 'account_id' | 'bank' | 'rule_fill'> &
+    Partial<Pick<BankReviewItem, 'source' | 'counterparty_account_id' | 'counterparty_account_scope'>>,
   currency: string,
   currencies: Currency[],
 ): TransactionFormValues {
@@ -146,7 +147,12 @@ export function buildReviewItemForm(
       amount: amount === null || exponent === null ? '' : amountToInputString(amount, exponent),
       currency,
       date: item.bank.date,
-      notes: item.bank.description,
+      // A bank's text is kept as the note. A file row's text is its merchant, so only the file's own note is
+      notes: item.source === 'file' ? (item.bank.note ?? '') : item.bank.description,
+      counterparty_account_id:
+        item.counterparty_account_scope === 'outside'
+          ? OUTSIDE_ACCOUNT_VALUE
+          : (item.counterparty_account_id ?? INITIAL_TRANSACTION_FORM.counterparty_account_id),
     },
     item.rule_fill,
   )
