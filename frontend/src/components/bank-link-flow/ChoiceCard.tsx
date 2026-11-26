@@ -67,6 +67,12 @@ type ChoiceCardProps = {
 
   /** Lets a refused press bring focus to the choice */
   id?: string
+
+  /**
+   * Set when the card sits on a soft surface, such as a Settings card, where the usual hover fill is the
+   * surface's own colour in light and wouldn't show
+   */
+  onSurfaceSoft?: boolean
 }
 
 /**
@@ -83,6 +89,7 @@ export function ChoiceCard({
   extra,
   initialFocus = false,
   id,
+  onSurfaceSoft = false,
 }: ChoiceCardProps) {
   // A card held off by its own request is marked by its plain fill and faded radio. One that can't be
   // chosen at all is locked: faded as a whole, a lock in place of the radio and no fill of its own
@@ -103,7 +110,9 @@ export function ChoiceCard({
     ? 'hover:border-[var(--app-accent-nav-focus-border)]! has-[button:focus-visible]:border-[var(--app-accent-nav-focus-border)]!'
     : disabled || locked
       ? ''
-      : 'hover:bg-[var(--app-hover-soft)]!'
+      : onSurfaceSoft
+        ? 'hover:bg-[var(--app-hover-on-surface-soft)]!'
+        : 'hover:bg-[var(--app-hover-soft)]!'
   const frameClass = `rounded-xl border transition-control motion-reduce:transition-none ${hoverClass}`
 
   // After every render, since a choice made elsewhere or a card locking or freeing moves the stop

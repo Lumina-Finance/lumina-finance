@@ -18,6 +18,7 @@ const refreshedAuthResponse: AuthResponse = {
     tz: 'America/Toronto',
     base_currency: 'CAD',
     date_format: 'month-day-year',
+    import_rules_mode: 'automatic',
     created_at: '2026-06-12T00:00:00Z',
     second_factor_reenrollment_required: false,
     deletion_due_at: null,

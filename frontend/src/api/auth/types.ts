@@ -1,5 +1,9 @@
 import type { DateFormatSetting } from '@/utils/dateFormat'
 
+// When import rules fill in imported transactions: never, as each arrives, or as each arrives with the ones
+// they complete going straight to the ledger
+export type ImportRulesMode = 'manual' | 'automatic' | 'skip_review'
+
 export interface User {
   id: string
   email: string
@@ -8,6 +12,7 @@ export interface User {
   tz: string
   base_currency: string
   date_format: DateFormatSetting
+  import_rules_mode: ImportRulesMode
   created_at: string
   // True after a recovery-code login, holding the account to the forced re-enrolment screen
   second_factor_reenrollment_required: boolean
