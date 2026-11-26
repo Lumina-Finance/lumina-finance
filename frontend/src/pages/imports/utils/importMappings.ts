@@ -15,6 +15,7 @@ import {
   getImportGroupCategoryError,
   getImportReadOnlyAccountMappingError,
   IMPORT_ACCOUNT_NAME_MAX_LENGTH,
+  LEAVE_FOR_REVIEW_VALUE,
 } from '@/pages/imports/constants'
 import type { ImportAccountCreateDetails, ImportCategoryKind, ImportCategoryRename } from '@/pages/imports/types'
 import { isImportAccountType } from '@/pages/imports/accountTypeGuard'
@@ -185,6 +186,11 @@ export function buildImportCategoryMapping(
   if (!choice) {
     addError(getImportCategoryMappingError(label))
     return null
+  }
+
+  // Rows of this source wait for review without a category and take one there
+  if (choice === LEAVE_FOR_REVIEW_VALUE) {
+    return { mapping: { source, leave_for_review: true }, kind: null, category: undefined, name: '' }
   }
 
   if (choice !== CREATE_CATEGORY_VALUE) {

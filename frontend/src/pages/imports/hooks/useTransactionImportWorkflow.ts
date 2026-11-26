@@ -8,7 +8,7 @@ import {
   useImportTransactions,
   type TransactionImportResponse,
 } from '@/api/transaction-imports'
-import { EMPTY_COLUMN_MAP } from '@/pages/imports/constants'
+import { EMPTY_COLUMN_MAP, LEAVE_FOR_REVIEW_VALUE } from '@/pages/imports/constants'
 import { useAuth } from '@/hooks/useAuth'
 import { useTodayYmd } from '@/hooks/useTodayYmd'
 import { getRuleCoveredMerchantsLine } from '@/pages/imports/constants'
@@ -26,6 +26,8 @@ import type {
   PreviewTransactionRow,
 } from '@/pages/imports/types'
 import {
+  SYSTEM_CATEGORY_NAME_BY_UNNAMED_SOURCE,
+  addLeaveForReviewOption,
   buildColumnTargetOptions,
   buildImportAnswerScope,
   buildImportAccountMappingSources,
@@ -458,7 +460,7 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     allAccounts,
     accountOptions,
     currencyOptions,
-    categoryMatchOptions,
+    categoryMatchOptions: referenceCategoryMatchOptions,
     accountById,
     categoryById,
     institutionById,
@@ -466,6 +468,17 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     isImportFinished: run.workflow.importResult !== null,
     institutionIds: Object.values(accountCreateInstitutions),
   })
+
+  // Someone who applies their rules themselves may leave a category for review, where it is chosen with the
+  // rest of what the file doesn't give
+  const leavesCategoriesForReview = user?.import_rules_mode === 'manual'
+  const categoryMatchOptions = useMemo(
+    () =>
+      leavesCategoriesForReview
+        ? addLeaveForReviewOption(referenceCategoryMatchOptions)
+        : referenceCategoryMatchOptions,
+    [leavesCategoriesForReview, referenceCategoryMatchOptions],
+  )
 
   const supportedCurrencyCodes = useMemo(() => getSupportedCurrencyCodes(currencies), [currencies])
 
@@ -783,10 +796,19 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
       ? inferCategoryMappings(answerableCategories, liveCategoryMappings, knownBeforeImport)
       : keepCurrentMatchMap(liveCategoryMappings, answerableCategories)
 
-    // A cleared name still needs its row, just an unanswered one
-    if (clearedCategorySources.size === 0) return matched
-
+    // Rows with no category wait for review without one, unless the person answered otherwise
     const resolved = { ...matched }
+    if (leavesCategoriesForReview) {
+      for (const category of answerableCategories) {
+        if (category in SYSTEM_CATEGORY_NAME_BY_UNNAMED_SOURCE && !liveCategoryMappings[category]) {
+          resolved[category] = LEAVE_FOR_REVIEW_VALUE
+        }
+      }
+    }
+
+    // A cleared name still needs its row, just an unanswered one
+    if (clearedCategorySources.size === 0) return leavesCategoriesForReview ? resolved : matched
+
     for (const category of importedCategories) {
       if (clearedCategorySources.has(category)) resolved[category] = ''
     }
@@ -797,6 +819,7 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     clearedCategorySources,
     createdCategoryIds,
     importedCategories,
+    leavesCategoriesForReview,
     liveCategoryMappings,
   ])
 
@@ -894,7 +917,9 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
   // What the user's import rules give the rows the save would send. Asked about once the accounts and
   // categories are answered and before the merchant and tag questions, whose answers are no part of
   // the rows, so answering them never asks again. It stops while the import is being saved or is done,
-  // so the rows it just wrote are not asked about, and the notice keeps the answer it was saved with
+  // so the rows it just wrote are not asked about, and the notice keeps the answer it was saved with.
+  // Someone who applies their rules themselves is asked nothing: the rows keep only what the file gives,
+  // and the merchant step asks about every name the file holds
   const isRuleCheckPaused =
     run.workflow.importOverlayOpen || run.workflow.isImportInFlight || run.workflow.importResult !== null
   const {
@@ -903,7 +928,10 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     ruleCheckState,
     ruleCheckNotice,
     ruleCounts: askedRuleCounts,
-  } = useImportRulesCheck(answerFreeBuild.payload ? answerFreeBuild.ruleRows : null, isRuleCheckPaused)
+  } = useImportRulesCheck(
+    answerFreeBuild.payload && !leavesCategoriesForReview ? answerFreeBuild.ruleRows : null,
+    isRuleCheckPaused,
+  )
 
   // A merchant name whose every row takes a rule's merchant is not asked about and creates no merchant
   const fileMerchants = useMemo(

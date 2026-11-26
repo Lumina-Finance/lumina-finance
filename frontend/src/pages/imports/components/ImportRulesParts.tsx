@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import type { ImportRuleRowCount } from '@/api/import-rules'
+import { AuthContext } from '@/contexts/AuthContext'
 import {
   IMPORT_INSET_STYLE,
   IMPORT_RULES_LOAD_FAILURE_EXPLANATION,
@@ -14,8 +16,11 @@ import { ImportLoadFailure, ImportNotice } from './Primitives'
  * Lists the import rules that changed rows, each with how many, above the preview's sample
  */
 export function ImportRulesNotice({ rules }: { rules: ImportRuleRowCount[] }) {
+  // Read without the hook that throws, since the notice also draws where no one is signed in. Someone who
+  // applies their rules themselves has none applied by the import, so there is nothing to list
+  const mode = useContext(AuthContext)?.user?.import_rules_mode
   const lines = getImportRuleNoticeLines(rules)
-  if (lines.length === 0) return null
+  if (lines.length === 0 || mode === 'manual') return null
 
   return <ImportNotice title={IMPORT_RULES_NOTICE_TITLE} items={lines} />
 }

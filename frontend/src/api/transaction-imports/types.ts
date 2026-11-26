@@ -26,6 +26,9 @@ export interface TransactionImportCategoryMapping {
   source: string
   category_id?: string | null
   create?: TransactionImportCreateCategory | null
+
+  /** True to leave the rows of this source for review without a category. Only an import on manual takes it */
+  leave_for_review?: boolean
 }
 
 export interface TransactionImportCreateMerchant {
@@ -112,6 +115,9 @@ export interface TransactionImportStageBatch {
 
 export interface TransactionImportResponse {
   transactions_created: number
+
+  /** Rows held for review instead of written to the ledger, when the person applies their rules themselves */
+  transactions_waiting: number
 
   /** Rows left out because their account already holds the bank's ID for them */
   transactions_already_imported: number

@@ -55,13 +55,26 @@ export function formatTransactionCount(count: number) {
 }
 
 /**
+ * Counts the transactions an import wrote and those of it still waiting for review, each only when there are some
+ * and the written ones alone when none waits
+ */
+export function formatImportedTransactions(entry: Pick<LastImport, 'transaction_count' | 'waiting_count'>) {
+  const waiting = entry.waiting_count ?? 0
+  if (waiting === 0) return formatTransactionCount(entry.transaction_count)
+  const waitingText = `${formatTransactionCount(waiting)} waiting for review`
+  return entry.transaction_count === 0
+    ? waitingText
+    : `${formatTransactionCount(entry.transaction_count)}, ${waitingText}`
+}
+
+/**
  * Says everything undoing an import deletes: its transactions and every record it created
  *
  * @param entry - The import about to be undone
  */
 export function describeUndoDeletion(entry: LastImport) {
   const parts = [
-    formatTransactionCount(entry.transaction_count),
+    formatImportedTransactions(entry),
     countWord(entry.account_count, 'account', 'accounts'),
     countWord(entry.category_count, 'category', 'categories'),
     countWord(entry.merchant_count, 'merchant', 'merchants'),

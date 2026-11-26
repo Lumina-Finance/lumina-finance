@@ -7,6 +7,7 @@ import {
   IMPORT_NO_CATEGORY_TRANSFER_SOURCE,
   IMPORT_OTHER_INCOME_CATEGORY_NAME,
   IMPORT_TRANSFER_CATEGORY_NAME,
+  LEAVE_FOR_REVIEW_VALUE,
   DEBT_PAYMENT_IMPORT_NOTE,
   getCategoryCreateClashError,
   getCategoryDirectionClashError,
@@ -157,7 +158,7 @@ export function dropVanishedCategoryMappings(mappings: Record<string, string>, c
   const clearedSources = new Set<string>()
 
   for (const [source, choice] of Object.entries(mappings)) {
-    const isCategoryId = Boolean(choice) && choice !== CREATE_CATEGORY_VALUE
+    const isCategoryId = isExistingCategoryMatch(choice)
     if (isCategoryId && !categoryById.has(choice)) {
       clearedSources.add(source)
       continue
@@ -242,6 +243,9 @@ export function getCategoryMatchKind(
     return categoryById.get(selectedCategoryId)?.kind ?? ''
   }
 
+  // Rows left for review take their category there, so the answer has no type
+  if (selectedCategoryId === LEAVE_FOR_REVIEW_VALUE) return ''
+
   return createKind ?? getCategoryKindFromTypeLabel(inferredType)
 }
 
@@ -250,7 +254,7 @@ export function getCategoryMatchKind(
  * when nothing is selected and when the selection is the placeholder standing for a new category
  */
 export function isExistingCategoryMatch(value: string) {
-  return Boolean(value && value !== CREATE_CATEGORY_VALUE)
+  return Boolean(value && value !== CREATE_CATEGORY_VALUE && value !== LEAVE_FOR_REVIEW_VALUE)
 }
 
 /**

@@ -21,6 +21,7 @@ import {
   IMPORT_LAYOUTS_LOADING_UPLOAD_BLOCK,
   KIND_LABELS,
   KIND_RANKS,
+  LEAVE_FOR_REVIEW_VALUE,
   MISSING_AMOUNT_COLUMN_LABEL,
 } from '@/pages/imports/constants'
 import { getNameKey } from '@/api/shared/nameKey'
@@ -142,6 +143,14 @@ export function buildImportCategoryMatchOptions(categories: Category[] = []): Dr
         icon: category.icon ?? DEFAULT_CATEGORY_ICON,
       })),
   ]
+}
+
+/**
+ * Adds Leave for review after the create action, for the import of someone who applies their rules themselves
+ */
+export function addLeaveForReviewOption(options: DropdownOption[]): DropdownOption[] {
+  const [create, ...rest] = options
+  return [create, { value: LEAVE_FOR_REVIEW_VALUE, label: 'Leave for review', group: 'Import action' }, ...rest]
 }
 
 /**

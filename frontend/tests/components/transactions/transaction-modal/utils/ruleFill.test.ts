@@ -17,9 +17,10 @@ const PAY = { id: 'rule-pay', name: 'Pay' }
 const COFFEE = { id: 'rule-coffee', name: 'Coffee' }
 
 const given = (id: string, name: string, rule = PAY): BankReviewGivenValue => ({ id, name, rule })
-const category = (kind: BankReviewGivenCategory['kind'], rule = PAY): BankReviewGivenCategory => ({
+const category = (kind: BankReviewGivenCategory['kind'], rule = PAY) => ({
   ...given('salary', 'Salary', rule),
   kind,
+  rule,
 })
 
 /** A fill giving a merchant, an income category and two tags, the tags from two rules */

@@ -11,6 +11,7 @@ import { withPlainSpaces } from './fixtures'
 function createImportResult(overrides: Partial<JournalImportRunResponse> = {}): JournalImportRunResponse {
   return {
     transactions_created: 0,
+    transactions_waiting: 0,
     transactions_already_imported: 0,
     accounts_created: 0,
     accounts_reused: 0,

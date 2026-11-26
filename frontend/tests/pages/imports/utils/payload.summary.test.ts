@@ -12,6 +12,7 @@ import { withPlainSpaces } from './fixtures'
 function createSummary(overrides: Partial<TransactionImportResponse> = {}): TransactionImportResponse {
   return {
     transactions_created: 0,
+    transactions_waiting: 0,
     transactions_already_imported: 0,
     accounts_created: 0,
     accounts_reused: 0,
@@ -31,6 +32,24 @@ function createSummary(overrides: Partial<TransactionImportResponse> = {}): Tran
     ...overrides,
   }
 }
+
+describe('summarizing an import that left its rows for review', () => {
+  it('says how many wait for review and leaves out an imported count of none', () => {
+    const summary = createSummary({ transactions_waiting: 12 })
+
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '12 transactions waiting for review · 0 accounts created · 0 categories created',
+    )
+  })
+
+  it('keeps both counts when some rows were written and some wait', () => {
+    const summary = createSummary({ transactions_created: 3, transactions_waiting: 1 })
+
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '3 transactions imported · 1 transaction waiting for review · 0 accounts created · 0 categories created',
+    )
+  })
+})
 
 describe('summarizing a completed import', () => {
   it('states one of each, singular, joined by the separator', () => {

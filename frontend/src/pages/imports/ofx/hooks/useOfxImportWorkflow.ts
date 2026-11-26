@@ -319,14 +319,20 @@ export function useOfxImportWorkflow(fixedAccount: AccountsOverview | null = nul
   const skippedRowIds = useMemo(() => new Set(importBuild.skippedRows.map((row) => row.id)), [importBuild.skippedRows])
 
   // The rules are asked only once the held rows are known, since the rows asked about are the ones the
-  // save sends and an already held row is not sent. A failed or running held check leaves them waiting
+  // save sends and an already held row is not sent. A failed or running held check leaves them waiting.
+  // Someone who applies their rules themselves is asked nothing, since the rows keep only what the
+  // statement gives until the rules are applied from the waiting list
   const isHeldAnswerSettled = !isHeldCheckAsked || heldCheckState === null
+  const appliesRulesByHand = user?.import_rules_mode === 'manual'
   const {
     ruleMatches,
     ruleCheckState,
     ruleCheckNotice,
     ruleCounts: askedRuleCounts,
-  } = useImportRulesCheck(importBuild.payload && isHeldAnswerSettled ? importBuild.ruleRows : null, isHeldCheckPaused)
+  } = useImportRulesCheck(
+    importBuild.payload && isHeldAnswerSettled && !appliesRulesByHand ? importBuild.ruleRows : null,
+    isHeldCheckPaused,
+  )
 
   // Counted from the rows the save sends, so a row the import leaves out is in no rule's count
   const ruleCounts = useMemo(

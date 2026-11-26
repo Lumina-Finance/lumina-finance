@@ -875,6 +875,10 @@ export const DEFAULT_CATEGORY_ICON = '🏷️'
 export const CREATE_ACCOUNT_VALUE = '__create_account__'
 export const CREATE_CATEGORY_VALUE = '__create_category__'
 
+// The answer for a category value whose rows wait for review without one, offered to a person who applies
+// their import rules themselves
+export const LEAVE_FOR_REVIEW_VALUE = '__leave_category_for_review__'
+
 // What the batch bar's institution control holds before anything is chosen. The institution list
 // already spends the empty string on "None", which is a real answer meaning the account belongs to
 // no institution, so nothing chosen needs a value of its own. Absent from the options list, which

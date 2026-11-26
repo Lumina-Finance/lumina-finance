@@ -1,4 +1,8 @@
-import { CLEARED_CATEGORY_SOURCES_EXPLANATION, CLEARED_CATEGORY_SOURCES_TITLE } from '@/pages/imports/constants'
+import {
+  CLEARED_CATEGORY_SOURCES_EXPLANATION,
+  CLEARED_CATEGORY_SOURCES_TITLE,
+  LEAVE_FOR_REVIEW_VALUE,
+} from '@/pages/imports/constants'
 import { ImportNotice } from '@/pages/imports/components'
 import type { TransactionImportWorkflow } from '@/pages/imports/hooks'
 import {
@@ -95,7 +99,7 @@ export function ImportCategoryMatchingStep({
           autoFilled: autoFilledCategories.has(category),
           detailAutoFilled: !existingMatch && !categoryCreateKinds[category] && Boolean(detailKind),
           detailKind,
-          detailDisabled: existingMatch,
+          detailDisabled: existingMatch || value === LEAVE_FOR_REVIEW_VALUE,
           onDetailKindChange: (kind) => setCategoryCreateKinds((current) => ({ ...current, [category]: kind })),
           value: reused?.id ?? value,
           onChange: (nextValue) => setCategoryMappings((current) => ({ ...current, [category]: nextValue })),
