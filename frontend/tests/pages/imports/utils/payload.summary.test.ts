@@ -36,7 +36,9 @@ describe('summarizing a completed import', () => {
   it('states one of each, singular, joined by the separator', () => {
     const summary = createSummary({ transactions_created: 1, accounts_created: 1, categories_created: 1 })
 
-    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe('1 transaction imported · 1 account created · 1 category created')
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '1 transaction imported · 1 account created · 1 category created',
+    )
   })
 
   // Zero takes the plural in all three, the same as any count above one
@@ -51,7 +53,9 @@ describe('summarizing a completed import', () => {
   it('writes a count past a thousand ungrouped', () => {
     const summary = createSummary({ transactions_created: 1234, accounts_created: 2, categories_created: 7 })
 
-    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe('1234 transactions imported · 2 accounts created · 7 categories created')
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '1234 transactions imported · 2 accounts created · 7 categories created',
+    )
   })
 
   // A file that imported whole reads as it always has, so the count joins only when rows were left out
