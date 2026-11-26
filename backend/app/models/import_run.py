@@ -9,7 +9,8 @@ from sqlalchemy import VARCHAR, CheckConstraint, DateTime, ForeignKey, Index, In
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, check_values
+from app.models.user import ImportRulesMode
 
 
 class ImportRunSource(enum.StrEnum):
@@ -41,6 +42,10 @@ class ImportRun(Base):
     __tablename__ = "import_runs"
     __table_args__ = (
         CheckConstraint(f"source IN ({SOURCE_CHECK_VALUES})", name="ck_import_runs_source"),
+        CheckConstraint(
+            f"rules_mode IS NULL OR rules_mode IN ({check_values(ImportRulesMode)})",
+            name="ck_import_runs_rules_mode",
+        ),
         # One index for each way the scheduled cleanup finds a run to remove, an abandoned upload by
         # when it was started and a committed run by when it was committed
         Index("ix_import_runs_uncommitted_created_at", "created_at", postgresql_where=text("committed_at IS NULL")),
@@ -59,6 +64,11 @@ class ImportRun(Base):
         default=ImportRunSource.GENERIC,
         server_default=ImportRunSource.GENERIC.value,
     )
+
+    # The choice of when import rules apply that the user had when the run was opened. The save goes
+    # by it even if the choice changes while the file is staged. Empty on a run from another importer and
+    # on a run from before the choice, and those save as they always did
+    rules_mode: Mapped[str | None] = mapped_column(VARCHAR(16))
 
     # What the file will write, checked against the staged rows before a commit runs, so a run
     # missing a batch is refused rather than importing part of a file. For a Firefly III or Actual

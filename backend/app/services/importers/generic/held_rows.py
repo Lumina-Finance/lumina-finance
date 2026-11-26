@@ -7,7 +7,7 @@ from app.models.user import User
 from app.permissions.accounts import load_account_access_lookup
 from app.schemas.import_run import CheckHeldBankTransactionsRequest
 from app.services.importers.shared.accounts import get_existing_import_account
-from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions
+from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions, find_waiting_file_rows
 
 
 async def find_held_import_rows(db: AsyncSession, user: User, data: CheckHeldBankTransactionsRequest) -> list[int]:
@@ -36,5 +36,5 @@ async def find_held_import_rows(db: AsyncSession, user: User, data: CheckHeldBan
     keys: list[BankTransactionKey] = [
         (item.account_id, seal_bank_transaction_hash(item.bank_account, item.bank_transaction)) for item in data.items
     ]
-    held = await find_held_bank_transactions(db, keys)
+    held = await find_held_bank_transactions(db, keys) | await find_waiting_file_rows(db, keys)
     return [position for position, key in enumerate(keys) if key in held]

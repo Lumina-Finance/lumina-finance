@@ -14,6 +14,7 @@ from sqlalchemy.sql.elements import BindParameter
 
 from app.config.imports import IMPORT_UNDO_WINDOW
 from app.models.account import Account
+from app.models.bank_transaction import BankTransaction
 from app.models.budget import BaseBudget
 from app.models.cache_state import UserCacheState
 from app.models.category import Category
@@ -92,7 +93,8 @@ async def get_last_import(db: AsyncSession, user: User) -> LastImportResponse | 
             )
         ).all()
     )
-    if _has_group_account((await _load_accounts(db, set(counts))).values()):
+    waiting_counts = await _count_waiting_rows(db, run.id)
+    if _has_group_account((await _load_accounts(db, set(counts) | set(waiting_counts))).values()):
         return None
 
     # Nothing has changed since, so everything the import created is still there
@@ -104,6 +106,7 @@ async def get_last_import(db: AsyncSession, user: User) -> LastImportResponse | 
         committed_at=run.committed_at,
         undo_until=run.committed_at + IMPORT_UNDO_WINDOW,
         transaction_count=sum(counts.values()),
+        waiting_count=sum(waiting_counts.values()),
         account_count=len(created["accounts"]),
         category_count=len(created["categories"]),
         merchant_count=len(created["merchants"]),
@@ -173,7 +176,8 @@ async def undo_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> Im
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_NO_LONGER_UNDOABLE)
 
     deleted_days = await load_locked_run_transactions(db, user, run.id)
-    accounts_by_id = await _load_accounts(db, {account_id for account_id, _ in deleted_days})
+    waiting_account_ids = set(await _count_waiting_rows(db, run.id))
+    accounts_by_id = await _load_accounts(db, {account_id for account_id, _ in deleted_days} | waiting_account_ids)
 
     # Lumina builds for individually owned resources, so group accounts are left out, as bulk delete
     # leaves them out
@@ -193,6 +197,7 @@ async def undo_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> Im
     try:
         await undo_import_layout(db, run)
         await undo_import_sources(db, run)
+        await db.execute(delete(BankTransaction).where(BankTransaction.import_run_id == run.id))
         await delete_locked_transactions(db, Transaction.import_run_id == run.id, deleted_days)
         for kind, model in _CREATED_MODELS:
             if created[kind]:
@@ -248,3 +253,9 @@ def _id_array(kind: str, ids: set[uuid.UUID]) -> BindParameter[list[uuid.UUID]]:
     A run can create thousands of merchants, and the driver caps bound values
     """
     return bindparam(f"{kind}_ids", sorted(ids), type_=ARRAY(Uuid))
+
+
+async def _count_waiting_rows(db: AsyncSession, run_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Return how many rows of an import still wait for review, by account"""
+    query = select(BankTransaction.account_id, func.count()).where(BankTransaction.import_run_id == run_id).group_by(BankTransaction.account_id)
+    return dict((await db.execute(query)).all())

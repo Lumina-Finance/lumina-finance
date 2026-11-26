@@ -19,7 +19,7 @@ from app.models.category import Category
 from app.models.import_run import ImportRun, ImportRunSource, ImportStagedRow
 from app.models.merchant import Merchant
 from app.models.tag import Tag
-from app.models.user import User
+from app.models.user import ImportRulesMode, User
 from app.permissions import check_account_access
 from app.permissions.accounts import AccountAccessLookup, load_account_access_lookup
 from app.schemas.import_run import (
@@ -164,6 +164,7 @@ async def open_import_run(
     run = ImportRun(
         owner_id=user.id,
         source=source,
+        rules_mode=user.import_rules_mode if source in _FILE_RULES_SOURCES else None,
         expected_transaction_count=expected_transaction_count,
         file_name=file_name,
         csv_layout=None if csv_layout is None else csv_layout.model_dump(mode="json"),
@@ -177,6 +178,10 @@ async def open_import_run(
     db.add(run)
     await db.commit()
     return run
+
+
+# The importers whose rows can wait for review. The user's choice of when rules apply decides it for them
+_FILE_RULES_SOURCES = frozenset({ImportRunSource.GENERIC, ImportRunSource.OFX, ImportRunSource.QIF})
 
 
 def is_run_abandoned(run: ImportRun) -> bool:
@@ -290,7 +295,7 @@ async def stage_run_batch(
             )
         await validate_account_mapping(db, user, account_mapping, references)
     for category_mapping in categories:
-        await validate_category_mapping(db, user, category_mapping, references)
+        await validate_category_mapping(db, user, category_mapping, references, allow_leave_for_review=run.rules_mode == ImportRulesMode.MANUAL)
     for merchant_mapping in merchants:
         await _validate_merchant_mapping(db, user, merchant_mapping, references)
     for tag_mapping in tags:
@@ -552,6 +557,8 @@ async def validate_category_mapping(
     user: User,
     mapping: TransactionImportCategoryMapping,
     references: StagingReferences,
+    *,
+    allow_leave_for_review: bool = False,
 ) -> None:
     """Check one category mapping as far as staging can, without creating anything
 
@@ -560,21 +567,31 @@ async def validate_category_mapping(
         user: Authenticated user running the import
         mapping: Category source mapping from the batch
         references: Complete caller-local reference facts for this staging request
+        allow_leave_for_review: Whether the run was opened on applying rules by hand, the only run that can leave a category for review
 
     Returns:
         None
 
     Raises:
-        HTTPException: Raised with 422 when the mapping states no single category action, states a
-            category the user cannot see, or states a kind that does not exist
+        HTTPException: Raised with 422 when the mapping states no single category action, leaves a
+            category for review on a run that applies rules automatically, states a category the
+            user cannot see, or states a kind that does not exist
     """
     source = strip_import_text_or_raise(mapping.source, "Category source")
 
-    if (mapping.category_id is None) == (mapping.create is None):
+    if [mapping.category_id is not None, mapping.create is not None, mapping.leave_for_review].count(True) != 1:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"The category source {source} must map to exactly one category action",
         )
+
+    if mapping.leave_for_review:
+        if not allow_leave_for_review:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"The category source {source} can only be left for review when you apply rules yourself",
+            )
+        return
 
     if mapping.category_id is not None:
         await get_visible_import_category(db, mapping.category_id, user.id, categories_by_id=references.categories)

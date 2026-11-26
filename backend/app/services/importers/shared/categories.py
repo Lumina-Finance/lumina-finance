@@ -96,6 +96,7 @@ async def get_or_create_import_categories_by_source(
     """
     # The file's own mistakes come first, so the user is told to fix them rather than refused
     _check_category_mappings(mappings)
+    mappings = [mapping for mapping in mappings if not mapping.leave_for_review]
 
     categories_by_source: dict[str, Category] = {}
 
@@ -147,7 +148,7 @@ def _check_category_mappings(mappings: list[TransactionImportCategoryMapping]) -
             )
         sources.add(source)
 
-        if (mapping.category_id is None) == (mapping.create is None):
+        if [mapping.category_id is not None, mapping.create is not None, mapping.leave_for_review].count(True) != 1:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"The category source {source} must map to exactly one category action",

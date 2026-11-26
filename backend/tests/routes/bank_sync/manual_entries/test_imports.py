@@ -8,7 +8,10 @@ taken again once the account is unlinked
 from datetime import date
 
 import pytest
+from sqlalchemy import select
 
+from app.models.bank_transaction import BankTransaction
+from tests.conftest import TestSession
 from tests.routes.support.manual_entry_helpers import (
     INSIDE,
     OUTSIDE,
@@ -122,6 +125,39 @@ async def test_a_file_import_outside_the_range_saves(client):
 
     assert imported.status_code == 200, imported.text
     assert await _dates_in(ledger.everyday_id) == OUTSIDE
+
+
+async def _waiting_dates() -> list[date]:
+    """Return the dates of the rows waiting for review, earliest first"""
+    async with TestSession() as session:
+        return list(await session.scalars(select(BankTransaction.observed_date).order_by(BankTransaction.observed_date)))
+
+
+@pytest.mark.parametrize("day", INSIDE)
+async def test_a_file_import_on_manual_refuses_a_row_inside_the_range_and_holds_nothing(client, day):
+    """Rows waiting for review are refused for the days Fake Bank supplies, as a ledger import is, since they could never be added"""
+    ledger = await _ledger(client)
+    await _commit_link(ledger, ledger.everyday_id)
+    assert (await client.patch("/me", json={"import_rules_mode": "manual"}, headers=ledger.headers)).status_code == 200
+
+    imported = await _import_run(client, ledger.headers, _csv_import(ledger, date(2026, 5, 31), day))
+
+    assert imported.status_code == 422, imported.text
+    assert imported.json()["detail"] == SUPPLIED_IN_EVERYDAY
+    assert await _waiting_dates() == []
+
+
+async def test_a_file_import_on_manual_outside_the_range_holds_every_row(client):
+    """Rows on the days before the import start and after today wait for review"""
+    ledger = await _ledger(client)
+    await _commit_link(ledger, ledger.everyday_id)
+    assert (await client.patch("/me", json={"import_rules_mode": "manual"}, headers=ledger.headers)).status_code == 200
+
+    imported = await _import_run(client, ledger.headers, _csv_import(ledger, *OUTSIDE))
+
+    assert imported.status_code == 200, imported.text
+    assert await _waiting_dates() == OUTSIDE
+    assert await _dates_in(ledger.everyday_id) == []
 
 
 async def test_a_statement_import_leaves_out_a_row_already_held_inside_the_range_and_saves_the_rest(client):

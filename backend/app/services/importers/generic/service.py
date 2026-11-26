@@ -10,13 +10,14 @@ from app.models.user import User
 from app.schemas.import_run import TransactionImportRequest, TransactionImportResponse
 from app.services.accounts.snapshots import recompute_account_snapshots
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
-from app.services.importers.generic.row_resolution import resolve_import_rows
+from app.services.importers.generic.row_resolution import resolve_import_rows, resolve_waiting_rows
 from app.services.importers.generic.rule_fill import apply_import_rules
-from app.services.importers.shared.lookups import load_import_lookups
+from app.services.importers.shared.lookups import ImportLookups, load_import_lookups
 from app.services.importers.shared.save_results import build_import_summary, mark_import_caches_changed
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.transaction_writer import ImportedTransaction, write_imported_transactions
-from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions
+from app.services.importers.shared.waiting_writer import WaitingRow, write_waiting_rows
+from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions, find_waiting_file_rows
 
 # Answered when another import saved some of the same bank transactions into the account first. The
 # page reads it as an interrupted save and keeps the upload, and saving it again leaves those out
@@ -28,8 +29,12 @@ async def import_transactions(
     user: User,
     data: TransactionImportRequest,
     import_run_id: uuid.UUID,
+    waiting_file_kind: str | None = None,
 ) -> TransactionImportResponse:
-    """Create transactions from a whole staged import file
+    """Create transactions from a whole staged import file, or hold its rows for review
+
+    A run opened by someone who applies rules themselves writes no transaction. Each row waits for
+    review with only the values the file gives it, and the rules are left to the review
 
     The caller owns the transaction, so nothing here is durable until it commits. That is what lets
     the rows, the clearing of what was staged and the run's own stamp land together or not at all
@@ -42,6 +47,8 @@ async def import_transactions(
         user: Authenticated user running the import
         data: The whole file, rebuilt from its run
         import_run_id: Run being committed, which every written transaction is stamped with
+        waiting_file_kind: What the review items say they came from, csv or statement, for a run whose
+            rows wait for review, and None for a run that writes its rows to the ledger
 
     Returns:
         Import summary containing transaction, account, category, merchant, tag, and affected account
@@ -62,6 +69,9 @@ async def import_transactions(
         stats,
         _get_counterparty_only_sources(data),
     )
+    if waiting_file_kind is not None:
+        return await _hold_rows_for_review(db, user, data, import_run_id, waiting_file_kind, import_lookups, stats)
+
     resolved = resolve_import_rows(data.rows, import_lookups, user.id)
     transactions = await _leave_out_held_bank_transactions(db, resolved)
 
@@ -110,17 +120,17 @@ async def import_transactions(
     )
 
 
-def _get_bank_transaction_key(transaction: ImportedTransaction) -> BankTransactionKey | None:
+def _get_bank_transaction_key(transaction: ImportedTransaction | WaitingRow) -> BankTransactionKey | None:
     """Return what names a row's bank transaction inside its account, or None for a row with no bank ID"""
     if transaction.bank_transaction_hash is None:
         return None
     return transaction.account.id, transaction.bank_transaction_hash
 
 
-async def _leave_out_held_bank_transactions(
+async def _leave_out_held_bank_transactions[Row: (ImportedTransaction, WaitingRow)](
     db: AsyncSession,
-    transactions: list[ImportedTransaction],
-) -> list[ImportedTransaction]:
+    transactions: list[Row],
+) -> list[Row]:
     """Return the rows to write, leaving out those whose account already holds their bank transaction
 
     Left out before anything is written, so no merchant or tag is created for a row that never is
@@ -149,7 +159,7 @@ async def _leave_out_held_bank_transactions(
             )
         keys.add(key)
 
-    held = await find_held_bank_transactions(db, keys)
+    held = await find_held_bank_transactions(db, keys) | await find_waiting_file_rows(db, keys)
     remaining = [transaction for transaction in transactions if _get_bank_transaction_key(transaction) not in held]
     if not remaining:
         account_names = sorted({transaction.account.name for transaction in transactions})
@@ -178,3 +188,66 @@ def _get_counterparty_only_sources(data: TransactionImportRequest) -> set[str]:
     """
     row_account_sources = {row.account_source.strip() for row in data.rows}
     return {mapping.source.strip() for mapping in data.accounts} - row_account_sources
+
+
+async def _hold_rows_for_review(
+    db: AsyncSession,
+    user: User,
+    data: TransactionImportRequest,
+    import_run_id: uuid.UUID,
+    file_kind: str,
+    import_lookups: ImportLookups,
+    stats: ImportStats,
+) -> TransactionImportResponse:
+    """Write a file's rows as items waiting for review and summarise what it held
+
+    Nothing reaches the ledger, so no balance changes. The days a linked account's bank supplies are
+    refused here as a ledger import refuses them, so no row waits for a day it could never be added on
+
+    Args:
+        db: Active database session
+        user: Authenticated user running the import
+        data: The whole file, rebuilt from its run
+        import_run_id: Run being committed, which every item is stamped with
+        file_kind: What the review items say they came from, csv or statement
+        import_lookups: Lookup maps the rows resolve against
+        stats: Import summary counters
+
+    Returns:
+        Import summary with no transaction created and the rows held for review counted
+
+    Raises:
+        HTTPException: Raised with 409 when another import held one of the same bank transactions
+            into the account while this one was saving, and 422 when the import repeats a bank ID in
+            one account, every row is already in its account, a row falls on the days a linked
+            account's bank supplies, or a row is for an account that is not the user's own
+    """
+    resolved = resolve_waiting_rows(data.rows, import_lookups, user.id)
+    rows = await _leave_out_held_bank_transactions(db, resolved)
+    await refuse_days_a_bank_supplies(db, user, [(row.account.id, row.dt) for row in rows], name_accounts=True)
+    try:
+        first_date_by_account_id = await write_waiting_rows(
+            db,
+            user_id=user.id,
+            import_run_id=import_run_id,
+            file_kind=file_kind,
+            rows=rows,
+            merchant_mappings=data.merchants,
+            tag_mappings=data.tags,
+            import_lookups=import_lookups,
+            stats=stats,
+        )
+    except IntegrityError as error:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=BANK_TRANSACTION_RACE_DETAIL) from error
+
+    await mark_import_caches_changed(db, user.id, import_lookups.accounts_by_source, first_date_by_account_id)
+    return build_import_summary(
+        TransactionImportResponse,
+        transactions_created=0,
+        stats=stats,
+        import_lookups=import_lookups,
+        first_import_date_by_account_id=first_date_by_account_id,
+        transactions_already_imported=len(resolved) - len(rows),
+        transactions_waiting=len(rows),
+    )
