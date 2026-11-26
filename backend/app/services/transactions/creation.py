@@ -71,6 +71,8 @@ async def insert_transaction(
     user: User,
     account: Account,
     data: CreateTransactionRequest,
+    *,
+    rebuild_balances: bool = True,
 ) -> Transaction:
     """Validate a new transaction and write it with its tags and the account's balances, without committing
 
@@ -85,6 +87,7 @@ async def insert_transaction(
         user: The user creating the transaction
         account: The account named by the payload, one the user may write to
         data: Transaction creation payload
+        rebuild_balances: False when the caller rebuilds the account's balances itself after writing several
 
     Returns:
         The new transaction, flushed
@@ -153,5 +156,6 @@ async def insert_transaction(
         db.add(TransactionLink(refund_transaction_id=txn.id, original_transaction_id=original.id))
 
     # Rebuild balance snapshots from this transaction's day forward
-    await recompute_account_snapshots(db, {data.account_id: data.dt})
+    if rebuild_balances:
+        await recompute_account_snapshots(db, {data.account_id: data.dt})
     return txn

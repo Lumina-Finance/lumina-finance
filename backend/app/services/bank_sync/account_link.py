@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
-from app.models.bank_transaction import BankTransaction
+from app.models.bank_transaction import BankTransaction, ReviewItemSource
 from app.models.user import User
 from app.schemas.bank_sync import (
     AccountBankStatusResponse,
@@ -210,7 +210,11 @@ async def _count_items_found(db: AsyncSession, links: Sequence[BankAccountLink])
     rows = await db.execute(
         select(BankTransaction.account_id, func.count())
         .join(BankAccountLink, BankAccountLink.account_id == BankTransaction.account_id)
-        .where(BankAccountLink.id.in_([link.id for link in links]), BankTransaction.received_at >= BankAccountLink.linked_at)
+        .where(
+            BankAccountLink.id.in_([link.id for link in links]),
+            BankTransaction.received_at >= BankAccountLink.linked_at,
+            BankTransaction.source == ReviewItemSource.BANK,
+        )
         .group_by(BankTransaction.account_id)
     )
     return {account_id: count for account_id, count in rows.all()}
@@ -229,7 +233,9 @@ async def _count_range_items(db: AsyncSession, links: Sequence[BankAccountLink])
         for link in links
     )
     rows = await db.execute(
-        select(BankTransaction.account_id, func.count()).where(AWAITING_REVIEW, or_(*in_range)).group_by(BankTransaction.account_id)
+        select(BankTransaction.account_id, func.count())
+        .where(AWAITING_REVIEW, BankTransaction.source == ReviewItemSource.BANK, or_(*in_range))
+        .group_by(BankTransaction.account_id)
     )
     return {account_id: count for account_id, count in rows.all()}
 

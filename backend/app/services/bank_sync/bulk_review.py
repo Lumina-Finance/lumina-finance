@@ -19,14 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
-from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
+from app.models.bank_transaction import BankTransaction, BankTransactionDisposition, ReviewItemSource
 from app.models.user import User
 from app.schemas.bank_review import BulkAddReviewItemsRequest, BulkDismissReviewItemsRequest, BulkReviewResultResponse
 from app.schemas.transaction import TransactionEntry
 from app.services.accounts.snapshots import sort_by_snapshot_lock
-from app.services.bank_sync.review_decisions import lock_bank_transactions, write_dismissal, write_new_item
+from app.services.bank_sync.review_decisions import lock_bank_transactions, mark_dismissals, write_dismissal, write_new_item
 from app.services.bank_sync.review_pause import lift_review_pauses
-from app.services.cache_state import mark_user_cache_changed, mark_user_status_changed
+from app.services.cache_state import mark_user_cache_changed
 
 
 async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddReviewItemsRequest) -> BulkReviewResultResponse:
@@ -57,7 +57,8 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
             merchant_id=request.merchant_id,
             category_id=request.category_id,
             tag_ids=request.tag_ids,
-            notes=request.notes,
+            # A row of an imported file keeps its own note unless the add gives every item one
+            notes=request.notes if request.notes is not None or record.source != ReviewItemSource.FILE else record.note,
         )
         await write_new_item(db, user, record, account, entry)
 
@@ -81,16 +82,14 @@ async def bulk_dismiss_review_items(db: AsyncSession, user: User, request: BulkD
         The items dismissed and the items skipped
     """
     rows, links = await _lock_unchanged_new_items(db, user, request)
+    any_file_row = any(record.source == ReviewItemSource.FILE for record, _ in rows)
     for record, _ in rows:
         await write_dismissal(db, record)
 
     decided = {record.id for record, _ in rows}
     if decided:
         await lift_review_pauses(db, user.id, links)
-
-        # A dismissal changes none of the ledger, so the data mark an import's undo compares with stays
-        # where it was
-        await mark_user_status_changed(db, user.id)
+        await mark_dismissals(db, user.id, any_file_row=any_file_row)
         await db.commit()
     return _result(request, decided)
 

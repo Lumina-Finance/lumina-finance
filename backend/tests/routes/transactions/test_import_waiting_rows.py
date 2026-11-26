@@ -311,3 +311,57 @@ async def test_undoing_a_run_after_one_of_its_rows_was_added_is_refused_and_remo
     assert undone.status_code == 409, undone.text
     assert await _ledger_count() == 1
     assert len(await _waiting_rows()) == 1
+
+
+async def test_dismissing_one_of_a_runs_waiting_rows_ends_its_undo(client):
+    """A dismissed row is a decision on the import that an undo can't bring back, so the import is no longer offered or undoable"""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _choose(client, headers, "manual")
+    category = {"source": "Spending", "category_id": category_id}
+    assert (await _import_run(client, headers, _payload(account_id, category, _ROWS), source="ofx")).status_code == 200
+    run_id = (await client.get("/transactions/import/last", headers=headers)).json()["id"]
+    first, _ = await _waiting_rows()
+
+    dismissed = await client.post(f"/bank-review/items/{first.id}/dismiss", headers=headers)
+
+    assert dismissed.status_code == 204, dismissed.text
+    assert (await client.get("/transactions/import/last", headers=headers)).json() is None
+    undone = await client.post(f"/transactions/import/runs/{run_id}/undo", headers=headers)
+    assert undone.status_code == 409, undone.text
+    assert [row.description for row in await _waiting_rows()] == ["Hardware Co"]
+
+
+async def test_dismissing_a_runs_rows_together_ends_its_undo(client):
+    """The bulk dismissal ends the undo as a single one does"""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _choose(client, headers, "manual")
+    category = {"source": "Spending", "category_id": category_id}
+    assert (await _import_run(client, headers, _payload(account_id, category, _ROWS), source="ofx")).status_code == 200
+    run_id = (await client.get("/transactions/import/last", headers=headers)).json()["id"]
+    items = [{"id": str(row.id), "version": row.version} for row in await _waiting_rows()]
+
+    dismissed = await client.post("/bank-review/items/bulk-dismiss", json={"items": items}, headers=headers)
+
+    assert dismissed.status_code == 200, dismissed.text
+    assert (await client.get("/transactions/import/last", headers=headers)).json() is None
+    assert (await client.post(f"/transactions/import/runs/{run_id}/undo", headers=headers)).status_code == 409
+
+
+async def test_dismissing_a_banks_item_leaves_an_import_undoable(client):
+    """A bank item's dismissal decides nothing about the import, so the import can still be undone"""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _choose(client, headers, "manual")
+    async with TestSession() as session:
+        account = await session.get_one(Account, uuid.UUID(account_id))
+        session.add(_build_bank_transaction(account, "BANK-1"))
+        await session.commit()
+    category = {"source": "Spending", "category_id": category_id}
+    assert (await _import_run(client, headers, _payload(account_id, category, _ROWS), source="ofx")).status_code == 200
+    bank_item = next(row for row in await _waiting_rows() if row.source == ReviewItemSource.BANK)
+
+    dismissed = await client.post(f"/bank-review/items/{bank_item.id}/dismiss", headers=headers)
+
+    assert dismissed.status_code == 204, dismissed.text
+    last = (await client.get("/transactions/import/last", headers=headers)).json()
+    assert last is not None
+    assert (await client.post(f"/transactions/import/runs/{last['id']}/undo", headers=headers)).status_code == 200

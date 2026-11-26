@@ -20,6 +20,7 @@ from app.allowance_hook import AllowanceKind
 from app.config.bank_sync import read_provider_settings
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection, BankExternalAccount, BankLinkState, UnavailableReason
+from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
 from app.models.user import User
 from app.schemas.bank_sync import BankProviderResponse, BankProvidersResponse, CredentialFieldResponse
 from app.services.accounts.access import own_personal_account_condition
@@ -330,5 +331,15 @@ async def list_providers(db: AsyncSession, user: User) -> BankProvidersResponse:
     return BankProvidersResponse(
         may_link=may_link,
         sync_running=await is_sync_worker_running(db, datetime.now(UTC)),
+        has_waiting_items=bool(
+            await db.scalar(
+                select(
+                    exists().where(
+                        BankTransaction.owner_id == user.id,
+                        BankTransaction.disposition == BankTransactionDisposition.AWAITING_REVIEW,
+                    )
+                )
+            )
+        ),
         providers=providers,
     )

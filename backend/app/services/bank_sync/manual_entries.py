@@ -85,7 +85,7 @@ async def refuse_days_a_bank_supplies(
     links = await _read_live_links(db, dates_by_account.keys())
     if not links:
         return
-    today = _today(user)
+    today = today_for(user)
     for account_id in sorted(links):
         _refuse_supplied_days(links[account_id], dates_by_account[account_id], today=today, name_account=name_accounts)
 
@@ -117,7 +117,7 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, user: User, edits: Sequ
     links = await _read_live_links(db, {edit.account_id for edit in changed} | {edit.new_account_id for edit in changed})
     if not links:
         return
-    today = _today(user)
+    today = today_for(user)
     bank_imported = set(
         await db.scalars(
             select(BankTransaction.transaction_id).where(BankTransaction.transaction_id.in_([edit.transaction_id for edit in changed]))
@@ -258,7 +258,7 @@ async def _read_live_links(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -
     }
 
 
-def _today(user: User) -> date:
+def today_for(user: User) -> date:
     """Return today in the user's profile timezone, since every import start is a calendar day"""
     return datetime.now(resolve_timezone(user.tz)).date()
 
@@ -275,3 +275,27 @@ def _refuse_supplied_days(link: _LiveLink, dates: Iterable[date], *, today: date
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{link.provider_name} supplies {transactions} from {format_day(link.import_start)} to today",
         )
+
+
+async def read_supplied_days(db: AsyncSession, user: User, account_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[date, date]]:
+    """Return each linked account's first and last day its bank supplies, for a read that holds no lock
+
+    The write that adds a transaction on one of these days checks again under its own locks, so this
+    only tells a list which items such a write would refuse
+
+    Args:
+        db: Active database session
+        user: The user reading. Their profile timezone sets today
+        account_ids: The accounts to read
+
+    Returns:
+        The import start and today, by account, leaving out an account that isn't linked
+    """
+    ids = sorted(set(account_ids))
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(BankAccountLink.account_id, BankAccountLink.import_start).where(BankAccountLink.account_id.in_(ids), LIVE_LINK)
+    )
+    today = today_for(user)
+    return {account_id: (import_start, today) for account_id, import_start in rows}

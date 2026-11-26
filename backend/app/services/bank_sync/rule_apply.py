@@ -16,13 +16,15 @@ press is still taken by a bulk add or dismissal
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
-from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
+from app.models.bank_transaction import BankTransaction, BankTransactionDisposition, ReviewItemSource
+from app.models.base import CategoryKind
 from app.models.user import User
 from app.schemas.bank_review import ApplyImportRulesResponse
 from app.services.accounts.access import own_personal_account_condition
@@ -30,6 +32,9 @@ from app.services.bank_sync import rule_fills
 from app.services.bank_sync.review_state import AWAITING_REVIEW
 from app.services.bank_sync.rule_fills import candidate_of, fill_items, fill_to_saved, load_rule_fill_context
 from app.services.cache_state import mark_user_status_changed
+from app.services.import_rules.file_rows import NO_KEYS, read_fill_targets
+from app.services.import_rules.loading import tag_key
+from app.services.import_rules.matching import MatchCandidate
 
 
 async def _read_waiting_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
@@ -41,6 +46,45 @@ async def _read_waiting_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.U
         .order_by(BankTransaction.id)
     )
     return list(rows)
+
+
+async def _read_candidates(
+    db: AsyncSession, user_id: uuid.UUID, waiting: Sequence[tuple[BankTransaction, str]]
+) -> tuple[list[MatchCandidate], list[frozenset[str]]]:
+    """Return what the rules compare for each waiting item, and the tags each already carries
+
+    An item from a file is read as the file filed it: a row with a transfer category is a transfer, which
+    the rules leave alone, and its tags are the ones the file gave, so a tag a rule adds that the file
+    gave counts once. A bank item is neither
+
+    Args:
+        db: Active database session
+        user_id: The person reviewing
+        waiting: Each locked waiting item with its account's currency
+    """
+    files = [record.file_values for record, _ in waiting if record.source == ReviewItemSource.FILE and record.file_values]
+    targets = await read_fill_targets(
+        db,
+        user_id,
+        set(),
+        {uuid.UUID(file["category_id"]) for file in files if "category_id" in file},
+        {uuid.UUID(tag_id) for file in files for tag_id in file.get("tag_ids", [])},
+    )
+    candidates: list[MatchCandidate] = []
+    tag_keys: list[frozenset[str]] = []
+    for record, currency in waiting:
+        candidate = candidate_of(record, currency)
+        keys = NO_KEYS
+        if record.source == ReviewItemSource.FILE:
+            file = record.file_values or {}
+            category = targets.categories.get(uuid.UUID(file["category_id"])) if "category_id" in file else None
+            candidate = replace(candidate, is_transfer=category is not None and category.kind == CategoryKind.TRANSFER)
+            keys = frozenset(
+                tag_key(targets.tags[uuid.UUID(tag_id)].name) for tag_id in file.get("tag_ids", []) if uuid.UUID(tag_id) in targets.tags
+            )
+        candidates.append(candidate)
+        tag_keys.append(keys)
+    return candidates, tag_keys
 
 
 async def _apply_to_chunk(db: AsyncSession, user_id: uuid.UUID, ids: Sequence[uuid.UUID], context: rule_fills.RuleFillContext) -> int:
@@ -61,7 +105,8 @@ async def _apply_to_chunk(db: AsyncSession, user_id: uuid.UUID, ids: Sequence[uu
         return 0
     saved: list[dict[str, Any] | None] = [None] * len(waiting)
     if context.has_rules:
-        fills = await fill_items(context, [candidate_of(record, currency) for record, currency in waiting])
+        candidates, tag_keys = await _read_candidates(db, user_id, waiting)
+        fills = await fill_items(context, candidates, tag_keys)
         saved = [fill_to_saved(fill) for fill in fills]
 
     changed = 0

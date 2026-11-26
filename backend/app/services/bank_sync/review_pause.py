@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_connection import BankAccountLink, BankConnection, BankLinkState
 from app.models.bank_sync_job import BankSyncJobKind
-from app.models.bank_transaction import BankTransaction
+from app.models.bank_transaction import BankTransaction, ReviewItemSource
 from app.services.bank_sync.action_needed import ActionNeededKind, read_actions_needed
 from app.services.bank_sync.availability import LIVE_LINK
 from app.services.bank_sync.jobs import enqueue_bank_sync_job
@@ -204,7 +204,7 @@ async def _count_waiting_new(db: AsyncSession, account_ids: Collection[uuid.UUID
         return {}
     rows = await db.execute(
         select(BankTransaction.account_id, func.count())
-        .where(BankTransaction.account_id.in_(account_ids), AWAITING_REVIEW)
+        .where(BankTransaction.account_id.in_(account_ids), AWAITING_REVIEW, BankTransaction.source == ReviewItemSource.BANK)
         .group_by(BankTransaction.account_id)
     )
     return {account_id: count for account_id, count in rows.all()}

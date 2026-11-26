@@ -20,6 +20,7 @@ import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
@@ -30,14 +31,17 @@ from app.models.bank_transaction import (
     BankTransactionDisposition,
     EditableBankField,
     OpenReviewKind,
+    ReviewItemSource,
 )
 from app.models.base import PermissionLevel
+from app.models.import_run import ImportRun
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.permissions import check_transaction_access
 from app.schemas.bank_review import AddReviewItemRequest
 from app.schemas.transaction import CreateTransactionRequest, TransactionEntry, TransactionResponse, UpdateTransactionRequest
 from app.services.accounts.access import get_own_personal_account, own_personal_account_condition
+from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.bank_sync.review_pause import lift_review_pauses, lock_account_links
 from app.services.bank_sync.review_state import EDITABLE_COLUMNS, align_with_bank, approved_description, bank_values, edited_fields
 from app.services.cache_state import mark_user_cache_changed, mark_user_status_changed
@@ -58,6 +62,9 @@ _UNSTORABLE_RESTORE_DETAIL = "The bank's amount has more decimal places than {cu
 # Why an added item refuses a transfer counterparty the user can see but doesn't own alone
 _COUNTERPARTY_NOT_OWN_DETAIL = "Transfers from a bank item can't go to an account shared with a group"
 
+# Why adding a row of an imported file refuses a bank transaction its account already holds
+_ALREADY_IN_LEDGER_DETAIL = "This transaction is already in your ledger"
+
 # Why the decisions on a correction or removal refuse an item that never reached the ledger
 _NOT_IN_LEDGER_DETAIL = "This item isn't in your ledger, so no bank change is awaiting a decision"
 
@@ -77,11 +84,13 @@ async def add_review_item_to_ledger(db: AsyncSession, user: User, item_id: uuid.
     """Add a new bank item to the ledger with the user's values and accept it, in one save
 
     The ledger transaction passes the checks a hand-entered one does, except the days a linked
-    account's bank supplies, since this one is the bank's. A transfer's counterparty has to be one
+    account's bank supplies, since this one is the bank's. A row of an imported file is not the bank's,
+    so it is checked for those days like a hand-entered one. A transfer's counterparty has to be one
     of the user's own personal accounts, as for the item itself. The ledger transaction is aligned
     with the bank's date and amount, so a date or amount the user changed counts as edited, and so
     does any amount entered for one the bank sent that couldn't be stored. An item already added
-    answers with its transaction, so a double submission adds it once
+    answers with its transaction, so a double submission adds it once. A row of an imported file is
+    deleted when it is added, so a repeat of its add finds nothing
 
     Args:
         db: Active database session
@@ -94,10 +103,12 @@ async def add_review_item_to_ledger(db: AsyncSession, user: User, item_id: uuid.
 
     Raises:
         HTTPException 403: The transfer counterparty is visible but isn't the user's own personal account
-        HTTPException 404: The item isn't one of the user's, or was withdrawn by the bank, or the
-            transfer counterparty isn't visible to the user
-        HTTPException 409: The item was dismissed
-        HTTPException 422: A value fails the checks a new transaction passes
+        HTTPException 404: The item isn't one of the user's, or was withdrawn by the bank, or is a
+            row of an imported file already added, or the transfer counterparty isn't visible to the user
+        HTTPException 409: The item was dismissed, or is a row of an imported file whose bank ID
+            the account's ledger already holds
+        HTTPException 422: A value fails the checks a new transaction passes, or a row of an
+            imported file is dated on a day a linked account's bank supplies
     """
     record, account, links = await _lock_review_item(db, user, item_id)
     if record.disposition == BankTransactionDisposition.ACCEPTED:
@@ -133,12 +144,10 @@ async def dismiss_review_item(db: AsyncSession, user: User, item_id: uuid.UUID) 
     if record.disposition == BankTransactionDisposition.ACCEPTED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This item is already in your ledger, so you can't dismiss the item")
 
+    is_file_row = record.source == ReviewItemSource.FILE
     await write_dismissal(db, record)
     await lift_review_pauses(db, user.id, links)
-
-    # A dismissal changes none of the ledger, so the data mark an import's undo compares with stays
-    # where it was
-    await mark_user_status_changed(db, user.id)
+    await mark_dismissals(db, user.id, any_file_row=is_file_row)
     await db.commit()
 
 
@@ -350,24 +359,47 @@ async def restore_bank_value(db: AsyncSession, user: User, transaction_id: uuid.
     return await _commit_with_response(db, txn)
 
 
-async def write_new_item(db: AsyncSession, user: User, record: BankTransaction, account: Account, entry: TransactionEntry) -> Transaction:
+async def write_new_item(
+    db: AsyncSession,
+    user: User,
+    record: BankTransaction,
+    account: Account,
+    entry: TransactionEntry,
+    *,
+    rebuild_balances: bool = True,
+) -> Transaction:
     """Write a locked new item's ledger transaction and accept the item, aligned with the bank's date and amount, without committing
 
-    The caller has checked the item still waits and holds the locks lock_bank_transactions takes
+    A caller adding many items passes rebuild_balances as False and rebuilds each account's balances
+    itself once, from its earliest date
+
+    The caller has checked the item still waits and holds the locks lock_bank_transactions takes. A
+    row of an imported file leaves no bank transaction behind: it is deleted once its ledger
+    transaction is written, which carries the file's import and the bank ID the file gave it. Its
+    date is checked like any entered by hand, since it isn't the bank's own
 
     Returns:
         The ledger transaction
 
     Raises:
         HTTPException 404: The transfer counterparty isn't visible to the user
-        HTTPException 422: A value fails the checks a new transaction passes
+        HTTPException 409: The account already holds the bank transaction an imported row names
+        HTTPException 422: A value fails the checks a new transaction passes, or an imported row is
+            dated on a day its account's bank supplies
     """
+    is_file_row = record.source == ReviewItemSource.FILE
+    if is_file_row:
+        await refuse_days_a_bank_supplies(db, user, [(account.id, entry.dt)])
     txn = await insert_transaction(
         db,
         user,
         account,
         CreateTransactionRequest(account_id=account.id, currency=account.currency, **entry.model_dump()),
+        rebuild_balances=rebuild_balances,
     )
+    if is_file_row:
+        await _carry_file_row_into_ledger(db, record, txn)
+        return txn
     record.disposition = BankTransactionDisposition.ACCEPTED
     record.rule_fill = record.rules_version = None
     record.transaction_id = txn.id
@@ -377,14 +409,50 @@ async def write_new_item(db: AsyncSession, user: User, record: BankTransaction, 
     return txn
 
 
+async def mark_dismissals(db: AsyncSession, user_id: uuid.UUID, *, any_file_row: bool) -> None:
+    """Mark the user's data after dismissals, without committing
+
+    A bank item's dismissal changes none of the ledger, so the data mark an import's undo compares with
+    stays where it was. A dismissed row of an imported file is a decision about that import, and an undo
+    would bring back none of it, so the mark moves and the import can no longer be undone
+    """
+    if any_file_row:
+        await mark_user_cache_changed(db, user_id)
+    else:
+        await mark_user_status_changed(db, user_id)
+
+
 async def write_dismissal(db: AsyncSession, record: BankTransaction) -> None:
     """Dismiss a locked new item, keeping only its identity, without committing
 
-    The caller has checked the item still waits and holds the locks lock_bank_transactions takes
+    The caller has checked the item still waits and holds the locks lock_bank_transactions takes. A row
+    of an imported file is deleted, since it has no bank identity to keep
     """
+    if record.source == ReviewItemSource.FILE:
+        await db.delete(record)
+        await db.flush()
+        return
     record.disposition = BankTransactionDisposition.DISMISSED
     for column in (*OBSERVATION_COLUMNS, "rule_fill", "rules_version"):
         setattr(record, column, None)
+    await db.flush()
+
+
+async def _carry_file_row_into_ledger(db: AsyncSession, record: BankTransaction, txn: Transaction) -> None:
+    """Stamp the ledger transaction with the import and bank ID of the file row it came from, then delete the row
+
+    Raises:
+        HTTPException 409: The account already holds a transaction with that bank ID, which another
+            import or an earlier add wrote
+    """
+    txn.import_run_id = record.import_run_id
+    txn.bank_transaction_hash = record.bank_transaction_hash
+    try:
+        await db.flush()
+    except IntegrityError as error:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_ALREADY_IN_LEDGER_DETAIL) from error
+    await db.delete(record)
     await db.flush()
 
 
@@ -475,6 +543,21 @@ async def lock_bank_transactions(
     )
     if not account_ids:
         return [], []
+
+    # A row of an imported file names the import that wrote it, and adding it stamps the ledger
+    # transaction with that import. The import is held against deletion first, before anything else,
+    # since the cleanup and an undo take it before the rows it names. A row whose import went meanwhile
+    # reads as having none once the rows are read again below
+    run_ids = sorted(
+        await db.scalars(
+            select(BankTransaction.import_run_id)
+            .join(Account, Account.id == BankTransaction.account_id)
+            .where(*own, BankTransaction.import_run_id.is_not(None))
+            .distinct()
+        )
+    )
+    if run_ids:
+        await db.execute(select(ImportRun.id).where(ImportRun.id.in_(run_ids)).order_by(ImportRun.id).with_for_update(key_share=True))
     links = await lock_account_links(db, account_ids)
 
     # Read again under their own locks, since they may have changed or gone while the links were locked

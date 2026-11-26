@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_connection import BankAccountLink, BankExternalAccount, BankLinkState
-from app.models.bank_transaction import BankTransaction
+from app.models.bank_transaction import BankTransaction, ReviewItemSource
 from app.models.transaction import Transaction
 from app.schemas.bank_sync import BalanceMatchResponse, BankBalanceResponse
 from app.services.accounts.snapshots import get_current_balances
@@ -138,7 +138,7 @@ async def sum_waiting_changes(db: AsyncSession, account_id: uuid.UUID, *, throug
     rows = await db.execute(
         select(BankTransaction, Transaction.dt, Transaction.amount)
         .outerjoin(Transaction, Transaction.id == BankTransaction.transaction_id)
-        .where(BankTransaction.account_id == account_id, IS_REVIEW_ITEM)
+        .where(BankTransaction.account_id == account_id, IS_REVIEW_ITEM, BankTransaction.source == ReviewItemSource.BANK)
     )
     total = 0
     for record, ledger_date, ledger_amount in rows:

@@ -143,10 +143,10 @@ class RuleRef:
 
 @dataclass(frozen=True)
 class Supplied:
-    """One value a rule gives, and the rule it came from"""
+    """One value a rule gives, and the rule it came from, or None for a value the imported file gave"""
 
     value: uuid.UUID
-    rule: RuleRef
+    rule: RuleRef | None
 
 
 @dataclass(frozen=True)

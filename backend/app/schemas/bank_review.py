@@ -7,9 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.models.bank_transaction import CorrectableBankField, EditableBankField
-from app.models.base import CategoryKind
+from app.models.base import CategoryKind, TransferCounterpartyScope
 from app.schemas.bank_sync import BankValues
-from app.schemas.import_rule import ImportRuleGivenValue, ImportRuleReference
+from app.schemas.import_rule import ImportRuleReference
 from app.schemas.import_run import MAX_IMPORT_NOTES_LENGTH, MAX_IMPORT_TAGS_PER_ROW
 from app.schemas.limits import Counter
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
@@ -27,7 +27,18 @@ ReviewItemKind = Literal["new", "correction", "removal"]
 CategoryLeftOutReason = Literal["income_for_money_out", "expense_for_money_in", "transfer", "no_direction"]
 
 
-class ReviewRuleCategory(ImportRuleGivenValue):
+class ReviewGivenValue(BaseModel):
+    """A merchant, category or tag an item is filled with, and the rule that gave it
+
+    A value the imported file gave an item has no rule behind it
+    """
+
+    id: uuid.UUID
+    name: str
+    rule: ImportRuleReference | None
+
+
+class ReviewRuleCategory(ReviewGivenValue):
     """A category the rules give an item, with its kind"""
 
     kind: CategoryKind
@@ -54,11 +65,11 @@ class ReviewRuleTagsLeftOut(BaseModel):
 class ReviewItemRuleFill(BaseModel):
     """What the user's import rules filled in for one new item when it arrived, read with the records as they are now"""
 
-    merchant: ImportRuleGivenValue | None
+    merchant: ReviewGivenValue | None
 
     # Only a category whose kind fits the item's direction
     category: ReviewRuleCategory | None
-    tags: list[ImportRuleGivenValue]
+    tags: list[ReviewGivenValue]
 
     # Set when the rules' category, or their tags, were left out, and why
     category_left_out: ReviewRuleCategoryLeftOut | None
@@ -71,8 +82,11 @@ class BankReviewItemResponse(BaseModel):
     id: uuid.UUID
     kind: ReviewItemKind
     account_id: uuid.UUID
-    provider: str
+    provider: str | None
     provider_name: str
+
+    # Where the item came from: a bank sync, or a file imported by someone who applies their rules themselves
+    source: Literal["bank", "file"] = "bank"
     received_at: datetime
 
     # Moves on whenever the item changes, so a bulk add or dismiss takes only what the list showed
@@ -89,6 +103,11 @@ class BankReviewItemResponse(BaseModel):
 
     # The fields the correction changes that the user had edited
     protected_fields: list[EditableBankField]
+
+    # The other end of a transfer an imported file gave the item, kept even when its category waits to be
+    # chosen. Null on a bank item and on a file item that names none
+    counterparty_account_id: uuid.UUID | None = None
+    counterparty_account_scope: TransferCounterpartyScope | None = None
 
     # What the import rules fill in. Null on a correction or removal and on a new item no rule matches
     rule_fill: ReviewItemRuleFill | None = None

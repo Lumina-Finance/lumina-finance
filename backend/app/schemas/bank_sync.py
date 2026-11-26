@@ -317,6 +317,10 @@ class BankProvidersResponse(BaseModel):
 
     # False once the worker hasn't scanned for due work in 15 minutes, so no sync or import would run
     sync_running: bool
+
+    # Whether any item waits for the user's review, a row of an imported file included. A user with no link
+    # and no provider on offer still reads the review list while one does
+    has_waiting_items: bool = False
     providers: list[BankProviderResponse]
 
 
