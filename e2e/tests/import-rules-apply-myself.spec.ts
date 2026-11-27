@@ -85,9 +85,30 @@ test('Apply rules myself leaves imported rows waiting for review until the rules
     await expect(page.getByText(/isn't listed: the rule/)).toHaveCount(0)
 
     await commitImport(page)
-    await expect(
-      page.getByRole('dialog').getByText('3 transactions waiting for review · 1 account created · 0 categories created', { exact: true }),
-    ).toBeVisible()
+    const summary = page
+      .getByRole('dialog')
+      .getByText('3 transactions waiting for review · 1 account created · 0 categories created', { exact: true })
+    await expect(summary).toBeVisible()
+    // The centre dots already part the counts, so at desktop width the summary stays on one line
+    const lines = await summary.evaluate((element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight))
+    expect(lines).toBeLessThan(1.5)
+    // On a phone each count takes a line of its own, without its dot
+    const desktopSize = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const dialog = page.getByRole('dialog')
+    await expect(summary).toBeVisible()
+    const tops: number[] = []
+    for (const count of ['3 transactions waiting for review', '1 account created', '0 categories created']) {
+      const line = dialog.getByText(count, { exact: true })
+      await expect(line).toBeVisible()
+      tops.push((await line.boundingBox())!.y)
+    }
+    expect(tops[1]).toBeGreaterThan(tops[0])
+    expect(tops[2]).toBeGreaterThan(tops[1])
+    const dots = dialog.getByText('·', { exact: true })
+    await expect(dots).toHaveCount(2)
+    for (const dot of await dots.all()) await expect(dot).toBeHidden()
+    if (desktopSize) await page.setViewportSize(desktopSize)
     expect(await countLedgerTransactions(request, user)).toBe(0)
   })
 
