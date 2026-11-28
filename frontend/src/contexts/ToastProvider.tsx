@@ -28,11 +28,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToast(null)
   }, [clearTimer])
 
-  const showToast = useCallback((next: ToastMessage) => {
-    clearTimer()
-    setToast(next)
-    timeoutRef.current = window.setTimeout(() => setToast(null), TOAST_VISIBLE_MS)
-  }, [clearTimer])
+  const showToast = useCallback(
+    (next: ToastMessage) => {
+      clearTimer()
+      setToast(next)
+      timeoutRef.current = window.setTimeout(() => setToast(null), TOAST_VISIBLE_MS)
+    },
+    [clearTimer],
+  )
 
   const value = useMemo<ToastValue>(() => ({ showToast, dismissToast }), [dismissToast, showToast])
 
