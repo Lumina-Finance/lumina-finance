@@ -11,8 +11,9 @@ from app.permissions import transactions as transaction_permissions
 from app.services.transactions import deletion as deletion_module
 from app.services.transactions import update as update_module
 from tests.conftest import TestSession
-from tests.routes.groups.test_transactions import _setup_group_with_shared_account
 from tests.routes.support import _wait_until_blocked
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
+from tests.routes.support.group_helpers import seed_group_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
@@ -296,7 +297,7 @@ async def test_row_deleted_while_update_waits_returns_not_found(client, monkeypa
 async def test_permissions_are_rechecked_after_waiting_for_the_row(client, monkeypatch, revoked_account):
     """Source and destination grants are checked after a queued writer gets the row."""
     admin, member, member_id, group_id, source_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
-    destination_id = (await _create_account(client, admin, name="Group savings", group_id=group_id)).json()["id"]
+    destination_id = await seed_group_account(client, admin, group_id, name="Group savings")
     grants = {}
     for account_id in (source_id, destination_id):
         granted = await client.post(

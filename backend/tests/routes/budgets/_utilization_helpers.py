@@ -9,6 +9,7 @@ from app.models.budget import BudgetTrackedCategory
 from app.models.currency import Currency
 from tests.conftest import TestSession
 from tests.routes.support import _get_auth_header, _get_system_merchant_id, sign_up_confirmed
+from tests.routes.support.group_helpers import seed_group_base_budget
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -44,12 +45,6 @@ async def _create_second_user(client):
         },
     )
     return _get_auth_header(resp), resp.json()["user"]["id"]
-
-
-async def _create_group(client, headers):
-    """Create a group and return its id"""
-    resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    return resp.json()["id"]
 
 
 async def _create_category(client, headers, **overrides):
@@ -112,6 +107,7 @@ async def _create_base_with_instance(
     headers,
     *,
     category_ids=None,
+    group_id=None,
     base_overrides=None,
     instance_overrides=None,
 ):
@@ -123,14 +119,21 @@ async def _create_base_with_instance(
     semantics should use `_create_base_budget` + `_create_budget_instance`
     directly and control `added_at`/`removed_at` via
     `_set_tracked_category_timestamps`
+
+    Pass `group_id` to seed the base budget for a group, whose category_ids must name
+    seeded group categories, since no route creates a group's budget. Without it the base
+    budget is created through the API
     """
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        category_ids=category_ids,
-        **(base_overrides or {}),
-    )
-    base_id = base_resp.json()["id"]
+    if group_id is None:
+        base_resp = await _create_base_budget(
+            client,
+            headers,
+            category_ids=category_ids,
+            **(base_overrides or {}),
+        )
+        base_id = base_resp.json()["id"]
+    else:
+        base_id = await seed_group_base_budget(client, headers, group_id, category_ids, **(base_overrides or {}))
     inst_resp = await _create_budget_instance(
         client,
         headers,

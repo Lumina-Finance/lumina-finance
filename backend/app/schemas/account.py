@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.dashboard import RangeKind
 from app.schemas.fx import FxStatus
+from app.schemas.group import UnavailableGroupId
 from app.schemas.institution import InstitutionResponse
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, EnteredAmount, NonNegativeMinorUnits
 
@@ -78,7 +79,7 @@ class AccountResponse(BaseModel):
 
 
 class CreateAccountRequest(BaseModel):
-    """Create a new account. Either personal (default) or group-scoped."""
+    """Create a new personal account. A group is refused until groups are served."""
 
     account_kind: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # AccountKind enum value, consistent with account_type
     account_type: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # AccountType enum value
@@ -90,7 +91,7 @@ class CreateAccountRequest(BaseModel):
     starting_balance: EnteredAmount | None = None  # Signed initial balance adjustment in minor units
     notes: str | None = Field(None, max_length=MAX_ACCOUNT_NOTES_LENGTH)
     is_archived: bool = False
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
 
 
 class RecordStartingBalanceRequest(BaseModel):

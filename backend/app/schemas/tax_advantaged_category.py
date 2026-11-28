@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.schemas.group import UnavailableGroupId
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, NonNegativeMinorUnits
 
 # The years a yearly limit can be recorded for. The path that names one is held to the same range
@@ -82,7 +83,7 @@ class CreateTaxAdvantagedCategoryRequest(BaseModel):
     lifetime_contribution_limit: NonNegativeMinorUnits | None = None
     accrued_contributions: NonNegativeMinorUnits = 0
     counts_internal_transfers: bool = False
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
 
 
 class UpdateTaxAdvantagedCategoryRequest(BaseModel):
@@ -93,4 +94,7 @@ class UpdateTaxAdvantagedCategoryRequest(BaseModel):
     lifetime_contribution_limit: NonNegativeMinorUnits | None = None
     accrued_contributions: NonNegativeMinorUnits = 0
     counts_internal_transfers: bool = False
-    group_id: uuid.UUID | None = None
+
+    # Naming a group here would move the category into it, so that is refused until groups are served.
+    # An explicit null still moves one out of the group it is in
+    group_id: UnavailableGroupId = None

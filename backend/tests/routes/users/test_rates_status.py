@@ -23,6 +23,7 @@ from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import install_check
 from tests.routes.support.authorization_helpers import _sign_up_other_user
 from tests.routes.support.clock_helpers import _FixedClock
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 
 
@@ -148,11 +149,11 @@ async def test_rates_status_stays_unknown_for_a_group_member_whose_group_amounts
         session.add(Currency(id="USD", name="US Dollar", symbol="$", minor_unit_exponent=2))
         await session.commit()
     assert (await _create_account(client, headers, name="USD Cash", currency="USD")).status_code == 201
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
+    group_id = await create_group(client, headers)
     if group_row == "account":
-        assert (await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group_id)).status_code == 201
+        await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
     elif group_row == "transaction":
-        joint_id = (await _create_account(client, headers, name="CAD Joint", group_id=group_id)).json()["id"]
+        joint_id = await seed_group_account(client, headers, group_id, name="CAD Joint")
         category_id = await _get_system_category_id(client, headers)
         created = await _create_transaction(
             client, headers, joint_id, category_id, amount=-1_000, currency="USD", fx_rate=1.4, dt=datetime.now(UTC).date().isoformat()

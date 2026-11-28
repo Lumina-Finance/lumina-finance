@@ -15,7 +15,8 @@ from app.services.cache_state import mark_user_cache_changed
 from app.services.importers.shared import run_history as run_history_module
 from app.services.maintenance.expired_records import prune_expired_records
 from tests.conftest import ScopedSession, TestSession
-from tests.routes.support import _create_account, _create_user, _get_auth_header, _wait_until_blocked
+from tests.routes.support import _create_user, _get_auth_header, _wait_until_blocked
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.transactions._helpers import _create_transaction, _get_system_category_id, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import (
     _GROCERIES,
@@ -542,10 +543,9 @@ async def test_an_import_into_a_group_account_cannot_be_undone(client):
     """Undo would delete rows in an account other members share"""
     signup = await _create_user(client)
     headers = _get_auth_header(signup)
-    group = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    assert group.status_code == 201, group.text
-    joint = await _create_account(client, headers, name="Joint Checking", group_id=group.json()["id"])
-    payload = {**_csv_payload(["-4.50"]), "accounts": [{"source": "Everyday", "account_id": joint.json()["id"]}]}
+    group_id = await create_group(client, headers)
+    joint_id = await seed_group_account(client, headers, group_id, name="Joint Checking")
+    payload = {**_csv_payload(["-4.50"]), "accounts": [{"source": "Everyday", "account_id": joint_id}]}
     committed = await _import_run(client, headers, payload, file_name="joint.csv")
     assert committed.status_code == 200, committed.text
 
@@ -555,7 +555,7 @@ async def test_an_import_into_a_group_account_cannot_be_undone(client):
         run_id = await session.scalar(text("SELECT id FROM import_runs WHERE file_name = 'joint.csv'"))
     refused = await _undo(client, headers, run_id)
     assert (refused.status_code, refused.json()["detail"]) == (422, "Imports into group accounts can't be undone")
-    assert len([t for t in await _list_transactions(client, headers) if t["account_id"] == joint.json()["id"]]) == 1
+    assert len([t for t in await _list_transactions(client, headers) if t["account_id"] == joint_id]) == 1
 
 
 @pytest.mark.parametrize("reference", ["transfer_counterparty", "category"])
@@ -563,9 +563,8 @@ async def test_a_group_transaction_referencing_what_the_import_created_makes_und
     """A group change marks only the group, so undo would fail with a server error on the record it names"""
     signup = await _create_user(client)
     headers = _get_auth_header(signup)
-    group = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    assert group.status_code == 201, group.text
-    joint_id = (await _create_account(client, headers, name="Joint Checking", group_id=group.json()["id"])).json()["id"]
+    group_id = await create_group(client, headers)
+    joint_id = await seed_group_account(client, headers, group_id, name="Joint Checking")
     run_id, summary = await _import_everyday(client, headers)
     everyday_id = summary["created_account_ids"][0]
 

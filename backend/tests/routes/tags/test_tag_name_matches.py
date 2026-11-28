@@ -3,7 +3,8 @@
 import pytest
 
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.tags._helpers import _create_group, _create_second_user, _create_tag
+from tests.routes.support.group_helpers import create_group, seed_group_tag
+from tests.routes.tags._helpers import _create_second_user, _create_tag
 
 
 async def test_name_matches_answers_each_value_with_the_tag_ignoring_capitals(client):
@@ -45,8 +46,8 @@ async def test_name_matches_leaves_out_another_users_tag(client):
 async def test_name_matches_leaves_out_a_group_tag(client):
     """A group's tag is never what an import files rows under, so it is not offered as a match."""
     headers = _get_auth_header(await _create_user(client))
-    group_id = await _create_group(client, headers)
-    await _create_tag(client, headers, name="Shared", group_id=group_id)
+    group_id = await create_group(client, headers)
+    await seed_group_tag(client, headers, group_id, "Shared")
 
     resp = await client.post("/tags/name-matches", json={"names": ["shared"]}, headers=headers)
 

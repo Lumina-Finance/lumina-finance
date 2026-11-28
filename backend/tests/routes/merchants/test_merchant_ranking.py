@@ -9,13 +9,13 @@ from app.routes.merchants.listing_helpers import MERCHANT_USAGE_CUTOFF_DAYS, get
 from app.utils.pagination import LIST_PAGE_SIZE
 from tests.conftest import ScopedSession, TestSession
 from tests.routes.merchants._helpers import (
-    _create_group,
     _create_merchant,
     _create_second_user,
     _get_system_category_id,
     _own_merchant_names,
 )
-from tests.routes.support import _create_account, _create_user, _get_auth_header, _get_system_merchant_id
+from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
+from tests.routes.support.group_helpers import seed_group_account, setup_group_with_member
 
 # --- GET /merchants usage ranking ---
 
@@ -335,13 +335,8 @@ async def test_list_merchants_reads_only_the_users_own_transactions(client, monk
 
 async def test_list_merchants_counts_usage_on_an_account_shared_with_the_user(client):
     """A group account the user was given access to counts toward their ranking like their own."""
-    admin_headers = _get_auth_header(await _create_user(client))
-    member_resp = await _create_second_user(client)
-    member_headers = _get_auth_header(member_resp)
-    member_user_id = member_resp.json()["user"]["id"]
-    group_id = await _create_group(client, admin_headers)
-    await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=admin_headers)
-    account_id = (await _create_account(client, admin_headers, group_id=group_id)).json()["id"]
+    admin_headers, member_headers, member_user_id, group_id = await setup_group_with_member(client)
+    account_id = await seed_group_account(client, admin_headers, group_id)
     grant_resp = await client.post(
         f"/accounts/{account_id}/permissions",
         json={"user_id": member_user_id, "level": "read"},

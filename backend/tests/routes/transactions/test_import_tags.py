@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.models.import_run import ImportRun
 from tests.conftest import TestSession
+from tests.routes.support.group_helpers import create_group, seed_group_tag
 from tests.routes.transactions._helpers import _create_tag, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _import_rows, _open_run, _open_staged_run, _stage_batch
 
@@ -80,14 +81,14 @@ async def test_an_imported_tag_does_not_match_another_users_tag(client):
 async def test_an_imported_tag_does_not_match_a_group_tag(client):
     """A group's tag is not the user's own, so the import writes a personal one beside it."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
-    group_tag = (await _create_tag(client, headers, name="Travel", group_id=group_id)).json()
+    group_id = await create_group(client, headers)
+    group_tag_id = await seed_group_tag(client, headers, group_id, "Travel")
 
     resp = await _import_rows(client, headers, account_id, category_id, [{"tag_names": ["travel"]}])
 
     assert resp.status_code == 200
     assert resp.json()["tags_created"] == 1
-    assert resp.json()["created_tag_ids"] != [group_tag["id"]]
+    assert resp.json()["created_tag_ids"] != [group_tag_id]
     transaction = (await client.get("/transactions", headers=headers)).json()[0]
     assert [(tag["name"], tag["group_id"]) for tag in transaction["tags"]] == [("travel", None)]
 
@@ -259,8 +260,8 @@ async def test_an_answer_pointing_at_another_users_tag_is_refused_and_writes_not
 async def test_an_answer_pointing_at_a_group_tag_is_refused(client):
     """A group's tag is not one an import files rows under, even for its own member."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
-    group_tag = (await _create_tag(client, headers, name="Shared", group_id=group_id)).json()
+    group_id = await create_group(client, headers)
+    group_tag_id = await seed_group_tag(client, headers, group_id, "Shared")
 
     resp = await _import_rows(
         client,
@@ -268,7 +269,7 @@ async def test_an_answer_pointing_at_a_group_tag_is_refused(client):
         account_id,
         category_id,
         [{"tag_names": ["Trip"]}],
-        tags=[{"source": "Trip", "tag_id": group_tag["id"]}],
+        tags=[{"source": "Trip", "tag_id": group_tag_id}],
     )
 
     assert resp.status_code == 422

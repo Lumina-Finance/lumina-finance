@@ -15,6 +15,7 @@ from tests.routes.accounts._balance_snapshot_helpers import (
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_account
 
 # --- Zero snapshot seeding on account creation ---
 
@@ -25,24 +26,6 @@ async def test_create_account_seeds_zero_balance_snapshot(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_account(client, headers)
-    account_id = uuid.UUID(resp.json()["id"])
-    expected_dt = _creation_day(resp)
-
-    snapshots = await _get_snapshots_for(account_id)
-    assert len(snapshots) == 1
-    assert snapshots[0].balance == 0
-    assert snapshots[0].dt == expected_dt
-
-
-async def test_create_group_account_seeds_zero_balance_snapshot(client):
-    """A new group account also gets a zero-balance snapshot."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
-
-    resp = await _create_account(client, headers, group_id=group_id)
     account_id = uuid.UUID(resp.json()["id"])
     expected_dt = _creation_day(resp)
 
@@ -850,11 +833,9 @@ async def test_update_group_account_transaction_recomputes_snapshots(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
+    group_id = await create_group(client, headers)
 
-    account_resp = await _create_account(client, headers, group_id=group_id)
-    account_id = uuid.UUID(account_resp.json()["id"])
+    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]
 
@@ -1004,12 +985,10 @@ async def test_delete_group_account_transaction_recomputes_snapshots(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
+    group_id = await create_group(client, headers)
 
-    account_resp = await _create_account(client, headers, group_id=group_id)
-    account_id = uuid.UUID(account_resp.json()["id"])
-    creation_day = _creation_day(account_resp)
+    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
+    creation_day = _creation_day(await client.get(f"/accounts/{account_id}", headers=headers))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]
 

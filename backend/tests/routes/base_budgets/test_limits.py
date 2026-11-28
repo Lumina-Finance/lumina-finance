@@ -10,12 +10,11 @@ from tests.conftest import TestSession
 from tests.routes.base_budgets._helpers import (
     _create_base_budget,
     _create_category,
-    _create_group,
     _create_second_user,
-    _get_system_category_id,
 )
 from tests.routes.support import _create_user, _get_auth_header
 from tests.routes.support.budget_seed_helpers import seed_base_budgets
+from tests.routes.support.group_helpers import create_group
 
 BUDGET_LIMIT_DETAIL = f"You can keep up to {MAX_BASE_BUDGETS} budgets"
 CATEGORY_LIMIT_DETAIL = f"A budget can track up to {MAX_BUDGET_CATEGORIES} categories"
@@ -91,22 +90,10 @@ async def test_a_group_budget_beside_99_personal_ones_does_not_stop_a_personal_c
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
     await seed_base_budgets(signup_resp.json()["user"]["id"], MAX_BASE_BUDGETS - 1)
-    group_id = await _create_group(client, headers)
+    group_id = await create_group(client, headers)
     await seed_base_budgets(None, 1, group_id=group_id)
 
     resp = await _create_base_budget(client, headers)
-    assert resp.status_code == 201
-
-
-async def test_group_budgets_do_not_count_toward_the_budget_limit(client):
-    """A person at the limit can still add a budget to a group they administer."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    await seed_base_budgets(signup_resp.json()["user"]["id"], MAX_BASE_BUDGETS)
-    group_id = await _create_group(client, headers)
-
-    category_id = await _get_system_category_id(client, headers)
-    resp = await _create_base_budget(client, headers, category_ids=[category_id], group_id=group_id)
     assert resp.status_code == 201
 
 

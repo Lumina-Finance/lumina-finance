@@ -8,6 +8,7 @@ from app.models.transaction import Transaction
 from app.utils import date_window
 from tests.conftest import TestSession
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
+from tests.routes.support.group_helpers import create_group, seed_group_category
 from tests.routes.transactions._helpers import (
     NONEXISTENT_ID,
     _create_account,
@@ -381,14 +382,8 @@ async def test_create_transaction_with_group_category_on_personal_account_return
     spending cannot land on the user's personal ledger
     """
     headers, personal_account_id, _ = await _setup_user_with_deps(client)
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
-    group_category_resp = await client.post(
-        "/categories",
-        json={"name": "Group Groceries", "kind": "expense", "group_id": group_id},
-        headers=headers,
-    )
-    group_category_id = group_category_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    group_category_id = await seed_group_category(client, headers, group_id, name="Group Groceries")
 
     resp = await _create_transaction(client, headers, personal_account_id, group_category_id)
 

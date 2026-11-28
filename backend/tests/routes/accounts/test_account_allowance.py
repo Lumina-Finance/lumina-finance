@@ -159,26 +159,21 @@ async def test_create_account_in_another_currency_without_a_check_is_created(cli
 
 
 @pytest.mark.parametrize(
-    ("currency", "in_group", "status_code", "detail", "names", "asks"),
+    ("currency", "status_code", "detail", "names", "asks"),
     [
-        pytest.param("USD", False, 403, ALLOWANCE_REASON, [], 1, id="another-currency-refused"),
-        pytest.param("CAD", False, 201, None, ["Cash"], 0, id="main-currency-never-asked"),
-        pytest.param("USD", True, 201, None, ["Cash"], 0, id="group-account-never-asked"),
+        pytest.param("USD", 403, ALLOWANCE_REASON, [], 1, id="another-currency-refused"),
+        pytest.param("CAD", 201, None, ["Cash"], 0, id="main-currency-never-asked"),
     ],
 )
 async def test_create_account_asks_about_another_currency_only_for_a_personal_account_outside_the_main_currency(
-    client, currency, in_group, status_code, detail, names, asks
+    client, currency, status_code, detail, names, asks
 ):
     """A check refusing other currencies stops a personal US dollar account with its sentence and creates nothing, and leaves the rest alone"""
     headers = _get_auth_header(await _create_user(client))
     await seed_usd_currency()
-    overrides = {}
-    if in_group:
-        group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-        overrides["group_id"] = group.json()["id"]
     asked = install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})
 
-    response = await _create_account(client, headers, name="Cash", currency=currency, **overrides)
+    response = await _create_account(client, headers, name="Cash", currency=currency)
 
     assert response.status_code == status_code, response.text
     assert response.json().get("detail") == detail

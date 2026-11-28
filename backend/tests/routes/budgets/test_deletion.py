@@ -3,10 +3,10 @@ from tests.routes.budgets._helpers import (
     _create_base_budget,
     _create_budget_instance,
     _create_category,
-    _create_group,
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
 
 # --- DELETE /budgets/{budget_id} ---
 
@@ -159,15 +159,9 @@ async def test_delete_group_budget_as_admin(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    instance_resp = await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
     resp = await client.delete(f"/budgets/{instance_id}", headers=headers)
@@ -184,20 +178,10 @@ async def test_delete_group_budget_as_non_admin_without_permission_returns_404(c
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    instance_resp = await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
     resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
@@ -215,15 +199,9 @@ async def test_delete_group_budget_as_non_member_returns_404(client):
     headers = _get_auth_header(signup_resp)
     other_headers, _ = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    instance_resp = await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
     resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
@@ -241,20 +219,9 @@ async def test_delete_group_budget_with_read_permission_returns_403(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = base_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
     instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
@@ -279,20 +246,9 @@ async def test_delete_group_budget_with_write_permission_returns_403(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = base_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
     instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
@@ -317,20 +273,9 @@ async def test_delete_group_budget_with_admin_permission(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = base_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
     instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
@@ -356,30 +301,13 @@ async def test_delete_group_budget_as_admin_of_different_group_returns_404(clien
     other_headers, _ = await _create_second_user(client)
 
     # Other user creates their own group (so they're an admin of group B)
-    other_group_id = await _create_group(client, other_headers)
-    other_group_cat_id = await _create_category(
-        client,
-        other_headers,
-        name="Other Group Cat",
-        group_id=other_group_id,
-    )
-    await _create_base_budget(
-        client,
-        other_headers,
-        group_id=other_group_id,
-        category_ids=[other_group_cat_id],
-    )
+    other_group_id = await create_group(client, other_headers)
+    await create_group_base_budget(client, other_headers, other_group_id, category_name="Other Group Cat")
 
     # Original user creates group A and an instance the cross-admin shouldn't be able to delete
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    instance_resp = await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
     resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)

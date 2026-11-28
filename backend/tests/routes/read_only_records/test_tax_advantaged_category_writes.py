@@ -8,6 +8,7 @@ import pytest
 
 from tests.routes.read_only_records._helpers import _sign_up_holding_usd
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, refuse_other_currencies
+from tests.routes.support.group_helpers import create_group, seed_group_tax_advantaged_category
 
 _LIMIT = {"year": 2026, "contribution_limit": 700_000}
 
@@ -31,9 +32,9 @@ async def _limits(client, headers, category_id: str) -> list[tuple[int, int]]:
 async def test_list_says_why_only_a_personal_category_in_another_currency_is_read_only(client):
     """A group's US category and a Canadian one can change"""
     headers = await _sign_up_holding_usd(client)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
+    group_id = await create_group(client, headers)
     await _new_category(client, headers)
-    await _new_category(client, headers, "Joint 529", group_id=group_id)
+    await seed_group_tax_advantaged_category(client, headers, group_id, name="Joint 529", currency="USD")
     await _new_category(client, headers, "TFSA", currency="CAD")
     refuse_other_currencies()
 

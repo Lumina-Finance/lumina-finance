@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from app.allowance_hook import AllowanceKind
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
@@ -29,8 +30,8 @@ async def test_list_transactions_gives_the_reason_for_an_amount_left_unconverted
     await _seed_usd_currency()
     headers, cad_account_id, category_id = await _setup_user_with_deps(client)
     usd_account_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
-    group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-    group_account_id = (await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group.json()["id"])).json()["id"]
+    group_id = await create_group(client, headers)
+    group_account_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
     for account_id, currency in ((cad_account_id, "CAD"), (usd_account_id, "USD"), (group_account_id, "USD")):
         await _create_transaction(client, headers, account_id, category_id, amount=-10_00, currency=currency, dt="2026-03-15")
     install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})

@@ -11,11 +11,11 @@ from tests.routes.base_budgets._helpers import (
     _create_base_budget,
     _create_budget_instance,
     _create_category,
-    _create_group,
     _create_second_user,
     _get_system_category_id,
 )
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_category, seed_group_member
 
 # --- PATCH /base-budgets/{base_budget_id} ---
 
@@ -336,8 +336,8 @@ async def test_update_personal_base_budget_with_group_category_returns_422(clien
 
     create_resp = await _create_base_budget(client, headers)
     base_budget_id = create_resp.json()["id"]
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
+    group_id = await create_group(client, headers)
+    group_cat_id = await seed_group_category(client, headers, group_id, name="Shared")
 
     resp = await client.patch(
         f"/base-budgets/{base_budget_id}",
@@ -351,24 +351,16 @@ async def test_update_personal_base_budget_with_group_category_returns_422(clien
 async def test_update_group_base_budget_with_personal_category_returns_422(client):
     """PATCH cannot smuggle a personal category onto a group base budget
 
-    The same scope rule that blocks creation must apply to updates — otherwise
-    a client could create the base budget cleanly and then PATCH in a personal
+    The same scope rule that applies at creation must apply to updates — otherwise
+    a client could hold a clean group base budget and then PATCH in a personal
     category, breaking the group-wide reconciliation
     """
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
+    group_id = await create_group(client, headers)
     personal_cat_id = await _create_category(client, headers, name="Personal Groceries")
-
-    create_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = create_resp.json()["id"]
+    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget", category_name="Test Groceries")
 
     resp = await client.patch(
         f"/base-budgets/{base_budget_id}",
@@ -377,6 +369,25 @@ async def test_update_group_base_budget_with_personal_category_returns_422(clien
     )
 
     assert resp.status_code == 422
+
+
+async def test_update_group_base_budget_with_system_category(client):
+    """PATCH can replace a group base budget's tracked categories with a system category."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    system_cat_id = await _get_system_category_id(client, headers)
+
+    resp = await client.patch(
+        f"/base-budgets/{base_budget_id}",
+        json={"category_ids": [system_cat_id]},
+        headers=headers,
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["category_ids"] == [system_cat_id]
 
 
 async def test_update_base_budget_empty_name_returns_422(client):
@@ -498,15 +509,8 @@ async def test_update_group_base_budget_as_admin(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    create_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = create_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
 
     resp = await client.patch(
         f"/base-budgets/{base_budget_id}",
@@ -524,20 +528,9 @@ async def test_update_group_base_budget_as_non_admin_without_permission_returns_
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    create_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = create_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
 
     resp = await client.patch(
         f"/base-budgets/{base_budget_id}",
@@ -555,20 +548,9 @@ async def test_update_group_base_budget_with_write_permission_returns_403(client
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    create_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = create_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
 
     await client.post(
         f"/base-budgets/{base_budget_id}/permissions",
@@ -592,20 +574,9 @@ async def test_update_group_base_budget_with_read_permission_returns_403(client)
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    create_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = create_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
 
     await client.post(
         f"/base-budgets/{base_budget_id}/permissions",

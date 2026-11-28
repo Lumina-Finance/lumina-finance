@@ -3,13 +3,13 @@
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
     _create_category,
-    _create_group,
     _create_second_user,
     _create_transaction,
     _get_budget_utilization_entry,
     _grant_account_permission,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category, seed_group_member
 
 # --- GET /base-budgets/{id}/utilizations — metadata and edge cases ---
 
@@ -97,26 +97,21 @@ async def test_get_budget_utilization_includes_transactions_created_by_other_gro
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, admin_headers)
-    account_resp = await _create_account(client, admin_headers, group_id=group_id, name="Joint")
-    account_id = account_resp.json()["id"]
+    group_id = await create_group(client, admin_headers)
+    account_id = await seed_group_account(client, admin_headers, group_id, name="Joint")
     # Group-scoped category so both admin and member can reference it
-    groceries = await _create_category(client, admin_headers, group_id=group_id)
+    groceries = await seed_group_category(client, admin_headers, group_id)
 
     base_id, budget_id = await _create_base_with_instance(
         client,
         admin_headers,
         category_ids=[groceries],
-        base_overrides={"group_id": group_id},
+        group_id=group_id,
     )
 
     # Add a second member with WRITE on the account so they can post a txn
     member_headers, member_user_id = await _create_second_user(client)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, member_user_id)
     await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
 
     # Admin posts one txn, member posts another — both should be counted

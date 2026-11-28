@@ -6,8 +6,8 @@ from sqlalchemy import text
 
 from app.models.account_import_source import AccountImportSource
 from tests.conftest import TestSession
-from tests.routes.groups.test_transactions import _grant_account_permission, _setup_group_with_shared_account
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
 from tests.routes.transactions._helpers import _create_account, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _csv_batch, _firefly_batch, _import_run
 

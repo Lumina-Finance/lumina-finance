@@ -40,6 +40,7 @@ from tests.routes.support.bank_sync_helpers import (
     _commit_listed_connection,
     _link,
     _new_account,
+    _new_group_account,
     _sign_up,
 )
 from tests.routes.support.link_helpers import _NOW, _linkable
@@ -501,9 +502,7 @@ async def test_link_through_a_provider_turned_off_or_removed_is_refused(client, 
 async def test_link_of_a_group_account_is_refused_to_its_admin(client):
     """A group account isn't the user's own, so even the group's admin can't link it"""
     headers, user_id = await _sign_up(client)
-    group = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    assert group.status_code == 201, group.text
-    account_id = await _new_account(client, headers, "Joint", group_id=group.json()["id"])
+    account_id = await _new_group_account(client, headers)
     connection = await _commit_listed_connection(user_id)
 
     refused = await _link(client, headers, account_id, connection.id)

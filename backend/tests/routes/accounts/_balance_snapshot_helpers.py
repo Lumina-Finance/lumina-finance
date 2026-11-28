@@ -75,12 +75,6 @@ async def _create_second_user(client):
     return _get_auth_header(resp), resp.json()["user"]["id"]
 
 
-async def _create_group(client, headers):
-    """Create a group and return its id"""
-    resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    return resp.json()["id"]
-
-
 async def _grant_account_permission(client, admin_headers, account_id, user_id, level):
     """Grant a user a permission level on a group account"""
     return await client.post(

@@ -9,7 +9,7 @@ from app.models.account_import_layout import AccountImportLayout
 from app.schemas.import_run import MAX_CSV_LAYOUT_COLUMNS, MAX_CSV_LAYOUT_HEADER_LENGTH, MAX_CSV_LAYOUT_LINE
 from app.services.importers.shared import run_commit as run_commit_module
 from tests.conftest import TestSession
-from tests.routes.groups.test_transactions import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
 from tests.routes.transactions._helpers import _create_account, _get_system_category_id, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _csv_batch, _open_run, _stage_batch
 

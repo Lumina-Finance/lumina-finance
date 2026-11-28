@@ -20,10 +20,10 @@ from tests.conftest import ScopedSession, TestSession, scoped_engine
 from tests.routes.base_budgets._helpers import (
     _create_base_budget,
     _create_category,
-    _create_group,
     _create_second_user,
 )
 from tests.routes.support import SIGNUP_PAYLOAD, _create_user, _get_auth_header, sign_up_confirmed
+from tests.routes.support.group_helpers import create_group, seed_group_category
 from tests.routes.transactions._helpers import _get_system_category_id
 from tests.routes.transactions._import_helpers import _chequing_mapping, _commit_run, _firefly_row, _open_staged_run
 
@@ -644,8 +644,8 @@ async def test_firefly_budget_import_conceals_forbidden_categories_without_write
     owner_id = uuid.UUID((await client.get("/test/me", headers=headers)).json()["id"])
     other_headers, _ = await _create_second_user(client)
     other_personal_id = await _create_category(client, other_headers, name="Other personal")
-    group_id = await _create_group(client, headers, name="Visible group")
-    group_category_id = await _create_category(client, headers, name="Visible group category", group_id=group_id)
+    group_id = await create_group(client, headers, name="Visible group")
+    group_category_id = await seed_group_category(client, headers, group_id, name="Visible group category")
     forbidden = [
         ("00000000-0000-0000-0000-000000000000", "Category not found"),
         (other_personal_id, "Category not found"),

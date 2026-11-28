@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
 from tests.routes.transactions._helpers import (
     _create_account,
-    _create_category,
     _create_tag,
     _create_transaction,
     _setup_user_with_deps,
@@ -75,9 +75,9 @@ async def test_bulk_delete_is_all_or_nothing_when_a_selected_row_refuses(client,
             name_prefix="Other",
         )
     if failure == "group":
-        group = (await client.post("/groups", headers=second_headers, json={"name": "Household"})).json()["id"]
-        second_account = (await _create_account(client, second_headers, name="Shared", group_id=group)).json()["id"]
-        second_category = (await _create_category(client, second_headers, name="Shared food", group_id=group)).json()["id"]
+        group = await create_group(client, second_headers)
+        second_account = await seed_group_account(client, second_headers, group, name="Shared")
+        second_category = await seed_group_category(client, second_headers, group, name="Shared food")
     if failure == "archived":
         second_account = (await _create_account(client, headers, name="Old Chequing")).json()["id"]
     second = (await _create_transaction(client, second_headers, second_account, second_category)).json()["id"]

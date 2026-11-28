@@ -1,10 +1,6 @@
-from tests.routes.merchants._helpers import (
-    _create_category,
-    _create_merchant,
-    _get_system_category_id,
-    _setup_group_with_member,
-)
+from tests.routes.merchants._helpers import _create_merchant, _get_system_category_id
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
+from tests.routes.support.group_helpers import seed_group_account, seed_group_category, seed_group_merchant, setup_group_with_member
 
 # --- POST /merchants/{merchant_id}/merge ---
 
@@ -123,26 +119,11 @@ async def test_merge_merchant_rejects_same_merchant_replacement(client):
 
 async def test_merge_group_merchant_reassigns_transactions_as_admin(client):
     """Group admin can merge a group merchant into another group merchant."""
-    admin_headers, _, _, group_id = await _setup_group_with_member(client)
-    category_resp = await _create_category(client, admin_headers, name="Group Groceries", group_id=group_id)
-    category_id = category_resp.json()["id"]
-    source_resp = await _create_merchant(client, admin_headers, name="Old Shared Store", group_id=group_id)
-    source_id = source_resp.json()["id"]
-    replacement_resp = await _create_merchant(client, admin_headers, name="New Shared Store", group_id=group_id)
-    replacement_id = replacement_resp.json()["id"]
-
-    account_resp = await client.post(
-        "/accounts",
-        json={
-            "account_kind": "asset",
-            "account_type": "checking",
-            "name": "Joint Chequing",
-            "currency": "CAD",
-            "group_id": group_id,
-        },
-        headers=admin_headers,
-    )
-    account_id = account_resp.json()["id"]
+    admin_headers, _, _, group_id = await setup_group_with_member(client)
+    category_id = await seed_group_category(client, admin_headers, group_id, name="Group Groceries")
+    source_id = await seed_group_merchant(client, admin_headers, group_id, "Old Shared Store")
+    replacement_id = await seed_group_merchant(client, admin_headers, group_id, "New Shared Store")
+    account_id = await seed_group_account(client, admin_headers, group_id)
     await client.post(
         "/transactions",
         json={
@@ -173,9 +154,8 @@ async def test_merge_group_merchant_reassigns_transactions_as_admin(client):
 
 async def test_merge_group_merchant_rejects_personal_replacement(client):
     """Group merchants cannot merge into an admin's personal merchant."""
-    admin_headers, _, _, group_id = await _setup_group_with_member(client)
-    source_resp = await _create_merchant(client, admin_headers, name="Shared Store", group_id=group_id)
-    source_id = source_resp.json()["id"]
+    admin_headers, _, _, group_id = await setup_group_with_member(client)
+    source_id = await seed_group_merchant(client, admin_headers, group_id, "Shared Store")
     replacement_resp = await _create_merchant(client, admin_headers, name="Personal Store")
     replacement_id = replacement_resp.json()["id"]
 
@@ -191,11 +171,9 @@ async def test_merge_group_merchant_rejects_personal_replacement(client):
 
 async def test_merge_group_merchant_as_non_admin_returns_403(client):
     """Non-admin members cannot merge-delete group merchants."""
-    admin_headers, member_headers, _, group_id = await _setup_group_with_member(client)
-    source_resp = await _create_merchant(client, admin_headers, name="Shared Store", group_id=group_id)
-    source_id = source_resp.json()["id"]
-    replacement_resp = await _create_merchant(client, admin_headers, name="Shared Shop", group_id=group_id)
-    replacement_id = replacement_resp.json()["id"]
+    admin_headers, member_headers, _, group_id = await setup_group_with_member(client)
+    source_id = await seed_group_merchant(client, admin_headers, group_id, "Shared Store")
+    replacement_id = await seed_group_merchant(client, admin_headers, group_id, "Shared Shop")
 
     resp = await client.post(
         f"/merchants/{source_id}/merge",

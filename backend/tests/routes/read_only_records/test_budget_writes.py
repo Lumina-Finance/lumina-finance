@@ -16,6 +16,7 @@ from tests.conftest import TestSession
 from tests.routes.base_budgets._helpers import _create_base_budget, _create_budget_instance, _create_category
 from tests.routes.read_only_records._helpers import _sign_up_holding_usd
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, refuse_other_currencies
+from tests.routes.support.group_helpers import create_group, seed_group_base_budget, seed_group_category
 
 ROUTER = importlib.import_module("app.routes.base_budgets.router")
 
@@ -36,15 +37,11 @@ def _freeze(freeze_now, moment: datetime) -> None:
 
 
 async def _new_budget(client, headers, name: str = "Travel", currency: str = "USD", recurs: bool = True, **fields) -> str:
-    """Create a monthly $1,000 budget from 1 April, recurring and in US dollars unless told otherwise, and return its id
-
-    A group's budget tracks a category of the group's own
-    """
-    scope = {"group_id": fields["group_id"]} if "group_id" in fields else {}
+    """Create a monthly $1,000 budget from 1 April, recurring and in US dollars unless told otherwise, and return its id"""
     created = await _create_base_budget(
         client,
         headers,
-        category_ids=[await _create_category(client, headers, name=f"{name} spending", **scope)],
+        category_ids=[await _create_category(client, headers, name=f"{name} spending")],
         name=name,
         currency=currency,
         recurs=recurs,
@@ -79,9 +76,19 @@ async def _remove_periods(client, headers, *period_starts: str) -> None:
 async def test_list_says_why_only_a_personal_budget_in_another_currency_is_read_only(client):
     """A group's US budget and a Canadian one can change"""
     headers = await _sign_up_holding_usd(client)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
+    group_id = await create_group(client, headers)
     await _new_budget(client, headers)
-    await _new_budget(client, headers, "Joint", group_id=group_id)
+    await seed_group_base_budget(
+        client,
+        headers,
+        group_id,
+        [await seed_group_category(client, headers, group_id, name="Joint spending")],
+        name="Joint",
+        currency="USD",
+        recurs=True,
+        period_start=date(2026, 4, 1),
+        overall_limit=100_000,
+    )
     await _new_budget(client, headers, "Groceries", currency="CAD")
     refuse_other_currencies()
 
@@ -89,6 +96,8 @@ async def test_list_says_why_only_a_personal_budget_in_another_currency_is_read_
 
     assert listed.status_code == 200, listed.text
     assert {row["name"]: row["read_only_reason"] for row in listed.json()} == {"Travel": ALLOWANCE_REASON, "Joint": None, "Groceries": None}
+    # The seeded group budget is counted to the frozen 4 May like the others, so each has an April and a May period
+    assert await _periods() == [("2026-04-01", 100_000)] * 3 + [("2026-05-01", 100_000)] * 3
 
 
 async def test_edit_read_only_budget_is_refused_and_changes_nothing(client):

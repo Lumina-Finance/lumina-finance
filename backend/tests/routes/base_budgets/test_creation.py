@@ -11,11 +11,11 @@ from tests.routes.base_budgets._helpers import (
     NONEXISTENT_ID,
     _create_base_budget,
     _create_category,
-    _create_group,
     _create_second_user,
     _get_system_category_id,
 )
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_category
 
 # --- POST /base-budgets ---
 
@@ -555,128 +555,6 @@ async def test_create_base_budget_unauthenticated_returns_401(client):
     assert resp.status_code == 401
 
 
-async def test_create_group_base_budget_as_admin(client):
-    """Admin can create a base budget for a group."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
-
-    resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 201
-    data = resp.json()
-    assert data["group_id"] == group_id
-    assert data["owner_id"] is None
-
-
-async def test_create_group_base_budget_as_non_admin_returns_403(client):
-    """Non-admin member cannot create a base budget for a group."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
-
-    resp = await _create_base_budget(
-        client,
-        other_headers,
-        group_id=group_id,
-        category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 403
-
-
-async def test_create_group_base_budget_non_member_returns_404(client):
-    """Non-member of the group cannot create a base budget for it."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await _create_group(client, headers)
-    other_cat_id = await _create_category(client, other_headers, name="Other Cat")
-
-    resp = await _create_base_budget(
-        client,
-        other_headers,
-        group_id=group_id,
-        category_ids=[other_cat_id],
-    )
-
-    assert resp.status_code == 404
-
-
-async def test_create_group_base_budget_nonexistent_group_returns_404(client):
-    """Non-existent group_id is indistinguishable from 'not a member' — returns 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    cat_id = await _create_category(client, headers)
-
-    resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=NONEXISTENT_ID,
-        category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 404
-
-
-async def test_create_group_base_budget_with_personal_category_returns_422(client):
-    """A group base budget cannot track a personal category — scopes must match
-
-    If a group base budget tracked a personal category, only the creator could see
-    and post to it; other group members would see a tracked-category UUID they don't
-    own and their own transactions wouldn't reconcile against the group totals
-    """
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    personal_cat_id = await _create_category(client, headers, name="Test Groceries")
-
-    resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[personal_cat_id],
-    )
-
-    assert resp.status_code == 422
-
-
-async def test_create_group_base_budget_with_system_category(client):
-    """Group base budget can track a system category."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    cat_id = await _get_system_category_id(client, headers)
-
-    resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 201
-    assert resp.json()["category_ids"] == [cat_id]
-
-
 async def test_create_personal_base_budget_with_group_category_returns_422(client):
     """A personal base budget cannot track a group category — symmetry of the group rule
 
@@ -687,8 +565,8 @@ async def test_create_personal_base_budget_with_group_category_returns_422(clien
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
+    group_id = await create_group(client, headers)
+    group_cat_id = await seed_group_category(client, headers, group_id, name="Test Groceries")
 
     resp = await _create_base_budget(client, headers, category_ids=[group_cat_id])
 

@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.group import UnavailableGroupId
 from app.schemas.import_run import MAX_IMPORT_MAPPINGS, MAX_IMPORT_TAG_NAME_LENGTH
 from app.schemas.names import TrimmedName
 
@@ -29,10 +30,10 @@ class TagResponse(BaseModel):
 
 
 class CreateTagRequest(BaseModel):
-    """Create a new tag. Personal by default, or group-scoped if group_id is provided."""
+    """Create a new personal tag. A group is refused until groups are served."""
 
     name: str = Field(min_length=1, max_length=64)
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
 
 
 class UpdateTagRequest(BaseModel):

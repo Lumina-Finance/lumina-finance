@@ -4,7 +4,6 @@ import {
   asUser,
   countLedgerTransactions,
   createAccount,
-  createGroup,
   daysFromTodayInTestTimezone,
   findReferenceId,
   signUpUser,
@@ -397,7 +396,6 @@ test('records money in from Savings as one transfer that names Savings, kept as 
     { posted: daysFromTodayInTestTimezone(-2), amount: '500.00', description: 'TFR FROM SAVINGS' },
     HARBOUR,
   ])
-  await createAccount(request, user, { name: 'Household', groupId: await createGroup(request, user, 'Family') })
   await openPage(page, '/transactions')
 
   const dialog = await openReview(page, 'TFR FROM SAVINGS')
@@ -414,10 +412,7 @@ test('records money in from Savings as one transfer that names Savings, kept as 
   // The bank recorded one side only, so recording the other is left to Savings' own bank
   await expect(dialog.getByRole('checkbox', { name: /Record in both accounts/ })).toHaveCount(0)
 
-  // A bank item's transfer names one of the user's own accounts, and a group account isn't one
   await counterparty.click()
-  await expect(dialog.getByRole('option', { name: 'Savings' })).toBeVisible()
-  await expect(dialog.getByRole('option', { name: 'Household' })).toHaveCount(0)
   await dialog.getByRole('option', { name: 'Savings' }).click()
   await chooseFromDropdown(dialog, 'Merchant', 'Unknown')
   const id = await addToLedger(page, dialog)

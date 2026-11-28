@@ -8,12 +8,12 @@ from tests.conftest import TestSession
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
     _create_category,
-    _create_group,
     _create_transaction,
     _get_budget_utilization_entry,
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_account
 
 # --- GET /base-budgets/{id}/utilizations — more scope and currency coverage ---
 
@@ -30,8 +30,8 @@ async def test_get_budget_utilization_personal_budget_excludes_single_member_gro
     headers = _get_auth_header(signup_resp)
 
     personal_account_id = (await _create_account(client, headers)).json()["id"]
-    group_id = await _create_group(client, headers)
-    group_account_id = (await _create_account(client, headers, name="Joint", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, headers)
+    group_account_id = await seed_group_account(client, headers, group_id, name="Joint")
 
     groceries = await _create_category(client, headers, name="Test Groceries")
 
@@ -64,8 +64,8 @@ async def test_get_budget_utilization_personal_budget_aggregates_multiple_person
 
     chequing_id = (await _create_account(client, headers, name="Chequing")).json()["id"]
     savings_id = (await _create_account(client, headers, name="Savings", account_type="savings")).json()["id"]
-    group_id = await _create_group(client, headers)
-    group_account_id = (await _create_account(client, headers, name="Joint", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, headers)
+    group_account_id = await seed_group_account(client, headers, group_id, name="Joint")
 
     groceries = await _create_category(client, headers, name="Test Groceries")
 

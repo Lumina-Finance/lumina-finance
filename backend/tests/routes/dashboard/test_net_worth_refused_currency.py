@@ -16,6 +16,7 @@ from tests.conftest import TestSession
 from tests.routes.dashboard._helpers import _FixedClock
 from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, seed_usd_currency
+from tests.routes.support.group_helpers import create_group, seed_group_account
 
 _RATE = Decimal("1.5")
 _TODAY = date(2026, 3, 20)
@@ -72,9 +73,9 @@ async def test_dashboard_net_worth_leaves_out_accounts_in_another_currency_the_c
     if has_personal_usd:
         balances[(await _create_account(client, headers, name="USD Cash", currency="USD")).json()["id"]] = 200_00
     if has_group_usd:
-        group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-        shared = await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group.json()["id"])
-        balances[shared.json()["id"]] = 50_00
+        group_id = await create_group(client, headers)
+        shared_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
+        balances[shared_id] = 50_00
     async with TestSession() as session:
         session.add_all(
             AccountBalanceSnapshot(account_id=UUID(account_id), dt=_TODAY, balance=balance) for account_id, balance in balances.items()

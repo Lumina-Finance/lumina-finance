@@ -1,8 +1,6 @@
-from tests.routes.categories._helpers import (
-    _create_category,
-    _setup_group_with_member,
-)
+from tests.routes.categories._helpers import _create_category
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
+from tests.routes.support.group_helpers import seed_group_category, setup_group_with_member
 
 # --- POST /categories/{category_id}/merge ---
 
@@ -123,9 +121,8 @@ async def test_merge_category_rejects_different_kind_replacement(client):
 
 async def test_merge_group_category_rejects_personal_replacement(client):
     """Group categories cannot merge into an admin's personal category."""
-    admin_headers, _, _, group_id = await _setup_group_with_member(client)
-    source_resp = await _create_category(client, admin_headers, name="Shared Food", group_id=group_id)
-    source_id = source_resp.json()["id"]
+    admin_headers, _, _, group_id = await setup_group_with_member(client)
+    source_id = await seed_group_category(client, admin_headers, group_id, name="Shared Food")
     replacement_resp = await _create_category(client, admin_headers, name="Personal Food")
     replacement_id = replacement_resp.json()["id"]
 
@@ -141,11 +138,9 @@ async def test_merge_group_category_rejects_personal_replacement(client):
 
 async def test_merge_group_category_as_non_admin_returns_403(client):
     """Non-admin members cannot merge-delete group categories."""
-    admin_headers, member_headers, _, group_id = await _setup_group_with_member(client)
-    source_resp = await _create_category(client, admin_headers, name="Shared Food", group_id=group_id)
-    source_id = source_resp.json()["id"]
-    replacement_resp = await _create_category(client, admin_headers, name="Shared Dining", group_id=group_id)
-    replacement_id = replacement_resp.json()["id"]
+    admin_headers, member_headers, _, group_id = await setup_group_with_member(client)
+    source_id = await seed_group_category(client, admin_headers, group_id, name="Shared Food")
+    replacement_id = await seed_group_category(client, admin_headers, group_id, name="Shared Dining")
 
     resp = await client.post(
         f"/categories/{source_id}/merge",

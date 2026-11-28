@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-import { asUser, createAccount, createGroup, createInstitution, formatDateLabel, formatToday, signUpUser, todayInTestTimezone } from '../support/api'
+import { asUser, createAccount, createInstitution, formatDateLabel, formatToday, signUpUser, todayInTestTimezone } from '../support/api'
 import { chooseFromDropdown, fact, logInViaApi, openModal, openPage, typeDate } from '../support/app'
 import {
   addBridgeBankAccount,
@@ -1165,15 +1165,13 @@ function identityCard(page: Page): Locator {
   return page.locator('section').filter({ has: page.getByRole('button', { name: 'Edit account', exact: true }) })
 }
 
-// One user with a linked account, a plain one and a group's serves the identity card's institution. The
+// One user with a linked account and a plain one serves the identity card's institution. The
 // held read comes first and is let go before the next step. The institution the user gives the linked
 // account changes it, so that comes last
-test("names the institution on the identity card for a linked, an unlinked and an unread account", NEEDS_BANK_SYNC, async ({ page, request }) => {
+test("names the institution on the identity card for a linked and an unlinked account", NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
-  const groupId = await createGroup(request, user, 'Household')
   const everyday = await createAccount(request, user, { name: 'Everyday' })
   const plain = await createAccount(request, user, { name: 'Plain' })
-  const shared = await createAccount(request, user, { name: 'Shared bills', groupId })
   await linkToSampleBankAccount(request, user, { accountId: everyday.id, bankAccountName: SAMPLE_CHEQUING })
   await logInViaApi(page, user)
   const card = identityCard(page)
@@ -1201,14 +1199,11 @@ test("names the institution on the identity card for a linked, an unlinked and a
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
-  // An account of the user's own shows the message once its bank link is read and found to be none. A
-  // group account shows the message straight away, since the page never reads a group account's link
-  await test.step("says an account with no institution and no bank link has none, whether it's the user's own or a group's", async () => {
-    for (const account of [plain, shared]) {
-      await openPage(page, `/accounts/${account.id}`)
-      await expect(card.getByRole('heading', { name: account.name, exact: true })).toBeVisible()
-      await expect(card.getByText('No institution', { exact: true })).toBeVisible()
-    }
+  // An account shows the message once its bank link is read and found to be none
+  await test.step('says an account with no institution and no bank link has none', async () => {
+    await openPage(page, `/accounts/${plain.id}`)
+    await expect(card.getByRole('heading', { name: plain.name, exact: true })).toBeVisible()
+    await expect(card.getByText('No institution', { exact: true })).toBeVisible()
   })
 
   // The identity card names the account's own institution, so the bank's shows there only where the

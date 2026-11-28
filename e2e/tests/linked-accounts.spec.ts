@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   asUser,
   createAccount,
-  createGroup,
   createTransaction,
   daysFromTodayInTestTimezone,
   formatToday,
@@ -588,14 +587,11 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
   })
 })
 
-// The link is read only for the user's own personal accounts, so archiving one in a group never waits on
-// it. One user with four accounts serves the four reads of the link, each answered or held as its step
+// One user with three accounts serves the three reads of the link, each answered or held as its step
 // needs. Every step opens its own account's page and lifts its answers before the next
-test('decides Archive from how an account’s link reads, across four kinds of account', NEEDS_BANK_SYNC, async ({ page, request }) => {
+test('decides Archive from how an account’s link reads, across three kinds of account', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
-  const groupId = await createGroup(request, user, 'Household')
   const linked = await createAccount(request, user, { name: 'Everyday' })
-  const shared = await createAccount(request, user, { name: 'Shared', groupId })
   const failing = await createAccount(request, user, { name: 'Failing' })
   const archivedAccount = await createAccount(request, user, { name: 'Archived' })
   await linkToSampleBankAccount(request, user, { accountId: linked.id, bankAccountName: SAMPLE_CHEQUING })
@@ -627,15 +623,6 @@ test('decides Archive from how an account’s link reads, across four kinds of a
     await expect(archive).toHaveAccessibleDescription(ARCHIVE_LINKED_REASON)
     await expect(archiveInstead).toHaveAccessibleDescription(ARCHIVE_LINKED_REASON)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
-  })
-
-  await test.step('offers Archive on a group account, whose link is never read', async () => {
-    await openPage(page, `/accounts/${shared.id}`)
-    const dialog = await openEditAccount(page)
-    await dialog.getByRole('button', { name: 'Delete account', exact: true }).click()
-
-    await expect(dialog.getByRole('switch', { name: /^Archive account/ })).toBeEnabled()
-    await expect(dialog.getByRole('button', { name: 'Archive instead', exact: true })).toBeEnabled()
   })
 
   // The server refuses to archive a linked account with its reason, so a link that can't be read leaves it to
