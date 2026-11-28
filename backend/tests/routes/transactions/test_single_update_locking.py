@@ -43,13 +43,25 @@ async def _run_serialized_patches(client, headers, transaction_id, first_fields,
     requests = []
     try:
         async with asyncio.timeout(10):
-            requests.append(asyncio.create_task(client.patch(
-                f"/transactions/{transaction_id}", json=first_fields, headers=headers,
-            )))
+            requests.append(
+                asyncio.create_task(
+                    client.patch(
+                        f"/transactions/{transaction_id}",
+                        json=first_fields,
+                        headers=headers,
+                    )
+                )
+            )
             await first_locked.wait()
-            requests.append(asyncio.create_task(client.patch(
-                f"/transactions/{transaction_id}", json=second_fields, headers=headers,
-            )))
+            requests.append(
+                asyncio.create_task(
+                    client.patch(
+                        f"/transactions/{transaction_id}",
+                        json=second_fields,
+                        headers=headers,
+                    )
+                )
+            )
             await second_entered.wait()
             await _wait_until_blocked(pids[0], pids[1])
             release_first.set()
@@ -86,9 +98,13 @@ async def _patch_after_holder_change(client, headers, transaction_id, fields, mo
         holder_pid = await holder.scalar(text("SELECT pg_backend_pid()"))
         try:
             async with asyncio.timeout(10):
-                request = asyncio.create_task(client.patch(
-                    f"/transactions/{transaction_id}", json=fields, headers=headers,
-                ))
+                request = asyncio.create_task(
+                    client.patch(
+                        f"/transactions/{transaction_id}",
+                        json=fields,
+                        headers=headers,
+                    )
+                )
                 await waiting.wait()
                 await _wait_until_blocked(holder_pid, waiting_pid)
                 await change(holder)
@@ -108,14 +124,20 @@ async def test_concurrent_transfer_edits_validate_the_final_pair(client, monkeyp
     account_x = (await _create_account(client, headers, name="Cash")).json()["id"]
     transfer_category = await _get_system_category_id(client, headers, "Transfer")
     created = await _create_transaction(
-        client, headers, account_a, transfer_category,
-        counterparty_account_id=account_x, counterparty_account_scope="tracked",
+        client,
+        headers,
+        account_a,
+        transfer_category,
+        counterparty_account_id=account_x,
+        counterparty_account_scope="tracked",
     )
     assert created.status_code == 201
     transaction_id = created.json()["id"]
 
     moved, changed_counterparty = await _run_serialized_patches(
-        client, headers, transaction_id,
+        client,
+        headers,
+        transaction_id,
         {"account_id": account_b},
         {"counterparty_account_id": account_b},
         monkeypatch,
@@ -134,7 +156,12 @@ async def test_disjoint_edits_both_survive_after_the_second_waits(client, monkey
     transaction_id = (await _create_transaction(client, headers, account_id, category_id)).json()["id"]
 
     amount, notes = await _run_serialized_patches(
-        client, headers, transaction_id, {"amount": -7000}, {"notes": "after amount"}, monkeypatch,
+        client,
+        headers,
+        transaction_id,
+        {"amount": -7000},
+        {"notes": "after amount"},
+        monkeypatch,
     )
 
     assert amount.status_code == notes.status_code == 200
@@ -151,7 +178,12 @@ async def test_concurrent_account_moves_rebuild_from_the_latest_account(client, 
     transaction_id = (await _create_transaction(client, headers, account_a, category_id)).json()["id"]
 
     first, second = await _run_serialized_patches(
-        client, headers, transaction_id, {"account_id": account_b}, {"account_id": account_c}, monkeypatch,
+        client,
+        headers,
+        transaction_id,
+        {"account_id": account_b},
+        {"account_id": account_c},
+        monkeypatch,
     )
 
     assert first.status_code == second.status_code == 200
@@ -198,13 +230,24 @@ async def test_delete_after_account_move_rebuilds_the_latest_account(client, mon
     requests = []
     try:
         async with asyncio.timeout(10):
-            requests.append(asyncio.create_task(client.patch(
-                f"/transactions/{transaction_id}", json={"account_id": account_b}, headers=headers,
-            )))
+            requests.append(
+                asyncio.create_task(
+                    client.patch(
+                        f"/transactions/{transaction_id}",
+                        json={"account_id": account_b},
+                        headers=headers,
+                    )
+                )
+            )
             await move_ready.wait()
-            requests.append(asyncio.create_task(client.delete(
-                f"/transactions/{transaction_id}", headers=headers,
-            )))
+            requests.append(
+                asyncio.create_task(
+                    client.delete(
+                        f"/transactions/{transaction_id}",
+                        headers=headers,
+                    )
+                )
+            )
             await delete_entered.wait()
             await _wait_until_blocked(move_pid, delete_pid)
             release_move.set()
@@ -224,8 +267,7 @@ async def test_delete_after_account_move_rebuilds_the_latest_account(client, mon
     assert deleted.status_code == 204, deleted.text
     assert (await client.get(f"/transactions/{transaction_id}", headers=headers)).status_code == 404
     balances = [
-        (await client.get(f"/accounts/{account_id}", headers=headers)).json()["current_balance"]
-        for account_id in (account_a, account_b)
+        (await client.get(f"/accounts/{account_id}", headers=headers)).json()["current_balance"] for account_id in (account_a, account_b)
     ]
     assert balances == [0, 0]
 
@@ -239,7 +281,12 @@ async def test_row_deleted_while_update_waits_returns_not_found(client, monkeypa
         await holder.execute(text("DELETE FROM transactions WHERE id = :id"), {"id": uuid.UUID(transaction_id)})
 
     response = await _patch_after_holder_change(
-        client, headers, transaction_id, {"notes": "too late"}, monkeypatch, delete_row,
+        client,
+        headers,
+        transaction_id,
+        {"notes": "too late"},
+        monkeypatch,
+        delete_row,
     )
     assert response.status_code == 404
     assert response.json()["detail"] == "Transaction not found"
@@ -248,21 +295,26 @@ async def test_row_deleted_while_update_waits_returns_not_found(client, monkeypa
 @pytest.mark.parametrize("revoked_account", ["source", "destination"])
 async def test_permissions_are_rechecked_after_waiting_for_the_row(client, monkeypatch, revoked_account):
     """Source and destination grants are checked after a queued writer gets the row."""
-    admin, member, member_id, group_id, source_id, category_id, merchant_id = (
-        await _setup_group_with_shared_account(client)
-    )
+    admin, member, member_id, group_id, source_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
     destination_id = (await _create_account(client, admin, name="Group savings", group_id=group_id)).json()["id"]
     grants = {}
     for account_id in (source_id, destination_id):
         granted = await client.post(
             f"/accounts/{account_id}/permissions",
-            json={"user_id": member_id, "level": "write"}, headers=admin,
+            json={"user_id": member_id, "level": "write"},
+            headers=admin,
         )
         assert granted.status_code == 201
         grants[account_id] = granted.json()["id"]
-    transaction_id = (await _create_transaction(
-        client, admin, source_id, category_id, merchant_id=merchant_id,
-    )).json()["id"]
+    transaction_id = (
+        await _create_transaction(
+            client,
+            admin,
+            source_id,
+            category_id,
+            merchant_id=merchant_id,
+        )
+    ).json()["id"]
     revoked_id = source_id if revoked_account == "source" else destination_id
 
     async def revoke(_holder):
@@ -271,7 +323,12 @@ async def test_permissions_are_rechecked_after_waiting_for_the_row(client, monke
 
     fields = {"notes": "after revoke"} if revoked_account == "source" else {"account_id": destination_id}
     response = await _patch_after_holder_change(
-        client, member, transaction_id, fields, monkeypatch, revoke,
+        client,
+        member,
+        transaction_id,
+        fields,
+        monkeypatch,
+        revoke,
     )
     assert response.status_code == 404
     assert (await client.get(f"/transactions/{transaction_id}", headers=admin)).json()["account_id"] == source_id
@@ -291,7 +348,9 @@ async def test_held_row_returns_a_bounded_conflict(client, monkeypatch, action):
         async with asyncio.timeout(5):
             if action == "patch":
                 response = await client.patch(
-                    f"/transactions/{transaction_id}", json={"notes": "blocked"}, headers=headers,
+                    f"/transactions/{transaction_id}",
+                    json={"notes": "blocked"},
+                    headers=headers,
                 )
             else:
                 response = await client.delete(f"/transactions/{transaction_id}", headers=headers)
