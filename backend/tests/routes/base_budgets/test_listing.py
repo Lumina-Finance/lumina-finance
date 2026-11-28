@@ -1,5 +1,3 @@
-
-
 from tests.routes.base_budgets._helpers import (
     _create_base_budget,
     _create_category,
@@ -37,7 +35,9 @@ async def test_list_base_budgets_includes_archived(client):
     base_budget_id = create_resp.json()["id"]
 
     await client.patch(
-        f"/base-budgets/{base_budget_id}", json={"is_archived": True}, headers=headers,
+        f"/base-budgets/{base_budget_id}",
+        json={"is_archived": True},
+        headers=headers,
     )
 
     resp = await client.get("/base-budgets", headers=headers)
@@ -83,7 +83,11 @@ async def test_list_base_budgets_includes_group_base_budgets(client):
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     await _create_base_budget(client, headers, name="Personal Budget")
     await _create_base_budget(
-        client, headers, name="Family Budget", group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        name="Family Budget",
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
 
     resp = await client.get("/base-budgets", headers=headers)
@@ -108,7 +112,11 @@ async def test_list_base_budgets_group_member_without_permission_excluded(client
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     await _create_base_budget(
-        client, headers, name="Family Budget", group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        name="Family Budget",
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
 
     resp = await client.get("/base-budgets", headers=other_headers)
@@ -131,7 +139,11 @@ async def test_list_base_budgets_group_member_with_permission(client):
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, name="Family Budget", group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        name="Family Budget",
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -171,7 +183,11 @@ async def test_list_base_budgets_no_duplicates_for_group_base_budget(client):
     group_id = await _create_group(client, headers)
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     await _create_base_budget(
-        client, headers, name="Family Budget", group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        name="Family Budget",
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
 
     resp = await client.get("/base-budgets", headers=headers)
@@ -189,7 +205,9 @@ async def test_list_base_budgets_excludes_soft_deleted_categories(client):
     cat_keep = await _create_category(client, headers, name="Test Groceries")
     cat_remove = await _create_category(client, headers, name="Test Takeout")
     create_resp = await _create_base_budget(
-        client, headers, category_ids=[cat_keep, cat_remove],
+        client,
+        headers,
+        category_ids=[cat_keep, cat_remove],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -227,7 +245,11 @@ async def test_list_base_budgets_promoted_admin_sees_group_base_budgets(client):
 
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     await _create_base_budget(
-        client, headers, name="Family Budget", group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        name="Family Budget",
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
 
     resp = await client.get("/base-budgets", headers=other_headers)

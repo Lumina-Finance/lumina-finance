@@ -1,6 +1,5 @@
 """Route tests for the account balance snapshot endpoints and lifecycle hooks."""
 
-
 from tests.routes.accounts._balance_snapshot_helpers import (
     NONEXISTENT_ID,
     _create_group,

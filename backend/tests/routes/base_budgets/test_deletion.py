@@ -1,5 +1,3 @@
-
-
 from tests.routes.base_budgets._helpers import (
     NONEXISTENT_ID,
     _create_base_budget,
@@ -59,7 +57,10 @@ async def test_delete_group_base_budget_with_permissions_cascades(client):
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -132,7 +133,10 @@ async def test_delete_group_base_budget_as_admin(client):
     group_id = await _create_group(client, headers)
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -158,7 +162,10 @@ async def test_delete_group_base_budget_as_non_admin_without_permission_returns_
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -181,7 +188,10 @@ async def test_delete_group_base_budget_as_non_member_returns_404(client):
     group_id = await _create_group(client, headers)
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -208,7 +218,10 @@ async def test_delete_group_base_budget_with_read_permission_returns_403(client)
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
@@ -241,7 +254,10 @@ async def test_delete_group_base_budget_with_write_permission_returns_403(client
     )
     group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
     create_resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[group_cat_id],
+        client,
+        headers,
+        group_id=group_id,
+        category_ids=[group_cat_id],
     )
     base_budget_id = create_resp.json()["id"]
 
