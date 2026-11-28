@@ -295,7 +295,8 @@ export function BankReviewBlock({
         </div>
       </div>
       <div className="flex items-center gap-3 px-3 pb-2" style={PAST_THE_RAIL}>
-        <p className="min-w-0 flex-1 text-xs" style={{ color: 'var(--app-text-muted)' }}>
+        {/* As large as the rows' detail lines under it, so it doesn't read as fine print beside them */}
+        <p className="min-w-0 flex-1 text-sm" style={{ color: 'var(--app-text-muted)' }}>
           Imported items stay out of every balance until you add them to your ledger.
         </p>
         {/* Held as a flex item, so a spinner in place of the label can't shift the button off the line a
@@ -314,16 +315,16 @@ export function BankReviewBlock({
                   all is and placed as InfoCallout's action is */}
               <div
                 ref={rulesOfferRef}
-                className="flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-lg py-2 px-3 text-xs sm:flex-nowrap sm:pr-2.5"
+                className="flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-lg py-2 px-3 text-sm sm:flex-nowrap sm:pr-2.5"
                 style={{ background: 'var(--app-warning-soft)', color: 'var(--app-text)' }}
               >
-                {/* Spaced as the backlog notice's icon below is, 8px from the sentence, so the block's two tinted
-                    notices set their icons the same way. A 0.8px drop centres the list's drawing on the capitals
-                    of the sentence's first line, where 1px sat 0.2px low */}
+                {/* Sized and spaced as InfoCallout's icon is, 16px and 8px from the sentence, so the block's tinted
+                    notices read beside the 14px detail lines of the rows under them and set their icons the same
+                    way. A 2px drop centres the icon on the sentence's 20px first line */}
                 <ListOrdered
-                  size={14}
+                  size={16}
                   aria-hidden
-                  className="mt-[0.8px] shrink-0"
+                  className="mt-0.5 shrink-0"
                   style={{ color: 'var(--app-warning-text)' }}
                 />
                 {/* A polite status, so a screen reader hears it arrive */}
@@ -349,21 +350,21 @@ export function BankReviewBlock({
               <p
                 ref={backlogNoticeRef}
                 tabIndex={-1}
-                className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs focus:outline-none"
+                className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm focus:outline-none"
                 style={{ background: 'var(--app-warning-soft)', color: 'var(--app-text)' }}
               >
                 {backlogNotice.tone === 'paused' ? (
                   <PauseCircle
-                    size={14}
+                    size={16}
                     aria-hidden
-                    className="mt-px shrink-0"
+                    className="mt-0.5 shrink-0"
                     style={{ color: 'var(--app-warning-text)' }}
                   />
                 ) : (
                   <TriangleAlert
-                    size={14}
+                    size={16}
                     aria-hidden
-                    className="mt-px shrink-0"
+                    className="mt-0.5 shrink-0"
                     style={{ color: 'var(--app-warning-text)' }}
                   />
                 )}
