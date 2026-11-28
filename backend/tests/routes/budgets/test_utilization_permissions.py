@@ -1,6 +1,5 @@
 """Route tests for budget utilization endpoints."""
 
-
 from tests.routes.budgets._utilization_helpers import (
     NONEXISTENT_ID,
     _create_base_with_instance,
@@ -52,7 +51,8 @@ async def test_get_budget_utilization_group_admin_can_read_group_budget(client):
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -73,7 +73,8 @@ async def test_get_budget_utilization_group_member_with_read_permission_can_acce
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -100,7 +101,8 @@ async def test_get_budget_utilization_group_member_with_write_permission_can_rea
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -127,7 +129,8 @@ async def test_get_budget_utilization_group_member_with_admin_permission_can_rea
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -154,7 +157,8 @@ async def test_get_budget_utilization_group_member_without_permission_returns_40
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, _ = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -178,7 +182,8 @@ async def test_get_budget_utilization_non_group_user_returns_404(client):
     group_id = await _create_group(client, admin_headers)
     groceries = await _create_category(client, admin_headers, group_id=group_id)
     base_id, _ = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )

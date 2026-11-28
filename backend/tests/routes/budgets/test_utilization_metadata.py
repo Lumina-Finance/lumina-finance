@@ -1,6 +1,5 @@
 """Route tests for budget utilization endpoints."""
 
-
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
     _create_category,
@@ -25,7 +24,8 @@ async def test_get_budget_utilization_with_one_week_period(client):
 
     # Weekly budget: Mon Mar 2 → Sun Mar 8
     base_id, budget_id = await _create_base_with_instance(
-        client, headers,
+        client,
+        headers,
         category_ids=[groceries],
         base_overrides={"recurrence_freq": "weekly", "recurrence_weekday": 0, "recurrence_dom": None},
         instance_overrides={"period_start": "2026-03-02"},
@@ -48,7 +48,9 @@ async def test_get_budget_utilization_echoes_overall_limit_when_set(client):
     headers = _get_auth_header(signup_resp)
 
     base_id, budget_id = await _create_base_with_instance(
-        client, headers, instance_overrides={"overall_limit": 200000},
+        client,
+        headers,
+        instance_overrides={"overall_limit": 200000},
     )
 
     entry = await _get_budget_utilization_entry(client, headers, base_id, budget_id)
@@ -65,7 +67,9 @@ async def test_get_budget_utilization_includes_transactions_from_archived_accoun
     groceries = await _create_category(client, headers)
 
     base_id, budget_id = await _create_base_with_instance(
-        client, headers, category_ids=[groceries],
+        client,
+        headers,
+        category_ids=[groceries],
     )
 
     await _create_transaction(client, headers, account_id, groceries, amount=-5000)
@@ -100,7 +104,8 @@ async def test_get_budget_utilization_includes_transactions_created_by_other_gro
     groceries = await _create_category(client, admin_headers, group_id=group_id)
 
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )

@@ -36,7 +36,8 @@ async def test_get_budget_utilization_returns_account_data_without_account_acces
     groceries = await _create_category(client, admin_headers, group_id=group_id)
 
     base_id, budget_id = await _create_base_with_instance(
-        client, admin_headers,
+        client,
+        admin_headers,
         category_ids=[groceries],
         base_overrides={"group_id": group_id},
     )
@@ -78,16 +79,23 @@ async def test_group_budget_spend_uses_owner_date_for_other_viewers(client, monk
     account_id = (await _create_account(client, owner_headers, group_id=group_id)).json()["id"]
     groceries = await _create_category(client, owner_headers, group_id=group_id)
     base_id, budget_id = await _create_base_with_instance(
-        client, owner_headers, category_ids=[groceries], base_overrides={"group_id": group_id},
+        client,
+        owner_headers,
+        category_ids=[groceries],
+        base_overrides={"group_id": group_id},
     )
     await _create_transaction(client, owner_headers, account_id, groceries, dt="2026-03-07", amount=-1000)
     await _create_transaction(client, owner_headers, account_id, groceries, dt="2026-03-08", amount=-2000)
     await _create_transaction(client, owner_headers, account_id, groceries, dt="2026-03-09", amount=-4000)
 
     member_headers, member_id = await _create_second_user(client)
-    assert (await client.post(
-        f"/groups/{group_id}/members", json={"user_id": member_id}, headers=owner_headers,
-    )).status_code == 201
+    assert (
+        await client.post(
+            f"/groups/{group_id}/members",
+            json={"user_id": member_id},
+            headers=owner_headers,
+        )
+    ).status_code == 201
     await _grant_base_budget_permission(client, owner_headers, base_id, member_id, "read")
 
     class FixedDateTime:
