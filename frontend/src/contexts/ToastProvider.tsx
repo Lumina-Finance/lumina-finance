@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import Toast, { type ToastMessage } from '@/components/feedback/Toast'
+import Toast, { type ShownToast, type ToastMessage } from '@/components/feedback/Toast'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
 
 // Long enough to read a sentence without the message becoming furniture
@@ -10,11 +10,14 @@ const TOAST_VISIBLE_MS = 6000
  * the markup or the dismissal timer
  *
  * Only one shows at a time. A second message replaces the first rather than stacking, since these
- * report the action the user just took and an older one is already answered
+ * report the action the user just took and an older one is already answered. Each message is numbered,
+ * so one raised while another shows, even with the same text, leaves and arrives again, and a person
+ * repeating an action sees that the app answered it
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [toast, setToast] = useState<ShownToast | null>(null)
   const timeoutRef = useRef<number | undefined>(undefined)
+  const shownCount = useRef(0)
 
   const clearTimer = useCallback(() => {
     if (timeoutRef.current !== undefined) window.clearTimeout(timeoutRef.current)
@@ -31,7 +34,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback(
     (next: ToastMessage) => {
       clearTimer()
-      setToast(next)
+      shownCount.current += 1
+      setToast({ ...next, id: shownCount.current })
       timeoutRef.current = window.setTimeout(() => setToast(null), TOAST_VISIBLE_MS)
     },
     [clearTimer],

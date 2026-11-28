@@ -53,11 +53,15 @@ test('Apply rules myself leaves imported rows waiting for review until the rules
 
     // The arrow keys choose too, and focus stays on the chosen card while each choice saves
     const automatic = page.getByRole('radio', { name: /Apply rules automatically/ })
+    await page.getByText('Import rules setting saved.', { exact: true }).evaluate((message) => message.setAttribute('data-first-save', ''))
     const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.ok())
     await page.keyboard.press('ArrowDown')
     await saved
     await expect(automatic).toHaveAttribute('aria-checked', 'true')
     await expect(automatic).toBeFocused()
+    // A second save while the first message shows replaces it with a message of its own, so the corner visibly answers
+    await expect(page.locator('[data-first-save]')).toHaveCount(0)
+    await expect(page.getByText('Import rules setting saved.', { exact: true })).toBeVisible()
     const savedBack = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.ok())
     await page.keyboard.press('ArrowUp')
     await savedBack

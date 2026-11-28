@@ -12,8 +12,13 @@ export interface ToastMessage {
   text: string
 }
 
+/** A message as shown, numbered so each one raised is drawn anew */
+export interface ShownToast extends ToastMessage {
+  id: number
+}
+
 interface ToastProps {
-  toast: ToastMessage | null
+  toast: ShownToast | null
   onDismiss: () => void
 }
 
@@ -33,10 +38,15 @@ const statusColor: Record<ToastStatus, string> = {
  *
  * It moves up out of the way of an element marked `data-toast-keep-clear` that it would cover, and
  * stays in its corner when nothing marked is under it
+ *
+ * A new message waits for the one it replaces to slide out before it slides in, so a second message
+ * with the same text visibly arrives rather than leaving the corner looking unchanged
  */
 export default function Toast({ toast, onDismiss }: ToastProps) {
   return createPortal(
-    <AnimatePresence>{toast && <ToastCard toast={toast} onDismiss={onDismiss} />}</AnimatePresence>,
+    <AnimatePresence mode="wait">
+      {toast && <ToastCard key={toast.id} toast={toast} onDismiss={onDismiss} />}
+    </AnimatePresence>,
     document.body,
   )
 }
