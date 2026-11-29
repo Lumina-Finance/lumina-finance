@@ -54,9 +54,7 @@ async def list_enabled_oidc_providers(db: AsyncSession) -> list[OidcProvider]:
     Returns:
         Enabled provider rows in a stable order
     """
-    providers_query = (
-        select(OidcProvider).where(OidcProvider.enabled).order_by(OidcProvider.created_at, OidcProvider.slug)
-    )
+    providers_query = select(OidcProvider).where(OidcProvider.enabled).order_by(OidcProvider.created_at, OidcProvider.slug)
 
     # List the providers whose sign-in buttons the login page offers
     result = await db.execute(providers_query)
