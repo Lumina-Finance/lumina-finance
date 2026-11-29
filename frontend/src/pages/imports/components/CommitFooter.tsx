@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 /** A check the server runs before the import can be committed, which holds the button while it runs or has failed */
 export interface ImportCommitCheck {
@@ -10,8 +11,6 @@ export interface ImportCommitCheck {
   onRetry?: () => void
 }
 
-const COMMIT_LABELS = ['Commit import', 'Imported'] as const
-
 /**
  * The button's text, which fades from one label to the other when an undo reopens a finished import
  *
@@ -20,10 +19,12 @@ const COMMIT_LABELS = ['Commit import', 'Imported'] as const
  * named by the label it shows
  */
 function CommitLabel({ imported }: { imported: boolean }) {
-  const shown = imported ? 'Imported' : 'Commit import'
+  const wording = useFlowWording()
+  const labels = [`Commit ${wording.noun}`, wording.pastCapital]
+  const shown = imported ? labels[1] : labels[0]
   return (
     <span className="grid">
-      {COMMIT_LABELS.map((label) => (
+      {labels.map((label) => (
         <span
           key={label}
           aria-hidden={label !== shown}
@@ -66,6 +67,7 @@ export function ImportCommitFooter({
   /** Spacing classes for where the footer sits */
   className: string
 }) {
+  const wording = useFlowWording()
   const reasonId = useId()
   // The answers come first: a check is said only once they leave nothing to fix
   const shownCheck = buildError ? null : check
@@ -124,7 +126,7 @@ export function ImportCommitFooter({
         className="app-primary-button"
         onClick={onCommit}
         disabled={!canCommit}
-        disabledReason={canCommit ? undefined : imported ? 'This import is already done' : reason}
+        disabledReason={canCommit ? undefined : imported ? `This ${wording.noun} is already done` : reason}
         reasonShownById={reasonIsPrinted ? reasonId : undefined}
       >
         <CommitLabel imported={imported} />

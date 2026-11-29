@@ -1,5 +1,6 @@
 import type { ImportFileDraft } from '@/pages/imports/types'
 import { readCsvFile } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import {
   FIREFLY_ACCOUNTS_REQUIRED_HEADERS,
   FIREFLY_BUDGETS_REQUIRED_HEADERS,
@@ -43,6 +44,7 @@ export async function readFireflyCsvFile(
     requireDataRows: kind === 'transactions',
     unescapeCell: unescapeFireflyCell,
     readRecords: readFireflyCsvRecords,
+    wording: MIGRATE_WORDING,
   })
   if (draft.error) return draft
 

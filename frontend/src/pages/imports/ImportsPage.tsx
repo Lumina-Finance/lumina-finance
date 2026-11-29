@@ -8,6 +8,7 @@ import { LOADING_ANIMATION_MIN_MS } from '@/utils/timing'
 import { Upload, X } from 'lucide-react'
 import { TAB_OPENED_AT } from '@/api/cache/persistence'
 import { accountKeys, categoryKeys, institutionKeys, merchantKeys, tagKeys } from '@/api/cache/queryKeys'
+import type { LastImport } from '@/api/import-runs'
 import { useImportSources } from '@/api/transaction-imports'
 import {
   IMPORT_NOT_PERMITTED_EXPLANATION,
@@ -59,11 +60,14 @@ import {
   MIGRATE_DATA_SOURCES,
 } from './utils'
 import {
-  chooseImportUndoOutcome,
-  IMPORT_UNDONE_EMPTY_MESSAGE,
-  IMPORT_UNDONE_REOPENED_MESSAGE,
-  UNNAMED_IMPORT_FILE,
-} from './utils/lastImport'
+  FlowWordingContext,
+  type FlowWording,
+  getDataSourceWording,
+  getFlowWording,
+  getSavedImportWording,
+  getUndoneWording,
+} from './utils/flowWording'
+import { chooseImportUndoOutcome, getImportUndoneMessage, UNNAMED_IMPORT_FILE } from './utils/lastImport'
 import {
   ImportAccountMappingStep,
   ImportMerchantMatchingStep,
@@ -136,6 +140,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
   const { showToast } = useToast()
   const isMigrate = kind === 'migrate'
   const copy = KIND_COPY[kind]
+  const wording = getFlowWording(kind)
   const [dataSource, setDataSource] = useState<ImportDataSource>(
     isMigrate ? DEFAULT_MIGRATE_DATA_SOURCE : DEFAULT_DATA_SOURCE,
   )
@@ -330,7 +335,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
   // Puts every importer right once an import is undone, whichever one saved it. The one that did gets
   // its files and answers back, unlocked. Another finished one is a record of an import that is no
   // longer the last, so it starts over empty. One still being filled in is left as it is
-  const putImportersRight = (undoneRunId: string) => {
+  const putImportersRight = (undoneRunId: string, undoneSource?: LastImport['source']) => {
     const resets = {
       generic: workflow.resetImportWorkflow,
       firefly: fireflyWorkflow.resetFireflyWorkflow,
@@ -338,7 +343,10 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
       ofx: ofxWorkflow.resetOfxWorkflow,
       qif: qifWorkflow.resetOfxWorkflow,
     }
-    let isReopened = false
+    // The toast is in the words of the flow that was opened again, since that is the one whose import
+    // was undone. Where none was, the undone import's own source gives them, since a saved import of
+    // the other page can be last, and the page's own words say it where even that is unknown
+    let reopenedWording: FlowWording | null = null
     for (const flow of Object.keys(overlayWorkflows) as ImportDataSource[]) {
       const importer = overlayWorkflows[flow]
       const outcome = chooseImportUndoOutcome({
@@ -348,16 +356,17 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
       })
       if (outcome === 'reopen') {
         importer.reopenImport()
-        isReopened = true
+        reopenedWording = getDataSourceWording(flow)
       } else if (outcome === 'reset') {
         resets[flow]()
       }
     }
-    showToast({ status: 'success', text: isReopened ? IMPORT_UNDONE_REOPENED_MESSAGE : IMPORT_UNDONE_EMPTY_MESSAGE })
+    const toastWording = getUndoneWording(reopenedWording, undoneSource, wording)
+    showToast({ status: 'success', text: getImportUndoneMessage(reopenedWording !== null, toastWording) })
   }
 
-  const handleImportUndone = (undoneRunId: string) => {
-    putImportersRight(undoneRunId)
+  const handleImportUndone = (undoneRunId: string, undoneSource: LastImport['source']) => {
+    putImportersRight(undoneRunId, undoneSource)
     setUndoCount((count) => count + 1)
   }
 
@@ -432,228 +441,230 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
   }
 
   return (
-    <div
-      ref={pageRef}
-      tabIndex={-1}
-      className="relative h-screen min-h-screen overflow-hidden"
-      style={{ background: 'var(--app-bg)', color: 'var(--app-text)' }}
-    >
-      {/* Inert rather than aria-hidden: dimming alone leaves every control behind the overlay
+    <FlowWordingContext.Provider value={wording}>
+      <div
+        ref={pageRef}
+        tabIndex={-1}
+        className="relative h-screen min-h-screen overflow-hidden"
+        style={{ background: 'var(--app-bg)', color: 'var(--app-text)' }}
+      >
+        {/* Inert rather than aria-hidden: dimming alone leaves every control behind the overlay
           reachable by keyboard, which is how a second commit could be started on top of one that
           was still writing. It also takes the subtree out of the accessibility tree on its own.
           The dimming follows the same flag, so the page never looks reachable before it is */}
-      <div
-        aria-busy={overlayOnScreen}
-        className={`flex h-full min-h-full transition${overlayOnScreen ? ' select-none opacity-40 grayscale' : ' opacity-100'}`}
-        inert={overlayOnScreen}
-      >
-        <button
-          type="button"
-          className="app-icon-button absolute right-5 top-5 z-20 shrink-0 sm:right-8 sm:top-6"
-          onClick={() => navigate(originPath ?? '/settings')}
-          aria-label={copy.closeLabel}
-        >
-          <X size={20} aria-hidden />
-        </button>
-
         <div
-          className="hidden w-16 shrink-0 flex-col items-center justify-between py-7 sm:flex"
-          style={{
-            background: 'var(--app-button-primary-bg)',
-            color: 'var(--app-button-primary-text)',
-          }}
-          aria-hidden
+          aria-busy={overlayOnScreen}
+          className={`flex h-full min-h-full transition${overlayOnScreen ? ' select-none opacity-40 grayscale' : ' opacity-100'}`}
+          inert={overlayOnScreen}
         >
-          <Upload size={19} strokeWidth={2} />
-          <span className="rotate-180 text-xs font-semibold uppercase" style={{ writingMode: 'vertical-rl' }}>
-            {copy.rail}
-          </span>
-        </div>
+          <button
+            type="button"
+            className="app-icon-button absolute right-5 top-5 z-20 shrink-0 sm:right-8 sm:top-6"
+            onClick={() => navigate(originPath ?? '/settings')}
+            aria-label={copy.closeLabel}
+          >
+            <X size={20} aria-hidden />
+          </button>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="shrink-0 px-5 pb-5 pt-6 sm:px-8">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-              <div className="min-w-0 pr-14 sm:pr-16">
-                <p className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--app-accent)' }}>
-                  {FLOW_EYEBROWS[activeFlow]}
-                </p>
-                <h1 className="font-serif text-3xl font-normal">{copy.title}</h1>
-                <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: 'var(--app-text-muted)' }}>
-                  {FLOW_DESCRIPTIONS[activeFlow]}
-                </p>
+          <div
+            className="hidden w-16 shrink-0 flex-col items-center justify-between py-7 sm:flex"
+            style={{
+              background: 'var(--app-button-primary-bg)',
+              color: 'var(--app-button-primary-text)',
+            }}
+            aria-hidden
+          >
+            <Upload size={19} strokeWidth={2} />
+            <span className="rotate-180 text-xs font-semibold uppercase" style={{ writingMode: 'vertical-rl' }}>
+              {copy.rail}
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="shrink-0 px-5 pb-5 pt-6 sm:px-8">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                <div className="min-w-0 pr-14 sm:pr-16">
+                  <p className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--app-accent)' }}>
+                    {FLOW_EYEBROWS[activeFlow]}
+                  </p>
+                  <h1 className="font-serif text-3xl font-normal">{copy.title}</h1>
+                  <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: 'var(--app-text-muted)' }}>
+                    {FLOW_DESCRIPTIONS[activeFlow]}
+                  </p>
+                </div>
               </div>
-            </div>
-          </header>
+            </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 sm:px-8 xl:overflow-hidden">
-            {/* A finished import is kept as its record, so its locked answers are shown to be read
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 sm:px-8 xl:overflow-hidden">
+              {/* A finished import is kept as its record, so its locked answers are shown to be read
                 rather than faded as unavailable */}
-            <div
-              className={[
-                'flex min-h-full flex-col gap-8 xl:h-full xl:min-h-0 xl:flex-row',
-                overlayWorkflow.importResult && 'import-record',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              {/* Each arrival replaces the line's text node, so two with the same file name are both read out */}
-              <p role="status" className="sr-only">
-                {arrivedEntry && (
-                  <span
-                    key={arrivalCount}
-                  >{`Your last import changed to ${arrivedEntry.file_name ?? UNNAMED_IMPORT_FILE}.`}</span>
-                )}
-              </p>
-              <ImportSetupPanel
-                hasFile={hasStagedFile}
-                onPointerInsideChange={workflow.setIsPointerInDatePanel}
-                expandCount={arrivalCount}
-              >
-                {/* First, so the way to undo the last import is in view without scrolling the steps below */}
-                <LastImportCard
-                  onUndone={handleImportUndone}
-                  arrival={arrivedEntry ? { count: arrivalCount, runId: arrivedEntry.id } : null}
-                />
-                {/* Ends where the files step below it does, which keeps a gutter beside its scrolling box */}
-                <div className="xl:pr-1">
-                  <ImportSourceStep value={chosenSource} sources={copy.sources} onChange={handleDataSourceChange} />
-                </div>
-                <div className="min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-                  {activeFlow === 'firefly' && <FireflyFilesStep {...fireflyWorkflow} />}
-                  {activeFlow === 'actual' && <ActualFilesStep {...actualWorkflow} />}
-                  {activeFlow === 'ofx' && <OfxFilesStep {...ofxWorkflow} />}
-                  {activeFlow === 'qif' && <OfxFilesStep {...qifWorkflow} />}
-                  {activeFlow === 'generic' && <ImportFilesStep {...workflow} />}
-                </div>
-              </ImportSetupPanel>
-
               <div
-                role="region"
-                aria-label={copy.stepsLabel}
-                className="min-w-0 xl:h-full xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1"
+                className={[
+                  'flex min-h-full flex-col gap-8 xl:h-full xl:min-h-0 xl:flex-row',
+                  overlayWorkflow.importResult && 'import-record',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
-                <SkippedRowsReviewContext.Provider value={skippedReviewCount}>
-                  <div className="space-y-8">
-                    {/* Shown whether or not a file is staged, since what the import does with one is worth
+                {/* Each arrival replaces the line's text node, so two with the same file name are both read out */}
+                <p role="status" className="sr-only">
+                  {arrivedEntry && (
+                    <span
+                      key={arrivalCount}
+                    >{`Your last ${getSavedImportWording(arrivedEntry.source).noun} changed to ${arrivedEntry.file_name ?? UNNAMED_IMPORT_FILE}.`}</span>
+                  )}
+                </p>
+                <ImportSetupPanel
+                  hasFile={hasStagedFile}
+                  onPointerInsideChange={workflow.setIsPointerInDatePanel}
+                  expandCount={arrivalCount}
+                >
+                  {/* First, so the way to undo the last import is in view without scrolling the steps below */}
+                  <LastImportCard
+                    onUndone={handleImportUndone}
+                    arrival={arrivedEntry ? { count: arrivalCount, runId: arrivedEntry.id } : null}
+                  />
+                  {/* Ends where the files step below it does, so a gutter stays beside its scrolling box */}
+                  <div className="xl:pr-1">
+                    <ImportSourceStep value={chosenSource} sources={copy.sources} onChange={handleDataSourceChange} />
+                  </div>
+                  <div className="min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
+                    {activeFlow === 'firefly' && <FireflyFilesStep {...fireflyWorkflow} />}
+                    {activeFlow === 'actual' && <ActualFilesStep {...actualWorkflow} />}
+                    {activeFlow === 'ofx' && <OfxFilesStep {...ofxWorkflow} />}
+                    {activeFlow === 'qif' && <OfxFilesStep {...qifWorkflow} />}
+                    {activeFlow === 'generic' && <ImportFilesStep {...workflow} />}
+                  </div>
+                </ImportSetupPanel>
+
+                <div
+                  role="region"
+                  aria-label={copy.stepsLabel}
+                  className="min-w-0 xl:h-full xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1"
+                >
+                  <SkippedRowsReviewContext.Provider value={skippedReviewCount}>
+                    <div className="space-y-8">
+                      {/* Shown whether or not a file is staged, since what the import does with one is worth
                         knowing before choosing it. Keyed by flow so each source opens with its card collapsed.
                         The undo notice sits close above it, as part of the same briefing */}
-                    <div className="space-y-3">
-                      <ImportUndoNoticeCard />
-                      <ImportExpectationsCard
-                        key={activeFlow}
-                        expectations={getImportExpectations(activeFlow, accountScope.account?.name ?? null)}
-                      />
+                      <div className="space-y-3">
+                        <ImportUndoNoticeCard />
+                        <ImportExpectationsCard
+                          key={activeFlow}
+                          expectations={getImportExpectations(activeFlow, accountScope.account?.name ?? null)}
+                        />
+                      </div>
+                      {activeFlow === 'actual' && (
+                        <>
+                          <ActualAccountMappingStep {...actualWorkflow} />
+                          <ActualCategoryMatchingStep {...actualWorkflow} />
+                          <ImportTagMatchingStep
+                            {...actualWorkflow}
+                            index="04"
+                            empty={
+                              actualWorkflow.budget
+                                ? {
+                                    title: 'No tags to match',
+                                    description: 'No migrated row carries a tag, so you can carry on to the next step.',
+                                  }
+                                : { title: 'No migrated tags detected', description: 'Upload the budget export first.' }
+                            }
+                          />
+                          <ActualBudgetImportStep {...actualWorkflow} />
+                          <ActualPreviewStep {...actualWorkflow} />
+                        </>
+                      )}
+                      {activeFlow === 'ofx' && (
+                        <>
+                          {/* An account's page writes the statement to that account, so there is nothing to map */}
+                          {!ofxWorkflow.fixedAccount && <OfxAccountMappingStep {...ofxWorkflow} />}
+                          <OfxPreviewStep {...ofxWorkflow} />
+                        </>
+                      )}
+                      {activeFlow === 'qif' && (
+                        <>
+                          {/* An account's page writes the file to that account, so there is nothing to map */}
+                          {!qifWorkflow.fixedAccount && <OfxAccountMappingStep {...qifWorkflow} />}
+                          <OfxPreviewStep {...qifWorkflow} />
+                        </>
+                      )}
+                      {activeFlow === 'firefly' && (
+                        <>
+                          <FireflyAccountMappingStep {...fireflyWorkflow} />
+                          <FireflyCategoryMatchingStep {...fireflyWorkflow} />
+                          <ImportTagMatchingStep
+                            {...fireflyWorkflow}
+                            index="04"
+                            empty={
+                              fireflyWorkflow.transactionsFile
+                                ? {
+                                    title: 'No tags to match',
+                                    description: 'No migrated row carries a tag, so you can carry on to the next step.',
+                                  }
+                                : {
+                                    title: 'No migrated tags detected',
+                                    description: 'Upload the transactions CSV first.',
+                                  }
+                            }
+                          />
+                          <FireflyBudgetImportStep {...fireflyWorkflow} />
+                          <FireflyPreviewStep {...fireflyWorkflow} />
+                        </>
+                      )}
+                      {activeFlow === 'generic' && (
+                        <>
+                          <ImportColumnMappingStep {...workflow} />
+                          <ImportAccountMappingStep {...workflow} />
+                          <ImportCategoryMatchingStep {...workflow} />
+                          <ImportMerchantMatchingStep {...workflow} />
+                          <ImportTagMatchingStep
+                            {...workflow}
+                            index="06"
+                            empty={{ title: 'No tags yet', description: 'Map the column holding the tags first.' }}
+                          />
+                          <ImportPreviewStep {...workflow} />
+                        </>
+                      )}
                     </div>
-                    {activeFlow === 'actual' && (
-                      <>
-                        <ActualAccountMappingStep {...actualWorkflow} />
-                        <ActualCategoryMatchingStep {...actualWorkflow} />
-                        <ImportTagMatchingStep
-                          {...actualWorkflow}
-                          index="04"
-                          empty={
-                            actualWorkflow.budget
-                              ? {
-                                  title: 'No tags to match',
-                                  description: 'No imported row carries a tag, so you can carry on to the next step.',
-                                }
-                              : { title: 'No imported tags detected', description: 'Upload the budget export first.' }
-                          }
-                        />
-                        <ActualBudgetImportStep {...actualWorkflow} />
-                        <ActualPreviewStep {...actualWorkflow} />
-                      </>
-                    )}
-                    {activeFlow === 'ofx' && (
-                      <>
-                        {/* An account's page writes the statement to that account, so there is nothing to map */}
-                        {!ofxWorkflow.fixedAccount && <OfxAccountMappingStep {...ofxWorkflow} />}
-                        <OfxPreviewStep {...ofxWorkflow} />
-                      </>
-                    )}
-                    {activeFlow === 'qif' && (
-                      <>
-                        {/* An account's page writes the file to that account, so there is nothing to map */}
-                        {!qifWorkflow.fixedAccount && <OfxAccountMappingStep {...qifWorkflow} />}
-                        <OfxPreviewStep {...qifWorkflow} />
-                      </>
-                    )}
-                    {activeFlow === 'firefly' && (
-                      <>
-                        <FireflyAccountMappingStep {...fireflyWorkflow} />
-                        <FireflyCategoryMatchingStep {...fireflyWorkflow} />
-                        <ImportTagMatchingStep
-                          {...fireflyWorkflow}
-                          index="04"
-                          empty={
-                            fireflyWorkflow.transactionsFile
-                              ? {
-                                  title: 'No tags to match',
-                                  description: 'No imported row carries a tag, so you can carry on to the next step.',
-                                }
-                              : {
-                                  title: 'No imported tags detected',
-                                  description: 'Upload the transactions CSV first.',
-                                }
-                          }
-                        />
-                        <FireflyBudgetImportStep {...fireflyWorkflow} />
-                        <FireflyPreviewStep {...fireflyWorkflow} />
-                      </>
-                    )}
-                    {activeFlow === 'generic' && (
-                      <>
-                        <ImportColumnMappingStep {...workflow} />
-                        <ImportAccountMappingStep {...workflow} />
-                        <ImportCategoryMatchingStep {...workflow} />
-                        <ImportMerchantMatchingStep {...workflow} />
-                        <ImportTagMatchingStep
-                          {...workflow}
-                          index="06"
-                          empty={{ title: 'No tags yet', description: 'Map the column holding the tags first.' }}
-                        />
-                        <ImportPreviewStep {...workflow} />
-                      </>
-                    )}
-                  </div>
-                </SkippedRowsReviewContext.Provider>
+                  </SkippedRowsReviewContext.Provider>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <ImportProgressOverlay
-        onScreen={overlayOnScreen}
-        returnFocusTo={overlayOpener}
-        returnFocusFallbackRef={pageRef}
-        phase={overlayWorkflow.importOverlayPhase}
-        steps={overlayWorkflow.importOverlaySteps}
-        summary={overlayWorkflow.importSummary}
-        error={overlayWorkflow.importOverlayError}
-        errorReason={overlayWorkflow.importOverlayErrorReason}
-        errorEmphasis={overlayWorkflow.importOverlayErrorEmphasis}
-        title={overlayWorkflow.importOverlayTitle}
-        note={overlayWorkflow.importOverlayNote}
-        onDone={handleDone}
-        onReturnToImport={overlayWorkflow.closeImportOverlay}
-        onReview={
-          overlayWorkflow.importOverlayPhase === 'success' && overlayWorkflow.completedSkippedCount > 0
-            ? () => {
-                reviewsSkippedOnClose.current = true
-                overlayWorkflow.closeImportOverlay()
-              }
-            : undefined
-        }
-        onClosed={() => {
-          setOverlayOnScreen(false)
-          if (!reviewsSkippedOnClose.current) return
-          reviewsSkippedOnClose.current = false
-          setSkippedReviewCount((count) => count + 1)
-        }}
-        onCancel={overlayWorkflow.canStopImport ? overlayWorkflow.cancelImport : undefined}
-        onRetry={overlayWorkflow.canRetryImportCommit ? overlayWorkflow.retryImportCommit : undefined}
-      />
-    </div>
+        <ImportProgressOverlay
+          onScreen={overlayOnScreen}
+          returnFocusTo={overlayOpener}
+          returnFocusFallbackRef={pageRef}
+          phase={overlayWorkflow.importOverlayPhase}
+          steps={overlayWorkflow.importOverlaySteps}
+          summary={overlayWorkflow.importSummary}
+          error={overlayWorkflow.importOverlayError}
+          errorReason={overlayWorkflow.importOverlayErrorReason}
+          errorEmphasis={overlayWorkflow.importOverlayErrorEmphasis}
+          title={overlayWorkflow.importOverlayTitle}
+          note={overlayWorkflow.importOverlayNote}
+          onDone={handleDone}
+          onReturnToImport={overlayWorkflow.closeImportOverlay}
+          onReview={
+            overlayWorkflow.importOverlayPhase === 'success' && overlayWorkflow.completedSkippedCount > 0
+              ? () => {
+                  reviewsSkippedOnClose.current = true
+                  overlayWorkflow.closeImportOverlay()
+                }
+              : undefined
+          }
+          onClosed={() => {
+            setOverlayOnScreen(false)
+            if (!reviewsSkippedOnClose.current) return
+            reviewsSkippedOnClose.current = false
+            setSkippedReviewCount((count) => count + 1)
+          }}
+          onCancel={overlayWorkflow.canStopImport ? overlayWorkflow.cancelImport : undefined}
+          onRetry={overlayWorkflow.canRetryImportCommit ? overlayWorkflow.retryImportCommit : undefined}
+        />
+      </div>
+    </FlowWordingContext.Provider>
   )
 }

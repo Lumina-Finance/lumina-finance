@@ -1,5 +1,6 @@
 import type { SetStateAction } from 'react'
 import { getNameKey } from '@/api/shared/nameKey'
+import { IMPORT_WORDING, type FlowWording } from './flowWording'
 import {
   readScopedImportAnswers,
   writeScopedImportAnswers,
@@ -62,6 +63,7 @@ export function getImportNameAnswer(
  * @param keepsCapitalCorrections - Whether a name differing from the value only in capitals is a
  *   correction worth sending, which holds where the commit writes the value's own capitals
  * @param maxNameLength - Most characters a name being created may have, unbounded when left out
+ * @param wording - The words of the page the import runs on, used for its errors
  */
 export function buildImportNameMappings<TMatched extends { id: string }, TMapping extends { source: string }>({
   values,
@@ -74,6 +76,7 @@ export function buildImportNameMappings<TMatched extends { id: string }, TMappin
   buildChosen,
   keepsCapitalCorrections = false,
   maxNameLength,
+  wording = IMPORT_WORDING,
 }: {
   values: string[]
   matchedByKey: Map<string, TMatched>
@@ -85,6 +88,7 @@ export function buildImportNameMappings<TMatched extends { id: string }, TMappin
   buildChosen: (source: string, id: string) => TMapping
   keepsCapitalCorrections?: boolean
   maxNameLength?: number
+  wording?: FlowWording
 }) {
   const mappings: (TMapping | { source: string; skip: true } | { source: string; create: { name: string } })[] = []
   const errors: string[] = []
@@ -107,13 +111,15 @@ export function buildImportNameMappings<TMatched extends { id: string }, TMappin
     if (answer === createValue) {
       const name = (createNames[value] ?? value).trim()
       if (!name) {
-        errors.push(`The import can't go ahead: the new ${noun} "${value}" has no name. Enter one in ${stepName}.`)
+        errors.push(
+          `The ${wording.noun} can't go ahead: the new ${noun} "${value}" has no name. Enter one in ${stepName}.`,
+        )
         continue
       }
 
       if (maxNameLength !== undefined && [...name].length > maxNameLength) {
         errors.push(
-          `The import can't go ahead: the name for the new ${noun} "${value}" is longer than ${maxNameLength} characters. Shorten it in ${stepName}.`,
+          `The ${wording.noun} can't go ahead: the name for the new ${noun} "${value}" is longer than ${maxNameLength} characters. Shorten it in ${stepName}.`,
         )
         continue
       }

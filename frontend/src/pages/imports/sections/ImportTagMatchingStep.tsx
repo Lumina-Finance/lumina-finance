@@ -4,9 +4,10 @@ import {
   getTooManyMappingsError,
   MAX_IMPORT_MAPPINGS,
   SKIP_TAG_VALUE,
-  TAG_MATCHES_LOAD_FAILURE_EXPLANATION,
+  getTagMatchesLoadFailureExplanation,
   TAG_MATCHES_LOAD_FAILURE_TITLE,
 } from '@/pages/imports/constants'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 import {
   EmptyState,
   ImportLoadFailure,
@@ -79,6 +80,7 @@ export function ImportTagMatchingStep({
   refetchTagMatches,
   importResult,
 }: ImportTagMatchingStepProps) {
+  const wording = useFlowWording()
   const isAnswerLocked = tagMatchesLoading || Boolean(importResult)
   const errorIdPrefix = useId()
 
@@ -90,7 +92,7 @@ export function ImportTagMatchingStep({
     <ImportStep
       index={index}
       title="Tag matching"
-      description="Match each tag name in this import to the tag its rows will carry. Skip leaves a tag off its rows."
+      description={`Match each tag name in this ${wording.noun} to the tag its rows will carry. Skip leaves a tag off its rows.`}
     >
       {/* The server refuses to check more names than one import carries, so none are asked about and a
           retry is not offered for a failure that cannot clear */}
@@ -98,12 +100,12 @@ export function ImportTagMatchingStep({
         <ImportRulesCheck check={ruleCheckState} />
       ) : importedTags.length > MAX_IMPORT_MAPPINGS ? (
         <ImportNotice tone="danger" title="Too many tags to match">
-          {getTooManyMappingsError('tag', importedTags.length)}
+          {getTooManyMappingsError('tag', importedTags.length, wording)}
         </ImportNotice>
       ) : tagMatchesFailed ? (
         <ImportLoadFailure
           title={TAG_MATCHES_LOAD_FAILURE_TITLE}
-          description={TAG_MATCHES_LOAD_FAILURE_EXPLANATION}
+          description={getTagMatchesLoadFailureExplanation(wording)}
           reason={tagMatchesReason}
           onRetry={refetchTagMatches}
         />

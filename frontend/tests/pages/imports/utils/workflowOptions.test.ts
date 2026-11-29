@@ -19,12 +19,14 @@ import {
   MISSING_AMOUNT_COLUMN_LABEL,
 } from '@/pages/imports/constants'
 import type { ImportFileDraft } from '@/pages/imports/types'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import {
   buildColumnTargetOptions,
   buildImportAccountMappingSources,
   buildImportAccountOptions,
   buildImportCategoryMatchOptions,
   buildImportCurrencyOptions,
+  buildImportTagOptions,
   getAmountArrangementClashError,
   getArchivedAccountMatches,
   getImportedCategories,
@@ -105,6 +107,17 @@ describe('import workflow option helpers', () => {
       ],
     )
     expect(buildImportCurrencyOptions(currencies)).toEqual([{ value: 'CAD', label: 'CAD' }])
+  })
+
+  it('names the action group for the page the options are shown on', () => {
+    const account = createAccount({ id: 'visa', name: 'Visa', account_kind: 'revolving' })
+
+    expect(buildImportAccountOptions([account], MIGRATE_WORDING)[0]).toMatchObject({ group: 'Migration action' })
+    expect(buildImportCategoryMatchOptions([], MIGRATE_WORDING)[0]).toMatchObject({ group: 'Migration action' })
+    expect(buildImportTagOptions([], {}, MIGRATE_WORDING).slice(0, 2)).toMatchObject([
+      { label: 'Create new tag', group: 'Migration action' },
+      { label: 'Skip', group: 'Migration action' },
+    ])
   })
 
   it('sorts category match options by kind and name after the create action', () => {

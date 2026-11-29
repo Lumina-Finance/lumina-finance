@@ -21,6 +21,7 @@ import {
 } from '@/pages/imports/constants'
 import type { ActualJournal } from '@/pages/imports/actual/types'
 import { formatHundredths, normaliseActualBudget, readActualTags } from '@/pages/imports/actual/utils/normalise'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildActualBudget, normaliseActualFixture as normalise } from './fixtures'
 
 /** Sums what the uploaded rows move in and out of each account, keyed by account name */
@@ -525,10 +526,10 @@ describe('Actual Budget rows over the import limits', () => {
 
     expect(journal.entries.map((entry) => entry.transactionId)).toEqual(['fine'])
     expect(journal.skippedRows.map((row) => [row.transactionId, row.reason])).toEqual([
-      ['notes', getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1)],
+      ['notes', getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1, MIGRATE_WORDING)],
       ['tags', getRowTooManyTagsReason(MAX_IMPORT_TAGS_PER_ROW + 1)],
       ['tag', getActualTagTooLongReason(longTag)],
-      ['merchant', getImportMerchantTooLongReason(JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName + 1)],
+      ['merchant', getImportMerchantTooLongReason(JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName + 1, MIGRATE_WORDING)],
     ])
   })
 

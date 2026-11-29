@@ -20,6 +20,7 @@ import {
   getPersonalCategoryOptions,
   resolveProviderAccountMappings,
 } from '@/pages/imports/utils/resourceScope'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { useImportReferenceData } from './useImportReferenceData'
 import { useImportTagMatches } from './useImportTagMatches'
 
@@ -41,11 +42,11 @@ export function useProviderImportReferenceData({
   /** The institutions the create-new answers chose, each read by its ID rather than from the whole table */
   institutionIds: string[]
 }) {
-  const reference = useImportReferenceData({ isImportFinished, institutionIds })
+  const reference = useImportReferenceData({ isImportFinished, institutionIds, wording: MIGRATE_WORDING })
   const { categories, selectableAccounts, categoryMatchOptions: allCategoryMatchOptions, categoryById } = reference
 
   const accountOptions = useMemo(
-    () => buildImportAccountOptions(getPersonalAccounts(selectableAccounts)),
+    () => buildImportAccountOptions(getPersonalAccounts(selectableAccounts), MIGRATE_WORDING),
     [selectableAccounts],
   )
   const categoryMatchOptions = useMemo(
@@ -300,7 +301,7 @@ export function useProviderTagAnswers(
     setHeldTagCreateNames,
   }: ReturnType<typeof useProviderTagAnswerState>,
 ) {
-  const matches = useImportTagMatches(importedTags)
+  const matches = useImportTagMatches(importedTags, MIGRATE_WORDING)
 
   const tagMappings = useMemo(
     () => alignNameAnswersWithValues(heldTagMappings, importedTags),

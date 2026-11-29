@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/auth/errors'
 import { ImportRunError } from '@/api/import-runs'
 import { getImportCommitFailure } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 
 const RUN_ID = 'run_1'
 
@@ -83,6 +84,30 @@ describe('what the user is told after stopping an import', () => {
 
     expect(failure.message).toBe(
       'Import stopped while it was being written. Check your transactions before importing again.',
+    )
+  })
+})
+
+describe('what the user is told after stopping a migration', () => {
+  it('says nothing was added when they stopped it before the commit', () => {
+    const failure = getImportCommitFailure(
+      new ImportRunError('The operation was aborted', 'staging', null),
+      true,
+      MIGRATE_WORDING,
+    )
+
+    expect(failure.message).toBe('Migration stopped, and nothing was added to your ledger.')
+  })
+
+  it('says to check their transactions before migrating again when they stopped it during the commit', () => {
+    const failure = getImportCommitFailure(
+      new ImportRunError('The operation was aborted', 'commit', RUN_ID),
+      true,
+      MIGRATE_WORDING,
+    )
+
+    expect(failure.message).toBe(
+      'Migration stopped while it was being written. Check your transactions before migrating again.',
     )
   })
 })

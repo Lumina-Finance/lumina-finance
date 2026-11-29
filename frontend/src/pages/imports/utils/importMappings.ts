@@ -21,6 +21,7 @@ import type { ImportAccountCreateDetails, ImportCategoryKind, ImportCategoryRena
 import { isImportAccountType } from '@/pages/imports/accountTypeGuard'
 import { isImportableAccount } from '@/utils/importableAccount'
 import { checkImportCategoryCreate, findReusedImportCategory } from './categoryMatching'
+import type { FlowWording } from './flowWording'
 import { isGroupResource } from './resourceScope'
 
 type AddError = (message: string) => void
@@ -46,6 +47,9 @@ interface ImportAccountAnswer {
 
   /** Whether this import refuses a group account, which only the CSV import accepts */
   refusesGroupAccount: boolean
+
+  /** The words of the page the import runs on, for what its refusals say. Defaults to the import page's */
+  wording?: FlowWording
 
   /** Says why a new account's name is too long, for an import whose source app allows longer names */
   getNameTooLongError?: (label: string, details: { length: number; fileName?: string }) => string
@@ -83,7 +87,7 @@ export function buildImportAccountMapping(
     // A group account isn't offered where the import refuses one, so one still chosen is a stale
     // answer, refused wherever it points. Those imports write only the user's own records
     if (answer.refusesGroupAccount && account && isGroupResource(account)) {
-      addError(getImportGroupAccountError(label))
+      addError(getImportGroupAccountError(label, answer.wording))
       return null
     }
 
@@ -151,6 +155,9 @@ interface ImportCategoryAnswer {
   /** Whether this import refuses a group category, which only the CSV import accepts */
   refusesGroupCategory: boolean
 
+  /** The words of the page the import runs on, for what its refusals say. Defaults to the import page's */
+  wording?: FlowWording
+
   /**
    * The import's own rule for the category a source lands on, existing or new, returning a refusal
    * or null. Run before the checks on a new category's name
@@ -196,7 +203,7 @@ export function buildImportCategoryMapping(
   if (choice !== CREATE_CATEGORY_VALUE) {
     const category = categoryById.get(choice)
     if (answer.refusesGroupCategory && category && isGroupResource(category)) {
-      addError(getImportGroupCategoryError(label))
+      addError(getImportGroupCategoryError(label, answer.wording))
       return null
     }
 

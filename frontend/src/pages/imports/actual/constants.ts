@@ -97,14 +97,14 @@ export function getActualTagTooLongReason(tag: string) {
   return `The tag #${tag.slice(0, 28)} is longer than the ${IMPORT_TAG_NAME_MAX_LENGTH} characters a tag can have`
 }
 
-export const ACTUAL_INCOME_BUDGET_REASON = "Budgets only track expenses, so income budgets aren't imported"
+export const ACTUAL_INCOME_BUDGET_REASON = "Budgets only track expenses, so income budgets aren't migrated"
 
 export function getActualBudgetAmountReason(amount: string, currencyCode: string) {
   return `One of its months is budgeted at ${amount}, which has more decimal places than ${currencyCode} allows`
 }
 
 export function getActualBudgetGroupCategoryReason(categoryName: string) {
-  return `Its category, ${categoryName}, is matched to a group category, and imported budgets can only use your own or built-in categories`
+  return `Its category, ${categoryName}, is matched to a group category, and migrated budgets can only use your own or built-in categories`
 }
 
 // An imported budget tracks one expense category, as a budget made in the app does
@@ -170,7 +170,7 @@ export function getActualPaymentsHelp(categoryName: string, isIncome: boolean) {
   const asCategory = isIncome
     ? `As Income, they count as income in ${categoryName}`
     : `As Expense, they count as spending in ${categoryName}, so its budget counts them the way Actual did`
-  return `In Actual, these are payments between a budget account and an off-budget account, like a loan, that you gave the ${categoryName} category. As Transfer, they're imported as transfers between your accounts, which don't count as spending or income. ${asCategory}, and the off-budget account still records them, so its balance stays right.`
+  return `In Actual, these are payments between a budget account and an off-budget account, like a loan, that you gave the ${categoryName} category. As Transfer, they're migrated as transfers between your accounts, which don't count as spending or income. ${asCategory}, and the off-budget account still records them, so its balance stays right.`
 }
 
 export function getActualAccountNameTooLongError(label: string) {

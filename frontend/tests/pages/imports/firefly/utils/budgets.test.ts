@@ -665,7 +665,7 @@ describe('buildFireflyBudgetDrafts', () => {
 
     const byName = Object.fromEntries(drafts.map((draft) => [draft.name, draft]))
     expect(byName[atLimit].disabledReason).toBeNull()
-    expect(byName[pastLimit].disabledReason).toBe('Its name length is 257, and the importer takes up to 256')
+    expect(byName[pastLimit].disabledReason).toBe('Its name length is 257, and the migrator takes up to 256')
   })
 
   // An imported budget is the user's own, and the budget import takes only their own and built-in

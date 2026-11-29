@@ -110,7 +110,7 @@ export function FireflyBudgetImportStep({
 
   return (
     <ImportBudgetStep
-      description="Budgets derived from the budgets export and the staged transactions, imported together with them."
+      description="Budgets derived from the budgets export and the staged transactions, migrated together with them."
       detectedCount={budgetDrafts.length}
       skippedHeaders={SKIPPED_BUDGET_HEADERS}
       skippedAmountHeaders={SKIPPED_BUDGET_AMOUNT_HEADERS}
@@ -138,7 +138,7 @@ export function FireflyBudgetImportStep({
       <ImportInfoCard title="Periods as exported">
         Each budget keeps its limit periods exactly as exported, with their original dates and amounts, and continues on
         the cadence of its most recent period. A budget whose most recent period fits no Lumina Finance cadence is
-        imported without recurring, shown as Not recurring below.
+        migrated without recurring, shown as Not recurring below.
       </ImportInfoCard>
 
       <ImportInfoCard title="Merged categories">

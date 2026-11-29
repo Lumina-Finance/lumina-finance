@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { ArrowRight, ChevronDown, Info } from 'lucide-react'
 import { IMPORT_INSET_STYLE } from '@/pages/imports/constants'
 import type { ImportExpectations } from '@/pages/imports/types'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 /**
  * Concept mapping shown at the top of every import flow so users know which of their data is
- * imported in a different form and what stays behind, before anything is staged
+ * brought in a different form and what stays behind, before anything is staged
  *
  * The three groups are ordered by what it costs to not know: the one thing
  * whose totals will not match leads, then data imported in a different form,
  * then what stays behind
  */
 export function ImportExpectationsCard({ expectations }: { expectations: ImportExpectations }) {
+  const wording = useFlowWording()
   return (
     <div className="rounded-lg px-4 py-3" style={IMPORT_INSET_STYLE}>
       <div className="flex items-start gap-3">
@@ -45,8 +47,8 @@ export function ImportExpectationsCard({ expectations }: { expectations: ImportE
           </ConceptGroup>
 
           <CollapsedConceptGroup
-            title="Imported in a different form"
-            toggleLabel="data imported in a different form"
+            title={`${wording.pastCapital} in a different form`}
+            toggleLabel={`data ${wording.past} in a different form`}
             railColour="var(--app-accent)"
           >
             <ul

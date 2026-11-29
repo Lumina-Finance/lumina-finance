@@ -4,6 +4,7 @@
  * is under test
  */
 import { describe, expect, it } from 'vitest'
+import { readFireflyCsvFile } from '@/pages/imports/firefly/utils'
 import { MAX_IMPORT_FILE_BYTES, MAX_IMPORT_ROWS, readCsvFile } from '@/pages/imports/utils'
 
 const SUPPORTED_CURRENCY_CODES = new Set(['CAD', 'USD'])
@@ -96,7 +97,7 @@ describe('bounding what the importer will read', () => {
   it('refuses a file past the size it reads, without reading it', async () => {
     const draft = await stageOversizedFile(MAX_IMPORT_FILE_BYTES + 1)
 
-    expect(draft.error).toContain('reads files up to')
+    expect(draft.error).toContain('the importer reads files up to')
     expect(draft.rows).toHaveLength(0)
   })
 
@@ -110,8 +111,28 @@ describe('bounding what the importer will read', () => {
     const rows = Array.from({ length: MAX_IMPORT_ROWS + 1 }, (_, index) => `2026-01-01,${index}`)
     const draft = await stage(`Date,Amount\n${rows.join('\n')}\n`)
 
-    expect(draft.error).toContain('reads up to')
+    expect(draft.error).toContain('the importer reads up to')
     expect(draft.rows).toHaveLength(0)
+  })
+})
+
+describe('bounding what the Firefly III migration will read', () => {
+  it('names the migrator in the refusal of too many rows', async () => {
+    const rows = Array.from({ length: MAX_IMPORT_ROWS + 1 }, (_, index) => `2026-01-01,${index}`)
+    const file = new File([`Date,Amount\n${rows.join('\n')}\n`], 'transactions.csv')
+    const draft = await readFireflyCsvFile(file, 'transactions', SUPPORTED_CURRENCY_CODES)
+
+    expect(draft.error).toContain('the migrator reads up to')
+    expect(draft.error).not.toContain('importer')
+  })
+
+  it('names the migrator in the refusal of a file too big', async () => {
+    const file = new File(['Date,Amount\n'], 'transactions.csv')
+    Object.defineProperty(file, 'size', { value: MAX_IMPORT_FILE_BYTES + 1 })
+    const draft = await readFireflyCsvFile(file, 'transactions', SUPPORTED_CURRENCY_CODES)
+
+    expect(draft.error).toContain('the migrator reads files up to')
+    expect(draft.error).not.toContain('importer')
   })
 })
 

@@ -3,6 +3,7 @@ import { formatList } from '@/utils/formatList'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
+import { IMPORT_WORDING, type FlowWording } from './utils/flowWording'
 import type {
   ColumnMap,
   ColumnTarget,
@@ -249,9 +250,13 @@ export const MAX_IMPORT_MAPPINGS = 1_000
  * depends on which case it is, so the wording covers both: stage fewer files, or split the one file
  * that carries them all
  */
-export function getTooManyMappingsError(kind: 'account' | 'category' | 'merchant' | 'tag', count: number) {
+export function getTooManyMappingsError(
+  kind: 'account' | 'category' | 'merchant' | 'tag',
+  count: number,
+  wording: FlowWording = IMPORT_WORDING,
+) {
   const plural = kind === 'category' ? 'categories' : `${kind}s`
-  return `This import can't be started: it has ${count.toLocaleString()} different ${plural}, and one import carries up to ${MAX_IMPORT_MAPPINGS.toLocaleString()}. Import fewer files at a time, or split the data into smaller imports.`
+  return `This ${wording.noun} can't be started: it has ${count.toLocaleString()} different ${plural}, and one ${wording.noun} carries up to ${MAX_IMPORT_MAPPINGS.toLocaleString()}. ${wording.verbCapital} fewer files at a time, or split the data into smaller ${wording.plural}.`
 }
 
 /**
@@ -281,11 +286,14 @@ export function getImportCategoryRenameLabel(label: string) {
 }
 
 /** Says why a new category is proposed under another name than its own */
-export function getImportCategoryRenameHelp({ heldBy, sourceName, kind }: ImportCategoryRename) {
+export function getImportCategoryRenameHelp(
+  { heldBy, sourceName, kind }: ImportCategoryRename,
+  wording: FlowWording = IMPORT_WORDING,
+) {
   const article = (categoryKind: ImportCategoryKind) => (categoryKind === 'transfer' ? 'a' : 'an')
   const held = KIND_LABELS[heldBy.kind].toLowerCase()
   const wanted = KIND_LABELS[kind].toLowerCase()
-  return `"${heldBy.name}" is already ${article(heldBy.kind)} ${held} category. If you'd still like to import transactions categorized as "${sourceName}" as ${article(kind)} ${wanted} category, you have to rename it.`
+  return `"${heldBy.name}" is already ${article(heldBy.kind)} ${held} category. If you'd still like to ${wording.verb} transactions categorized as "${sourceName}" as ${article(kind)} ${wanted} category, you have to rename it.`
 }
 
 export function getImportCategoryRenameRequiredError(label: string) {
@@ -299,12 +307,12 @@ export function getCategoryCreateClashError(firstLabel: string, secondLabel: str
 
 // A provider import writes the user's own records, so it links to no group account or category,
 // whatever the export held
-export function getImportGroupCategoryError(label: string) {
-  return `Match ${label} to one of your own categories or a built-in one. Imports don't use group categories.`
+export function getImportGroupCategoryError(label: string, wording: FlowWording = IMPORT_WORDING) {
+  return `Match ${label} to one of your own categories or a built-in one. ${wording.nounCapital}s don't use group categories.`
 }
 
-export function getImportGroupAccountError(label: string) {
-  return `Link ${label} to one of your own accounts or a new one. Imports don't write to group accounts.`
+export function getImportGroupAccountError(label: string, wording: FlowWording = IMPORT_WORDING) {
+  return `Link ${label} to one of your own accounts or a new one. ${wording.nounCapital}s don't write to group accounts.`
 }
 
 // The CSV and Firefly III imports name a new account after the source, so a name too long for one is
@@ -363,10 +371,10 @@ export function getImportCategoryTypeRequiredError(name: string) {
 }
 
 /** Says that an import file or export contains no uploadable rows */
-export function getImportNoRowsError(subject: 'import' | 'file' | 'export') {
+export function getImportNoRowsError(subject: 'import' | 'file' | 'export', wording: FlowWording = IMPORT_WORDING) {
   return subject === 'import'
-    ? 'This import has no transaction rows.'
-    : `This ${subject} has no transaction rows to import.`
+    ? `This ${wording.noun} has no transaction rows.`
+    : `This ${subject} has no transaction rows to ${wording.verb}.`
 }
 
 /** Heads the fields limiting a CSV import to a range of dates */
@@ -432,15 +440,15 @@ export const UNKNOWN_IMPORT_FIGURE = '—'
 /**
  * Says a row's merchant name is longer than the importer takes
  */
-export function getImportMerchantTooLongReason(length: number) {
-  return `The merchant name is ${length.toLocaleString()} characters, and the importer takes up to ${JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName}`
+export function getImportMerchantTooLongReason(length: number, wording: FlowWording = IMPORT_WORDING) {
+  return `The merchant name is ${length.toLocaleString()} characters, and the ${wording.agent} takes up to ${JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName}`
 }
 
 /**
  * Says a row's notes are longer than the importer stores
  */
-export function getRowNotesTooLongReason(length: number) {
-  return `The notes are ${length.toLocaleString()} characters, and the importer stores up to ${MAX_IMPORT_NOTES_LENGTH.toLocaleString()}.`
+export function getRowNotesTooLongReason(length: number, wording: FlowWording = IMPORT_WORDING) {
+  return `The notes are ${length.toLocaleString()} characters, and the ${wording.agent} stores up to ${MAX_IMPORT_NOTES_LENGTH.toLocaleString()}.`
 }
 
 /**
@@ -686,8 +694,9 @@ export const ACCOUNTS_LOAD_FAILURE_TITLE = 'Your accounts could not be loaded'
 export const ACCOUNTS_LOAD_FAILURE_EXPLANATION =
   'Without them every source here would have to become a new account, which would duplicate accounts you already have.'
 export const CATEGORIES_LOAD_FAILURE_TITLE = 'Your categories could not be loaded'
-export const CATEGORIES_LOAD_FAILURE_EXPLANATION =
-  'Without them every category in this import would have to become a new one, which would duplicate categories you already have.'
+export function getCategoriesLoadFailureExplanation(wording: FlowWording = IMPORT_WORDING) {
+  return `Without them every category in this ${wording.noun} would have to become a new one, which would duplicate categories you already have.`
+}
 
 // Shown when the page could not ask which of the file's merchant names already have a merchant.
 // Every name would then read as one about to be created, which is what the step exists to stop.
@@ -704,8 +713,9 @@ export const MERCHANT_MATCHES_LOAD_FAILURE_EXPLANATION =
 
 // Shown when the page could not ask which of the file's tag names already have a tag
 export const TAG_MATCHES_LOAD_FAILURE_TITLE = 'Your tags could not be checked'
-export const TAG_MATCHES_LOAD_FAILURE_EXPLANATION =
-  'Without that check every tag in this import reads as a new one here. Importing still files a row under the tag you already have with the same name, and creates a tag only where you have none.'
+export function getTagMatchesLoadFailureExplanation(wording: FlowWording = IMPORT_WORDING) {
+  return `Without that check every tag in this ${wording.noun} reads as a new one here. ${wording.gerundCapital} still files a row under the tag you already have with the same name, and creates a tag only where you have none.`
+}
 
 /** Heads the note listing the import rules that changed rows */
 export const IMPORT_RULES_NOTICE_TITLE = 'Import rules'

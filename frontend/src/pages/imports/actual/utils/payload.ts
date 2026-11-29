@@ -31,6 +31,7 @@ import {
 } from '@/pages/imports/constants'
 import type { ImportAccountCreateDetails, ImportCategoryKind, ImportCategoryRename } from '@/pages/imports/types'
 import { buildImportAccountMapping, buildImportCategoryMapping } from '@/pages/imports/utils/importMappings'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildImportTagPayload, getJournalImportedTags, type ImportTagAnswers } from '@/pages/imports/utils/tagMatching'
 import { findCurrencyExponent } from '@/utils/moneyInput'
 import { formatScaledAmount } from './amounts'
@@ -95,9 +96,9 @@ export function buildActualImportPayload(journal: ActualJournal, answers: Actual
   }
 
   if (journal.accounts.length > MAX_IMPORT_MAPPINGS)
-    addError(getTooManyMappingsError('account', journal.accounts.length))
+    addError(getTooManyMappingsError('account', journal.accounts.length, MIGRATE_WORDING))
   if (journal.categories.length > MAX_IMPORT_MAPPINGS)
-    addError(getTooManyMappingsError('category', journal.categories.length))
+    addError(getTooManyMappingsError('category', journal.categories.length, MIGRATE_WORDING))
 
   const { accounts, accountCurrencies, archiveAccountSources } = buildAccountMappings(journal, answers, addError)
   const currencySet = [...new Set(accountCurrencies.values())].sort()
@@ -130,9 +131,9 @@ export function buildActualImportPayload(journal: ActualJournal, answers: Actual
   const budgetCategoryMappings = mappings.filter((mapping) => answers.budgetCategorySources.has(mapping.source))
 
   // Only the tag names answered differently from what the commit would do unasked are sent
-  const tags = buildImportTagPayload(answers.tagAnswers, addError)
+  const tags = buildImportTagPayload(answers.tagAnswers, addError, MIGRATE_WORDING)
 
-  if (rows.length === 0) addError(getImportNoRowsError('export'))
+  if (rows.length === 0) addError(getImportNoRowsError('export', MIGRATE_WORDING))
 
   const writtenSources = {
     accounts: new Set(accounts.map((mapping) => mapping.source)),
@@ -189,6 +190,7 @@ function buildAccountMappings(
         accountById,
         takesRows: source.rowCount > 0,
         refusesGroupAccount: true,
+        wording: MIGRATE_WORDING,
         getNameTooLongError: getActualAccountNameTooLongError,
       },
       addError,
@@ -242,6 +244,7 @@ function buildCategoryMappings(
         categoryById,
         createdByKey,
         refusesGroupCategory: true,
+        wording: MIGRATE_WORDING,
         checkCategory: (category, isNew) => {
           // A transfer stays a transfer only under a category that records the other account, and a
           // payment's budget-side leg under a transfer category has to record it too

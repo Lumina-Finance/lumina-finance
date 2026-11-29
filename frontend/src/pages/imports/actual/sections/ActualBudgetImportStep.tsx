@@ -112,7 +112,7 @@ export function ActualBudgetImportStep({
 
   return (
     <ImportBudgetStep
-      description="Your Actual budgets, month by month. They're imported along with your transactions."
+      description="Your Actual budgets, month by month. They're migrated along with your transactions."
       detectedCount={budgetDrafts.length}
       skippedHeaders={SKIPPED_BUDGET_HEADERS}
       skippedAmountHeaders={SKIPPED_BUDGET_AMOUNT_HEADERS}
@@ -138,17 +138,17 @@ export function ActualBudgetImportStep({
     >
       {budgetsMissingPayments.length > 0 && (
         <ImportNotice title="Some budgets won't count these payments" items={budgetsMissingPayments}>
-          These categories had payments to off-budget accounts that you're importing as transfers, so their budgets will
+          These categories had payments to off-budget accounts that you're migrating as transfers, so their budgets will
           show less spent than Actual did. To count them, switch their "transfers in Actual" rows to Expense under
           Category matching:
         </ImportNotice>
       )}
 
-      <ImportInfoCard title="How your budget months are imported">
+      <ImportInfoCard title="How your budget months are migrated">
         Each month you budgeted more than zero becomes a period, with that amount as its limit. A month budgeted at zero
         is left as a gap in the budget's history. If you budgeted a category for this month or later, its budget keeps
         recurring monthly at its latest limit. Otherwise it ends after the last month you budgeted. Categories you hid
-        in Actual are imported as archived budgets. Rollover and To Budget aren't imported, since each period in Lumina
+        in Actual are migrated as archived budgets. Rollover and To Budget aren't migrated, since each period in Lumina
         Finance starts fresh.
       </ImportInfoCard>
     </ImportBudgetStep>

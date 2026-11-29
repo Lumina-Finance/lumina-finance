@@ -124,7 +124,7 @@ describe('a Firefly answer naming a group account or category', () => {
 
     expect(result.payload).toBeNull()
     expect(result.errors).toContain(
-      "Link Chequing to one of your own accounts or a new one. Imports don't write to group accounts.",
+      "Link Chequing to one of your own accounts or a new one. Migrations don't write to group accounts.",
     )
   })
 
@@ -152,7 +152,7 @@ describe('a Firefly answer naming a group account or category', () => {
 
     expect(result.payload).toBeNull()
     expect(result.errors).toContain(
-      "Match Groceries to one of your own categories or a built-in one. Imports don't use group categories.",
+      "Match Groceries to one of your own categories or a built-in one. Migrations don't use group categories.",
     )
   })
 })
@@ -193,7 +193,7 @@ describe('a Firefly export with no uploadable rows', () => {
       categoryById: new Map(),
     })
 
-    expect(result.errors).toEqual(['This export has no transaction rows to import.'])
+    expect(result.errors).toEqual(['This export has no transaction rows to migrate.'])
     expect(result.payload).toBeNull()
   })
 })
@@ -948,7 +948,7 @@ describe('importing with the Firefly III accounts export', () => {
 
     expect(result.payload).toBeNull()
     expect(result.errors).toContain(
-      "Link Old Loan to one of your own accounts or a new one. Imports don't write to group accounts.",
+      "Link Old Loan to one of your own accounts or a new one. Migrations don't write to group accounts.",
     )
   })
 })
@@ -1059,7 +1059,7 @@ describe('the tag answers a Firefly III import sends', () => {
 
     expect(result.payload).toBeNull()
     expect(result.errors).toContain(
-      'The import can\'t go ahead: the new tag "Trip" has no name. Enter one in Tag matching.',
+      'The migration can\'t go ahead: the new tag "Trip" has no name. Enter one in Tag matching.',
     )
   })
 })

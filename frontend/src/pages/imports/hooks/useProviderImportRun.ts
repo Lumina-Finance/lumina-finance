@@ -7,6 +7,7 @@ import {
   type JournalImportSource,
 } from '@/api/provider-imports'
 import { formatProviderImportSummary, PROVIDER_IMPORT_UPLOAD_LABEL } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { useImportRun } from './useImportRun'
 
 /**
@@ -28,6 +29,7 @@ export function useProviderImportRun<TSkipped>({
     answers,
     uploadLabel: PROVIDER_IMPORT_UPLOAD_LABEL,
     mutations: [importJournal, commitStagedJournal],
+    wording: MIGRATE_WORDING,
     formatSummary: ({ result, skippedRowsAtCommit }) => formatProviderImportSummary(result, skippedRowsAtCommit.length),
   })
 
@@ -38,7 +40,7 @@ export function useProviderImportRun<TSkipped>({
   )
 
   /**
-   * Whether Commit import can start an import now, given what the provider's own answers hold
+   * Whether the commit button can start a migration now, given what the provider's own answers hold
    */
   const canCommit = ({
     hasPayload,

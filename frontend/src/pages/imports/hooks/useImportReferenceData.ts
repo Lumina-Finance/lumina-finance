@@ -9,6 +9,7 @@ import {
   buildImportCategoryMatchOptions,
   buildImportCurrencyOptions,
 } from '@/pages/imports/utils'
+import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 import { isImportableAccount } from '@/utils/importableAccount'
 
 /**
@@ -93,11 +94,14 @@ export interface ImportReferenceData {
  *   until the request lands, leaving the preview asking for accounts again
  * @param institutionIds - The institutions the create-new answers chose, each read by its ID. The
  *   institutions table is shared and holds thousands of rows, so none of the flows reads it whole
+ * @param wording - The words of the page the flow runs on, used for the dropdowns' action group.
+ *   Defaults to the import page's
  */
 export function useImportReferenceData({
   isImportFinished = false,
   institutionIds = [],
-}: { isImportFinished?: boolean; institutionIds?: string[] } = {}): ImportReferenceData {
+  wording = IMPORT_WORDING,
+}: { isImportFinished?: boolean; institutionIds?: string[]; wording?: FlowWording } = {}): ImportReferenceData {
   const {
     data: accounts = [],
     isLoading: accountsLoading,
@@ -125,11 +129,17 @@ export function useImportReferenceData({
   // transfer usually predates the archiving
   const selectableAccounts = useMemo(() => accounts.filter((account) => isImportableAccount(account)), [accounts])
 
-  const accountOptions = useMemo(() => buildImportAccountOptions(selectableAccounts), [selectableAccounts])
+  const accountOptions = useMemo(
+    () => buildImportAccountOptions(selectableAccounts, wording),
+    [selectableAccounts, wording],
+  )
 
   const currencyOptions = useMemo(() => buildImportCurrencyOptions(currencies), [currencies])
 
-  const categoryMatchOptions = useMemo(() => buildImportCategoryMatchOptions(categories), [categories])
+  const categoryMatchOptions = useMemo(
+    () => buildImportCategoryMatchOptions(categories, wording),
+    [categories, wording],
+  )
 
   // Every account, not only the selectable ones, or a transfer recording an archived or read-only
   // counterparty would preview with no name against it

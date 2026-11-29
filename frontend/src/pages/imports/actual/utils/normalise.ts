@@ -1,4 +1,5 @@
 import { JOURNAL_NO_CATEGORY_MONEY_IN_SOURCE, JOURNAL_NO_CATEGORY_SOURCE } from '@/api/provider-imports'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import {
   IMPORT_OTHER_INCOME_CATEGORY_NAME,
   IMPORT_TAG_NAME_MAX_LENGTH,
@@ -330,13 +331,13 @@ function getOneSidedAccounts(transaction: ActualTransaction, account: ActualAcco
  */
 function getRowLimitReason(notes: string | null, tags: string[], merchantName: string | null) {
   const notesLength = [...(notes ?? '')].length
-  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength)
+  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength, MIGRATE_WORDING)
   if (tags.length > MAX_IMPORT_TAGS_PER_ROW) return getRowTooManyTagsReason(tags.length)
   const longTag = tags.find((tag) => [...tag].length > IMPORT_TAG_NAME_MAX_LENGTH)
   if (longTag) return getActualTagTooLongReason(longTag)
   const merchantNameLength = [...(merchantName ?? '')].length
   if (merchantNameLength > JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName)
-    return getImportMerchantTooLongReason(merchantNameLength)
+    return getImportMerchantTooLongReason(merchantNameLength, MIGRATE_WORDING)
   return null
 }
 

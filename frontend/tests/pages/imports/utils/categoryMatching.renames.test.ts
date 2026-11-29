@@ -7,6 +7,7 @@ import type { Category } from '@/api/categories'
 import { CREATE_CATEGORY_VALUE, EMPTY_COLUMN_MAP, getImportCategoryRenameHelp } from '@/pages/imports/constants'
 import type { ImportCategoryKind } from '@/pages/imports/types'
 import { getCsvCategoryRenames, getImportCategoryRenames, getImportedCategoryTypes } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 
 const CREDIT_CARD_PAYMENT = {
   id: 'credit-card-payment',
@@ -84,6 +85,14 @@ describe('renaming a new category from a CSV file whose name another type holds'
     expect(renames.Car).toMatchObject({ name: 'Car (CSV)', kind: 'expense', heldBy: TRANSFER_CAR, isProposed: true })
     expect(getImportCategoryRenameHelp(renames.Car)).toBe(
       '"Car" is already a transfer category. If you\'d still like to import transactions categorized as "Car" as an expense category, you have to rename it.',
+    )
+  })
+
+  it('says migrate in place of import on the migrate page', () => {
+    const renames = getCsvRenames([{ Category: 'Car', Amount: '-40.00' }])
+
+    expect(getImportCategoryRenameHelp(renames.Car, MIGRATE_WORDING)).toBe(
+      '"Car" is already a transfer category. If you\'d still like to migrate transactions categorized as "Car" as an expense category, you have to rename it.',
     )
   })
 

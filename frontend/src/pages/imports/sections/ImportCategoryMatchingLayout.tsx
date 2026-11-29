@@ -1,10 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import {
-  CATEGORIES_LOAD_FAILURE_EXPLANATION,
   CATEGORIES_LOAD_FAILURE_TITLE,
   CREATE_CATEGORY_VALUE,
+  getCategoriesLoadFailureExplanation,
 } from '@/pages/imports/constants'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 import { EmptyState, ImportLoadFailure, ImportStep, ImportValueMatchTable } from '@/pages/imports/components'
 
 export type ImportCategoryMatchRow = ComponentProps<typeof ImportValueMatchTable>['rows'][number]
@@ -46,6 +47,8 @@ export function ImportCategoryMatchingLayout({
   /** Shows each category's answer without letting it change, once the import has been run */
   isImportFinished?: boolean
 }) {
+  const wording = useFlowWording()
+
   return (
     <ImportStep index={index} title="Category matching" description={description}>
       {children}
@@ -53,7 +56,7 @@ export function ImportCategoryMatchingLayout({
       {categoriesFailed ? (
         <ImportLoadFailure
           title={CATEGORIES_LOAD_FAILURE_TITLE}
-          description={CATEGORIES_LOAD_FAILURE_EXPLANATION}
+          description={getCategoriesLoadFailureExplanation(wording)}
           onRetry={refetchCategories}
         />
       ) : rows.length === 0 ? (

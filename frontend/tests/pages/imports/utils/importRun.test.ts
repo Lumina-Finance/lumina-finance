@@ -16,6 +16,7 @@ import {
   getSkippedRowsDisplay,
   type ImportRunState,
 } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 
 const RESULT = { rows_imported: 3 } as JournalImportRunResponse
 const SKIPPED_AT_START: FireflySkippedRowDetail[] = [
@@ -379,6 +380,27 @@ describe('describing a failed import', () => {
       overlayReason: null,
       footerLang: null,
     })
+  })
+})
+
+describe('the words a migration uses for what it did', () => {
+  it('says migrated in the skipped rows title, which the weekly checks read', () => {
+    expect(
+      getSkippedRowsDisplay({ liveForecastRows: SKIPPED_AT_START, completedImport: null, wording: MIGRATE_WORDING }),
+    ).toMatchObject({ title: '1 row will not be migrated' })
+  })
+
+  it('says a stopped save is a migration, and what to check before migrating again', () => {
+    const copy = describeImportRunFailure(
+      { message: 'Failed to fetch', interrupted: true, isServerReason: false },
+      MIGRATE_WORDING,
+    )
+
+    expect(copy.overlayMessage).toBe(
+      'The migration was interrupted. Try again to finish saving your migration. Nothing will be added twice as long as you stay on the migration page.',
+    )
+    expect(copy.overlayNote).toBe('Leaving the migration page? Check your transactions before migrating again.')
+    expect(copy.overlayMessage).toContain(copy.overlayEmphasis)
   })
 })
 

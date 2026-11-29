@@ -36,6 +36,7 @@ import type {
 } from '@/pages/imports/types'
 import { getFileAccountSourceId, getImportAccountName } from './accountMapping'
 import { DEFAULT_IMPORT_AMOUNT_FORMAT, type ImportAmountFormat } from './amountFormats'
+import { getActionGroupLabel, IMPORT_WORDING, type FlowWording } from './flowWording'
 import { getImportRowCategorySource, resolveImportAmount } from './columnMapping'
 import { sortImportedCategorySources, splitImportedValues } from './categoryMatching'
 import { includeEveryImportRow, unique } from './common'
@@ -49,9 +50,12 @@ const ARCHIVED_ACCOUNT_BADGE = 'Archived'
  * Builds account dropdown options with the create-account action pinned first, sorted by kind and
  * then by name
  */
-export function buildImportAccountOptions(accounts: AccountsOverview[]): DropdownOption[] {
+export function buildImportAccountOptions(
+  accounts: AccountsOverview[],
+  wording: FlowWording = IMPORT_WORDING,
+): DropdownOption[] {
   return [
-    { value: CREATE_ACCOUNT_VALUE, label: 'Create new account', group: 'Import action' },
+    { value: CREATE_ACCOUNT_VALUE, label: 'Create new account', group: getActionGroupLabel(wording) },
     ...accounts
       .slice()
       .sort(
@@ -126,12 +130,15 @@ export function buildImportCurrencyOptions(currencies: Currency[]): DropdownOpti
 /**
  * Builds category match options sorted by kind and name with the create-category action first
  */
-export function buildImportCategoryMatchOptions(categories: Category[] = []): DropdownOption[] {
+export function buildImportCategoryMatchOptions(
+  categories: Category[] = [],
+  wording: FlowWording = IMPORT_WORDING,
+): DropdownOption[] {
   return [
     {
       value: CREATE_CATEGORY_VALUE,
       label: 'Create new category',
-      group: 'Import action',
+      group: getActionGroupLabel(wording),
     },
     ...categories
       .slice()

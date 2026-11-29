@@ -1,5 +1,6 @@
 import { Undo2 } from 'lucide-react'
 import { useBankLinks } from '@/api/bank-sync'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 /**
  * Tells the user before they save that an import can be undone, and what ends that, so a trial
@@ -9,6 +10,7 @@ import { useBankLinks } from '@/api/bank-sync'
  * since no one else has one
  */
 export function ImportUndoNoticeCard() {
+  const { noun } = useFlowWording()
   const { data: links } = useBankLinks()
   const hasLinkedAccount = (links?.length ?? 0) > 0
   return (
@@ -38,8 +40,8 @@ export function ImportUndoNoticeCard() {
           </h2>
           <p className="mt-1 text-sm leading-5 text-pretty" style={{ color: 'var(--app-text)' }}>
             {hasLinkedAccount
-              ? 'You can undo this import within 24 hours, unless you change anything else or a bank sync corrects or removes a transaction first.'
-              : "As long as you don't make any other changes in the app, you can undo this import within 24 hours of saving it."}
+              ? `You can undo this ${noun} within 24 hours, unless you change anything else or a bank sync corrects or removes a transaction first.`
+              : `As long as you don't make any other changes in the app, you can undo this ${noun} within 24 hours of saving it.`}
           </p>
         </div>
       </div>

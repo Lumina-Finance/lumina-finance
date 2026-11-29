@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { discardStagedRun, settleStagedRun } from '@/api/import-runs'
 import { waitForMilliseconds } from '@/utils/timing'
 import type { ImportProgressStep } from '@/pages/imports/types'
+import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 import {
   canStartImport,
   createImportRunController,
   describeImportRunFailure,
   getImportRunError,
+  getImportRunSavingLabel,
+  getSavedEarlierMessage,
   IMPORT_RUN_IDLE,
-  IMPORT_RUN_SAVING_LABEL,
   IMPORT_RUN_STAGE_ORDER,
-  IMPORT_SAVED_EARLIER_MESSAGE,
   type CompletedImport,
   type ImportRunRequests,
   type ImportRunState,
@@ -37,6 +38,7 @@ export function useImportRun<TResult, TSkipped>({
   mutations,
   formatSummary,
   formatSavedEarlier,
+  wording = IMPORT_WORDING,
 }: {
   /**
    * Every answer the user gives about the import, as one value that changes only when one of them
@@ -59,6 +61,9 @@ export function useImportRun<TResult, TSkipped>({
    * about how the two differ. Defaults to the plain sentence
    */
   formatSavedEarlier?: (completed: CompletedImport<TResult, TSkipped>) => string
+
+  /** The words of the page the import runs on, used for what the overlay says. Defaults to the import page's */
+  wording?: FlowWording
 }) {
   const [run, setRun] = useState<ImportRunState<TResult, TSkipped>>(IMPORT_RUN_IDLE)
   const [controller] = useState(() =>
@@ -67,15 +72,16 @@ export function useImportRun<TResult, TSkipped>({
       discardStagedRun: (runId) => void discardStagedRun(runId),
       settleStagedRun,
       wait: waitForMilliseconds,
+      wording,
     }),
   )
 
   const { failure, completedImport, overlayPhase, stageState, canStop, stagedRunId } = run
   const importResult = completedImport?.result ?? null
   const importError = getImportRunError(failure, answers)
-  const failureCopy = failure && importError !== null ? describeImportRunFailure(failure) : null
+  const failureCopy = failure && importError !== null ? describeImportRunFailure(failure, wording) : null
 
-  // The overlay says the most about a failure, and the line beside Commit import repeats it briefly
+  // The overlay says the most about a failure, and the line beside the commit button repeats it briefly
   const overlayFailureCopy = overlayPhase === 'error' ? failureCopy : null
 
   const importOverlaySteps = useMemo<ImportProgressStep[] | undefined>(() => {
@@ -85,14 +91,14 @@ export function useImportRun<TResult, TSkipped>({
     // top and the ones still waiting underneath. The stage on top turns done the moment its work
     // lands and stays there struck off until the next one takes over
     const { isFinished, stage } = stageState
-    const labels = { uploading: uploadLabel, saving: IMPORT_RUN_SAVING_LABEL }
+    const labels = { uploading: uploadLabel, saving: getImportRunSavingLabel(wording) }
     const currentIndex = IMPORT_RUN_STAGE_ORDER.indexOf(stage)
     return IMPORT_RUN_STAGE_ORDER.slice(currentIndex).map((id, index) => ({
       id,
       label: labels[id],
       status: index > 0 ? 'queued' : isFinished ? 'done' : 'active',
     }))
-  }, [stageState, uploadLabel])
+  }, [stageState, uploadLabel, wording])
 
   const completedSkippedCount = completedImport?.skippedRowsAtCommit.length ?? 0
   const importOverlayOpen = overlayPhase !== 'idle'
@@ -168,7 +174,7 @@ export function useImportRun<TResult, TSkipped>({
       committedRunId: completedImport?.runId ?? null,
 
       /**
-       * Opens the finished import again as it was before Commit import: its files and answers stay
+       * Opens the finished import again as it was before the commit: its files and answers stay
        * and unlock, and only the run's result goes
        */
       reopenImport: resetImportRun,
@@ -178,7 +184,7 @@ export function useImportRun<TResult, TSkipped>({
       importSummary: !completedImport
         ? ''
         : completedImport.savedEarlier
-          ? (formatSavedEarlier?.(completedImport) ?? IMPORT_SAVED_EARLIER_MESSAGE)
+          ? (formatSavedEarlier?.(completedImport) ?? getSavedEarlierMessage(wording))
           : formatSummary(completedImport),
       isImportInFlight,
       canStopImport: canStop,

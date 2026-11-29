@@ -1,6 +1,7 @@
 import type { CsvPreviewLine, CsvReading, CsvReadingChoices, CsvRow, ImportFileDraft } from '@/pages/imports/types'
 import { formatBytes, normalizeImportHeading } from './common'
 import { isBareImportAmount } from './amountFormats'
+import { IMPORT_WORDING, type FlowWording } from './flowWording'
 import { isSupportedCurrency, isValidAmountValue, isValidDateValue } from './valueParsers'
 
 /**
@@ -233,6 +234,7 @@ interface ParsedCsv {
  * rows, which the reader then finds the table's start for and points its refusals to
  * @param headerRow - The header row the user chose, counted from 1, found by the reader when left out
  * @param skipLastRows - How many lines the user chose to leave out from the end of the file
+ * @param wording - The words the refusals of a file too big use, the import page's unless the migrate page reads it
  */
 export async function readCsvFile(
   file: File,
@@ -245,6 +247,7 @@ export async function readCsvFile(
     offersReadingChoices = false,
     headerRow,
     skipLastRows,
+    wording = IMPORT_WORDING,
   }: {
     requireDataRows: boolean
     unescapeCell?: (value: string) => string
@@ -253,12 +256,13 @@ export async function readCsvFile(
     offersReadingChoices?: boolean
     headerRow?: number
     skipLastRows?: number
+    wording?: FlowWording
   },
 ): Promise<ImportFileDraft> {
   const { draft } = await readCsvFileWithLayout(
     file,
     supportedCurrencyCodes,
-    { requireDataRows, unescapeCell, readRecords, delimiter, offersReadingChoices, headerRow, skipLastRows },
+    { requireDataRows, unescapeCell, readRecords, delimiter, offersReadingChoices, headerRow, skipLastRows, wording },
     [],
   )
   return draft
@@ -300,6 +304,7 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     offersReadingChoices = false,
     headerRow,
     skipLastRows,
+    wording = IMPORT_WORDING,
   }: Parameters<typeof readCsvFile>[2],
   layouts: readonly Layout[],
 ): Promise<{ draft: ImportFileDraft; layout: Layout | null }> {
@@ -313,7 +318,8 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     ...read,
   })
 
-  if (file.size > MAX_IMPORT_FILE_BYTES) return { draft: refuse(getFileTooLargeError(file.size)), layout: null }
+  if (file.size > MAX_IMPORT_FILE_BYTES)
+    return { draft: refuse(getFileTooLargeError(file.size, wording)), layout: null }
 
   try {
     const text = await file.text()
@@ -347,7 +353,7 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
       return draft
     }
 
-    const known = parseKnownCsvText(text, supportedCurrencyCodes, requireDataRows, unescapeCell, readRecords)
+    const known = parseKnownCsvText(text, supportedCurrencyCodes, requireDataRows, unescapeCell, readRecords, wording)
     if (known) return { draft: toDraft(known), layout: null }
 
     const detected = await parseCsvRecords(text, supportedCurrencyCodes, unescapeCell, delimiter)
@@ -361,11 +367,17 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
       if (!read.records || !hasLayoutHeaders(read.records, layout)) continue
 
       const choices = { headerRow: layout.headerRow }
-      return { draft: toDraft(shapeCsvRecords(read, supportedCurrencyCodes, requireDataRows, choices)), layout }
+      return {
+        draft: toDraft(shapeCsvRecords(read, supportedCurrencyCodes, requireDataRows, choices, wording)),
+        layout,
+      }
     }
 
     const choices = offersReadingChoices ? { headerRow, skipLastRows } : undefined
-    return { draft: toDraft(shapeCsvRecords(detected, supportedCurrencyCodes, requireDataRows, choices)), layout: null }
+    return {
+      draft: toDraft(shapeCsvRecords(detected, supportedCurrencyCodes, requireDataRows, choices, wording)),
+      layout: null,
+    }
   } catch (error) {
     return { draft: refuse(getCsvReadError(error)), layout: null }
   }
@@ -406,9 +418,13 @@ function shapeCsvRecords(
   supportedCurrencyCodes: Set<string>,
   requireDataRows: boolean,
   choices: CsvReadingChoices | undefined,
+  wording: FlowWording,
 ): ParsedCsv {
   if (!read.records) return { ...refuseParsedCsv(getMalformedQuoteError(read.malformedRow)), delimiter: read.delimiter }
-  return { ...buildParsedCsv(read.records, supportedCurrencyCodes, requireDataRows, choices), delimiter: read.delimiter }
+  return {
+    ...buildParsedCsv(read.records, supportedCurrencyCodes, requireDataRows, choices, wording),
+    delimiter: read.delimiter,
+  }
 }
 
 /**
@@ -486,6 +502,7 @@ function parseKnownCsvText(
   requireDataRows: boolean,
   unescapeCell: (value: string) => string,
   readRecords: ((text: string) => string[][] | null) | undefined,
+  wording: FlowWording,
 ): ParsedCsv | null {
   const read = readRecords?.(normalizeLineEndings(text))
   if (!read) return null
@@ -496,7 +513,7 @@ function parseKnownCsvText(
     if (record.some(Boolean)) records.push(record)
   }
 
-  return buildParsedCsv(records, supportedCurrencyCodes, requireDataRows)
+  return buildParsedCsv(records, supportedCurrencyCodes, requireDataRows, undefined, wording)
 }
 
 /** Reports whether an explicit delimiter reading is demonstrably stronger than Papa's guess */
@@ -556,12 +573,14 @@ function getDelimiterEvidence(rows: string[][], supportedCurrencyCodes: Set<stri
  * @param requireDataRows - Whether headings with nothing under them are refused
  * @param choices - The flow's reading choices, absent where it offers none and the table starts on
  * the first record and runs to the last
+ * @param wording - The words a refusal of too many rows uses, the import page's unless the migrate page reads it
  */
 export function buildParsedCsv(
   records: string[][],
   supportedCurrencyCodes: Set<string>,
   requireDataRows = true,
   choices?: CsvReadingChoices,
+  wording: FlowWording = IMPORT_WORDING,
 ): ParsedCsv {
   if (records.length === 0) return refuseParsedCsv(NO_READABLE_ROWS_ERROR)
 
@@ -591,7 +610,7 @@ export function buildParsedCsv(
 
   if (headers.length < MIN_IMPORT_COLUMNS) return refuse(SINGLE_COLUMN_ERROR)
   if (requireDataRows && dataRecords.length === 0) return refuse(NO_DATA_ROWS_ERROR)
-  if (dataRecords.length > MAX_IMPORT_ROWS) return refuse(getTooManyRowsError(dataRecords.length))
+  if (dataRecords.length > MAX_IMPORT_ROWS) return refuse(getTooManyRowsError(dataRecords.length, wording))
 
   // Only a record wider than the headings loses anything, because a row is built by walking the
   // headings and a value past the last one has nowhere to go. A short record is padded instead,
@@ -719,12 +738,12 @@ function getCsvReadError(error: unknown) {
   return 'Unable to read file'
 }
 
-function getFileTooLargeError(size: number) {
-  return `This file is ${formatBytes(size)}, and the importer reads files up to ${formatBytes(MAX_IMPORT_FILE_BYTES)}.`
+function getFileTooLargeError(size: number, wording: FlowWording) {
+  return `This file is ${formatBytes(size)}, and the ${wording.agent} reads files up to ${formatBytes(MAX_IMPORT_FILE_BYTES)}.`
 }
 
-function getTooManyRowsError(rowCount: number) {
-  return `This file has ${rowCount.toLocaleString()} rows, and the importer reads up to ${MAX_IMPORT_ROWS.toLocaleString()}.`
+function getTooManyRowsError(rowCount: number, wording: FlowWording) {
+  return `This file has ${rowCount.toLocaleString()} rows, and the ${wording.agent} reads up to ${MAX_IMPORT_ROWS.toLocaleString()}.`
 }
 
 /**

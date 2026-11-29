@@ -2,6 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { IMPORT_SETUP_MOTION_MS } from '@/pages/imports/constants'
 import { useImportSetupPanel } from '@/pages/imports/hooks/useImportSetupPanel'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 // The page's usual ease, at the duration of the whole collapse. Every part of the panel moves in it,
 // so the sections, the label and the steps beside or below the panel arrive together
@@ -95,6 +96,7 @@ export function ImportSetupPanel({
   expandCount?: number
   children: ReactNode
 }) {
+  const wording = useFlowWording()
   const panelId = useId()
   const { panelRef, isDesktop, isCollapsed, isOpen, isPlacedAtOnce, toggle, peekHandlers } = useImportSetupPanel(
     hasFile,
@@ -126,7 +128,7 @@ export function ImportSetupPanel({
           : `relative h-9 w-full ${isCollapsed ? '[border-color:var(--app-border)]' : ''}`
       }`}
       onClick={toggle}
-      aria-label={isCollapsed ? 'Expand import setup' : 'Collapse import setup'}
+      aria-label={isCollapsed ? `Expand ${wording.noun} setup` : `Collapse ${wording.noun} setup`}
       aria-expanded={!isCollapsed}
       aria-controls={panelId}
     >
@@ -139,7 +141,7 @@ export function ImportSetupPanel({
           rotate: isOpen || !isDesktop ? 'none' : '-90deg',
         }}
       >
-        Import setup
+        {wording.nounCapital} setup
       </span>
       <ChevronLeft
         size={CARET_SIZE}
@@ -160,7 +162,7 @@ export function ImportSetupPanel({
   return (
     <aside
       ref={panelRef}
-      aria-label="Import setup"
+      aria-label={`${wording.nounCapital} setup`}
       className={`relative flex flex-col [--setup-open-width:340px] ${PANEL_MOTION} ${
         isDesktop
           ? `h-full shrink-0 ${isPlacedAtOnce ? 'transition-none' : 'transition-[width,margin]'} ${isStrip ? 'w-(--setup-strip-width)' : 'w-[340px]'}`

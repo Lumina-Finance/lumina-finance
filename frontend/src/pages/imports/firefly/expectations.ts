@@ -14,7 +14,7 @@ const CONVERTED_MAPPINGS: ImportExpectations['changes'] = [
     lumina: 'A transfer between your account and the loan',
   },
   {
-    source: 'A category on a transfer or loan payment between two imported accounts',
+    source: 'A category on a transfer or loan payment between two migrated accounts',
     lumina: 'The Transfer category, so the one you chose is dropped',
   },
   {
@@ -35,15 +35,16 @@ const CONVERTED_MAPPINGS: ImportExpectations['changes'] = [
   },
   {
     source: 'Budget limit periods, whatever their length',
-    lumina: 'One budget period each, with the original dates and amounts, continuing on the cadence of the latest period, or not recurring when no cadence fits',
+    lumina:
+      'One budget period each, with the original dates and amounts, continuing on the cadence of the latest period, or not recurring when no cadence fits',
   },
   {
     source: 'A budget you archived',
     lumina: 'An archived budget here too, keeping every limit period it ever ran',
   },
   {
-    source: 'An account you made inactive that the import creates, when you add the accounts file',
-    lumina: 'An archived account, with any money left in it brought to zero on the day you import',
+    source: 'An account you made inactive that the migration creates, when you add the accounts file',
+    lumina: 'An archived account, with any money left in it brought to zero on the day you migrate',
   },
 ]
 
@@ -51,9 +52,10 @@ const CONVERTED_MAPPINGS: ImportExpectations['changes'] = [
  * The one difference whose figures will not tie back to Firefly III, which is
  * worth finding before the numbers are compared rather than after
  */
-const DEVIATION_TEXT = "Firefly III sets a budget on each transaction. This app's budgets track whole "
-  + 'categories, so anything you left out of a budget there still counts against it here, and the amount '
-  + 'left can read lower than Firefly III shows.'
+const DEVIATION_TEXT =
+  "Firefly III sets a budget on each transaction. This app's budgets track whole " +
+  'categories, so anything you left out of a budget there still counts against it here, and the amount ' +
+  'left can read lower than Firefly III shows.'
 
 /**
  * Everything the import leaves behind, grouped by what it applies to and
@@ -96,8 +98,9 @@ const LEFT_BEHIND: ImportExpectations['leftBehind'] = [
 
 /** What a Firefly III import changes, keeps and leaves behind, shown before anything is staged */
 export const FIREFLY_EXPECTATIONS: ImportExpectations = {
-  intro: 'Firefly III records every journal against two accounts. Lumina Finance records one entry per account, so '
-    + 'some of your data is imported in a different form.',
+  intro:
+    'Firefly III records every journal against two accounts. Lumina Finance records one entry per account, so ' +
+    'some of your data is migrated in a different form.',
   deviation: DEVIATION_TEXT,
   changes: CONVERTED_MAPPINGS,
   leftBehind: LEFT_BEHIND,

@@ -7,12 +7,14 @@ import type { ImportExpectations } from '@/pages/imports/types'
  * the feature entries never arrive
  */
 export const ACTUAL_EXPECTATIONS: ImportExpectations = {
-  intro: 'Actual Budget gives money to categories month by month and keeps some accounts off the budget. Lumina '
-    + 'Finance records one entry per account and tracks spending against budgets by category, so some of your data '
-    + 'is imported in a different form.',
-  deviation: 'Only the amount you budgeted each month is imported. Money Actual rolled over from one month to the '
-    + 'next and what it showed as To Budget are not imported, so what a budget has left can read differently from '
-    + 'the balance Actual shows.',
+  intro:
+    'Actual Budget gives money to categories month by month and keeps some accounts off the budget. Lumina ' +
+    'Finance records one entry per account and tracks spending against budgets by category, so some of your data ' +
+    'is migrated in a different form.',
+  deviation:
+    'Only the amount you budgeted each month is migrated. Money Actual rolled over from one month to the ' +
+    'next and what it showed as To Budget are not migrated, so what a budget has left can read differently from ' +
+    'the balance Actual shows.',
   changes: [
     {
       source: 'One transfer',
@@ -20,11 +22,12 @@ export const ACTUAL_EXPECTATIONS: ImportExpectations = {
     },
     {
       source: 'A payment with a category to an off-budget account, like a loan payment',
-      lumina: 'By default, a transfer between the two accounts, which budgets don\'t count, or one to or from outside the app when its other side isn\'t in the file. You can import it in its category instead, as an expense or as income, the way Actual counted it. An expense then counts toward its budget, and the off-budget account still records it',
+      lumina:
+        "By default, a transfer between the two accounts, which budgets don't count, or one to or from outside the app when its other side isn't in the file. You can migrate it in its category instead, as an expense or as income, the way Actual counted it. An expense then counts toward its budget, and the off-budget account still records it",
     },
     {
       source: 'A transfer with no category that pays a credit card, line of credit or HELOC',
-      lumina: 'A payment in Credit Card Payment on both accounts, which doesn\'t count as spending',
+      lumina: "A payment in Credit Card Payment on both accounts, which doesn't count as spending",
     },
     {
       source: 'A split transaction',
@@ -55,8 +58,9 @@ export const ACTUAL_EXPECTATIONS: ImportExpectations = {
       lumina: 'An archived budget',
     },
     {
-      source: 'A closed account the import creates',
-      lumina: 'An archived account, with any money left in it brought to zero on the day you import, or an open one while it holds transactions dated after today',
+      source: 'A closed account the migration creates',
+      lumina:
+        'An archived account, with any money left in it brought to zero on the day you migrate, or an open one while it holds transactions dated after today',
     },
     {
       source: 'A transaction dated after today',
@@ -82,12 +86,7 @@ export const ACTUAL_EXPECTATIONS: ImportExpectations = {
     },
     {
       group: 'Features',
-      items: [
-        'Schedules and rules',
-        'Reconciliation and cleared flags',
-        'Bank sync links',
-        'Reports and dashboards',
-      ],
+      items: ['Schedules and rules', 'Reconciliation and cleared flags', 'Bank sync links', 'Reports and dashboards'],
     },
   ],
 }

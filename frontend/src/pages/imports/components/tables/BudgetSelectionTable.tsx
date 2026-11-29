@@ -117,7 +117,7 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
                     <Checkbox
                       checked={checked}
                       disabled={selectionLocked}
-                      label={`Import ${budget.name}`}
+                      label={`Migrate ${budget.name}`}
                       onChange={() => onToggle(key)}
                     />
                   </span>
@@ -131,7 +131,7 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
                         className="shrink-0 text-[0.6875rem] font-semibold uppercase"
                         style={{ color: IMPORT_EXCLUDED_ROW_FAINT_TEXT }}
                       >
-                        Not imported
+                        Not migrated
                       </span>
                     )}
                     {budget.isArchived && (

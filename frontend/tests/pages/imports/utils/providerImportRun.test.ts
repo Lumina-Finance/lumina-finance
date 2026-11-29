@@ -42,7 +42,7 @@ describe('the completed provider import summary', () => {
     const result = createImportResult({ rows_imported: 1, transactions_created: 1 })
 
     expect(withPlainSpaces(formatProviderImportSummary(result, 2))).toBe(
-      '1 row imported · 1 transaction created · 2 skipped',
+      '1 row migrated · 1 transaction created · 2 skipped',
     )
   })
 
@@ -50,7 +50,7 @@ describe('the completed provider import summary', () => {
     const result = createImportResult({ rows_imported: 2, transactions_created: 2, budgets_created: 2 })
 
     expect(withPlainSpaces(formatProviderImportSummary(result, 1))).toBe(
-      '2 rows imported · 2 transactions created · 1 skipped · 2 budgets imported',
+      '2 rows migrated · 2 transactions created · 1 skipped · 2 budgets migrated',
     )
   })
 
@@ -59,7 +59,7 @@ describe('the completed provider import summary', () => {
     const result = createImportResult({ rows_imported: 10, transactions_created: 11 })
 
     expect(formatProviderImportSummary(result, 0).split(' ')).toEqual([
-      '10\u00a0rows\u00a0imported\u00a0·',
+      '10\u00a0rows\u00a0migrated\u00a0·',
       '11\u00a0transactions\u00a0created\u00a0·',
       '0\u00a0skipped',
     ])
