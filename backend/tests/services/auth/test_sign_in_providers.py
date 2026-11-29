@@ -9,6 +9,7 @@ from app.services.auth.sign_in_providers import (
     definition_for,
     endpoint_hosts_for,
     endpoint_hosts_setting_for,
+    provider_with_issuer,
     registered_providers,
     seal_sign_in_providers,
 )
@@ -64,13 +65,13 @@ def test_an_issuer_already_added_is_refused(environment_provider):
     """Two providers never share an issuer, since a token's issuer must name one of them"""
     register_example_provider()
 
-    with pytest.raises(RuntimeError, match="'other' has the issuer of 'example'"):
+    with pytest.raises(RuntimeError, match="'other' has an issuer or alias of 'example'"):
         register_provider("other", EXAMPLE_ISSUER)
 
 
 def test_the_environments_issuer_is_refused_for_an_added_provider(environment_provider):
     """Code cannot add a provider with the issuer the environment's has"""
-    with pytest.raises(RuntimeError, match="'other' has the issuer of 'generic'"):
+    with pytest.raises(RuntimeError, match="'other' has an issuer or alias of 'generic'"):
         register_provider("other", environment_provider.issuer)
 
 
@@ -116,3 +117,38 @@ def test_only_the_environments_provider_has_a_setting_to_name_for_its_hosts(envi
 
     assert endpoint_hosts_setting_for(environment_provider.issuer) == "OIDC_GENERIC_ENDPOINT_HOSTS"
     assert endpoint_hosts_setting_for(EXAMPLE_ISSUER) == "its endpoint hosts"
+
+
+@pytest.mark.parametrize(
+    ("added", "message"),
+    [
+        ({"issuer_aliases": frozenset({EXAMPLE_ISSUER})}, "'other' has an issuer or alias of 'example'"),
+        ({"issuer_aliases": frozenset({"id.example.test"})}, "'other' has an issuer or alias of 'example'"),
+        ({"issuer": "https://alias.example.test"}, "'other' has an issuer or alias of 'example'"),
+    ],
+    ids=["alias is another's issuer", "alias is another's alias", "issuer is another's alias"],
+)
+def test_no_spelling_of_one_providers_issuer_may_be_another_providers(added, message):
+    """A token's issuer must name one provider, so an alias is held against every issuer and alias already registered"""
+    register_example_provider(issuer_aliases=frozenset({"id.example.test", "https://alias.example.test"}))
+
+    with pytest.raises(RuntimeError, match=message):
+        register_provider("other", **{"issuer": "https://other.example.test", **added})
+
+    assert [provider.slug for provider in registered_providers()] == ["example"]
+
+
+def test_an_alias_is_held_against_the_environments_issuer_too(environment_provider):
+    """Code cannot give a provider an alias that is the issuer the environment's provider has"""
+    with pytest.raises(RuntimeError, match="'other' has an issuer or alias of 'generic'"):
+        register_provider("other", "https://other.example.test", issuer_aliases=frozenset({environment_provider.issuer}))
+
+
+def test_the_provider_with_an_issuer_is_found_by_its_issuer_or_any_alias(environment_provider):
+    """Either spelling finds the one provider, and a spelling nobody registered finds none"""
+    provider = register_example_provider(issuer_aliases=frozenset({"id.example.test"}))
+
+    assert provider_with_issuer(EXAMPLE_ISSUER) is provider
+    assert provider_with_issuer("id.example.test") is provider
+    assert provider_with_issuer(environment_provider.issuer) is environment_provider
+    assert provider_with_issuer("https://unknown.example.test") is None

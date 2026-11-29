@@ -63,6 +63,9 @@ _EMAIL_MAX_LENGTH = 254
 
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
+# The width of the organisation column on an identity row
+_ORGANISATION_ID_MAX_LENGTH = 255
+
 
 @dataclass(frozen=True)
 class OidcOnboardingClaims:
@@ -212,7 +215,7 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     if not secrets.compare_digest(expected_binding_hash, hash_token(browser_binding_token)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
 
     identity = await _find_identity(db, provider.id, subject)
@@ -344,6 +347,7 @@ async def complete_oidc_signup(
                 provider_id=provider.id,
                 subject=onboarding.subject,
                 email=onboarding.email,
+                organisation_id=onboarding.organisation_id,
                 last_login_at=datetime.now(UTC),
             )
         )
@@ -378,7 +382,7 @@ async def begin_oidc_link(db: AsyncSession, user: User, provider: OidcProvider) 
 
 async def _exchange_and_verify_roundtrip(
     db: AsyncSession, request_row: OidcAuthorizationRequest, code: str, max_age: int | None = None
-) -> tuple[OidcProvider, dict]:
+) -> tuple[OidcProvider, dict, str | None]:
     """Exchange the code for a token and return the roundtrip's provider with the verified claims
 
     A provider that keeps the email out of the ID token supplies it at the userinfo endpoint, so
@@ -391,8 +395,8 @@ async def _exchange_and_verify_roundtrip(
         max_age: Freshness window enforced on the token, set only for a reauth roundtrip
 
     Returns:
-        The enabled provider and the verified ID token claims, with the email backfilled from
-        userinfo when the token omitted it
+        The enabled provider, the verified ID token claims with the email backfilled from userinfo when
+        the token omitted it, and the organisation the token itself placed the user in
 
     Raises:
         HTTPException: The provider is gone, disabled or no longer registered in this process, or the
@@ -414,11 +418,34 @@ async def _exchange_and_verify_roundtrip(
     )
     claims = await verify_provider_id_token(token_response["id_token"], metadata, definition.client_id, request_row.nonce, max_age=max_age)
 
+    # Read before userinfo is merged in, so only the signed token can place a user in an organisation
+    organisation_id = organisation_id_from(claims, definition)
+
     access_token = token_response.get("access_token")
     if not claims.get("email") and access_token:
         userinfo_claims = await fetch_userinfo(metadata, access_token, claims["sub"])
         claims = {**userinfo_claims, **claims}
-    return provider, claims
+    return provider, claims, organisation_id
+
+
+def organisation_id_from(claims: dict, definition: SignInProvider) -> str | None:
+    """Return the organisation a verified ID token places the user in, or None
+
+    Args:
+        claims: Verified ID token claims, never userinfo
+        definition: The provider's registered definition, naming the claim
+
+    Returns:
+        The claim's text, trimmed, when the provider names a claim and the token has non-empty text of at
+        most the column's length in it
+    """
+    if definition.organisation_claim is None:
+        return None
+    value = claims.get(definition.organisation_claim)
+    if not isinstance(value, str):
+        return None
+    organisation_id = value.strip()
+    return organisation_id if 0 < len(organisation_id) <= _ORGANISATION_ID_MAX_LENGTH else None
 
 
 async def is_oidc_provider_linked(db: AsyncSession, user: User, provider_id: uuid.UUID) -> bool:
@@ -479,7 +506,7 @@ async def complete_oidc_reauth(db: AsyncSession, user: User, code: str, state: s
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
+    provider, claims, _ = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
 
     # The step-up only holds if the account re-authenticated as an identity it already owns, so a
     # different subject at the same provider cannot stand in for the account
@@ -512,7 +539,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
 
     email = _require_provider_email(claims)
@@ -546,6 +573,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
         provider_id=provider.id,
         subject=subject,
         email=email,
+        organisation_id=organisation_id,
     )
     db.add(identity)
     if is_first_oidc_link:

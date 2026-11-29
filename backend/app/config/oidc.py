@@ -66,7 +66,10 @@ class SignInProvider:
 
     The client secret is the secret as text, or a function the app calls with no arguments at each token
     request. The endpoint hosts are the hosts besides the issuer's that the provider's discovered endpoints
-    may use
+    may use. The response mode is how the provider returns its answer. The issuer aliases are other spellings
+    of the issuer the provider's discovery document and ID tokens may carry. The organisation claim names the
+    ID token claim that places a user in an organisation of the provider, kept with the identity when it is
+    created
     """
 
     slug: str
@@ -77,6 +80,8 @@ class SignInProvider:
     scopes: str = OIDC_DEFAULT_SCOPES
     endpoint_hosts: frozenset[str] = frozenset()
     response_mode: str = OIDC_RESPONSE_MODE_QUERY
+    issuer_aliases: frozenset[str] = frozenset()
+    organisation_claim: str | None = None
 
 
 def _oidc_env_key(slug: str, field: str) -> str:
@@ -176,6 +181,11 @@ def validate_sign_in_provider(provider: SignInProvider) -> None:
         raise RuntimeError(f"OIDC provider {slug!r} scopes must include openid: {provider.scopes!r}")
     if provider.response_mode not in OIDC_RESPONSE_MODES:
         raise RuntimeError(f"OIDC provider {slug!r} response mode must be one of {', '.join(OIDC_RESPONSE_MODES)}: {provider.response_mode!r}")
+    if provider.organisation_claim is not None and not provider.organisation_claim.strip():
+        raise RuntimeError(f"OIDC provider {slug!r} organisation claim must be the name of a claim or None")
+    for alias in provider.issuer_aliases:
+        if not alias.strip() or alias == provider.issuer:
+            raise RuntimeError(f"OIDC provider {slug!r} issuer aliases must be other spellings of its issuer: {alias!r}")
     for host in provider.endpoint_hosts:
         if not _BARE_HOST_PATTERN.fullmatch(host):
             raise RuntimeError(f"OIDC provider {slug!r} endpoint hosts must be bare lowercase host names such as auth.example.com: {host!r}")

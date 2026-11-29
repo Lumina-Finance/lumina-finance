@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from app.config.oidc import SignInProvider
 from app.services.auth import oidc_client, sign_in_providers
 from app.services.auth.oidc_client import (
+    accepted_issuers,
     build_authorization_url,
     exchange_authorization_code,
     fetch_userinfo,
@@ -583,3 +584,52 @@ async def test_userinfo_refuses_an_answer_that_is_not_an_object(fake_provider):
 
     assert excinfo.value.status_code == 502
     assert excinfo.value.detail == "Identity provider unavailable"
+
+
+def test_the_accepted_issuers_are_the_issuer_and_its_aliases_whichever_spelling_is_asked_for():
+    """The one list both issuer checks read comes from the provider's registration"""
+    register_provider("aliased", ISSUER, issuer_aliases=frozenset({"idp.test"}))
+
+    assert accepted_issuers(ISSUER) == [ISSUER, "idp.test"]
+    assert accepted_issuers("idp.test") == [ISSUER, "idp.test"]
+    assert accepted_issuers("https://unknown.test") == ["https://unknown.test"]
+
+
+async def test_discovery_accepts_a_document_that_spells_the_issuer_as_an_alias(fake_provider):
+    """A provider whose document names its issuer without the scheme is accepted when registered with that alias"""
+    register_provider("aliased", ISSUER, issuer_aliases=frozenset({"idp.test"}))
+    fake_provider.responses["/.well-known/openid-configuration"] = lambda: httpx.Response(200, json={**_metadata(), "issuer": "idp.test"})
+
+    metadata = await get_provider_metadata(ISSUER)
+
+    assert metadata["issuer"] == "idp.test"
+
+
+async def test_discovery_refuses_a_spelling_of_the_issuer_that_is_not_an_alias(fake_provider):
+    """Without the alias the same document names a different issuer and is refused"""
+    register_provider("plain", ISSUER)
+    fake_provider.responses["/.well-known/openid-configuration"] = lambda: httpx.Response(200, json={**_metadata(), "issuer": "idp.test"})
+
+    with pytest.raises(HTTPException) as excinfo:
+        await get_provider_metadata(ISSUER)
+    assert excinfo.value.status_code == 502
+
+
+async def test_verify_id_token_accepts_a_token_carrying_an_alias_of_the_issuer(fake_provider):
+    """A token whose issuer is a registered alias verifies, while the provider's own spelling still does"""
+    register_provider("aliased", ISSUER, issuer_aliases=frozenset({"idp.test"}))
+
+    aliased = await verify_provider_id_token(_make_id_token(iss="idp.test"), _metadata(), CLIENT_ID, "nonce-1")
+    own = await verify_provider_id_token(_make_id_token(), _metadata(), CLIENT_ID, "nonce-1")
+
+    assert aliased["iss"] == "idp.test"
+    assert own["iss"] == ISSUER
+
+
+async def test_verify_id_token_refuses_an_alias_the_provider_did_not_register(fake_provider):
+    """A spelling of the issuer nobody registered is a different issuer"""
+    register_provider("plain", ISSUER)
+
+    with pytest.raises(HTTPException) as excinfo:
+        await verify_provider_id_token(_make_id_token(iss="idp.test"), _metadata(), CLIENT_ID, "nonce-1")
+    assert excinfo.value.status_code == 401

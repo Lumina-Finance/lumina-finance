@@ -32,8 +32,14 @@ def add_sign_in_provider(provider: SignInProvider) -> None:
     for registered in registered_providers():
         if registered.slug == provider.slug:
             raise RuntimeError(f"A sign-in provider with the slug {provider.slug!r} is already registered")
-        if registered.issuer == provider.issuer:
-            raise RuntimeError(f"Sign-in provider {provider.slug!r} has the issuer of {registered.slug!r}, which is already registered")
+
+        # A token's issuer must name one provider, so no spelling of one provider's issuer may be another's
+        clashes = ({provider.issuer} | provider.issuer_aliases) & ({registered.issuer} | registered.issuer_aliases)
+        if clashes:
+            raise RuntimeError(
+                f"Sign-in provider {provider.slug!r} has an issuer or alias of {registered.slug!r}, which is already registered: "
+                f"{sorted(clashes)[0]!r}"
+            )
     _added[provider.slug] = provider
 
 
@@ -55,6 +61,11 @@ def definition_for(row: OidcProvider) -> SignInProvider | None:
     A row with no registered provider is unknown to the app, and its stored values are never used in their place
     """
     return next((provider for provider in registered_providers() if provider.slug == row.slug), None)
+
+
+def provider_with_issuer(issuer: str) -> SignInProvider | None:
+    """Return the registered provider that has the issuer as its own or as one of its aliases, or None for an unknown one"""
+    return next((provider for provider in registered_providers() if issuer == provider.issuer or issuer in provider.issuer_aliases), None)
 
 
 def endpoint_hosts_for(issuer: str) -> frozenset[str]:

@@ -14,7 +14,7 @@ import jwt
 from fastapi import HTTPException, status
 
 from app.http_client import build_http_client
-from app.services.auth.sign_in_providers import endpoint_hosts_for, endpoint_hosts_setting_for
+from app.services.auth.sign_in_providers import endpoint_hosts_for, endpoint_hosts_setting_for, provider_with_issuer
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,24 @@ _ID_TOKEN_LEEWAY_SECONDS = 30
 
 _metadata_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _jwks_cache: dict[str, tuple[float, jwt.PyJWKSet]] = {}
+
+
+def accepted_issuers(issuer: str) -> list[str]:
+    """Return the issuer values a provider's discovery document and ID tokens may carry
+
+    The one place both issuer checks read, so a provider that spells its issuer in more than one way is
+    dealt with here
+
+    Args:
+        issuer: An issuer a provider is registered with, as its own or as one of its aliases
+
+    Returns:
+        The provider's issuer and its aliases, or just the issuer when no provider is registered with it
+    """
+    provider = provider_with_issuer(issuer)
+    if provider is None:
+        return [issuer]
+    return [provider.issuer, *sorted(provider.issuer_aliases)]
 
 
 def _http_client() -> httpx.AsyncClient:
@@ -98,7 +116,7 @@ async def get_provider_metadata(issuer: str) -> dict[str, Any]:
 
     # A document that names a different issuer than the URL it came from is misconfigured or
     # hostile, and every later issuer check would silently bind to the wrong identity
-    if metadata.get("issuer") != issuer:
+    if metadata.get("issuer") not in accepted_issuers(issuer):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Identity provider unavailable")
 
     # The token endpoint receives the client secret, the code and the PKCE verifier, the user info
@@ -418,7 +436,7 @@ async def verify_provider_id_token(
             key=signing_key.key,
             algorithms=_ALLOWED_ID_TOKEN_ALGORITHMS,
             audience=client_id,
-            issuer=metadata["issuer"],
+            issuer=accepted_issuers(metadata["issuer"]),
             leeway=_ID_TOKEN_LEEWAY_SECONDS,
             options={"require": required_claims},
         )

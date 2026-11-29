@@ -234,6 +234,31 @@ def test_any_other_response_mode_is_refused(mode):
         validate_sign_in_provider(_example(response_mode=mode))
 
 
+@pytest.mark.parametrize("claim", ["", "   "])
+def test_an_organisation_claim_that_names_no_claim_is_refused(claim):
+    """A blank name would never match a claim, so it fails at startup instead of silently storing nothing"""
+    with pytest.raises(RuntimeError, match="'example' organisation claim must be the name of a claim or None"):
+        validate_sign_in_provider(_example(organisation_claim=claim))
+
+
+def test_an_organisation_claim_is_accepted_and_none_means_no_organisation():
+    """A provider names the claim to read, or none"""
+    validate_sign_in_provider(_example(organisation_claim="org"))
+    validate_sign_in_provider(_example(organisation_claim=None))
+
+
+@pytest.mark.parametrize("alias", ["", "  ", "https://id.example.test"])
+def test_an_issuer_alias_that_is_blank_or_the_issuer_itself_is_refused(alias):
+    """An alias is another spelling, so an empty one or the issuer's own spelling is a mistake"""
+    with pytest.raises(RuntimeError, match="'example' issuer aliases must be other spellings of its issuer"):
+        validate_sign_in_provider(_example(issuer_aliases=frozenset({alias})))
+
+
+def test_an_issuer_alias_is_not_held_to_the_https_rule():
+    """Some providers put their issuer in tokens without the scheme, so an alias is only compared and never visited"""
+    validate_sign_in_provider(_example(issuer_aliases=frozenset({"id.example.test", "http://id.example.test"})))
+
+
 @pytest.mark.parametrize("host", ["https://cdn.example.test", "cdn.example.test:8443", "cdn.example.test/keys", "CDN.example.test", ""])
 def test_an_endpoint_host_that_is_not_a_bare_lowercase_name_is_refused_without_naming_a_setting(host):
     """A provider added by code has no setting to point at, so the refusal names only the provider and the host"""
