@@ -16,6 +16,7 @@ from app.valkey_store import (
     DEFAULT_NAMESPACE,
     FAILURE_COOLDOWN_SECONDS,
     OPERATION_TIMEOUT_SECONDS,
+    ClusterValkeyStore,
     ValkeyEntry,
     ValkeyStore,
     get_valkey,
@@ -30,7 +31,9 @@ from tests.valkey_fakes import (
     STALL,
     STILL_LOADING,
     TRICKLE,
+    fake_valkey_cluster,
     fake_valkey_server,
+    make_tls_certificate,
 )
 
 # A bound far above what a timed-out call takes (the operation timeout), and far below the cooldown
@@ -38,6 +41,10 @@ from tests.valkey_fakes import (
 _CALL_TIME_LIMIT_SECONDS = 2.0
 
 _ONE_HOUR = timedelta(hours=1)
+
+# A cluster command's deadline for the test that shortens it, above the client's own timeout so the
+# deadline ends the wait, and well below the time the client takes to give up without one
+_SHORT_DEADLINE_SECONDS = 0.3
 
 
 @pytest.fixture
@@ -59,63 +66,68 @@ async def _timed(call) -> tuple[object, float]:
     return result, time.monotonic() - started_at
 
 
-async def test_values_round_trip_under_their_keys(valkey_store):
+async def test_values_round_trip_under_their_keys(each_valkey_store):
     """Each stored value comes back under its key, and a key never stored is left out
 
     How long ValKey holds each entry is checked through the exchange rate cache's lifetime table
     """
-    await valkey_store.set_many(
+    await each_valkey_store.set_many(
         [
             ValkeyEntry("short", b"1.25", timedelta(minutes=5)),
             ValkeyEntry("long", b"missing", timedelta(days=180)),
         ]
     )
 
-    found = await valkey_store.get_many(["short", "long", "absent"])
+    found = await each_valkey_store.get_many(["short", "long", "absent"])
 
     assert found == {"short": b"1.25", "long": b"missing"}
 
 
-async def test_keep_existing_leaves_a_stored_value_and_a_plain_set_replaces_it(valkey_store):
+async def test_keep_existing_leaves_a_stored_value_and_a_plain_set_replaces_it(each_valkey_store):
     """A value written to keep what is there never overwrites it, while an ordinary write does"""
-    await valkey_store.set_many([ValkeyEntry("rate", b"1.25", _ONE_HOUR)])
+    await each_valkey_store.set_many([ValkeyEntry("rate", b"1.25", _ONE_HOUR)])
 
-    await valkey_store.set_many([ValkeyEntry("rate", b"missing", _ONE_HOUR), ValkeyEntry("new", b"missing", _ONE_HOUR)], keep_existing=True)
-    assert await valkey_store.get_many(["rate", "new"]) == {"rate": b"1.25", "new": b"missing"}
+    await each_valkey_store.set_many(
+        [ValkeyEntry("rate", b"missing", _ONE_HOUR), ValkeyEntry("new", b"missing", _ONE_HOUR)], keep_existing=True
+    )
+    assert await each_valkey_store.get_many(["rate", "new"]) == {"rate": b"1.25", "new": b"missing"}
 
-    await valkey_store.set_many([ValkeyEntry("rate", b"1.5", _ONE_HOUR)])
-    assert await valkey_store.get_many(["rate"]) == {"rate": b"1.5"}
+    await each_valkey_store.set_many([ValkeyEntry("rate", b"1.5", _ONE_HOUR)])
+    assert await each_valkey_store.get_many(["rate"]) == {"rate": b"1.5"}
 
 
-async def test_a_scored_set_keeps_the_latest_score_trims_on_read_and_expires_as_a_whole(valkey_store):
+async def test_a_scored_set_keeps_the_latest_score_trims_on_read_and_expires_as_a_whole(each_valkey_store):
     """A member added again moves to its new score, a read drops the members below the minimum for good, and a missing set is empty"""
-    await valkey_store.add_to_scored_set("pairs", "USD/CAD", 100, timedelta(seconds=100))
-    await valkey_store.add_to_scored_set("pairs", "EUR/CAD", 200, _ONE_HOUR)
-    await valkey_store.add_to_scored_set("pairs", "GBP/CAD", 300, _ONE_HOUR)
-    await valkey_store.add_to_scored_set("pairs", "USD/CAD", 400, _ONE_HOUR)
+    await each_valkey_store.add_to_scored_set("pairs", "USD/CAD", 100, timedelta(seconds=100))
+    await each_valkey_store.add_to_scored_set("pairs", "EUR/CAD", 200, _ONE_HOUR)
+    await each_valkey_store.add_to_scored_set("pairs", "GBP/CAD", 300, _ONE_HOUR)
+    await each_valkey_store.add_to_scored_set("pairs", "USD/CAD", 400, _ONE_HOUR)
 
-    assert await valkey_store.get_scored_set("pairs", min_score=0) == ["EUR/CAD", "GBP/CAD", "USD/CAD"]
-    assert await valkey_store.get_scored_set("pairs", min_score=300) == ["GBP/CAD", "USD/CAD"]
-    assert await valkey_store.get_scored_set("pairs", min_score=0) == ["GBP/CAD", "USD/CAD"], "a read removes what it trimmed"
-    assert await valkey_store.get_scored_set("other", min_score=0) == []
-    left_ms = await valkey_store.client.pttl(valkey_store.namespace + "pairs")
+    assert await each_valkey_store.get_scored_set("pairs", min_score=0) == ["EUR/CAD", "GBP/CAD", "USD/CAD"]
+    assert await each_valkey_store.get_scored_set("pairs", min_score=300) == ["GBP/CAD", "USD/CAD"]
+    assert await each_valkey_store.get_scored_set("pairs", min_score=0) == ["GBP/CAD", "USD/CAD"], "a read removes what it trimmed"
+    assert await each_valkey_store.get_scored_set("other", min_score=0) == []
+    left_ms = await each_valkey_store.client.pttl(each_valkey_store.namespace + "pairs")
     assert timedelta(minutes=59) < timedelta(milliseconds=left_ms) <= _ONE_HOUR
 
 
-async def test_namespaces_keep_one_store_from_reading_anothers_keys(valkey_store):
+async def test_namespaces_keep_one_store_from_reading_anothers_keys(each_valkey_store):
     """Two stores on one ValKey with different namespaces do not see each other's entries"""
-    other = ValkeyStore(valkey_store.client, namespace=valkey_store.namespace + "other:")
-    await valkey_store.set_many([ValkeyEntry("rate", b"1.25", _ONE_HOUR)])
+    other = type(each_valkey_store)(each_valkey_store.client, namespace=each_valkey_store.namespace + "other:")
+    await each_valkey_store.set_many([ValkeyEntry("rate", b"1.25", _ONE_HOUR)])
 
     assert await other.get_many(["rate"]) == {}
 
 
-async def test_more_keys_than_one_chunk_all_round_trip(valkey_store):
-    """A range longer than a chunk is read and written in several commands without losing a key"""
-    keys = [f"day-{index}" for index in range(CHUNK_SIZE * 2 + 1)]
-    await valkey_store.set_many([ValkeyEntry(key, key.encode(), _ONE_HOUR) for key in keys])
+async def test_more_keys_than_one_chunk_all_round_trip(each_valkey_store):
+    """A range longer than a chunk is read and written in several commands without losing a key
 
-    found = await valkey_store.get_many(keys)
+    On a cluster the keys also sit in different slots, so one read has to go to several machines
+    """
+    keys = [f"day-{index}" for index in range(CHUNK_SIZE * 2 + 1)]
+    await each_valkey_store.set_many([ValkeyEntry(key, key.encode(), _ONE_HOUR) for key in keys])
+
+    found = await each_valkey_store.get_many(keys)
 
     assert found == {key: key.encode() for key in keys}
 
@@ -311,3 +323,120 @@ async def test_a_server_that_is_not_there_is_a_miss_and_a_skipped_write():
 
     assert found == {}
     assert read_seconds < _CALL_TIME_LIMIT_SECONDS
+
+
+async def test_keys_in_different_slots_are_written_and_read_on_each_machine_holding_them():
+    """A read of keys that a cluster keeps on two machines asks both, as one command may not span them"""
+    keys = [f"day-{index}" for index in range(40)]
+    async with fake_valkey_cluster() as cluster:
+        store = ClusterValkeyStore.from_url(cluster.url, namespace="t:")
+        try:
+            await store.set_many([ValkeyEntry(key, key.encode(), _ONE_HOUR) for key in keys])
+            found = await store.get_many(keys)
+        finally:
+            await store.aclose()
+
+    assert found == {key: key.encode() for key in keys}
+    assert {machine for machine, command in cluster.commands if command[0] == b"MGET"} == {0, 1}, "each machine was asked for its own keys"
+
+
+async def test_a_cluster_address_with_a_tls_scheme_connects_over_tls_to_a_server_whose_certificate_is_trusted(tmp_path, monkeypatch):
+    """The client checks the server's certificate, so a cluster whose certificate is not trusted is an empty cache"""
+    context, certificate = make_tls_certificate(tmp_path)
+    async with fake_valkey_cluster(ssl_context=context) as cluster:
+        distrusting = ClusterValkeyStore.from_url(cluster.url, namespace="t:")
+        try:
+            await distrusting.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+            assert await distrusting.get_many(["a"]) == {}
+        finally:
+            await distrusting.aclose()
+        assert cluster.data == {}, "nothing reached a server that was not trusted"
+
+        monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
+        trusting = ClusterValkeyStore.from_url(cluster.url, namespace="t:")
+        try:
+            await trusting.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+            assert await trusting.get_many(["a"]) == {"a": b"1.25"}
+        finally:
+            await trusting.aclose()
+
+
+async def test_a_cluster_that_stops_answering_is_a_miss_within_the_deadline_then_skipped_until_the_cooldown_ends(clock, monkeypatch):
+    """A cluster that stalls costs one deadline, then no command until the cooldown ends, and is read again after it
+
+    The client alone retries a stalled command for well over a second, so a deadline shorter than that
+    shows the store is what ends the wait
+    """
+    async with fake_valkey_cluster() as cluster:
+        store = ClusterValkeyStore.from_url(cluster.url, namespace="t:")
+        try:
+            await store.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+            assert await store.get_many(["a"]) == {"a": b"1.25"}, "the cluster answers before it stalls"
+
+            monkeypatch.setattr(store_module, "CLUSTER_COMMAND_DEADLINE_SECONDS", _SHORT_DEADLINE_SECONDS)
+            cluster.data_mode = STALL
+            found, read_seconds = await _timed(store.get_many(["a"]))
+            assert found == {}
+            assert read_seconds < _SHORT_DEADLINE_SECONDS * 3
+            commands_sent = len(cluster.commands)
+
+            await store.set_many([ValkeyEntry("b", b"1.5", _ONE_HOUR)])
+            assert await store.get_many(["a"]) == {}
+            assert len(cluster.commands) == commands_sent, "the cooldown keeps every later call from reaching the cluster"
+
+            cluster.data_mode = ANSWER
+            clock(FAILURE_COOLDOWN_SECONDS + 1)
+            assert await store.get_many(["a"]) == {"a": b"1.25"}
+        finally:
+            await store.aclose()
+
+
+async def test_a_cluster_error_reply_is_a_miss_and_a_skipped_write_and_starts_the_cooldown():
+    """A cluster that answers with an error never raises into the request, and is not asked again at once"""
+    async with fake_valkey_cluster(OUT_OF_MEMORY) as cluster:
+        store = ClusterValkeyStore.from_url(cluster.url, namespace="t:")
+        try:
+            assert await store.get_many(["a"]) == {}
+            commands_sent = len(cluster.commands)
+            await store.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+            await store.add_to_scored_set("pairs", "USD/CAD", 100, _ONE_HOUR)
+            assert await store.get_scored_set("pairs", min_score=0) is None
+        finally:
+            await store.aclose()
+
+    assert commands_sent >= 1
+    assert len(cluster.commands) == commands_sent
+
+
+async def test_a_cluster_that_is_not_there_is_a_miss_and_a_skipped_write():
+    """Nothing listening on the address is the same as an empty cache, and costs no more than a plain server does"""
+    async with fake_valkey_cluster() as cluster:
+        url = cluster.url
+
+    store = ClusterValkeyStore.from_url(url, namespace="t:")
+    try:
+        found, read_seconds = await _timed(store.get_many(["a"]))
+        await store.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+    finally:
+        await store.aclose()
+
+    assert found == {}
+    assert read_seconds < _CALL_TIME_LIMIT_SECONDS
+
+
+async def test_the_cluster_setting_makes_the_configured_store_a_cluster_store_and_leaving_it_off_keeps_the_plain_one(monkeypatch):
+    """The address is read the plain way unless the setting is on, and is closed with the block either way"""
+    async with fake_valkey_server(ANSWER) as server:
+        monkeypatch.setattr(store_module, "VALKEY_URL", server.url)
+        monkeypatch.setattr(store_module, "VALKEY_CLUSTER", False)
+        async with use_valkey() as published:
+            assert type(published) is ValkeyStore
+            assert await published.get_many(["a"]) == {"a": b"lumina:a"}
+
+    async with fake_valkey_cluster() as cluster:
+        monkeypatch.setattr(store_module, "VALKEY_URL", cluster.url)
+        monkeypatch.setattr(store_module, "VALKEY_CLUSTER", True)
+        async with use_valkey() as published:
+            assert type(published) is ClusterValkeyStore
+            await published.set_many([ValkeyEntry("a", b"1.25", _ONE_HOUR)])
+            assert await published.get_many(["a"]) == {"a": b"1.25"}

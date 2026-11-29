@@ -3,10 +3,15 @@
 import os
 from urllib.parse import urlsplit
 
+from app.config.env import optional_bool_env
+
 # The schemes the client's URL parser accepts. redis and rediss are its names for the same
 # protocol, so an operator moving from another cache can keep the address they already have
 _NETWORK_SCHEMES = ("valkey", "valkeys", "redis", "rediss")
 _SOCKET_SCHEME = "unix"
+
+# The schemes that wrap the connection in TLS. Cluster mode requires one of them
+_TLS_SCHEMES = ("valkeys", "rediss")
 
 _HIGHEST_PORT = 65535
 
@@ -61,5 +66,37 @@ def _read_valkey_url() -> str | None:
     return value
 
 
+def _read_valkey_cluster(url: str | None) -> bool:
+    """Return whether to connect with the cluster protocol
+
+    Args:
+        url: The configured address, already checked, or None when the cache is off
+
+    Returns:
+        Whether the setting is on
+
+    Raises:
+        RuntimeError: Cluster mode is on without an address, or with one it cannot use. The message
+            leaves the address out, since it can carry the server's password
+    """
+    if not optional_bool_env("VALKEY_CLUSTER", default=False):
+        return False
+    if url is None:
+        raise RuntimeError("VALKEY_CLUSTER is true, so VALKEY_URL must name the server. Set VALKEY_CLUSTER to false to run without the cache")
+
+    parts = urlsplit(url)
+    if parts.scheme not in _TLS_SCHEMES:
+        raise RuntimeError(
+            "VALKEY_CLUSTER needs a TLS address such as valkeys://host:port, so a unix:// or plain valkey:// address cannot be used"
+        )
+    # A cluster has only database 0
+    if parts.path.removeprefix("/").strip("0"):
+        raise RuntimeError("VALKEY_CLUSTER does not support a database number in VALKEY_URL, since a cluster has only database 0")
+    return True
+
+
 # None runs the server without a cache, asking the exchange rate provider on every read
 VALKEY_URL = _read_valkey_url()
+
+# True connects with the cluster protocol over TLS, as a server that spreads its keys over several machines needs
+VALKEY_CLUSTER = _read_valkey_cluster(VALKEY_URL)

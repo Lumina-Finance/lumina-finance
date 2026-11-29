@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
@@ -31,8 +32,9 @@ from app.services.categories.defaults import seed_system_categories
 from app.services.email import RenderedEmail
 from app.services.email import contract as email_contract
 from app.services.merchants.defaults import seed_system_merchants
-from app.valkey_store import ValkeyStore, use_valkey
+from app.valkey_store import ClusterValkeyStore, ValkeyStore, use_valkey
 from tests.services.bank_sync.fake_provider import FakeProviderAdapter, remove_provider, use_adapter
+from tests.valkey_fakes import fake_valkey_cluster
 
 # Import all models so Base.metadata has the full schema
 import_all_models()
@@ -225,14 +227,9 @@ def freeze_now(monkeypatch) -> Callable[[ModuleType, datetime], None]:
     return freeze
 
 
-@pytest.fixture
-async def valkey_store() -> AsyncIterator[ValkeyStore]:
-    """A store over the test ValKey, under a namespace of its own so no test sees another's keys
-
-    Not published to the app, so code under test that finds its store through get_valkey still runs
-    without a cache. A missing or unreachable test ValKey fails the tests that ask for it. The test's
-    keys are deleted afterwards, since some are stored for months and the test ValKey is shared
-    """
+@asynccontextmanager
+async def _test_valkey_store() -> AsyncIterator[ValkeyStore]:
+    """Open a store over the test ValKey, and delete the test's keys afterwards"""
     store = ValkeyStore.from_url(require("TEST_VALKEY_URL"), namespace=f"test-{uuid4().hex}:")
     try:
         yield store
@@ -245,6 +242,40 @@ async def valkey_store() -> AsyncIterator[ValkeyStore]:
             await store.aclose()
 
 
+@asynccontextmanager
+async def _test_cluster_valkey_store() -> AsyncIterator[ClusterValkeyStore]:
+    """Open a store over a cluster kept in memory, and drop the cluster with the test"""
+    async with fake_valkey_cluster() as cluster:
+        store = ClusterValkeyStore.from_url(cluster.url, namespace=f"test-{uuid4().hex}:")
+        try:
+            yield store
+        finally:
+            await store.aclose()
+
+
+@pytest.fixture
+async def valkey_store() -> AsyncIterator[ValkeyStore]:
+    """A store over the test ValKey, under a namespace of its own so no test sees another's keys
+
+    Not published to the app, so code under test that finds its store through get_valkey still runs
+    without a cache. A missing or unreachable test ValKey fails the tests that ask for it. The test's
+    keys are deleted afterwards, since some are stored for months and the test ValKey is shared
+    """
+    async with _test_valkey_store() as store:
+        yield store
+
+
+@pytest.fixture(params=["single server", "cluster"])
+async def each_valkey_store(request) -> AsyncIterator[ValkeyStore]:
+    """A store over the test ValKey, then one over a cluster, for a test of what both must do alike
+
+    The test ValKey is one server that does not speak the cluster protocol, so the cluster is two
+    machines that do, kept in memory. Neither store is published to the app
+    """
+    async with _test_valkey_store() if request.param == "single server" else _test_cluster_valkey_store() as store:
+        yield store
+
+
 @pytest.fixture
 async def published_valkey(valkey_store: ValkeyStore) -> AsyncIterator[ValkeyStore]:
     """The test store, published as the app's cache for the length of the test
@@ -253,6 +284,13 @@ async def published_valkey(valkey_store: ValkeyStore) -> AsyncIterator[ValkeySto
     """
     async with use_valkey(valkey_store):
         yield valkey_store
+
+
+@pytest.fixture
+async def published_cluster_valkey() -> AsyncIterator[ClusterValkeyStore]:
+    """A store over a cluster kept in memory, published as the app's cache for the length of the test"""
+    async with _test_cluster_valkey_store() as store, use_valkey(store):
+        yield store
 
 
 @pytest.fixture

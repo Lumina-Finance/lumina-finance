@@ -1,7 +1,7 @@
-"""The ValKey address is read once at import, so each case starts its own interpreter
+"""The ValKey address and cluster setting are read once at import, so each case starts its own interpreter
 
-The child gets VALKEY_URL set or removed explicitly, because the parent carries the test environment
-and the app's load_dotenv never overrides a key already present
+The child gets VALKEY_URL and VALKEY_CLUSTER set or removed explicitly, because the parent carries the
+test environment and the app's load_dotenv never overrides a key already present
 """
 
 import os
@@ -14,18 +14,21 @@ import pytest
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 _PRINT_URL_SCRIPT = "from app.config.valkey import VALKEY_URL; print(repr(VALKEY_URL))"
+_PRINT_CLUSTER_SCRIPT = "from app.config.valkey import VALKEY_CLUSTER; print(repr(VALKEY_CLUSTER))"
 
 _PASSWORD = "s3cret-password"
 
 
-def _read_url_setting(value: str | None) -> subprocess.CompletedProcess[str]:
-    """Import the setting in a clean interpreter, with VALKEY_URL removed when the value is None"""
-    environment = {key: setting for key, setting in os.environ.items() if key != "VALKEY_URL"}
+def _read_url_setting(value: str | None, *, cluster: str | None = None, script: str = _PRINT_URL_SCRIPT) -> subprocess.CompletedProcess[str]:
+    """Import the settings in a clean interpreter, with VALKEY_URL and VALKEY_CLUSTER removed when their values are None"""
+    environment = {key: setting for key, setting in os.environ.items() if key not in {"VALKEY_URL", "VALKEY_CLUSTER"}}
     if value is not None:
         environment["VALKEY_URL"] = value
+    if cluster is not None:
+        environment["VALKEY_CLUSTER"] = cluster
 
     return subprocess.run(  # noqa: S603
-        [sys.executable, "-c", _PRINT_URL_SCRIPT],
+        [sys.executable, "-c", script],
         cwd=_BACKEND_DIR,
         env=environment,
         check=False,
@@ -92,3 +95,48 @@ def test_valkey_url_error_never_prints_the_password():
     assert "Invalid VALKEY_URL" in completed.stderr
     assert _PASSWORD not in completed.stderr
     assert _PASSWORD not in completed.stdout
+
+
+@pytest.mark.parametrize("cluster", [None, "", "  ", "false", "FALSE"], ids=["unset", "blank", "spaces", "false", "upper-case-false"])
+def test_cluster_mode_is_off_unless_set_and_leaves_the_address_as_it_was(cluster):
+    """An install that does not turn cluster mode on keeps its address, a socket here that cluster mode would refuse"""
+    address = "unix:///var/run/valkey.sock"
+    setting = _read_url_setting(address, cluster=cluster, script=_PRINT_CLUSTER_SCRIPT)
+    url = _read_url_setting(address, cluster=cluster)
+
+    assert setting.returncode == 0, setting.stderr
+    assert setting.stdout.strip() == "False"
+    assert url.returncode == 0, url.stderr
+    assert url.stdout.strip() == repr(address)
+
+
+@pytest.mark.parametrize(
+    "value", ["valkeys://cache.example.test:6380", "rediss://:pass@cache.example.test:6380/0", "valkeys://cache.example.test"]
+)
+def test_cluster_mode_accepts_an_address_over_tls(value):
+    """Cluster mode turns on with each TLS address form the client's parser takes, with or without database 0"""
+    completed = _read_url_setting(value, cluster="true", script=_PRINT_CLUSTER_SCRIPT)
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == "True"
+
+
+@pytest.mark.parametrize(
+    ("value", "cluster", "refusal"),
+    [
+        ("unix:///var/run/valkey.sock", "true", "VALKEY_CLUSTER needs a TLS address"),
+        ("valkey://cache.example.test:6379", "true", "VALKEY_CLUSTER needs a TLS address"),
+        ("redis://cache.example.test:6379", "true", "VALKEY_CLUSTER needs a TLS address"),
+        ("valkeys://cache.example.test:6380/3", "true", "VALKEY_CLUSTER does not support a database number"),
+        (None, "true", "VALKEY_CLUSTER is true, so VALKEY_URL must name the server"),
+        ("valkeys://cache.example.test:6380", "yes", "Invalid VALKEY_CLUSTER"),
+    ],
+    ids=["socket", "plain", "plain-redis", "database", "no-address", "not-a-boolean"],
+)
+def test_cluster_mode_refuses_a_setting_it_cannot_use_and_the_message_never_holds_the_address(value, cluster, refusal):
+    """A combination cluster mode cannot connect with stops start-up with a message saying why"""
+    completed = _read_url_setting(value and value.replace("://", f"://:{_PASSWORD}@"), cluster=cluster, script=_PRINT_CLUSTER_SCRIPT)
+
+    assert completed.returncode != 0
+    assert refusal in completed.stderr
+    assert _PASSWORD not in completed.stderr
