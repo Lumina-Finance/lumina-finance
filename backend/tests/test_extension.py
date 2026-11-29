@@ -86,7 +86,7 @@ EXPECTED_SHAPES: dict[str, str] = {
     "SignInProvider": (
         "SignInProvider(slug: str, display_name: str, issuer: str, client_id: str, client_secret: str | Callable[[], str], "
         "scopes: str = ..., endpoint_hosts: frozenset[str] = ..., "
-        "response_mode: str = ..., issuer_aliases: frozenset[str] = ..., organisation_claim: str | None = ...)"
+        "response_mode: str = ..., issuer_aliases: frozenset[str] = ..., organisation_claim: str | None = ..., logo_path: Path | None = ...)"
     ),
     "add_sign_in_provider": "add_sign_in_provider(provider: SignInProvider) -> None",
     "run_startup_checks": "run_startup_checks() -> None",

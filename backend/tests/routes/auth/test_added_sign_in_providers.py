@@ -34,7 +34,7 @@ async def test_the_provider_list_names_only_registered_providers(client):
     resp = await client.get("/auth/oidc/providers")
 
     assert resp.status_code == 200
-    assert resp.json()["providers"] == [{"slug": EXAMPLE_SLUG, "display_name": EXAMPLE_DISPLAY_NAME}]
+    assert resp.json()["providers"] == [{"slug": EXAMPLE_SLUG, "display_name": EXAMPLE_DISPLAY_NAME, "logo_url": None}]
 
 
 async def test_authorize_refuses_a_stored_provider_this_process_has_no_definition_for(client):

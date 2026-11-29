@@ -50,7 +50,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 14 adds whether each refund link candidate shares the merchant and matches the amount left
 // Version 15 adds the fill of the import rules to every waiting bank item, and the facts and version of
 // the rules to the first page of the review list
-const PERSISTED_CACHE_SHAPE = '15'
+// Version 16 adds the logo address every sign-in provider and every linked sign-in carries
+const PERSISTED_CACHE_SHAPE = '16'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

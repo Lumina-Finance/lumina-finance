@@ -2,8 +2,12 @@
 
 from app.config.oidc import OIDC_ENDPOINT_HOSTS_VARIABLE, OIDC_PROVIDER_CONFIGS, SignInProvider, validate_sign_in_provider
 from app.models.oidc import OidcProvider
+from app.services.auth.provider_logo import ProviderLogo, read_provider_logo
 
 _added: dict[str, SignInProvider] = {}
+
+# The checked logos of the added providers that have one, by slug
+_logos: dict[str, ProviderLogo] = {}
 
 # Set once the provider rows are seeded, after which the registry takes no more providers
 _is_sealed = False
@@ -40,7 +44,25 @@ def add_sign_in_provider(provider: SignInProvider) -> None:
                 f"Sign-in provider {provider.slug!r} has an issuer or alias of {registered.slug!r}, which is already registered: "
                 f"{sorted(clashes)[0]!r}"
             )
+
+    # Read last, so a provider with a bad logo registers nothing, and held from here so no request reads the file
+    if provider.logo_path is not None:
+        _logos[provider.slug] = read_provider_logo(provider.slug, provider.logo_path)
     _added[provider.slug] = provider
+
+
+def logo_for(slug: str) -> ProviderLogo | None:
+    """Return the checked logo of a provider added with one, or None"""
+    return _logos.get(slug)
+
+
+def logo_url_for(slug: str) -> str | None:
+    """Return the address of a provider's logo, relative to the API root, or None when it has none
+
+    The address carries the logo's version, so a changed logo is fetched afresh while an unchanged one stays cached
+    """
+    logo = logo_for(slug)
+    return None if logo is None else f"/auth/oidc/providers/{slug}/logo?v={logo.version}"
 
 
 def registered_providers() -> list[SignInProvider]:

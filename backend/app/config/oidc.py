@@ -4,6 +4,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlparse
 
 from app.config.env import optional_bool_env
@@ -69,7 +70,8 @@ class SignInProvider:
     may use. The response mode is how the provider returns its answer. The issuer aliases are other spellings
     of the issuer the provider's discovery document and ID tokens may carry. The organisation claim names the
     ID token claim that places a user in an organisation of the provider, kept with the identity when it is
-    created
+    created. The logo path names a PNG or WebP file of at most 64 KB that is checked when the provider is
+    added and served as the provider's mark
     """
 
     slug: str
@@ -82,6 +84,7 @@ class SignInProvider:
     response_mode: str = OIDC_RESPONSE_MODE_QUERY
     issuer_aliases: frozenset[str] = frozenset()
     organisation_claim: str | None = None
+    logo_path: Path | None = None
 
 
 def _oidc_env_key(slug: str, field: str) -> str:

@@ -85,7 +85,7 @@ export function OidcProviderButtons({
               name={`Continue with ${provider.display_name}`}
               className="min-w-0 gap-2"
             >
-              <ProviderMark name={provider.display_name} />
+              <ProviderMark name={provider.display_name} logoUrl={provider.logo_url} />
               {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
               <span className="min-w-0 truncate" title={`Continue with ${provider.display_name}`}>
                 Continue with {provider.display_name}

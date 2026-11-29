@@ -28,6 +28,7 @@ PUBLIC_ROUTES = {
     ("GET", "/currencies/{currency_id}"),
     ("GET", "/auth/registration"),
     ("GET", "/auth/oidc/providers"),
+    ("GET", "/auth/oidc/providers/{slug}/logo"),
     ("GET", "/auth/passkeys/config"),
     # Sign-up
     ("POST", "/auth/signup"),

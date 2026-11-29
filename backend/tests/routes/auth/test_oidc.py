@@ -36,9 +36,11 @@ from tests.routes.support import (
 )
 from tests.routes.support.mailbox import mailbox
 from tests.routes.support.oidc_helpers import (
+    EXAMPLE_SLUG,
     PROFILE,
     _claims,
     _request_provider_sign_up,
+    _seed_example_provider,
     _seed_provider,
     _sign_up_through_provider,
     _start_sign_in,
@@ -1091,6 +1093,22 @@ async def test_identities_lists_links_and_password_flag(client, provider_protoco
     assert body["has_password"] is True
     assert len(body["identities"]) == 1
     assert body["identities"][0]["provider_display_name"] == "Test IdP"
+    assert body["identities"][0]["provider_logo_url"] is None
+
+
+async def test_identities_carry_the_logo_address_of_a_provider_with_a_logo(client, provider_protocol, tmp_path):
+    """The settings rows and the reauth dialogue draw the same logo the login page does"""
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"\x89PNG\r\n\x1a\nbody")
+    auth, _ = await _create_password_user(client)
+    await _seed_example_provider(logo_path=logo)
+    provider_protocol["claims"] = _claims()
+    state = await _start_link(client, auth, EXAMPLE_SLUG)
+    await client.post("/auth/oidc/link/callback", headers=auth, json={"code": "any", "state": state})
+
+    identity = (await client.get("/auth/oidc/identities", headers=auth)).json()["identities"][0]
+
+    assert identity["provider_logo_url"].startswith(f"/auth/oidc/providers/{EXAMPLE_SLUG}/logo?v=")
 
 
 async def test_unlink_removes_identity_after_step_up(client, provider_protocol):

@@ -3,6 +3,8 @@ import type { AuthResponse } from '@/api/auth/types'
 export interface OidcProvider {
   slug: string
   display_name: string
+  // Relative to the API root, null for a provider without a logo
+  logo_url: string | null
 }
 
 export interface OidcProvidersResponse {
@@ -43,6 +45,8 @@ export interface OidcLinkedIdentity {
   id: string
   provider_slug: string
   provider_display_name: string
+  // Relative to the API root, null for a provider without a logo
+  provider_logo_url: string | null
   // Every linked identity carries the email the provider asserted, required by the backend
   email: string
   created_at: string

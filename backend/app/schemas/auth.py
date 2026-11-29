@@ -381,6 +381,7 @@ class OidcProviderInfo(BaseModel):
 
     slug: str
     display_name: str
+    logo_url: str | None  # relative to the API root, None for a provider without a logo
 
     model_config = {"from_attributes": True}
 
@@ -478,6 +479,7 @@ class OidcIdentitySummary(BaseModel):
     id: uuid.UUID
     provider_slug: str
     provider_display_name: str
+    provider_logo_url: str | None  # relative to the API root, None for a provider without a logo
     email: str  # email the provider asserted, required for every linked identity
     created_at: datetime
     last_login_at: datetime | None

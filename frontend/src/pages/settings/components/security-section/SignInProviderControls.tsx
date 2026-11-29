@@ -29,6 +29,7 @@ const LINKED_BADGE_STYLE = {
 interface ProviderRow {
   slug: string
   displayName: string
+  logoUrl: string | null
   identity: OidcLinkedIdentity | null
   offered: boolean
 }
@@ -40,6 +41,7 @@ function buildProviderRows(providers: OidcProvider[], identities: OidcLinkedIden
   const rows: ProviderRow[] = providers.map((provider) => ({
     slug: provider.slug,
     displayName: provider.display_name,
+    logoUrl: provider.logo_url,
     identity: identities.find((identity) => identity.provider_slug === provider.slug) ?? null,
     offered: true,
   }))
@@ -49,6 +51,7 @@ function buildProviderRows(providers: OidcProvider[], identities: OidcLinkedIden
       rows.push({
         slug: identity.provider_slug,
         displayName: identity.provider_display_name,
+        logoUrl: identity.provider_logo_url,
         identity,
         offered: false,
       })
@@ -209,7 +212,7 @@ export default function SignInProviderControls() {
                 style={{ borderColor: 'var(--app-border)' }}
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
-                  <ProviderMark name={row.displayName} size={18} />
+                  <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
                 </span>
 
                 <div className="min-w-0 flex-1 space-y-0.5">

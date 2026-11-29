@@ -32,6 +32,7 @@ def empty_sign_in_registry(monkeypatch):
     """Start each test with no provider registered and the registry open to additions"""
     monkeypatch.setattr(sign_in_providers, "OIDC_PROVIDER_CONFIGS", [])
     monkeypatch.setattr(sign_in_providers, "_added", {})
+    monkeypatch.setattr(sign_in_providers, "_logos", {})
     monkeypatch.setattr(sign_in_providers, "_is_sealed", False)
 
 

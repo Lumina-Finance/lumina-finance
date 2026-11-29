@@ -59,6 +59,7 @@ from app.services.auth import (
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.mfa_challenge import issue_reauth_stepup_proof
 from app.services.auth.oidc_form_callback import take_form_callback
+from app.services.auth.sign_in_providers import logo_for, logo_url_for
 from app.services.profile_deletion import profile_deletion_wait_seconds
 
 router = APIRouter(prefix="/oidc", tags=["auth"])
@@ -70,6 +71,7 @@ def _build_identity_summary(identity: OidcIdentity, provider: OidcProvider) -> O
         id=identity.id,
         provider_slug=provider.slug,
         provider_display_name=provider.display_name,
+        provider_logo_url=logo_url_for(provider.slug),
         email=identity.email,
         created_at=identity.created_at,
         last_login_at=identity.last_login_at,
@@ -89,7 +91,43 @@ async def list_oidc_providers_route(
         The providers whose sign-in buttons the login page offers
     """
     providers = await list_enabled_oidc_providers(db)
-    return OidcProvidersResponse(providers=[OidcProviderInfo.model_validate(provider) for provider in providers])
+    return OidcProvidersResponse(
+        providers=[
+            OidcProviderInfo(slug=provider.slug, display_name=provider.display_name, logo_url=logo_url_for(provider.slug))
+            for provider in providers
+        ]
+    )
+
+
+@router.get("/providers/{slug}/logo")
+async def get_oidc_provider_logo_route(
+    slug: Annotated[str, Path(max_length=MAX_OIDC_SLUG_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Serve the logo of an enabled provider that has one
+
+    The address carries the logo's version, so the answer may be cached for good. The image is sent with
+    its type fixed, so a browser never reads it as anything else
+
+    Args:
+        slug: Provider whose logo the login page draws
+        db: Active database session
+
+    Returns:
+        The logo image as held since startup
+
+    Raises:
+        HTTPException: The provider is unknown, disabled, not registered here, or has no logo
+    """
+    provider = await get_enabled_oidc_provider_by_slug(db, slug)
+    logo = logo_for(slug) if provider is not None else None
+    if logo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown sign-in provider")
+    return Response(
+        content=logo.content,
+        media_type=logo.media_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{slug}/authorize", response_model=OidcAuthorizeResponse)
