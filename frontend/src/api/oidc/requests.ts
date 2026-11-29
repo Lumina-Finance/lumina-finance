@@ -1,15 +1,15 @@
-import { buildApiError } from '@/api/auth/errors';
-import type { AuthResponse } from '@/api/auth/types';
+import { buildApiError } from '@/api/auth/errors'
+import type { AuthResponse } from '@/api/auth/types'
 import {
   OIDC_EMAIL_CONFLICT_CODE,
   OidcEmailConflictError,
   REGISTRATION_CLOSED_DETAIL,
   REGISTRATION_CLOSED_STATUS,
   RegistrationClosedError,
-} from '@/api/oidc/errors';
-import { authenticatedFetch } from '@/api/client';
-import { fetchFromServer } from '@/api/server';
-import type { StepUpPayload } from '@/api/two-factor/types';
+} from '@/api/oidc/errors'
+import { authenticatedFetch } from '@/api/client'
+import { fetchFromServer } from '@/api/server'
+import type { StepUpPayload } from '@/api/two-factor/types'
 import type {
   OidcAuthorizeResponse,
   OidcIdentitiesResponse,
@@ -20,7 +20,7 @@ import type {
   OidcProvider,
   OidcProvidersResponse,
   OidcSignupPayload,
-} from '@/api/oidc/types';
+} from '@/api/oidc/types'
 
 /**
  * Sends OIDC requests with plain fetch because every step runs before a user is signed in
@@ -32,26 +32,26 @@ async function requestOidc<T>(path: string, options: RequestInit = {}): Promise<
     ...options,
     credentials: 'include',
     headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
-  });
+  })
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as
-      | { detail?: string | { code?: string; email?: string } }
-      | null;
-    const detail = body?.detail;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: string | { code?: string; email?: string }
+    } | null
+    const detail = body?.detail
 
     // The email conflict is the one structured error, carrying the address for a prefilled
     // password sign-in, while every other failure stays a plain message
     if (typeof detail === 'object' && detail?.code === OIDC_EMAIL_CONFLICT_CODE && detail.email) {
-      throw new OidcEmailConflictError(detail.email);
+      throw new OidcEmailConflictError(detail.email)
     }
     if (response.status === REGISTRATION_CLOSED_STATUS && detail === REGISTRATION_CLOSED_DETAIL) {
-      throw new RegistrationClosedError();
+      throw new RegistrationClosedError()
     }
-    throw buildApiError(response.status, body);
+    throw buildApiError(response.status, body)
   }
 
-  return response.json() as Promise<T>;
+  return response.json() as Promise<T>
 }
 
 /**
@@ -60,15 +60,15 @@ async function requestOidc<T>(path: string, options: RequestInit = {}): Promise<
  * @param signal - Aborts the request when the load that asked for it is abandoned
  */
 export async function fetchOidcProviders(signal?: AbortSignal): Promise<OidcProvider[]> {
-  const response = await requestOidc<OidcProvidersResponse>('/auth/oidc/providers', { signal });
-  return response.providers;
+  const response = await requestOidc<OidcProvidersResponse>('/auth/oidc/providers', { signal })
+  return response.providers
 }
 
 /**
  * Starts a provider sign-in and resolves to the provider URL the browser must visit
  */
 export function beginOidcSignIn(slug: string): Promise<OidcAuthorizeResponse> {
-  return requestOidc(`/auth/oidc/${slug}/authorize`, { method: 'POST' });
+  return requestOidc(`/auth/oidc/${slug}/authorize`, { method: 'POST' })
 }
 
 /**
@@ -78,14 +78,14 @@ export function completeOidcCallback(payload: OidcCallbackPayload): Promise<Oidc
   return requestOidc('/auth/oidc/callback', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  })
 }
 
 /**
  * Narrows a callback result to the onboarding case for a first-time sign-in
  */
 export function isOidcOnboardingRequired(result: OidcCallbackResult): result is OidcOnboardingResponse {
-  return 'onboarding_required' in result;
+  return 'onboarding_required' in result
 }
 
 /**
@@ -95,7 +95,7 @@ export function completeOidcSignup(payload: OidcSignupPayload): Promise<AuthResp
   return requestOidc('/auth/oidc/signup', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  })
 }
 
 /**
@@ -104,7 +104,7 @@ export function completeOidcSignup(payload: OidcSignupPayload): Promise<AuthResp
  * @param signal - Aborts the request when the load that asked for it is abandoned
  */
 export function fetchOidcIdentities(signal?: AbortSignal): Promise<OidcIdentitiesResponse> {
-  return authenticatedFetch('/auth/oidc/identities', { signal });
+  return authenticatedFetch('/auth/oidc/identities', { signal })
 }
 
 /**
@@ -117,7 +117,7 @@ export function beginOidcLink(slug: string, stepUp?: StepUpPayload): Promise<Oid
   return authenticatedFetch(`/auth/oidc/${slug}/link`, {
     method: 'POST',
     body: JSON.stringify(stepUp ?? null),
-  });
+  })
 }
 
 /**
@@ -127,7 +127,7 @@ export function completeOidcLinkCallback(payload: OidcCallbackPayload): Promise<
   return authenticatedFetch('/auth/oidc/link/callback', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  })
 }
 
 /**
@@ -140,7 +140,7 @@ export function removeOidcIdentity(identityId: string, stepUp?: StepUpPayload): 
   return authenticatedFetch(`/auth/oidc/identities/${identityId}/remove`, {
     method: 'POST',
     body: JSON.stringify(stepUp ?? null),
-  });
+  })
 }
 
 /**
@@ -150,7 +150,7 @@ export function beginOidcReauth(slug: string): Promise<OidcAuthorizeResponse> {
   return authenticatedFetch('/auth/oidc/reauth', {
     method: 'POST',
     body: JSON.stringify({ slug }),
-  });
+  })
 }
 
 /**
@@ -160,5 +160,5 @@ export function completeOidcReauthCallback(payload: OidcCallbackPayload): Promis
   return authenticatedFetch('/auth/oidc/reauth/callback', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  })
 }
