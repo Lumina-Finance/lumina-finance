@@ -9,12 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.password_credential import create_first_password_credential
+from app.services.auth.password_helpers import hash_password
 from app.services.auth.sessions import delete_other_user_auth_sessions
 
 
-async def set_first_password(
-    db: AsyncSession, user: User, current_session_id: uuid.UUID, new_password: str
-) -> None:
+async def set_first_password(db: AsyncSession, user: User, current_session_id: uuid.UUID, new_password: str) -> None:
     """Set the first password for an account that had none after a provider reauth authorized it
 
     Adding a password is treated as a password change, so every other session is signed out while
@@ -34,13 +33,16 @@ async def set_first_password(
     if await get_password_credential(db, user.id) is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Account already has a password")
 
+    # Hashed before the first write, so the hash never waits its turn while this request holds row locks
+    password_hash = await hash_password(new_password)
+
     # Adding a standalone credential is a password change, so drop every other session in case one is
     # not the owner's. The delete runs before the credential is added so the credential insert is
     # deferred to the commit, where a parallel set-password is caught as a conflict rather than
     # autoflushing early
     await delete_other_user_auth_sessions(db, user.id, current_session_id)
 
-    await create_first_password_credential(db, user.id, new_password)
+    create_first_password_credential(db, user.id, password_hash)
 
     # A parallel set-password can insert the credential first, so the primary key turns that race into
     # the same conflict the pre-check raises rather than an unhandled error
@@ -48,6 +50,4 @@ async def set_first_password(
         await db.commit()
     except IntegrityError as error:
         await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Account already has a password"
-        ) from error
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Account already has a password") from error

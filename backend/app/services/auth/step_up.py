@@ -4,7 +4,6 @@ from typing import NoReturn
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.database import current_session_id_ctx
 from app.models.user import User
@@ -103,7 +102,7 @@ async def verify_step_up(
     # One attempt covers the password and the factor, counted before either is checked
     bucket = _step_up_bucket()
     remaining = await claim_attempt(db, user.email, bucket)
-    if not await run_in_threadpool(is_password_valid, password, credential.password_hash):
+    if not await is_password_valid(password, credential.password_hash):
         await _reject_failed_step_up(db, user, remaining, "Invalid credentials")
 
     if passkey is not None:
@@ -161,7 +160,7 @@ async def verify_sensitive_action_step_up(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     bucket = _step_up_bucket()
     remaining = await claim_attempt(db, user.email, bucket)
-    if not await run_in_threadpool(is_password_valid, password, credential.password_hash):
+    if not await is_password_valid(password, credential.password_hash):
         await _reject_failed_step_up(db, user, remaining, "Invalid credentials")
     await reset_failed_attempts(db, user.email, bucket)
     await db.commit()

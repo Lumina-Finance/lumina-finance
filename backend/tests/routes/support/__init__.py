@@ -32,7 +32,7 @@ from tests.routes.support.auth_helpers import (
     sign_up_confirmed,
     sign_up_through_email,
 )
-from tests.routes.support.held_check_helpers import HeldCheck, finish_burst, fire_burst, start_burst
+from tests.routes.support.held_check_helpers import HeldCheck, HeldHasher, finish_burst, fire_burst, start_burst, wait_for_held_hashes
 from tests.routes.support.import_rule_helpers import (
     BUDGET_REFUSAL,
     _account_is,
@@ -56,6 +56,7 @@ __all__ = [
     "BUDGET_REFUSAL",
     "SIGNUP_PAYLOAD",
     "HeldCheck",
+    "HeldHasher",
     "_account_is",
     "_account_names",
     "_amount_at_least",
@@ -104,4 +105,5 @@ __all__ = [
     "sign_up_confirmed",
     "sign_up_through_email",
     "start_burst",
+    "wait_for_held_hashes",
 ]

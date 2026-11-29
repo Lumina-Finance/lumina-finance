@@ -1,6 +1,8 @@
 """Argon2id hashing for secrets that warrant slow-hash protection at rest"""
+
 import os
 
+import anyio
 import argon2
 
 # Lighter parameters under tests keep the suite fast without changing the algorithm
@@ -10,8 +12,18 @@ _HASHER = (
     else argon2.PasswordHasher()
 )
 
+# Each Argon2 run holds 64 MiB, and every sign-in attempt costs one, so a burst of them could run the
+# server out of memory. Two at once measured about 141 MiB of peak memory and 22 hashes a second with
+# argon2-cffi 25.1.0's defaults, room for a small server beside its database and more sign-ins than one
+# household makes
+MAX_CONCURRENT_HASHES = 2
 
-def hash_secret(value: str) -> str:
+# Shared by every hash and check in the process. A caller past the limit waits on the event loop, so a
+# burst holds none of the worker threads other requests share
+_HASH_LIMITER = anyio.CapacityLimiter(MAX_CONCURRENT_HASHES)
+
+
+async def hash_secret(value: str) -> str:
     """Return an argon2id hash for a secret stored at rest
 
     Args:
@@ -20,10 +32,18 @@ def hash_secret(value: str) -> str:
     Returns:
         Argon2id hash string for database storage
     """
-    return _HASHER.hash(value)
+    return await anyio.to_thread.run_sync(_HASHER.hash, value, limiter=_HASH_LIMITER)
 
 
-def is_secret_valid(value: str, secret_hash: str) -> bool:
+def _is_match(value: str, secret_hash: str) -> bool:
+    """Verify in a worker thread, reading a mismatch as a plain no"""
+    try:
+        return _HASHER.verify(secret_hash, value)
+    except argon2.exceptions.VerifyMismatchError:
+        return False
+
+
+async def is_secret_valid(value: str, secret_hash: str) -> bool:
     """Return whether a plaintext secret matches a stored argon2id hash
 
     Args:
@@ -33,12 +53,9 @@ def is_secret_valid(value: str, secret_hash: str) -> bool:
     Returns:
         Whether the secret matches the stored hash
     """
-    try:
-        return _HASHER.verify(secret_hash, value)
-    except argon2.exceptions.VerifyMismatchError:
-        return False
+    return await anyio.to_thread.run_sync(_is_match, value, secret_hash, limiter=_HASH_LIMITER)
 
 
-def hash_dummy_secret_for_timing() -> None:
-    """Run one hash to even out the timing difference when no stored hash exists to compare"""
-    _HASHER.hash("dummy-secret")
+async def hash_dummy_secret_for_timing() -> None:
+    """Run one hash, waiting its turn like a real one, to even out the timing when no stored hash exists to compare"""
+    await hash_secret("dummy-secret")

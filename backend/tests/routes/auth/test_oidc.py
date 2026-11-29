@@ -1526,7 +1526,7 @@ async def test_set_password_races_to_conflict_not_crash(client, provider_protoco
         session.add(
             PasswordCredential(
                 user_id=uuid.UUID(user_id),
-                password_hash=hash_password("Existing-Pass-1!"),
+                password_hash=await hash_password("Existing-Pass-1!"),
                 password_algo="argon2id",
             )
         )
@@ -1684,7 +1684,7 @@ async def test_account_with_a_password_ignores_a_reauth_proof_it_sends(client, p
 
     # The password is stored directly, so the proof is still unspent and only the password can refuse it
     async with TestSession() as session:
-        session.add(PasswordCredential(user_id=uuid.UUID(user_id), password_hash=hash_password(_NEW_PASSWORD), password_algo="argon2id"))
+        session.add(PasswordCredential(user_id=uuid.UUID(user_id), password_hash=await hash_password(_NEW_PASSWORD), password_algo="argon2id"))
         await session.commit()
 
     client.cookies.set("oidc_reauth_stepup", proof)

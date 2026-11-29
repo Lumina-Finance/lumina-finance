@@ -887,7 +887,13 @@ async def test_wrong_authenticator_code_at_sign_in_costs_no_recovery_code_hashin
     _, _, recovery_batch = await _enroll(client)
     hashes = []
     real = recovery_codes.is_secret_valid
-    monkeypatch.setattr(recovery_codes, "is_secret_valid", lambda secret, secret_hash: hashes.append(secret) or real(secret, secret_hash))
+
+    async def counting(secret: str, secret_hash: str) -> bool:
+        """Count one slow hash and run it for real"""
+        hashes.append(secret)
+        return await real(secret, secret_hash)
+
+    monkeypatch.setattr(recovery_codes, "is_secret_valid", counting)
 
     assert (await _login_with_code(client, "000000")).status_code == 401
     assert hashes == []

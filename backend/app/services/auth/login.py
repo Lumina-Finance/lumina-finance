@@ -2,7 +2,6 @@
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.database import current_user_id_ctx
 from app.models.user import User
@@ -43,15 +42,19 @@ async def login(db: AsyncSession, data: LoginRequest, bucket: str) -> User:
     user_id = await find_user_id_by_email(db, data.email)
     credential = await get_password_credential(db, user_id) if user_id else None
 
+    # Ending the lookups' transaction gives the connection back while the hash waits its turn and runs,
+    # so a burst of sign-ins cannot empty the pool. Every path ends it, so all of them take the same steps
+    await db.commit()
+
     # An unknown email and an account with no password take the same path as a wrong password: one hash,
     # one counted failure, one answer, and no session revoked, since the lock protects nothing there.
     # Any difference would show which emails have an account
     if credential is None:
-        await run_in_threadpool(hash_dummy_password_for_timing)
+        await hash_dummy_password_for_timing()
         await confirm_failed_attempt(db, None, remaining, bucket)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
-    if not await run_in_threadpool(is_password_valid, data.password, credential.password_hash):
+    if not await is_password_valid(data.password, credential.password_hash):
         await confirm_failed_attempt(db, user_id, remaining, bucket)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
@@ -59,9 +62,8 @@ async def login(db: AsyncSession, data: LoginRequest, bucket: str) -> User:
     # goes back and the final step decides whether the whole sign-in clears the count
     await release_attempt(db, data.email, bucket)
 
-    # The email and credential lookups ran before any identity existed, so close that transaction
-    # and adopt the verified identity, so loading the user re-stamps it for the self-only users policy
+    # Every transaction so far ran before any identity existed and is committed. Adopting the verified
+    # identity now stamps it on the next transaction, so loading the user passes the self-only users policy
     current_user_id_ctx.set(user_id)
-    await db.commit()
     user = await db.get(User, user_id)
     return user

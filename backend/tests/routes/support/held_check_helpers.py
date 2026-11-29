@@ -6,6 +6,8 @@ import threading
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from app.services.auth import secret_hashing
+
 # Long enough for a loaded test host to start every request, short enough to fail a stuck test loudly
 _HOLD_TIMEOUT_SECONDS = 20
 
@@ -87,3 +89,56 @@ async def finish_burst(tasks: list[asyncio.Task], held: HeldCheck) -> list:
 async def fire_burst(requests: list[Coroutine], held: HeldCheck) -> list:
     """Send a burst, let it settle, release it and return the responses"""
     return await finish_burst(await start_burst(requests, held), held)
+
+
+class HeldHasher:
+    """Stands in for the Argon2 hasher, parking every hash and check in its worker thread until released
+
+    The stand-in counts how many run at once and records the threads they ran on, and once released
+    runs the real hasher, so a test sees the limit on concurrent hashes and still gets real answers
+    """
+
+    def __init__(self, real: Any) -> None:
+        """Wrap the real hasher"""
+        self._real = real
+        self._lock = threading.Lock()
+        self._released = threading.Event()
+        self.running = 0
+        self.peak = 0
+        self.threads: set[int] = set()
+
+    def release(self) -> None:
+        """Let every parked hash and check carry on, and any later one run at once"""
+        self._released.set()
+
+    def _run_held(self, work: Callable[[], Any]) -> Any:
+        """Park until released, then run the real work"""
+        with self._lock:
+            self.running += 1
+            self.peak = max(self.peak, self.running)
+            self.threads.add(threading.get_ident())
+        try:
+            assert self._released.wait(timeout=_HOLD_TIMEOUT_SECONDS), "Held hash was not released"
+            return work()
+        finally:
+            with self._lock:
+                self.running -= 1
+
+    def hash(self, value: str) -> str:
+        """Hash once released"""
+        return self._run_held(lambda: self._real.hash(value))
+
+    def verify(self, secret_hash: str, value: str) -> bool:
+        """Verify once released"""
+        return self._run_held(lambda: self._real.verify(secret_hash, value))
+
+
+async def wait_for_held_hashes(hasher: HeldHasher, *, running: int, waiting: int) -> None:
+    """Wait until exactly this many hashes are parked in the hasher and this many wait for their turn, releasing them on failure"""
+    try:
+        async with asyncio.timeout(_HOLD_TIMEOUT_SECONDS):
+            while (hasher.running, secret_hashing._HASH_LIMITER.statistics().tasks_waiting) != (running, waiting):
+                await asyncio.sleep(0.01)
+    except BaseException:
+        hasher.release()
+        raise
