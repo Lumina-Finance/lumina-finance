@@ -14,6 +14,9 @@ import { API_BASE_URL } from '../support/target'
 // editor's validation, its edit and Cancel, the delete and the merchant delete a rule blocks run on desktop only:
 // they give the same result at every size
 
+/** The most a row's drawn place may differ from where the layout puts it: the list scrolls on whole pixels */
+const WHOLE_PIXEL = 1
+
 async function createMerchant(request: APIRequestContext, user: TestUser, name: string): Promise<string> {
   const response = await request.post(`${API_BASE_URL}/merchants`, { headers: asUser(user), data: { name } })
   expect(response.status()).toBe(201)
@@ -539,7 +542,14 @@ test('keeps a row where it is when it is dropped with the keyboard, among rows o
   await holdStill(row)
   await expect.poll(transformAnimationsOf).toBe(0)
   const heldPlace = await placeOf()
-  expect(heldPlace - restPlace, 'the held row moved down by the height of the row it passed').toBeCloseTo(rowHeights[5], 0)
+  // The keyboard moves the row by the scroll it asks of the list plus the scroll that lands. A scroll lands on a whole
+  // pixel while the rows sit at fractions of one, and the app draws the row on a whole pixel. Where the fractions fall
+  // decides whether the row ends a pixel short of the row it passed. The move is that row's height to within a pixel,
+  // the same pixel a drop's own jump may be
+  expect(
+    Math.abs(heldPlace - restPlace - rowHeights[5]),
+    `the held row moved down by ${heldPlace - restPlace}px, and the row it passed is ${rowHeights[5]}px high`,
+  ).toBeLessThanOrEqual(WHOLE_PIXEL)
   expect(await slotOf()).toBe(4)
 
   // Every frame from just before the drop on
@@ -590,7 +600,7 @@ test('keeps a row where it is when it is dropped with the keyboard, among rows o
   })
 
   expect(frames.length).toBeGreaterThan(20)
-  const moves = frames.filter((frame) => Math.abs(frame.place - heldPlace) > 1)
+  const moves = frames.filter((frame) => Math.abs(frame.place - heldPlace) > WHOLE_PIXEL)
   expect(moves, `places that left ${heldPlace.toFixed(1)}: ${moves.slice(0, 8).map((frame) => frame.place.toFixed(1)).join(', ')}`).toHaveLength(0)
   expect(frames.filter((frame) => frame.transforms > 0), 'frames with a transform animation on the row').toHaveLength(0)
   // The grip's ring is drawn at full strength in every frame: it does not blink out and fade back in as the row moves
