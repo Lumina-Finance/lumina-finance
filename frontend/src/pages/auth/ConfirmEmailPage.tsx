@@ -43,8 +43,7 @@ const ConfirmEmailPage = () => {
 
   const canSubmit = !submitting && isNewPasswordValid(password) && confirmPassword === password
 
-  const canUsePasskeys =
-    passkeyConfig.data !== undefined && assessPasskeySupport(passkeyConfig.data.rp_id).supported
+  const canUsePasskeys = passkeyConfig.data !== undefined && assessPasskeySupport(passkeyConfig.data.rp_id).supported
 
   /**
    * Creates the account, then moves to the second-factor offer with the new session held back until
@@ -136,8 +135,8 @@ const ConfirmEmailPage = () => {
               {...AUTH_VIEW_TRANSITION}
             >
               <p className="text-sm" style={{ color: 'var(--app-text-muted)' }} role="alert">
-                This confirmation link is invalid or has expired, or an account already exists for this email.
-                Sign up again for a new link, or log in if you already have an account.
+                This confirmation link is invalid or has expired, or an account already exists for this email. Sign up
+                again for a new link, or log in if you already have an account.
               </p>
               <p className="flex gap-6 text-sm">
                 <button
