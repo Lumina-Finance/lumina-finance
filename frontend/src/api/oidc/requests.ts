@@ -1,5 +1,4 @@
 import { buildApiError } from '@/api/auth/errors'
-import type { AuthResponse } from '@/api/auth/types'
 import {
   OIDC_EMAIL_CONFLICT_CODE,
   OidcEmailConflictError,
@@ -51,6 +50,9 @@ async function requestOidc<T>(path: string, options: RequestInit = {}): Promise<
     throw buildApiError(response.status, body)
   }
 
+  // The profile form's send answers 204 with no body
+  if (response.status === 204) return undefined as T
+
   return response.json() as Promise<T>
 }
 
@@ -66,9 +68,14 @@ export async function fetchOidcProviders(signal?: AbortSignal): Promise<OidcProv
 
 /**
  * Starts a provider sign-in and resolves to the provider URL the browser must visit
+ *
+ * The token of an emailed provider sign-up link makes the sign-in create that link's account
  */
-export function beginOidcSignIn(slug: string): Promise<OidcAuthorizeResponse> {
-  return requestOidc(`/auth/oidc/${slug}/authorize`, { method: 'POST' })
+export function beginOidcSignIn(slug: string, signupToken?: string): Promise<OidcAuthorizeResponse> {
+  return requestOidc(`/auth/oidc/${slug}/authorize`, {
+    method: 'POST',
+    body: signupToken ? JSON.stringify({ signup_token: signupToken }) : undefined,
+  })
 }
 
 /**
@@ -89,9 +96,9 @@ export function isOidcOnboardingRequired(result: OidcCallbackResult): result is 
 }
 
 /**
- * Creates the account a first-time provider sign-in onboarded and resolves to its tokens
+ * Emails the address a first-time provider sign-in asserted a link that finishes creating the account
  */
-export function completeOidcSignup(payload: OidcSignupPayload): Promise<AuthResponse> {
+export function completeOidcSignup(payload: OidcSignupPayload): Promise<void> {
   return requestOidc('/auth/oidc/signup', {
     method: 'POST',
     body: JSON.stringify(payload),

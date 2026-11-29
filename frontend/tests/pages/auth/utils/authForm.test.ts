@@ -23,6 +23,7 @@ import {
   isAuthFieldErrorKey,
   isAuthLockoutError,
   isAuthSubmitDisabled,
+  providerSlugFromConfirmationToken,
   validateAuthFields,
 } from '@/pages/auth/utils/authForm'
 
@@ -236,5 +237,32 @@ describe('emailFromConfirmationToken', () => {
   it('returns an empty string for a token it cannot read', () => {
     expect(emailFromConfirmationToken('not-a-token')).toBe('')
     expect(emailFromConfirmationToken(`header.${encode({ sub: 'x' })}.signature`)).toBe('')
+    expect(emailFromConfirmationToken(`header.${encode(['ada@example.com'])}.signature`)).toBe('')
+  })
+})
+
+describe('providerSlugFromConfirmationToken', () => {
+  const encode = (payload: unknown) =>
+    btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+  it('reads the provider a sign-up link is for', () => {
+    const payload = { email: 'ada@example.com', provider_link: { provider_slug: 'example', subject: 'abc' } }
+
+    expect(providerSlugFromConfirmationToken(`header.${encode(payload)}.signature`)).toBe('example')
+  })
+
+  it('reads no provider from a password sign-up link', () => {
+    expect(providerSlugFromConfirmationToken(`header.${encode({ email: 'ada@example.com' })}.signature`)).toBeNull()
+    expect(providerSlugFromConfirmationToken(`header.${encode({ provider_link: null })}.signature`)).toBeNull()
+  })
+
+  it('reads no provider from a link that names none or cannot be read', () => {
+    expect(
+      providerSlugFromConfirmationToken(`header.${encode({ provider_link: { provider_slug: '' } })}.signature`),
+    ).toBeNull()
+    expect(
+      providerSlugFromConfirmationToken(`header.${encode({ provider_link: { provider_slug: 7 } })}.signature`),
+    ).toBeNull()
+    expect(providerSlugFromConfirmationToken('not-a-token')).toBeNull()
   })
 })

@@ -12,6 +12,7 @@ import { MfaChallenge } from '@/components/two-factor/MfaChallenge'
 import { AuthAnimatedTitle } from '@/pages/auth/components/AnimatedTitle'
 import { CurrencyRetryWarning } from '@/pages/auth/components/feedback/CurrencyRetryWarning'
 import { AuthErrorBanner } from '@/pages/auth/components/feedback/ErrorBanner'
+import { CheckYourEmail } from '@/pages/auth/components/CheckYourEmail'
 import { OidcProviderButtons } from '@/pages/auth/components/OidcProviderButtons'
 import { AuthSignupNameFields } from '@/pages/auth/components/fields/SignupNameFields'
 import { AuthSignupReferenceFields } from '@/pages/auth/components/fields/SignupReferenceFields'
@@ -223,35 +224,12 @@ const AuthPage = () => {
               />
             </motion.div>
           ) : isSignup && submitted ? (
-            <motion.div
+            <CheckYourEmail
               key="signup-confirmation"
-              ref={focusWhenShown}
-              tabIndex={-1}
-              className="mt-5 space-y-6 outline-none"
-              {...AUTH_VIEW_TRANSITION}
-            >
-              {/* Says the same thing whether or not the address already has an account */}
-              <p className="text-base font-medium" role="status">
-                Check your email to finish creating your account
-              </p>
-              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                We've sent a message to {form.email}. Open its link to finish creating your account before you log in.
-                Check your spam folder if it does not arrive.
-              </p>
-              {signupRepeated && (
-                <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                  Already asked for a link today? Use the newest one in your inbox or spam folder.
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={switchMode}
-                className="font-medium underline underline-offset-2 transition-control"
-                style={{ color: 'var(--app-accent)' }}
-              >
-                Back to login
-              </button>
-            </motion.div>
+              email={form.email}
+              repeated={signupRepeated}
+              onBack={switchMode}
+            />
           ) : isForgot && submitted ? (
             <motion.div
               key="forgot-confirmation"

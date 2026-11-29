@@ -18,6 +18,7 @@ import {
 import Dropdown from '@/components/dropdown/Dropdown'
 import LoadingScreen from '@/components/loading/Screen'
 import { useAuth } from '@/hooks/useAuth'
+import { CheckYourEmail } from '@/pages/auth/components/CheckYourEmail'
 import { AuthTextField } from '@/pages/auth/components/fields/TextField'
 import { CurrencyRetryWarning } from '@/pages/auth/components/feedback/CurrencyRetryWarning'
 import { AUTH_VIEW_TRANSITION } from '@/pages/auth/constants/authAnimations'
@@ -42,6 +43,10 @@ const TIMEZONES = Intl.supportedValuesOf('timeZone')
 // The provider supplies the email, so it is shown dimmed to read as fixed rather than editable
 const IMMUTABLE_FIELD_STYLE: CSSProperties = { opacity: 0.55, cursor: 'not-allowed' }
 
+// Starts the state of a roundtrip begun from an emailed sign-up link, a copy of the server's
+// OIDC_SIGNUP_STATE_PREFIX
+const SIGNUP_STATE_PREFIX = 'signup.'
+
 /**
  * Finishes a provider sign-in from the callback query parameters
  *
@@ -53,7 +58,7 @@ const OidcCallbackPage = () => {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const refreshOidcIdentities = useRefreshOidcIdentities()
-  const { user, loading, setSession } = useAuth()
+  const { user: sessionUser, loading, setSession } = useAuth()
 
   const [onboarding, setOnboarding] = useState<OidcOnboardingResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,6 +72,14 @@ const OidcCallbackPage = () => {
   // What a signed-in return is for. Reading has no side effect, so any render can read it, and the effect
   // clears the flag once the session has restored and the return is handled
   const [storedIntent] = useState<OidcSignedInIntent | null>(() => readOidcIntent())
+
+  const code = searchParams.get('code')
+  const state = searchParams.get('state')
+
+  // A return that confirms an emailed sign-up link belongs to the person who opened the link, so it is
+  // an anonymous sign-in even where this browser is signed in to another account. The server decides
+  // what the roundtrip completes, so the marker only chooses which callback is asked
+  const user = state?.startsWith(SIGNUP_STATE_PREFIX) ? null : sessionUser
   const signedInIntent = getIntentForUser(storedIntent, user?.id ?? null)
   const isReauth = user !== null && signedInIntent?.flow === 'reauth'
 
@@ -77,8 +90,6 @@ const OidcCallbackPage = () => {
   // Provider-reported failures and malformed URLs are terminal states known at render
   // time, derived here so the effect never sets state synchronously. The wording follows
   // the audience, since a signed-in arrival is linking rather than signing in
-  const code = searchParams.get('code')
-  const state = searchParams.get('state')
   const signedInAction = isReauth ? 'Re-confirmation' : 'Linking'
   const paramError = searchParams.get('error')
     ? user
@@ -269,7 +280,6 @@ interface OidcOnboardingFormProps {
  */
 function OidcOnboardingForm({ onboarding, onBackToLogin }: OidcOnboardingFormProps) {
   const navigate = useNavigate()
-  const { setSession } = useAuth()
   const {
     data: currencies = [],
     isError: currenciesError,
@@ -283,6 +293,7 @@ function OidcOnboardingForm({ onboarding, onBackToLogin }: OidcOnboardingFormPro
   const [tz, setTz] = useState(DETECTED_TZ)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
 
   const submitDisabled = submitting || !firstName.trim() || !baseCurrency
   const submitBlockReason = submitting
@@ -300,7 +311,7 @@ function OidcOnboardingForm({ onboarding, onBackToLogin }: OidcOnboardingFormPro
     setSubmitting(true)
     setError(null)
     try {
-      const response = await withMinDelay(() =>
+      await withMinDelay(() =>
         completeOidcSignup({
           onboarding_token: onboarding.onboarding_token,
           first_name: firstName.trim(),
@@ -310,11 +321,8 @@ function OidcOnboardingForm({ onboarding, onBackToLogin }: OidcOnboardingFormPro
         }),
       )
 
-      // The route sits outside the public-only wrapper, so the new session must be
-      // followed by an explicit move into the app
-      if (handOffToNativeApp(response.access_token)) return
-      setSession(response)
-      navigate('/', { replace: true })
+      // The account is created from the emailed link, so nothing is signed in yet
+      setSent(true)
     } catch (signupError) {
       // Registration closed while the form was open, so no account can be finished here
       if (signupError instanceof RegistrationClosedError) {
@@ -324,6 +332,10 @@ function OidcOnboardingForm({ onboarding, onBackToLogin }: OidcOnboardingFormPro
       setError(signupError instanceof Error ? signupError.message : 'Could not finish signing up.')
       setSubmitting(false)
     }
+  }
+
+  if (sent) {
+    return <CheckYourEmail email={onboarding.email} onBack={onBackToLogin} />
   }
 
   return (

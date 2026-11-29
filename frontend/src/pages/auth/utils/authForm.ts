@@ -41,14 +41,32 @@ export const FADE_OUT_MS = 300
  * The payload is read without checking the signature, which the server does when the link is used
  */
 export function emailFromConfirmationToken(token: string): string {
+  const email = readConfirmationPayload(token).email
+  return typeof email === 'string' ? email : ''
+}
+
+/**
+ * Reads the provider a sign-up confirmation token was issued for, or null for a password sign-up
+ *
+ * Read without checking the signature, only to pick the page's wording. The server decides what the link does
+ */
+export function providerSlugFromConfirmationToken(token: string): string | null {
+  const link = readConfirmationPayload(token).provider_link
+  if (typeof link !== 'object' || link === null) return null
+  const slug = (link as { provider_slug?: unknown }).provider_slug
+  return typeof slug === 'string' && slug ? slug : null
+}
+
+/** Reads the payload of a confirmation token without checking it, or an empty one when it cannot be read */
+function readConfirmationPayload(token: string): { email?: unknown; provider_link?: unknown } {
   try {
     const payload = token.split('.')[1] ?? ''
     const binary = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
     const json = new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)))
-    const email = (JSON.parse(json) as { email?: unknown }).email
-    return typeof email === 'string' ? email : ''
+    const parsed: unknown = JSON.parse(json)
+    return typeof parsed === 'object' && parsed !== null ? parsed : {}
   } catch {
-    return ''
+    return {}
   }
 }
 

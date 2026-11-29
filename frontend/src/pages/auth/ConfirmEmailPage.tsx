@@ -4,22 +4,32 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, animate, motion } from 'motion/react'
 import { ApiError, type AuthResponse } from '@/api/auth'
 import { useAuth } from '@/hooks/useAuth'
+import { useMinimumVisibleFlag } from '@/hooks/useMinimumVisibleFlag'
 import { NewPasswordForm } from '@/pages/auth/components/NewPasswordForm'
 import { SignupFactorSetup } from '@/pages/auth/components/SignupFactorSetup'
 import { AUTH_VIEW_TRANSITION } from '@/pages/auth/constants/authAnimations'
-import { FADE_OUT_MS, emailFromConfirmationToken, getAuthErrorMessage } from '@/pages/auth/utils/authForm'
+import { OidcProviderButtons } from '@/pages/auth/components/OidcProviderButtons'
+import {
+  FADE_OUT_MS,
+  emailFromConfirmationToken,
+  getAuthErrorMessage,
+  providerSlugFromConfirmationToken,
+} from '@/pages/auth/utils/authForm'
+import { useOidcProviders } from '@/api/oidc'
+import LoadFailure from '@/components/errors/LoadFailure'
 import { usePasskeyConfig } from '@/api/passkeys'
 import { focusWhenShown } from '@/utils/focusWhenShown'
 import { assessPasskeySupport } from '@/utils/passkeySupport'
 import { isNewPasswordValid } from '@/utils/passwordPolicy'
-import { AUTH_LOADING_MIN_MS, withMinDelay } from '@/utils/timing'
+import { AUTH_LOADING_MIN_MS, LOADING_TEXT_MIN_MS, withMinDelay } from '@/utils/timing'
 
 /**
- * Renders the page the sign-up confirmation email links to, where the person chooses their password
- * and the account is created
+ * Renders the page the sign-up confirmation email links to, where the account is created
  *
- * The password is chosen here rather than at sign-up, so only whoever can read the email can set it.
- * Confirming signs the person in and offers the optional second-factor setup before the app
+ * A password sign-up chooses its password here rather than at sign-up, so only whoever can read the
+ * email can set it. Confirming signs the person in and offers the optional second-factor setup before
+ * the app. A provider sign-up's link instead sends the person through that provider again, and the
+ * account is created when the same provider identity returns
  */
 const ConfirmEmailPage = () => {
   const [searchParams] = useSearchParams()
@@ -33,8 +43,20 @@ const ConfirmEmailPage = () => {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [linkInvalid, setLinkInvalid] = useState(false)
+  const [linkRefused, setLinkRefused] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
+
+  // A link from a provider sign-up has no password to choose. It finishes by signing in with that provider
+  const providerSlug = providerSlugFromConfirmationToken(token)
+  const providers = useOidcProviders()
+  const provider = providerSlug ? providers.data?.find((candidate) => candidate.slug === providerSlug) : undefined
+  const providerListSettled = providers.isFetchedAfterMount || providers.isError
+  const providersLoading = useMinimumVisibleFlag(providerSlug !== null && !providerListSettled, LOADING_TEXT_MIN_MS)
+
+  // A link whose provider the list has settled without, such as one switched off since, cannot finish
+  const linkInvalid =
+    linkRefused ||
+    (providerSlug !== null && !providersLoading && providerListSettled && !provider && !providers.isError)
 
   // A link with no token cannot do anything, so send the visitor to log in
   if (!token) {
@@ -64,7 +86,7 @@ const ConfirmEmailPage = () => {
     } catch (confirmError) {
       // A dead, spent or forged link and an address that has an account by now all read the same
       if (confirmError instanceof ApiError && confirmError.status === 400) {
-        setLinkInvalid(true)
+        setLinkRefused(true)
       } else {
         setError(getAuthErrorMessage(confirmError))
       }
@@ -107,7 +129,13 @@ const ConfirmEmailPage = () => {
     >
       <div className="w-full max-w-sm">
         <h1 className="font-serif text-4xl font-normal tracking-tight">
-          {linkInvalid ? 'Link not valid' : enrolling ? 'Account created' : 'Choose a password'}
+          {linkInvalid
+            ? 'Link not valid'
+            : enrolling
+              ? 'Account created'
+              : providerSlug
+                ? 'Confirm your email'
+                : 'Choose a password'}
         </h1>
 
         <AnimatePresence mode="wait" initial={false}>
@@ -157,6 +185,32 @@ const ConfirmEmailPage = () => {
                 </button>
               </p>
             </motion.div>
+          ) : providerSlug && provider && !providersLoading ? (
+            <motion.div key="provider-confirm" className="mt-5 space-y-6" {...AUTH_VIEW_TRANSITION}>
+              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                Please confirm to finish creating your account for {emailFromConfirmationToken(token)}. You'll sign in
+                with {provider.display_name}.
+              </p>
+              <OidcProviderButtons
+                providers={[provider]}
+                signupToken={token}
+                onLinkRefused={() => setLinkRefused(true)}
+              />
+            </motion.div>
+          ) : providerSlug && providers.isError && !providersLoading ? (
+            <motion.div key="provider-list-failed" className="mt-5" {...AUTH_VIEW_TRANSITION}>
+              <LoadFailure error={providers.error} subject="Sign-in providers" standalone />
+            </motion.div>
+          ) : providerSlug ? (
+            <motion.p
+              key="provider-loading"
+              className="mt-5 text-sm"
+              style={{ color: 'var(--app-text-muted)' }}
+              role="status"
+              {...AUTH_VIEW_TRANSITION}
+            >
+              Loading sign-in providers
+            </motion.p>
           ) : (
             <motion.div key="confirm-form" {...AUTH_VIEW_TRANSITION}>
               <NewPasswordForm
