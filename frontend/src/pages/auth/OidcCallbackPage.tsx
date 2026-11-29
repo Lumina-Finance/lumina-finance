@@ -31,7 +31,7 @@ import {
   readOidcIntent,
   type OidcSignedInIntent,
 } from '@/utils/oidcIntent'
-import { buildCurrencyOptions, getCurrencyPlaceholder } from '@/pages/auth/utils/authForm'
+import { buildCurrencyOptions, getCurrencyPlaceholder, REGISTRATION_CLOSED_NOTICE } from '@/pages/auth/utils/authForm'
 import { getBrowserTimeZone } from '@/utils/date'
 import { buildTimezoneOptions } from '@/utils/timezoneOptions'
 import { withMinDelay } from '@/utils/timing'
@@ -80,6 +80,9 @@ const OidcCallbackPage = () => {
   // an anonymous sign-in even where this browser is signed in to another account. The server decides
   // what the roundtrip completes, so the marker only chooses which callback is asked
   const user = state?.startsWith(SIGNUP_STATE_PREFIX) ? null : sessionUser
+  // The login page sends a signed-in browser on to the app, so such a sign-up return says why it failed here
+  // and leaves for the app
+  const signedInSignupReturn = user === null && sessionUser !== null
   const signedInIntent = getIntentForUser(storedIntent, user?.id ?? null)
   const isReauth = user !== null && signedInIntent?.flow === 'reauth'
 
@@ -172,12 +175,27 @@ const OidcCallbackPage = () => {
 
         // A newcomer on a closed instance goes back to the login page, which says why
         if (callbackError instanceof RegistrationClosedError) {
+          if (signedInSignupReturn) {
+            setError(REGISTRATION_CLOSED_NOTICE)
+            return
+          }
           navigate('/login', { replace: true, state: { registrationClosed: true } })
           return
         }
         setError(callbackError.message || 'Single sign-on failed.')
       })
-  }, [loading, user, signedInIntent, code, state, paramError, setSession, navigate, refreshOidcIdentities])
+  }, [
+    loading,
+    user,
+    signedInSignupReturn,
+    signedInIntent,
+    code,
+    state,
+    paramError,
+    setSession,
+    navigate,
+    refreshOidcIdentities,
+  ])
 
   // The loading screen also covers session restore, so the failure view never renders
   // with one audience's wording and then flips to the other's
@@ -215,6 +233,8 @@ const OidcCallbackPage = () => {
             if (!leaving) return
             if (user) {
               navigate('/settings')
+            } else if (signedInSignupReturn) {
+              navigate('/')
             } else {
               navigate('/login', conflictEmail ? { state: { prefillEmail: conflictEmail } } : undefined)
             }
@@ -235,7 +255,7 @@ const OidcCallbackPage = () => {
                   className="font-medium underline underline-offset-2 transition-control"
                   style={{ color: 'var(--app-accent)' }}
                 >
-                  {user ? 'Back to settings' : 'Back to login'}
+                  {user ? 'Back to settings' : signedInSignupReturn ? 'Back to the app' : 'Back to login'}
                 </button>
               </p>
             </motion.div>
