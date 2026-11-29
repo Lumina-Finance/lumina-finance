@@ -4,7 +4,6 @@ import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.models.user import User
 from app.schemas.auth import ChangePasswordRequest
@@ -42,11 +41,13 @@ async def change_password(
 
     await verify_sensitive_action_step_up(db, user, data.current_password, code=data.code, passkey=data.passkey)
 
+    # The step-up has committed, so hashing before the writes below holds no connection while it waits its turn
+    credential.password_hash = await hash_password(data.new_password)
+    credential.password_algo = "argon2id"  # noqa: S105
+
     # The step-up only clears its own session's count, but a changed password proves its owner is here,
     # so no bucket of the email keeps a lock earned against the old one
     await reset_all_failed_attempts(db, user.email)
-    credential.password_hash = await run_in_threadpool(hash_password, data.new_password)
-    credential.password_algo = "argon2id"  # noqa: S105
 
     # Sign the user out of every other device so a leaked password cannot keep one authenticated
     await delete_other_user_auth_sessions(db, user.id, current_session_id)

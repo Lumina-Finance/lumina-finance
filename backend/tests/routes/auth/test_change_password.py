@@ -31,8 +31,8 @@ async def test_change_password_updates_credential(client):
     user_id = uuid.UUID(signup.json()["user"]["id"])
     async with TestSession() as session:
         credential = await session.get(PasswordCredential, user_id)
-        assert is_password_valid(_NEW_PASSWORD, credential.password_hash)
-        assert not is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
+        assert await is_password_valid(_NEW_PASSWORD, credential.password_hash)
+        assert not await is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
 
 
 async def test_change_password_revokes_other_sessions(client):
@@ -92,7 +92,7 @@ async def test_change_password_rejects_wrong_current_password(client):
     user_id = uuid.UUID(signup.json()["user"]["id"])
     async with TestSession() as session:
         credential = await session.get(PasswordCredential, user_id)
-        assert is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
+        assert await is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
 
 
 async def test_change_password_locks_after_repeated_wrong_password(client):
@@ -265,7 +265,7 @@ async def test_change_password_requires_second_factor_when_passkey_registered(cl
     user_id = uuid.UUID(signup.json()["user"]["id"])
     async with TestSession() as session:
         credential = await session.get(PasswordCredential, user_id)
-        assert is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
+        assert await is_password_valid(SIGNUP_PAYLOAD["password"], credential.password_hash)
 
 
 async def test_wrong_second_factor_401_has_no_bearer_challenge(client):

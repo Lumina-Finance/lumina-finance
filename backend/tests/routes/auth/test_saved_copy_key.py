@@ -289,7 +289,7 @@ async def test_a_rotation_failing_in_the_database_rolls_back_the_whole_password_
     async with TestSession() as session:
         credential = await session.get(PasswordCredential, user_id)
         session_count = await session.scalar(select(func.count()).select_from(AuthSession).where(AuthSession.user_id == user_id))
-    assert is_password_valid(_PASSWORD, credential.password_hash), "the password is unchanged"
+    assert await is_password_valid(_PASSWORD, credential.password_hash), "the password is unchanged"
     assert session_count == 2, "the other session is still signed in"
     assert await _stored_key_number(str(user_id)) == 0
     assert (await client.get("/auth/2fa/status", headers=_get_auth_header(other_session))).status_code == 200

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.config.two_factor import TWO_FACTOR_STAGING_EXPIRE_SECONDS
 from app.models.auth import RecoveryCode
@@ -83,15 +82,17 @@ async def generate_recovery_codes(db: AsyncSession, user_id: uuid.UUID, *, pendi
     Returns:
         The plaintext recovery codes to display once
     """
+    # Hashed before this function's own delete, so the old batch's rows stay unlocked while the hashes wait their turn
+    codes = [_build_recovery_code() for _ in range(_RECOVERY_CODE_COUNT)]
+    code_hashes = [await hash_secret(code) for code in codes]
+
     if pending:
         # Replace only a prior staged batch so the active codes keep working until completion
         await delete_pending_recovery_codes(db, user_id)
     else:
         await delete_recovery_codes(db, user_id)
 
-    codes = [_build_recovery_code() for _ in range(_RECOVERY_CODE_COUNT)]
-    for code in codes:
-        code_hash = await run_in_threadpool(hash_secret, code)
+    for code_hash in code_hashes:
         db.add(RecoveryCode(user_id=user_id, code_hash=code_hash, pending=pending))
 
     return codes
@@ -178,7 +179,7 @@ async def consume_recovery_code(db: AsyncSession, user_id: uuid.UUID, code: str)
     active_codes_query = select(RecoveryCode).where(RecoveryCode.user_id == user_id, RecoveryCode.pending.is_(False))
     result = await db.execute(active_codes_query)
     for recovery_code in result.scalars():
-        if await run_in_threadpool(is_secret_valid, code, recovery_code.code_hash):
+        if await is_secret_valid(code, recovery_code.code_hash):
             # Claim the row with a conditional delete so two concurrent redemptions of the same code
             # cannot both succeed, the loser matches no row and is rejected cleanly rather than raising
             # on a stale ORM delete

@@ -39,10 +39,10 @@ def hash_calls(monkeypatch) -> list[str]:
     calls: list[str] = []
     real = recovery_codes.is_secret_valid
 
-    def counting(secret: str, secret_hash: str) -> bool:
+    async def counting(secret: str, secret_hash: str) -> bool:
         """Count one slow hash and run it for real"""
         calls.append(secret)
-        return real(secret, secret_hash)
+        return await real(secret, secret_hash)
 
     monkeypatch.setattr(recovery_codes, "is_secret_valid", counting)
     return calls

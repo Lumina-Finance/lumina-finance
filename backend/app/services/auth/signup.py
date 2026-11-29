@@ -11,7 +11,6 @@ from sqlalchemy import delete, select
 from sqlalchemy import func as sa_func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from starlette.concurrency import run_in_threadpool
 
 from app.config.registration import SIGNUP_CONFIRMATION_TOKEN_EXPIRE_SECONDS, SIGNUP_DAILY_EMAIL_LIMIT
 from app.config.runtime import APP_URL
@@ -262,6 +261,9 @@ async def confirm_signup(db: AsyncSession, confirmation_token: str, password: st
     # A link sent while registration was open outlives a change of setting
     reject_closed_registration()
 
+    # Hashed before the session takes a connection, so waiting for and running the hash holds none
+    password_hash = await hash_password(password)
+
     user_id = uuid.uuid4()
 
     # Stamp the new user as the current identity before any query so their own row
@@ -298,7 +300,7 @@ async def confirm_signup(db: AsyncSession, confirmation_token: str, password: st
         db.add(
             PasswordCredential(
                 user_id=user.id,
-                password_hash=await run_in_threadpool(hash_password, password),
+                password_hash=password_hash,
                 password_algo="argon2id",  # noqa: S106
             )
         )
