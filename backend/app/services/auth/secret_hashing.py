@@ -1,4 +1,5 @@
 """Argon2id hashing for secrets that warrant slow-hash protection at rest"""
+
 import os
 
 import argon2

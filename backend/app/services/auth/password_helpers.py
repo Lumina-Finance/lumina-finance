@@ -1,4 +1,5 @@
 """Password credential helpers"""
+
 from app.services.auth.secret_hashing import hash_dummy_secret_for_timing, hash_secret, is_secret_valid
 
 

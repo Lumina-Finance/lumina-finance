@@ -12,9 +12,7 @@ from app.services.auth.password_helpers import hash_password
 _PASSWORD_ALGO = "argon2id"  # noqa: S105 - algorithm name, not a secret
 
 
-async def create_first_password_credential(
-    db: AsyncSession, user_id: uuid.UUID, new_password: str
-) -> PasswordCredential:
+async def create_first_password_credential(db: AsyncSession, user_id: uuid.UUID, new_password: str) -> PasswordCredential:
     """Create the password credential and password auth identity for an account that had none
 
     Used where an account authenticates only through a provider and gains its first password,
