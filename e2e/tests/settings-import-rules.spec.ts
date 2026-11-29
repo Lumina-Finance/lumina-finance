@@ -1178,6 +1178,46 @@ test('keeps the order when a rule is dragged from the first page to the second',
   await expect.poll(() => readShownOrder(section, names)).toEqual(afterDrop)
 })
 
+test('keeps a rule held by the keyboard in its place as the list reaches its end', async ({ page, request }) => {
+  const { names, section } = await openPagedRules(page, request)
+  await showRules(section, PAGED_RULE_COUNT)
+  // The list shows its end message only once the text that loads more has gone, and the message is what the held row
+  // is carried past
+  await expect(section.getByText('Fetching more')).toHaveCount(0)
+
+  const moved = names[1]
+  await section.getByRole('button', { name: `Move ${moved}`, exact: true }).focus()
+  await page.keyboard.press('Space')
+  await expectPickedUp(page, moved)
+  const heldRow = section.getByRole('listitem').filter({ hasText: moved })
+  // Every frame's distance of the held row from its own place. Carried only down, it only ever grows
+  const watch = await heldRow.evaluateHandle((element) => {
+    const seen: number[] = []
+    let frame = 0
+    const read = () => {
+      const match = /translate3d\(0px, (-?[\d.]+)px/.exec((element as HTMLElement).style.transform)
+      seen.push(match ? Number(match[1]) : 0)
+      frame = requestAnimationFrame(read)
+    }
+    read()
+    return { seen, stop: () => cancelAnimationFrame(frame) }
+  })
+  for (let place = 3; place <= 12; place++) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByText(`${moved} is now over number ${place} of ${PAGED_RULE_COUNT}`)).toBeAttached()
+    await holdStill(heldRow)
+  }
+  const distances = await watch.evaluate((state) => {
+    state.stop()
+    return state.seen
+  })
+  // The held row once jumped a whole scroll's distance too far down as the end message came in, then came back
+  const worstStep = distances.reduce((worst, distance, index) => Math.min(worst, distance - (distances[index - 1] ?? 0)), 0)
+  expect(worstStep, 'the held row never moves back up while it is carried down').toBeGreaterThan(-2)
+
+  await page.keyboard.press('Escape')
+})
+
 /** Whether a computed colour is a solid one: not `transparent` and with no alpha below one */
 function isSolid(color: string): boolean {
   if (color === 'transparent') return false
@@ -1656,13 +1696,19 @@ test('lets the list rest after a short scroll down to its end message', async ({
   await showRules(section, PAGED_RULE_COUNT)
   const list = section.getByRole('list', { name: 'Import rules' })
   const scroller = list.locator('xpath=ancestor::div[contains(@class, "overflow-y-auto")][1]')
+  const lengthOf = () => scroller.evaluate((element) => element.scrollHeight)
+  await expect(section.getByText('Fetching more')).toHaveCount(0)
+  const lengthBeforeEnd = await lengthOf()
   await scroller.evaluate((element) => element.scrollTo({ top: element.scrollHeight, behavior: 'instant' }))
   await expect(section.getByText("You've reached the end.")).toBeVisible()
 
-  // The end message adds its own height below the last row, so the list is short of its new end. A short scroll
-  // down that stops before that end takes the message away, the list shortens and the browser puts it back at
-  // its end, where the message returns. A shift of the content on every such change turned that into a loop that
-  // scrolled the list for ever
+  // The end message has its room before it shows. A list that grew as the message came in moved the scroll limit
+  // under a row held by the keyboard, and a key pressed then moved the row nowhere
+  expect(await lengthOf()).toBe(lengthBeforeEnd)
+
+  // A short scroll down that stops before the end takes the message away, and the list stays the length it was, so
+  // the browser has nothing to put back. A shift of the content on every such change once turned that into a loop
+  // that scrolled the list for ever
   const scrolls = await scroller.evaluateHandle((element) => {
     const counter = { count: 0 }
     element.addEventListener('scroll', () => (counter.count += 1))
