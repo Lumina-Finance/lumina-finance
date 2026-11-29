@@ -532,7 +532,11 @@ test('keeps a row where it is when it is dropped with the keyboard, among rows o
   await expect(section.locator('li[data-lifted]')).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(page.getByText(new RegExp(`${moved} is now over number 6 of`))).toBeAttached()
-  // The row travels while it is held: it is a row further down once its own move has ended
+  // The row travels while it is held: it is a row further down once its own move has ended. The list scrolls to
+  // follow the row, and the row's offset follows the scroll a step at a time, each step a transition of its own.
+  // The last step can start a few frames after the one before it has ended, with no transition under way between
+  // the two, so the row is read as settled once it has stayed in one place on enough reads in a row
+  await holdStill(row)
   await expect.poll(transformAnimationsOf).toBe(0)
   const heldPlace = await placeOf()
   expect(heldPlace - restPlace, 'the held row moved down by the height of the row it passed').toBeCloseTo(rowHeights[5], 0)
