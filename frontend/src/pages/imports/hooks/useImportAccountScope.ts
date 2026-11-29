@@ -9,7 +9,7 @@ import { getImportAccountScopeState, type ImportAccountScopeState } from '@/page
  * The account an import was started from, and what the page should do about it
  */
 export interface ImportAccountScope {
-  /** The account the address points at, null on an ordinary import started from Settings */
+  /** The account the address points at, null on an ordinary import and on the migrate page */
   accountId: string | null
 
   /** The account itself, only once it is settled that an import may be written to it */

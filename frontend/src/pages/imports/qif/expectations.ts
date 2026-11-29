@@ -93,7 +93,7 @@ export function getQifFixedAccountExpectations(accountName: string): ImportExpec
       {
         source: 'A file with several accounts',
         lumina:
-          'Refused here, since the page takes one account from each file. Import it from the Imports page in Settings',
+          'Refused here, since the page takes one account from each file. Import it with the Import button on the Transactions page',
       },
     ],
   }

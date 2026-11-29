@@ -284,7 +284,7 @@ test('refuses a statement file holding several statements on an account\'s page 
   ]))
 
   await expect(page.getByText(
-    'This file holds 2 statements. Import it from the Imports page in Settings, where each statement can go to its own account.',
+    'This file holds 2 statements. Import it with the Import button on the Transactions page, where each statement can go to its own account.',
     { exact: true },
   )).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove statement.ofx', exact: true })).toHaveCount(0)
