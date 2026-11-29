@@ -89,7 +89,7 @@ describe('reading a file whose rows would otherwise merge or vanish', () => {
 
     expect(draft.error).toBeNull()
     expect(draft.headers).toEqual(['Amount', 'Amount 2', 'Amount 3'])
-    expect(draft.rows[0]).toEqual({ 'Amount': '1.00', 'Amount 2': '2.00', 'Amount 3': '3.00' })
+    expect(draft.rows[0]).toEqual({ Amount: '1.00', 'Amount 2': '2.00', 'Amount 3': '3.00' })
   })
 })
 
@@ -154,9 +154,7 @@ describe('deciding a file is not a readable table', () => {
   it('stages a file with a few unreadable characters, saying how many', async () => {
     // A single-byte encoding such as Windows-1252 loses only its accented characters and the rest of
     // the file still reads, so locking the import out would cost more than it saves
-    const draft = await stage(
-      'Date,Merchant,Amount\n2026-01-01,Caf\uFFFD Bleu,-5.00\n2026-01-02,Boulangerie,-6.00\n',
-    )
+    const draft = await stage('Date,Merchant,Amount\n2026-01-01,Caf\uFFFD Bleu,-5.00\n2026-01-02,Boulangerie,-6.00\n')
 
     expect(draft.error).toBeNull()
     expect(draft.notice).toBe('1 character could not be read')
@@ -167,14 +165,18 @@ describe('deciding a file is not a readable table', () => {
   it('refuses a file of one column', async () => {
     const draft = await stage('Amount\n5.00\n6.00\n')
 
-    expect(draft.error).toBe('Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.')
+    expect(draft.error).toBe(
+      'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.',
+    )
   })
 
   // The reader takes only commas and semicolons, so a file split by tabs or pipes reads as one column
   it.each(['\t', '|'])('refuses a file separated by %j', async (delimiter) => {
     const draft = await stage(`Date${delimiter}Amount\n2026-01-01${delimiter}-5.00\n2026-01-02${delimiter}-6.00\n`)
 
-    expect(draft.error).toBe('Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.')
+    expect(draft.error).toBe(
+      'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.',
+    )
   })
 
   it('refuses a heading row with nothing under it', async () => {
@@ -245,9 +247,7 @@ describe('keeping what the reader already handled', () => {
   })
 
   it('keeps repeated header words inside notes in a headerless comma file', async () => {
-    const draft = await stage(
-      '2026-01-01,5.00,Date;Amount;Notes\n2026-01-02,6.00,Date;Amount;Notes\n',
-    )
+    const draft = await stage('2026-01-01,5.00,Date;Amount;Notes\n2026-01-02,6.00,Date;Amount;Notes\n')
 
     expect(draft.error).toBeNull()
     expect(draft.hasHeaderRow).toBe(false)
@@ -263,8 +263,7 @@ describe('keeping what the reader already handled', () => {
     ['the transaction dates', ['2026-01-01', '2026-01-02']],
   ])('keeps %s inside notes in a headerless comma file', async (_description, noteDates) => {
     const draft = await stage(
-      `2026-01-01,5.00,Date;${noteDates[0]};Amount\n`
-      + `2026-01-02,6.00,Date;${noteDates[1]};Amount\n`,
+      `2026-01-01,5.00,Date;${noteDates[0]};Amount\n` + `2026-01-02,6.00,Date;${noteDates[1]};Amount\n`,
     )
 
     expect(draft.error).toBeNull()
@@ -314,9 +313,7 @@ describe('allowing one unreadable character in a file too short for the share ru
   })
 
   it('counts more than one replacement character once the file is long enough for the share rule to govern', async () => {
-    const draft = await stage(
-      'Date,Merchant,Amount\n2026-01-01,Caf\uFFFD Bleu,-5.00\n2026-01-02,Bo\uFFFDte,-6.00\n',
-    )
+    const draft = await stage('Date,Merchant,Amount\n2026-01-01,Caf\uFFFD Bleu,-5.00\n2026-01-02,Bo\uFFFDte,-6.00\n')
 
     expect(draft.error).toBeNull()
     expect(draft.notice).toBe('2 characters could not be read')
@@ -366,9 +363,12 @@ describe('creating a fresh id for each read', () => {
 })
 
 describe('reading a file with the separator the user chose', () => {
-  const read = (csv: string, options: Partial<Parameters<typeof readCsvFile>[2]> = {}) => (
-    readCsvFile(new File([csv], 'statement.csv'), SUPPORTED_CURRENCY_CODES, { requireDataRows: true, offersReadingChoices: true, ...options })
-  )
+  const read = (csv: string, options: Partial<Parameters<typeof readCsvFile>[2]> = {}) =>
+    readCsvFile(new File([csv], 'statement.csv'), SUPPORTED_CURRENCY_CODES, {
+      requireDataRows: true,
+      offersReadingChoices: true,
+      ...options,
+    })
 
   it('reports the separator it detected', async () => {
     const draft = await read('Date;Amount\n2026-01-01;-5.00\n2026-01-02;-6.00\n')
@@ -405,22 +405,27 @@ describe('guessing the separator of a file with lines above its headings', () =>
     '05-03-2026;05-03-2026;COMPRA CONTINENTE LISBOA;45,20;;1 254,80;1 254,80',
     '06-03-2026;07-03-2026;TRF SALARIO;;1 800,00;3 054,80;3 054,80',
   ]
-  const read = (csv: string) => (
-    readCsvFile(new File([csv], 'statement.csv'), SUPPORTED_CURRENCY_CODES, { requireDataRows: true, offersReadingChoices: true })
-  )
+  const read = (csv: string) =>
+    readCsvFile(new File([csv], 'statement.csv'), SUPPORTED_CURRENCY_CODES, {
+      requireDataRows: true,
+      offersReadingChoices: true,
+    })
 
   // The account line and the decimal commas leave the guesser with commas it cannot tell from the
   // separator, and the lines above the table used to be judged as part of the reading
   it.each([
     ['one line', ['Conta;0123456789012']],
-    ['several lines', [
-      'Consulta de movimentos;',
-      'Conta;0123456789012',
-      'Moeda;EUR',
-      'Data inicial;01-03-2026',
-      'Data final;31-03-2026',
-      ';',
-    ]],
+    [
+      'several lines',
+      [
+        'Consulta de movimentos;',
+        'Conta;0123456789012',
+        'Moeda;EUR',
+        'Data inicial;01-03-2026',
+        'Data final;31-03-2026',
+        ';',
+      ],
+    ],
   ])('reads the semicolon separator and heading line of a decimal-comma file with %s above', async (_name, above) => {
     const draft = await read([...above, HEADINGS, ...ROWS].join('\n'))
     const withoutLines = await read([HEADINGS, ...ROWS].join('\n'))
