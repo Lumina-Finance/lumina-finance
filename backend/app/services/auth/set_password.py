@@ -12,9 +12,7 @@ from app.services.auth.password_credential import create_first_password_credenti
 from app.services.auth.sessions import delete_other_user_auth_sessions
 
 
-async def set_first_password(
-    db: AsyncSession, user: User, current_session_id: uuid.UUID, new_password: str
-) -> None:
+async def set_first_password(db: AsyncSession, user: User, current_session_id: uuid.UUID, new_password: str) -> None:
     """Set the first password for an account that had none after a provider reauth authorized it
 
     Adding a password is treated as a password change, so every other session is signed out while
@@ -48,6 +46,4 @@ async def set_first_password(
         await db.commit()
     except IntegrityError as error:
         await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Account already has a password"
-        ) from error
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Account already has a password") from error
