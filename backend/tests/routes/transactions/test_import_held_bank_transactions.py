@@ -5,6 +5,7 @@ with what the commit leaves out, and it answers positions only so no bank value 
 """
 
 from app.schemas.import_run import MAX_IMPORT_BATCH_ROWS
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member, user_id_of
 from tests.routes.transactions._helpers import _create_account, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _import_run
 
@@ -152,11 +153,10 @@ async def test_an_item_with_a_field_this_version_does_not_take_is_refused(client
 
 async def _share_account_with(client, owner_headers, member_headers, level):
     """Share a new group account of the owner with another user at the given permission level"""
-    group_id = (await client.post("/groups", headers=owner_headers, json={"name": "Household"})).json()["id"]
-    account_id = (await _create_account(client, owner_headers, name="Shared", group_id=group_id)).json()["id"]
-    member_id = (await client.get("/me", headers=member_headers)).json()["id"]
-    membership = await client.post(f"/groups/{group_id}/members", headers=owner_headers, json={"user_id": member_id})
-    assert membership.status_code == 201, membership.text
+    group_id = await create_group(client, owner_headers)
+    account_id = await seed_group_account(client, owner_headers, group_id, name="Shared")
+    member_id = user_id_of(member_headers)
+    await seed_group_member(group_id, member_id)
     permission = await client.post(f"/accounts/{account_id}/permissions", headers=owner_headers, json={"user_id": member_id, "level": level})
     assert permission.status_code == 201, permission.text
     return account_id

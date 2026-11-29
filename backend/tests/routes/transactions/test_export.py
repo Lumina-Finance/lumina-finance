@@ -9,6 +9,7 @@ import pytest
 from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula
 from app.services.transactions import export as export_service
 from tests.routes.support.clock_helpers import PROFILE_LATE_EVENING, PROFILE_TODAY
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category, seed_group_member, user_id_of
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_category,
@@ -344,11 +345,11 @@ async def test_export_includes_rows_of_an_account_the_caller_reaches_without_own
     """A read-only share is exported by both routes, while the owner's unshared account stays out."""
     headers, _, _ = await _setup_user_with_deps(client)
     owner_headers, owner_account, owner_category = await _setup_user_with_deps(client, email="other@example.com", name_prefix="Other")
-    group = (await client.post("/groups", headers=owner_headers, json={"name": "Household"})).json()["id"]
-    shared_account = (await _create_account(client, owner_headers, name="Shared", group_id=group)).json()["id"]
-    shared_category = (await _create_category(client, owner_headers, name="Shared food", group_id=group)).json()["id"]
-    user_id = (await client.get("/me", headers=headers)).json()["id"]
-    assert (await client.post(f"/groups/{group}/members", headers=owner_headers, json={"user_id": user_id})).status_code == 201
+    group = await create_group(client, owner_headers)
+    shared_account = await seed_group_account(client, owner_headers, group, name="Shared")
+    shared_category = await seed_group_category(client, owner_headers, group, name="Shared food")
+    user_id = user_id_of(headers)
+    await seed_group_member(group, user_id)
     permission = await client.post(f"/accounts/{shared_account}/permissions", headers=owner_headers, json={"user_id": user_id, "level": "read"})
     assert permission.status_code == 201
     shared = await _create_transaction(client, owner_headers, shared_account, shared_category, amount=-700, notes="shared row")

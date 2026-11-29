@@ -19,6 +19,14 @@ from app.services.transactions import deletion as deletion_module
 from app.services.transactions import snapshots as transaction_snapshots_module
 from tests.conftest import TestSession
 from tests.routes.support import _create_user, _get_auth_header, _wait_until_blocked, sign_up_confirmed
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_group_account,
+    seed_group_category,
+    seed_group_member,
+    seed_group_tag,
+    user_id_of,
+)
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_category,
@@ -94,11 +102,11 @@ async def test_bulk_update_clears_only_selected_transaction_tags(client):
 async def test_bulk_update_clears_tags_across_personal_and_group_scopes(client):
     """Removal operates where attached rather than requiring addition access in every scope."""
     headers, personal, category = await _setup_user_with_deps(client)
-    group = (await client.post("/groups", headers=headers, json={"name": "Household"})).json()["id"]
-    shared = (await _create_account(client, headers, name="Shared", group_id=group)).json()["id"]
-    shared_category = (await _create_category(client, headers, name="Shared food", group_id=group)).json()["id"]
+    group = await create_group(client, headers)
+    shared = await seed_group_account(client, headers, group, name="Shared")
+    shared_category = await seed_group_category(client, headers, group, name="Shared food")
     personal_tag = (await _create_tag(client, headers, name="Personal holiday")).json()["id"]
-    shared_tag = (await _create_tag(client, headers, name="Shared holiday", group_id=group)).json()["id"]
+    shared_tag = await seed_group_tag(client, headers, group, "Shared holiday")
     first = (await _create_transaction(client, headers, personal, category, tag_ids=[personal_tag])).json()["id"]
     second = (await _create_transaction(client, headers, shared, shared_category, tag_ids=[shared_tag])).json()["id"]
     response = await client.patch(
@@ -140,13 +148,12 @@ async def test_bulk_tag_override_is_atomic_when_a_selected_row_or_detail_refuses
         )
         second_tag = (await _create_tag(client, second_headers, name="Holiday")).json()["id"]
         if failure == "read_only":
-            group = (await client.post("/groups", headers=second_headers, json={"name": "Household"})).json()["id"]
-            second_account = (await _create_account(client, second_headers, name="Shared", group_id=group)).json()["id"]
-            second_category = (await _create_category(client, second_headers, name="Shared food", group_id=group)).json()["id"]
-            second_tag = (await _create_tag(client, second_headers, name="Shared holiday", group_id=group)).json()["id"]
-            user_id = (await client.get("/me", headers=headers)).json()["id"]
-            membership = await client.post(f"/groups/{group}/members", headers=second_headers, json={"user_id": user_id})
-            assert membership.status_code == 201
+            group = await create_group(client, second_headers)
+            second_account = await seed_group_account(client, second_headers, group, name="Shared")
+            second_category = await seed_group_category(client, second_headers, group, name="Shared food")
+            second_tag = await seed_group_tag(client, second_headers, group, "Shared holiday")
+            user_id = user_id_of(headers)
+            await seed_group_member(group, user_id)
             permission = await client.post(
                 f"/accounts/{second_account}/permissions",
                 headers=second_headers,
@@ -274,8 +281,8 @@ async def test_bulk_update_validates_replacement_tags_before_clearing(client, re
         other, _, _ = await _setup_user_with_deps(client, email="other@example.com", name_prefix="Other")
         replacement = (await _create_tag(client, other, name="Private")).json()["id"]
     elif replacement_scope == "group":
-        group = (await client.post("/groups", headers=headers, json={"name": "Household"})).json()["id"]
-        replacement = (await _create_tag(client, headers, name="Shared", group_id=group)).json()["id"]
+        group = await create_group(client, headers)
+        replacement = await seed_group_tag(client, headers, group, "Shared")
     else:
         replacement = str(uuid.uuid4())
     response = await client.patch(
@@ -1881,8 +1888,8 @@ async def test_bulk_transfer_from_records_a_read_only_account_without_moving_int
     """A far end only has to be readable, since recording an account writes nothing to it."""
     admin_signup = await _create_user(client)
     admin_headers = _get_auth_header(admin_signup)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=admin_headers)).json()["id"]
-    cash_id = (await _create_account(client, admin_headers, name="Cash", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, admin_headers)
+    cash_id = await seed_group_account(client, admin_headers, group_id, name="Cash")
 
     member_signup = await sign_up_confirmed(
         client,
@@ -1896,7 +1903,7 @@ async def test_bulk_transfer_from_records_a_read_only_account_without_moving_int
     )
     member_headers = _get_auth_header(member_signup)
     member_id = member_signup.json()["user"]["id"]
-    await client.post(f"/groups/{group_id}/members", json={"user_id": member_id}, headers=admin_headers)
+    await seed_group_member(group_id, member_id)
     await client.post(
         f"/accounts/{cash_id}/permissions",
         json={"user_id": member_id, "level": "read"},
@@ -1936,8 +1943,8 @@ async def test_bulk_transfer_from_leaves_an_expense_out_of_the_group_write_check
     """An expense resolves no end at all, so it never needs write access to the account From names."""
     admin_signup = await _create_user(client)
     admin_headers = _get_auth_header(admin_signup)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=admin_headers)).json()["id"]
-    cash_id = (await _create_account(client, admin_headers, name="Cash", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, admin_headers)
+    cash_id = await seed_group_account(client, admin_headers, group_id, name="Cash")
 
     member_signup = await sign_up_confirmed(
         client,
@@ -1951,7 +1958,7 @@ async def test_bulk_transfer_from_leaves_an_expense_out_of_the_group_write_check
     )
     member_headers = _get_auth_header(member_signup)
     member_id = member_signup.json()["user"]["id"]
-    await client.post(f"/groups/{group_id}/members", json={"user_id": member_id}, headers=admin_headers)
+    await seed_group_member(group_id, member_id)
     await client.post(
         f"/accounts/{cash_id}/permissions",
         json={"user_id": member_id, "level": "read"},
@@ -2650,15 +2657,8 @@ async def _setup_transfer_into_a_group_account(client):
     """
     admin_signup = await _create_user(client)
     admin_headers = _get_auth_header(admin_signup)
-    group_id = (await client.post("/groups", json={"name": "Smith Family"}, headers=admin_headers)).json()["id"]
-    shared_id = (
-        await _create_account(
-            client,
-            admin_headers,
-            name="Shared Savings",
-            group_id=group_id,
-        )
-    ).json()["id"]
+    group_id = await create_group(client, admin_headers)
+    shared_id = await seed_group_account(client, admin_headers, group_id, name="Shared Savings")
 
     member_signup = await sign_up_confirmed(
         client,
@@ -2672,7 +2672,7 @@ async def _setup_transfer_into_a_group_account(client):
     )
     member_headers = _get_auth_header(member_signup)
     member_id = member_signup.json()["user"]["id"]
-    await client.post(f"/groups/{group_id}/members", json={"user_id": member_id}, headers=admin_headers)
+    await seed_group_member(group_id, member_id)
     await client.post(
         f"/accounts/{shared_id}/permissions",
         json={"user_id": member_id, "level": "write"},
@@ -2744,15 +2744,7 @@ async def test_bulk_transfer_from_checks_a_chosen_category_against_the_group_it_
 
     # Owned by the group, so it reaches the account the row lands in and nothing else. Checking it
     # against the personal account the row is leaving as well would turn a valid request down
-    family_transfer = (
-        await _create_category(
-            client,
-            admin_headers,
-            name="Family Transfer",
-            kind="transfer",
-            group_id=group_id,
-        )
-    ).json()["id"]
+    family_transfer = await seed_group_category(client, admin_headers, group_id, name="Family Transfer", kind="transfer")
 
     resp = await client.patch(
         "/transactions/bulk",

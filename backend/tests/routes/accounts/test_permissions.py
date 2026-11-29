@@ -1,6 +1,7 @@
 import pytest
 
 from tests.routes.support import _create_user, _get_auth_header, sign_up_confirmed
+from tests.routes.support.group_helpers import create_group, promote_member, seed_group_account, seed_group_member, setup_group_with_member
 
 # --- Helpers ---
 
@@ -29,47 +30,8 @@ async def _create_second_user(client):
     return _get_auth_header(resp), resp.json()["user"]["id"]
 
 
-async def _create_group(client, headers):
-    """Create a group and return its ID
-
-    Args:
-        client: The async test client
-        headers: Auth headers for the requesting user
-
-    Returns:
-        The created group's ID
-    """
-    resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    return resp.json()["id"]
-
-
-async def _create_group_account(client, headers, group_id):
-    """Create a group-scoped account via POST /accounts
-
-    Args:
-        client: The async test client
-        headers: Auth headers for an admin of the group
-        group_id: UUID of the group
-
-    Returns:
-        The created account's ID
-    """
-    resp = await client.post(
-        "/accounts",
-        json={
-            "account_kind": "asset",
-            "account_type": "checking",
-            "name": "Joint Checking",
-            "currency": "CAD",
-            "group_id": group_id,
-        },
-        headers=headers,
-    )
-    return resp.json()["id"]
-
-
 async def _setup_group_with_member_and_account(client):
-    """Create a group with an admin (owner), a regular member, and a group account
+    """Seed a group with an admin (owner), a regular member, and a group account
 
     Args:
         client: The async test client
@@ -77,19 +39,8 @@ async def _setup_group_with_member_and_account(client):
     Returns:
         Tuple of (admin_headers, member_headers, member_user_id, group_id, account_id)
     """
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, admin_headers)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
-
-    account_id = await _create_group_account(client, admin_headers, group_id)
+    admin_headers, member_headers, member_user_id, group_id = await setup_group_with_member(client)
+    account_id = await seed_group_account(client, admin_headers, group_id, name="Joint Checking")
 
     return admin_headers, member_headers, member_user_id, group_id, account_id
 
@@ -186,8 +137,8 @@ async def test_grant_account_permission_to_admin_member_returns_422(client):
     admin_headers = _get_auth_header(signup_resp)
     user_id = signup_resp.json()["user"]["id"]
 
-    group_id = await _create_group(client, admin_headers)
-    account_id = await _create_group_account(client, admin_headers, group_id)
+    group_id = await create_group(client, admin_headers)
+    account_id = await seed_group_account(client, admin_headers, group_id, name="Joint Checking")
 
     resp = await client.post(
         f"/accounts/{account_id}/permissions",
@@ -203,11 +154,7 @@ async def test_grant_account_permission_to_promoted_admin_returns_422(client):
     """Cannot grant permission to a member who was promoted to admin."""
     admin_headers, _, member_user_id, group_id, account_id = await _setup_group_with_member_and_account(client)
 
-    await client.patch(
-        f"/groups/{group_id}/members/{member_user_id}",
-        json={"is_admin": True},
-        headers=admin_headers,
-    )
+    await promote_member(group_id, member_user_id)
 
     resp = await client.post(
         f"/accounts/{account_id}/permissions",
@@ -388,7 +335,7 @@ async def test_revoke_account_permission_wrong_account_returns_404(client):
     )
     permission_id = grant_resp.json()["id"]
 
-    second_account_id = await _create_group_account(client, admin_headers, group_id)
+    second_account_id = await seed_group_account(client, admin_headers, group_id, name="Joint Checking")
 
     resp = await client.delete(
         f"/accounts/{second_account_id}/permissions/{permission_id}",
@@ -501,7 +448,7 @@ async def test_list_account_permissions_multiple_ordered_by_created_at(client):
         },
     )
     third_user_id = third_resp.json()["user"]["id"]
-    await client.post(f"/groups/{group_id}/members", json={"user_id": third_user_id}, headers=admin_headers)
+    await seed_group_member(group_id, third_user_id)
 
     await client.post(
         f"/accounts/{account_id}/permissions",
@@ -595,12 +542,7 @@ async def test_group_admin_reports_write_capability_despite_an_explicit_read_gra
     """Group administrator access overrides the lower explicit account grant."""
     admin_headers, member_headers, member_user_id, group_id, account_id = await _setup_group_with_member_and_account(client)
     await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
-    promote = await client.patch(
-        f"/groups/{group_id}/members/{member_user_id}",
-        json={"is_admin": True},
-        headers=admin_headers,
-    )
-    assert promote.status_code == 200
+    await promote_member(group_id, member_user_id)
 
     detail = await client.get(f"/accounts/{account_id}", headers=member_headers)
     listing = await client.get("/accounts", headers=member_headers)

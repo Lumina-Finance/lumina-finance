@@ -7,9 +7,9 @@ from sqlalchemy import func, select, update
 
 from app.models.account import Account, TaxAdvantagedCategory
 from app.models.user import User
-from app.utils.dates import ACCOUNT_OWNER_PROFILE, OWN_PROFILE
+from app.utils.dates import OWN_PROFILE
 from tests.conftest import TestSession
-from tests.routes.support import SIGNUP_PAYLOAD, _create_account, _create_user, _get_auth_header, _seed_currency, sign_up_confirmed
+from tests.routes.support import SIGNUP_PAYLOAD, _create_account, _create_user, _get_auth_header
 
 # An identifier no release of the IANA database carries. Signup validates against the zone database,
 # so a row only holds one of these when the value arrived another way, such as a restore from an
@@ -30,19 +30,6 @@ async def _store_unresolvable_timezone(email: str = SIGNUP_PAYLOAD["email"]):
         # Replace the user's timezone with one no zone database resolves
         await session.execute(update(User).where(User.email == email).values(tz=UNRESOLVABLE_IDENTIFIER))
         await session.commit()
-
-
-async def _signup(client, *, email: str):
-    """Sign up a second user, so a group has an owner and a member
-
-    Args:
-        client: Async test client
-        email: Address for the new user
-
-    Returns:
-        API response from signing up the user
-    """
-    return await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": email})
 
 
 async def _create_tax_advantaged_category(client, headers):
@@ -190,24 +177,3 @@ async def test_the_merchant_listing_refuses_an_unresolvable_stored_timezone(clie
 
     assert resp.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
     assert UNRESOLVABLE_IDENTIFIER in resp.json()["detail"]
-
-
-async def test_a_group_account_refusal_says_the_owner_setting_is_at_fault(client):
-    """A group account is dated on its owner's day, which the member creating it cannot fix"""
-    await _seed_currency()
-    owner_resp = await _signup(client, email="owner@example.com")
-    member_resp = await _signup(client, email="member@example.com")
-    owner_headers = _get_auth_header(owner_resp)
-    member_headers = _get_auth_header(member_resp)
-    member_user_id = member_resp.json()["user"]["id"]
-
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=owner_headers)).json()["id"]
-    await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=owner_headers)
-    await client.patch(f"/groups/{group_id}/members/{member_user_id}", json={"is_admin": True}, headers=owner_headers)
-    await _store_unresolvable_timezone("owner@example.com")
-
-    create_resp = await _create_account(client, member_headers, group_id=group_id)
-
-    assert create_resp.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-    assert ACCOUNT_OWNER_PROFILE in create_resp.json()["detail"]
-    assert OWN_PROFILE not in create_resp.json()["detail"]

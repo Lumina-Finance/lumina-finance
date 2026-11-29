@@ -6,6 +6,7 @@ from app.allowance_hook import AllowanceKind
 from app.config.runtime import APP_VERSION
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
 from tests.routes.support.allowance_helpers import install_check
+from tests.routes.support.group_helpers import create_group, seed_group_member
 
 
 async def _create_second_user(client):
@@ -21,11 +22,6 @@ async def _create_second_user(client):
         },
     )
     return _get_auth_header(resp), resp.json()["user"]["id"]
-
-
-async def _create_group(client, headers):
-    """Create a group for cache-status tests."""
-    return await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
 
 
 async def _login_default_user(client):
@@ -145,15 +141,9 @@ async def test_cache_status_advances_at_visible_group_owner_midnight(client, mon
     owner = await _create_user(client)
     owner_headers = _get_auth_header(owner)
     assert (await client.patch("/me", json={"tz": "Asia/Tokyo"}, headers=owner_headers)).status_code == 200
-    group = await _create_group(client, owner_headers)
+    group_id = await create_group(client, owner_headers)
     member_headers, member_id = await _create_second_user(client)
-    assert (
-        await client.post(
-            f"/groups/{group.json()['id']}/members",
-            json={"user_id": member_id},
-            headers=owner_headers,
-        )
-    ).status_code == 201
+    await seed_group_member(group_id, member_id)
 
     instant = datetime(2026, 3, 7, 14, 59, tzinfo=UTC)
 
@@ -218,19 +208,15 @@ async def test_other_session_personal_write_marks_status_external(client):
     }
 
 
-async def test_group_write_updates_member_cache_status(client):
-    """Adding a user to a changed group exposes the group cache timestamp."""
+async def test_a_members_cache_status_reports_a_groups_change(client):
+    """A group's cache marker, once set, appears under groups in a member's cache status and counts as another session's change."""
     signup_resp = await _create_user(client)
     owner_headers = _get_auth_header(signup_resp)
     member_headers, member_id = await _create_second_user(client)
 
     before_resp = await client.get("/me/cache-status", headers=member_headers)
-    group_resp = await _create_group(client, owner_headers)
-    add_member_resp = await client.post(
-        f"/groups/{group_resp.json()['id']}/members",
-        json={"user_id": member_id},
-        headers=owner_headers,
-    )
+    group_id = await create_group(client, owner_headers)
+    await seed_group_member(group_id, member_id)
     after_resp = await client.get("/me/cache-status", headers=member_headers)
 
     assert before_resp.status_code == 200
@@ -249,13 +235,11 @@ async def test_group_write_updates_member_cache_status(client):
         "shared_changed_at": None,
         "server_version": APP_VERSION,
     }
-    assert group_resp.status_code == 201
-    assert add_member_resp.status_code == 201
+    assert after_resp.status_code == 200
     payload = after_resp.json()
     changed_at = payload["changed_at"]
     assert changed_at is not None
     _assert_utc_timestamp(changed_at)
-    group_id = group_resp.json()["id"]
     assert payload["personal"]["changed_at"] is None
     assert payload["personal"]["last_change_from_current_session"] is False
     assert payload["groups"][group_id]["changed_at"] is not None

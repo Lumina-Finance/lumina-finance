@@ -11,7 +11,7 @@ import pytest
 from app.allowance_hook import AllowanceKind
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
-from tests.routes.support.bank_sync_helpers import _build_account, _build_user, _new_account, _sign_up
+from tests.routes.support.bank_sync_helpers import _build_account, _build_user, _new_account, _new_group_account, _sign_up
 from tests.services.bank_sync.fake_provider import FAKE_PROVIDER, remove_provider, use_adapter
 
 
@@ -23,9 +23,7 @@ async def _read_range(client, headers, account_id, provider: str = FAKE_PROVIDER
 async def test_import_range_of_accounts_that_arent_the_users_own_is_refused(client):
     """Even the group's admin can't link a group account, and another user's account reads as one that doesn't exist"""
     headers, _ = await _sign_up(client)
-    group = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    assert group.status_code == 201, group.text
-    group_account_id = await _new_account(client, headers, "Joint", group_id=group.json()["id"])
+    group_account_id = await _new_group_account(client, headers)
     async with TestSession() as session:
         other = _build_user("other@example.com")
         session.add(other)

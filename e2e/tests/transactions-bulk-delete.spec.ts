@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { createAccount, createGroup, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
+import { createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
@@ -36,23 +36,6 @@ test('deletes the selected transactions and brings the balance back', async ({ p
   for (const id of deleted) await expect(page.getByTestId(`transaction-row-${id}`)).toHaveCount(0)
   await expect(page.getByTestId(`transaction-row-${kept}`)).toBeVisible()
   await expect(page.getByText('$90.00', { exact: true }).first()).toBeVisible()
-})
-
-// Group accounts are left out of bulk delete, so a selection reaching one turns Delete off with why
-test('turns Delete off while a group account row is ticked', async ({ page, request }) => {
-  const user = await signUpUser(request)
-  const groupId = await createGroup(request, user, 'Household')
-  const shared = await createAccount(request, user, { name: 'Shared chequing', groupId })
-  await createTransaction(request, user, { accountId: shared.id, categoryName: 'Groceries', amount: -1500, date: daysFromTodayInTestTimezone(-1) })
-
-  await logInViaApi(page, user)
-  await openPage(page, `/accounts/${shared.id}`)
-  await page.getByRole('button', { name: 'Select transactions', exact: true }).click()
-  await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${daysFromTodayInTestTimezone(-1)}$`) }).check()
-
-  const deleteAction = page.getByRole('button', { name: 'Delete the selected transactions', exact: true })
-  await expect(deleteAction).toBeDisabled()
-  await expect(deleteAction).toHaveAccessibleDescription("Transactions in group accounts can't be deleted in bulk")
 })
 
 // The confirmation opens on Cancel so a stray Enter deletes nothing, reads its warning with the title,

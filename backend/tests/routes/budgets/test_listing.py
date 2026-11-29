@@ -2,10 +2,10 @@ from tests.routes.budgets._helpers import (
     _create_base_budget,
     _create_budget_instance,
     _create_category,
-    _create_group,
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
 
 # --- GET /budgets ---
 
@@ -96,17 +96,8 @@ async def test_list_budgets_includes_group_instances(client):
     personal_base = (await _create_base_budget(client, headers)).json()["id"]
     await _create_budget_instance(client, headers, personal_base)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    group_base = (
-        await _create_base_budget(
-            client,
-            headers,
-            name="Family Budget",
-            group_id=group_id,
-            category_ids=[group_cat_id],
-        )
-    ).json()["id"]
+    group_id = await create_group(client, headers)
+    group_base = await create_group_base_budget(client, headers, group_id, name="Family Budget")
     await _create_budget_instance(client, headers, group_base)
 
     resp = await client.get("/budgets", headers=headers)
@@ -125,20 +116,9 @@ async def test_list_budgets_group_member_without_permission_excluded(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = base_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
     await _create_budget_instance(client, headers, base_budget_id)
 
     resp = await client.get("/budgets", headers=other_headers)
@@ -153,20 +133,9 @@ async def test_list_budgets_group_member_with_permission(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    base_budget_id = base_resp.json()["id"]
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
     await _create_budget_instance(client, headers, base_budget_id)
 
     await client.post(
@@ -237,15 +206,9 @@ async def test_list_budgets_no_duplicates_for_group_instance(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    await _create_budget_instance(client, headers, base_budget_id)
 
     resp = await client.get("/budgets", headers=headers)
 
@@ -287,15 +250,9 @@ async def test_list_budgets_non_member_outsider_sees_nothing(client):
     headers = _get_auth_header(signup_resp)
     other_headers, _ = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    await _create_budget_instance(client, headers, base_resp.json()["id"])
+    group_id = await create_group(client, headers)
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    await _create_budget_instance(client, headers, base_budget_id)
 
     resp = await client.get("/budgets", headers=other_headers)
 
@@ -309,26 +266,11 @@ async def test_list_budgets_promoted_admin_sees_group_instances(client):
     headers = _get_auth_header(signup_resp)
     other_headers, other_user_id = await _create_second_user(client)
 
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    await client.patch(
-        f"/groups/{group_id}/members/{other_user_id}",
-        json={"is_admin": True},
-        headers=headers,
-    )
+    group_id = await create_group(client, headers)
+    await seed_group_member(group_id, other_user_id, is_admin=True)
 
-    group_cat_id = await _create_category(client, headers, name="Shared", group_id=group_id)
-    base_resp = await _create_base_budget(
-        client,
-        headers,
-        group_id=group_id,
-        category_ids=[group_cat_id],
-    )
-    await _create_budget_instance(client, headers, base_resp.json()["id"])
+    base_budget_id = await create_group_base_budget(client, headers, group_id)
+    await _create_budget_instance(client, headers, base_budget_id)
 
     resp = await client.get("/budgets", headers=other_headers)
 

@@ -2,10 +2,27 @@
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticCustomError
 
 from app.schemas.limits import MAX_PROFILE_PICTURE_LENGTH
+
+
+def _refuse_group_id(group_id: uuid.UUID | None) -> uuid.UUID | None:
+    """Refuse a request that names a group, since no group is served until groups are built
+
+    The field stays on the request so that naming a group is refused, because pydantic ignores
+    unknown fields and a schema without the field would quietly create a personal record
+    """
+    if group_id is not None:
+        raise PydanticCustomError("groups_unavailable", "Shared groups aren't available yet. Please leave group_id out")
+    return group_id
+
+
+# A request's group_id while no group is served: null or absent keeps the record personal
+UnavailableGroupId = Annotated[uuid.UUID | None, AfterValidator(_refuse_group_id)]
 
 
 class GroupResponse(BaseModel):

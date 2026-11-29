@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.models.base import RecurrenceFreq
 from app.schemas.fx import FxStatus
+from app.schemas.group import UnavailableGroupId
 from app.schemas.limits import PositiveMinorUnits
 from app.utils.date_window import WindowDate
 
@@ -67,11 +68,11 @@ def validate_recurrence_anchor_fields(
 
 
 class CreateBaseBudgetRequest(BaseModel):
-    """Create a new base budget. Either owner_id (inferred from user) or group_id is used."""
+    """Create a new personal base budget. A group is refused until groups are served."""
 
     name: str = Field(min_length=1, max_length=256)
     currency: str = Field(min_length=3, max_length=3)
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
     recurrence_freq: RecurrenceFreq
     instance_length: int = Field(1, ge=1, le=MAX_BUDGET_INSTANCE_LENGTH)
     recurrence_weekday: int | None = Field(None, ge=0, le=6)

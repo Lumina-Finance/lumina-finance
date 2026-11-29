@@ -11,11 +11,11 @@ from tests.routes.base_budgets._helpers import (
     NONEXISTENT_ID,
     _create_base_budget,
     _create_category,
-    _create_group,
     _create_second_user,
     _get_system_category_id,
 )
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_category
 
 # --- POST /base-budgets ---
 
@@ -101,19 +101,22 @@ async def test_create_base_budget_materializes_recurring_periods_through_today(c
     assert resp.status_code == 201
     base_budget_id = resp.json()["id"]
     async with TestSession() as session:
-        periods = (await session.execute(
-            sa.select(Budget)
-            .where(Budget.base_budget_id == uuid.UUID(base_budget_id))
-            .order_by(Budget.period_start),
-        )).scalars().all()
-        tracked = (await session.execute(
-            sa.select(BudgetTrackedCategory).where(BudgetTrackedCategory.category_id == cat_id),
-        )).scalar_one()
+        periods = (
+            (
+                await session.execute(
+                    sa.select(Budget).where(Budget.base_budget_id == uuid.UUID(base_budget_id)).order_by(Budget.period_start),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        tracked = (
+            await session.execute(
+                sa.select(BudgetTrackedCategory).where(BudgetTrackedCategory.category_id == cat_id),
+            )
+        ).scalar_one()
 
-    assert [
-        (period.period_start.isoformat(), period.period_end.isoformat(), period.overall_limit)
-        for period in periods
-    ] == [
+    assert [(period.period_start.isoformat(), period.period_end.isoformat(), period.overall_limit) for period in periods] == [
         ("2026-01-01", "2026-01-31", 75000),
         ("2026-02-01", "2026-02-28", 75000),
         ("2026-03-01", "2026-03-31", 75000),
@@ -152,7 +155,8 @@ async def test_create_base_budget_weekly_with_recurrence(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_weekday=0,
         recurrence_dom=None,
@@ -315,7 +319,8 @@ async def test_create_base_budget_yearly_returns_201(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="yearly",
         recurrence_dom=1,
         recurrence_month=7,
@@ -338,7 +343,8 @@ async def test_create_base_budget_weekly_missing_weekday_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_dom=None,
     )
@@ -352,7 +358,8 @@ async def test_create_base_budget_weekly_with_dom_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_weekday=0,
     )
@@ -366,7 +373,8 @@ async def test_create_base_budget_weekly_with_month_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_weekday=0,
         recurrence_dom=None,
@@ -412,7 +420,8 @@ async def test_create_base_budget_yearly_missing_dom_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="yearly",
         recurrence_dom=None,
         recurrence_month=7,
@@ -427,7 +436,8 @@ async def test_create_base_budget_yearly_with_weekday_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="yearly",
         recurrence_dom=1,
         recurrence_month=7,
@@ -443,7 +453,8 @@ async def test_create_base_budget_weekday_below_range_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_weekday=-1,
         recurrence_dom=None,
@@ -458,7 +469,8 @@ async def test_create_base_budget_weekday_above_range_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="weekly",
         recurrence_weekday=7,
         recurrence_dom=None,
@@ -493,7 +505,8 @@ async def test_create_base_budget_month_below_range_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="yearly",
         recurrence_dom=1,
         recurrence_month=0,
@@ -508,7 +521,8 @@ async def test_create_base_budget_month_above_range_returns_422(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_base_budget(
-        client, headers,
+        client,
+        headers,
         recurrence_freq="yearly",
         recurrence_dom=1,
         recurrence_month=13,
@@ -529,117 +543,16 @@ async def test_create_base_budget_negative_instance_length_returns_422(client):
 
 async def test_create_base_budget_unauthenticated_returns_401(client):
     """Creating a base budget without auth returns 401."""
-    resp = await client.post("/base-budgets", json={
-        "name": "Budget",
-        "currency": "CAD",
-        "category_ids": [NONEXISTENT_ID],
-    })
+    resp = await client.post(
+        "/base-budgets",
+        json={
+            "name": "Budget",
+            "currency": "CAD",
+            "category_ids": [NONEXISTENT_ID],
+        },
+    )
 
     assert resp.status_code == 401
-
-
-async def test_create_group_base_budget_as_admin(client):
-    """Admin can create a base budget for a group."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
-
-    resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 201
-    data = resp.json()
-    assert data["group_id"] == group_id
-    assert data["owner_id"] is None
-
-
-async def test_create_group_base_budget_as_non_admin_returns_403(client):
-    """Non-admin member cannot create a base budget for a group."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await _create_group(client, headers)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": other_user_id},
-        headers=headers,
-    )
-    cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
-
-    resp = await _create_base_budget(
-        client, other_headers, group_id=group_id, category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 403
-
-
-async def test_create_group_base_budget_non_member_returns_404(client):
-    """Non-member of the group cannot create a base budget for it."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await _create_group(client, headers)
-    other_cat_id = await _create_category(client, other_headers, name="Other Cat")
-
-    resp = await _create_base_budget(
-        client, other_headers, group_id=group_id, category_ids=[other_cat_id],
-    )
-
-    assert resp.status_code == 404
-
-
-async def test_create_group_base_budget_nonexistent_group_returns_404(client):
-    """Non-existent group_id is indistinguishable from 'not a member' — returns 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    cat_id = await _create_category(client, headers)
-
-    resp = await _create_base_budget(
-        client, headers, group_id=NONEXISTENT_ID, category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 404
-
-
-async def test_create_group_base_budget_with_personal_category_returns_422(client):
-    """A group base budget cannot track a personal category — scopes must match
-
-    If a group base budget tracked a personal category, only the creator could see
-    and post to it; other group members would see a tracked-category UUID they don't
-    own and their own transactions wouldn't reconcile against the group totals
-    """
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    personal_cat_id = await _create_category(client, headers, name="Test Groceries")
-
-    resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[personal_cat_id],
-    )
-
-    assert resp.status_code == 422
-
-
-async def test_create_group_base_budget_with_system_category(client):
-    """Group base budget can track a system category."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await _create_group(client, headers)
-    cat_id = await _get_system_category_id(client, headers)
-
-    resp = await _create_base_budget(
-        client, headers, group_id=group_id, category_ids=[cat_id],
-    )
-
-    assert resp.status_code == 201
-    assert resp.json()["category_ids"] == [cat_id]
 
 
 async def test_create_personal_base_budget_with_group_category_returns_422(client):
@@ -652,8 +565,8 @@ async def test_create_personal_base_budget_with_group_category_returns_422(clien
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, headers)
-    group_cat_id = await _create_category(client, headers, name="Test Groceries", group_id=group_id)
+    group_id = await create_group(client, headers)
+    group_cat_id = await seed_group_category(client, headers, group_id, name="Test Groceries")
 
     resp = await _create_base_budget(client, headers, category_ids=[group_cat_id])
 

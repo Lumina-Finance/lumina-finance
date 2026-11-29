@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Response } from '@playwright/test'
 
-import { createAccount, createGroup, createTransaction, signUpUser, todayInTestTimezone, type SeededAccount } from '../support/api'
+import { createAccount, createTransaction, signUpUser, todayInTestTimezone, type SeededAccount } from '../support/api'
 import { filterTransactions, logInViaApi, openPage, watchServerRequests } from '../support/app'
 import { answerLinksWith, isRead, pageOf, reviewItem, SEP_21 } from '../support/bankSync'
 import { faintestText } from '../support/contrast'
@@ -31,9 +31,6 @@ const HOUR_MS = 60 * 60 * 1000
 
 // How long the strip stays open after the bank was asked, long enough for its rows to move past just now
 const CHECK_AGE_MS = 5 * 60 * 1000
-
-// The reads of bank items the list's accounts hold. Only the user's own personal accounts have them
-const BANK_ITEM_READS = ['/bank-sync/pending', '/bank-review/items', '/bank-review/backlogs']
 
 type PendingTransaction = {
   id: string
@@ -213,37 +210,6 @@ test('words when the bank was last asked anew as minutes pass with the strip ope
   await allLanded()
   await page.clock.runFor(CHECK_AGE_MS)
   await expect(row).toContainText('Checked 5 minutes ago')
-})
-
-test('reads neither pending transactions nor review items for a list filtered to group accounts alone', NEEDS_BANK_SYNC, async ({ page, request }) => {
-  const user = await signUpUser(request)
-  const everyday = await createAccount(request, user, { name: 'Everyday' })
-  const joint = await createAccount(request, user, { name: 'Joint', groupId: await createGroup(request, user, 'Household') })
-  await createTransaction(request, user, { accountId: everyday.id, categoryName: 'Groceries', amount: -4250 })
-  await createTransaction(request, user, { accountId: joint.id, categoryName: 'Groceries', amount: -1800 })
-  // Only a linked account has bank transactions, so Everyday is linked
-  await answerLinksWith(page, () => [everyday.id])
-  await logInViaApi(page, user)
-
-  // Everyday's hold answers every read, so a read made for no account in particular would show it
-  await answerPending(page, () => [pendingTransaction('uber', everyday.id)])
-  await openPage(page, '/transactions')
-  const strip = pendingStrip(page)
-  const transactionRows = page.getByTestId(/^transaction-row-/)
-  await expect(strip.getByRole('button', { name: /^1 pending/ })).toBeVisible()
-  await expect(transactionRows).toHaveCount(2)
-
-  const bankReads: string[] = []
-  page.on('request', (sent) => {
-    const url = new URL(sent.url())
-    if (BANK_ITEM_READS.some((path) => isRead(path)(url))) bankReads.push(sent.url())
-  })
-  await filterTransactions(page, 'Accounts', 'Joint')
-
-  // Once the list shows Joint's transaction alone, any read made for the filter has gone out
-  await expect(transactionRows).toHaveCount(1)
-  await expect(strip).toBeHidden()
-  expect(bankReads).toEqual([])
 })
 
 test('refreshes when a linked account finishes a sync, a posted transaction moving to the review block', NEEDS_BANK_SYNC, async ({ page, request }) => {

@@ -1,4 +1,5 @@
 """Route tests for the account balance snapshot endpoints and lifecycle hooks."""
+
 import uuid
 from datetime import date, timedelta
 
@@ -14,6 +15,7 @@ from tests.routes.accounts._balance_snapshot_helpers import (
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_account
 
 # --- Zero snapshot seeding on account creation ---
 
@@ -24,24 +26,6 @@ async def test_create_account_seeds_zero_balance_snapshot(client):
     headers = _get_auth_header(signup_resp)
 
     resp = await _create_account(client, headers)
-    account_id = uuid.UUID(resp.json()["id"])
-    expected_dt = _creation_day(resp)
-
-    snapshots = await _get_snapshots_for(account_id)
-    assert len(snapshots) == 1
-    assert snapshots[0].balance == 0
-    assert snapshots[0].dt == expected_dt
-
-
-async def test_create_group_account_seeds_zero_balance_snapshot(client):
-    """A new group account also gets a zero-balance snapshot."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
-
-    resp = await _create_account(client, headers, group_id=group_id)
     account_id = uuid.UUID(resp.json()["id"])
     expected_dt = _creation_day(resp)
 
@@ -109,8 +93,12 @@ async def test_create_transaction_after_creation_day_keeps_zero_anchor(client):
     # Date well after the creation day so the recompute window starts past the zero anchor on any run date
     future_dt = creation_day + timedelta(days=30)
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt=future_dt.isoformat(), amount=5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt=future_dt.isoformat(),
+        amount=5000,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -141,8 +129,12 @@ async def test_create_transaction_before_creation_day_replaces_zero_anchor(clien
 
     # Past date — recompute starts at this day and wipes the creation-day anchor
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=5000,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -167,8 +159,12 @@ async def test_create_transaction_writes_snapshot_for_its_date(client):
     category_id = cat_resp.json()["id"]
 
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -189,12 +185,20 @@ async def test_create_multiple_transactions_same_day_accumulates_balance(client)
     category_id = cat_resp.json()["id"]
 
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=10000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-3000,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -215,16 +219,28 @@ async def test_create_transactions_across_multiple_days_builds_running_balance(c
     category_id = cat_resp.json()["id"]
 
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-01", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-01",
+        amount=10000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-02", amount=-2000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-02",
+        amount=-2000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-03", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-03",
+        amount=-3000,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -249,8 +265,13 @@ async def test_failed_create_transaction_with_invalid_currency_leaves_no_snapsho
     before = [(s.dt, s.balance) for s in await _get_snapshots_for(account_id)]
 
     resp = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000, currency="ZZZ",
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
+        currency="ZZZ",
     )
     assert resp.status_code == 422
 
@@ -280,8 +301,14 @@ async def test_fx_rate_is_metadata_and_does_not_affect_snapshot_balance(client):
     # CAD cents and posts that as `amount` with the original currency and rate
     # preserved as metadata
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=14000, currency="USD", fx_rate=1.4,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=14000,
+        currency="USD",
+        fx_rate=1.4,
     )
 
     snapshots = await _get_snapshots_for(account_id)
@@ -304,8 +331,12 @@ async def test_update_transaction_amount_recomputes_same_day_balance(client):
     category_id = cat_resp.json()["id"]
 
     txn_resp = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn_resp.json()["id"]
 
@@ -328,16 +359,28 @@ async def test_update_transaction_amount_propagates_to_later_day_snapshots(clien
     category_id = cat_resp.json()["id"]
 
     txn1 = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-01", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-01",
+        amount=10000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-02", amount=-2000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-02",
+        amount=-2000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-03", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-03",
+        amount=-3000,
     )
 
     txn1_id = txn1.json()["id"]
@@ -362,8 +405,12 @@ async def test_update_transaction_dt_to_later_day_moves_snapshot(client):
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -391,8 +438,12 @@ async def test_update_transaction_dt_to_earlier_day_recomputes_from_earlier_day(
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-20", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-20",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -420,8 +471,12 @@ async def test_update_transaction_dt_within_same_day_keeps_snapshot_unchanged(cl
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -451,8 +506,12 @@ async def test_update_transaction_account_id_recomputes_both_accounts(client):
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(src_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(src_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -490,12 +549,20 @@ async def test_update_transaction_account_id_and_dt_recomputes_both_with_correct
 
     # Source has a fixed earlier transaction plus the one we'll move
     await _create_transaction(
-        client, headers, str(src_id), category_id,
-        dt="2026-03-05", amount=10000,
+        client,
+        headers,
+        str(src_id),
+        category_id,
+        dt="2026-03-05",
+        amount=10000,
     )
     moving = await _create_transaction(
-        client, headers, str(src_id), category_id,
-        dt="2026-03-15", amount=-3000,
+        client,
+        headers,
+        str(src_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-3000,
     )
     moving_id = moving.json()["id"]
 
@@ -533,18 +600,30 @@ async def test_update_account_move_into_dst_with_existing_history_recomputes_run
 
     # Destination already has activity bracketing the move's target day
     await _create_transaction(
-        client, headers, str(dst_id), category_id,
-        dt="2026-03-10", amount=5000,
+        client,
+        headers,
+        str(dst_id),
+        category_id,
+        dt="2026-03-10",
+        amount=5000,
     )
     await _create_transaction(
-        client, headers, str(dst_id), category_id,
-        dt="2026-03-20", amount=-1000,
+        client,
+        headers,
+        str(dst_id),
+        category_id,
+        dt="2026-03-20",
+        amount=-1000,
     )
 
     # Source has a transaction on day 15 that we'll move into the middle of dst
     moving = await _create_transaction(
-        client, headers, str(src_id), category_id,
-        dt="2026-03-15", amount=2000,
+        client,
+        headers,
+        str(src_id),
+        category_id,
+        dt="2026-03-15",
+        amount=2000,
     )
     moving_id = moving.json()["id"]
 
@@ -576,16 +655,28 @@ async def test_update_amount_does_not_create_snapshots_for_unrelated_days(client
     category_id = cat_resp.json()["id"]
 
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-01", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-01",
+        amount=10000,
     )
     txn2 = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-02", amount=-2000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-02",
+        amount=-2000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-03", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-03",
+        amount=-3000,
     )
 
     txn2_id = txn2.json()["id"]
@@ -607,8 +698,12 @@ async def test_update_transaction_notes_only_does_not_change_snapshots(client):
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -633,8 +728,12 @@ async def test_update_transaction_tags_only_does_not_change_snapshots(client):
     tag_id = tag_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -656,8 +755,12 @@ async def test_failed_update_with_invalid_category_does_not_change_snapshots(cli
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -699,8 +802,12 @@ async def test_failed_move_to_archived_account_leaves_both_account_snapshots_unc
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(src_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(src_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -726,17 +833,19 @@ async def test_update_group_account_transaction_recomputes_snapshots(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
+    group_id = await create_group(client, headers)
 
-    account_resp = await _create_account(client, headers, group_id=group_id)
-    account_id = uuid.UUID(account_resp.json()["id"])
+    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -763,8 +872,12 @@ async def test_delete_only_transaction_on_day_removes_snapshot(client):
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 
@@ -796,12 +909,20 @@ async def test_delete_one_of_multiple_same_day_transactions_adjusts_balance(clie
     category_id = cat_resp.json()["id"]
 
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=10000,
     )
     txn2 = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-3000,
     )
     txn2_id = txn2.json()["id"]
 
@@ -824,16 +945,28 @@ async def test_delete_transaction_with_later_days_adjusts_balances(client):
     category_id = cat_resp.json()["id"]
 
     txn1 = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-01", amount=10000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-01",
+        amount=10000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-02", amount=-2000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-02",
+        amount=-2000,
     )
     await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-03", amount=-3000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-03",
+        amount=-3000,
     )
 
     txn1_id = txn1.json()["id"]
@@ -852,18 +985,20 @@ async def test_delete_group_account_transaction_recomputes_snapshots(client):
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    group_id = group_resp.json()["id"]
+    group_id = await create_group(client, headers)
 
-    account_resp = await _create_account(client, headers, group_id=group_id)
-    account_id = uuid.UUID(account_resp.json()["id"])
-    creation_day = _creation_day(account_resp)
+    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
+    creation_day = _creation_day(await client.get(f"/accounts/{account_id}", headers=headers))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]
 
     txn = await _create_transaction(
-        client, headers, str(account_id), category_id,
-        dt="2026-03-15", amount=-5000,
+        client,
+        headers,
+        str(account_id),
+        category_id,
+        dt="2026-03-15",
+        amount=-5000,
     )
     txn_id = txn.json()["id"]
 

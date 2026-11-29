@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
 from tests.routes.transactions._helpers import (
     _create_account,
-    _create_category,
     _create_tag,
     _create_transaction,
     _setup_user_with_deps,
@@ -55,11 +55,14 @@ async def test_bulk_delete_removes_the_selected_rows_and_rebuilds_every_balance(
         assert await session.scalar(select(func.count()).select_from(TransactionTag)) == 0
 
 
-@pytest.mark.parametrize("failure, expected_status, expected_detail", [
-    ("archived", 422, "Account is archived"),
-    ("other_user", 404, "1 of 2 transactions were not found"),
-    ("group", 422, "Transactions in group accounts can't be deleted in bulk"),
-])
+@pytest.mark.parametrize(
+    "failure, expected_status, expected_detail",
+    [
+        ("archived", 422, "Account is archived"),
+        ("other_user", 404, "1 of 2 transactions were not found"),
+        ("group", 422, "Transactions in group accounts can't be deleted in bulk"),
+    ],
+)
 async def test_bulk_delete_is_all_or_nothing_when_a_selected_row_refuses(client, failure, expected_status, expected_detail):
     """A set holding one row the user cannot delete in bulk deletes nothing."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
@@ -67,12 +70,14 @@ async def test_bulk_delete_is_all_or_nothing_when_a_selected_row_refuses(client,
     second_headers, second_account, second_category = headers, None, category_id
     if failure == "other_user":
         second_headers, second_account, second_category = await _setup_user_with_deps(
-            client, email="other@example.com", name_prefix="Other",
+            client,
+            email="other@example.com",
+            name_prefix="Other",
         )
     if failure == "group":
-        group = (await client.post("/groups", headers=second_headers, json={"name": "Household"})).json()["id"]
-        second_account = (await _create_account(client, second_headers, name="Shared", group_id=group)).json()["id"]
-        second_category = (await _create_category(client, second_headers, name="Shared food", group_id=group)).json()["id"]
+        group = await create_group(client, second_headers)
+        second_account = await seed_group_account(client, second_headers, group, name="Shared")
+        second_category = await seed_group_category(client, second_headers, group, name="Shared food")
     if failure == "archived":
         second_account = (await _create_account(client, headers, name="Old Chequing")).json()["id"]
     second = (await _create_transaction(client, second_headers, second_account, second_category)).json()["id"]
@@ -91,8 +96,12 @@ async def test_bulk_delete_refuses_more_transactions_than_one_request_may_carry(
     """The selection is bounded like a bulk edit's, so one past the cap is refused before any work."""
     headers, _account_id, _category_id = await _setup_user_with_deps(client)
 
-    response = await client.post("/transactions/bulk/delete", headers=headers, json={
-        "transaction_ids": [str(uuid.uuid4()) for _ in range(1001)],
-    })
+    response = await client.post(
+        "/transactions/bulk/delete",
+        headers=headers,
+        json={
+            "transaction_ids": [str(uuid.uuid4()) for _ in range(1001)],
+        },
+    )
 
     assert response.status_code == 422

@@ -130,27 +130,14 @@ async def test_create_in_another_currency_refused_by_the_check_says_the_checks_r
     "prepare",
     [pytest.param(_budget, id="budget"), pytest.param(_tax_advantaged_category, id="tax-advantaged-category")],
 )
-@pytest.mark.parametrize(
-    ("currency", "in_group"),
-    [pytest.param("CAD", False, id="main-currency"), pytest.param("USD", True, id="group-owned")],
-)
-async def test_create_never_asks_about_other_currencies_for_the_main_currency_or_a_group_owned_record(client, prepare, currency, in_group):
-    """A budget or tax-advantaged category in the main currency, or one a group owns in US dollars, is created without asking"""
+async def test_create_never_asks_about_other_currencies_for_the_main_currency(client, prepare):
+    """A budget or tax-advantaged category in the main currency is created without asking"""
     headers = _get_auth_header(await _create_user(client))
     await seed_usd_currency()
     create_path, payload, _ = await prepare(client, headers)
-    payload = {**payload, "currency": currency}
-    if in_group:
-        group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-        payload["group_id"] = group.json()["id"]
-        if "category_ids" in payload:
-            category = await client.post(
-                "/categories", json={"name": "Shared", "kind": "expense", "group_id": group.json()["id"]}, headers=headers
-            )
-            payload["category_ids"] = [category.json()["id"]]
     asked = install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})
 
-    created = await client.post(create_path, json=payload, headers=headers)
+    created = await client.post(create_path, json={**payload, "currency": "CAD"}, headers=headers)
 
     assert created.status_code == 201, created.text
     assert [request for request in asked if request.kind == AllowanceKind.FOREIGN_CURRENCIES] == []

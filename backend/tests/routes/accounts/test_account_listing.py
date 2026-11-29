@@ -26,6 +26,7 @@ from tests.routes.support import (
     _get_system_merchant_id,
     _seed_currency,
 )
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
 
 # --- GET /accounts ---
 
@@ -71,21 +72,8 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     assert alice.status_code == 201, alice.json()
     alice_headers = _get_auth_header(alice)
     alice_id = alice.json()["user"]["id"]
-    household_a = (
-        await client.post(
-            "/groups",
-            json={"name": "Household A"},
-            headers=alice_headers,
-        )
-    ).json()["id"]
-    account_a = (
-        await _create_account(
-            client,
-            alice_headers,
-            name="Household A Chequing",
-            group_id=household_a,
-        )
-    ).json()["id"]
+    household_a = await create_group(client, alice_headers, name="Household A")
+    account_a = await seed_group_account(client, alice_headers, household_a, name="Household A Chequing")
 
     bob = await _signup_user(
         client,
@@ -95,26 +83,9 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     )
     assert bob.status_code == 201, bob.json()
     bob_headers = _get_auth_header(bob)
-    household_b = (
-        await client.post(
-            "/groups",
-            json={"name": "Household B"},
-            headers=bob_headers,
-        )
-    ).json()["id"]
-    await client.post(
-        f"/groups/{household_b}/members",
-        json={"user_id": alice_id},
-        headers=bob_headers,
-    )
-    account_b = (
-        await _create_account(
-            client,
-            bob_headers,
-            name="Household B Chequing",
-            group_id=household_b,
-        )
-    ).json()["id"]
+    household_b = await create_group(client, bob_headers, name="Household B")
+    await seed_group_member(household_b, alice_id)
+    account_b = await seed_group_account(client, bob_headers, household_b, name="Household B Chequing")
     await client.post(
         f"/accounts/{account_b}/permissions",
         json={"user_id": alice_id, "level": "read"},
@@ -128,11 +99,7 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     )
     assert charlie.status_code == 201, charlie.json()
     charlie_id = charlie.json()["user"]["id"]
-    await client.post(
-        f"/groups/{household_b}/members",
-        json={"user_id": charlie_id},
-        headers=bob_headers,
-    )
+    await seed_group_member(household_b, charlie_id)
     await client.post(
         f"/accounts/{account_b}/permissions",
         json={"user_id": charlie_id, "level": "write"},
@@ -413,57 +380,6 @@ async def test_create_account_with_starting_balance_creates_adjustment(client):
     assert detail_resp.json()["current_balance"] == 123_45
     assert list_resp.status_code == 200
     assert list_resp.json()[0]["current_balance"] == 123_45
-
-
-async def test_create_group_account_starting_balance_uses_group_owner_creation_day(client):
-    """Group-account starting balances are dated in the group owner's timezone."""
-    await _seed_currency()
-
-    # Kiritimati and Honolulu stay 24 hours apart without daylight saving time, so the
-    # database creation timestamp falls on different local dates whenever this test runs
-    owner_resp = await _signup_user(
-        client,
-        email="owner@example.com",
-        first_name="Owner",
-        tz="Pacific/Kiritimati",
-    )
-    member_resp = await _signup_user(
-        client,
-        email="member@example.com",
-        first_name="Member",
-        tz="Pacific/Honolulu",
-    )
-    owner_headers = _get_auth_header(owner_resp)
-    member_headers = _get_auth_header(member_resp)
-    member_user_id = member_resp.json()["user"]["id"]
-
-    group_resp = await client.post("/groups", json={"name": "Global Household"}, headers=owner_headers)
-    assert group_resp.status_code == 201
-    group_id = group_resp.json()["id"]
-    add_member_resp = await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=owner_headers)
-    assert add_member_resp.status_code == 201
-    promote_resp = await client.patch(f"/groups/{group_id}/members/{member_user_id}", json={"is_admin": True}, headers=owner_headers)
-    assert promote_resp.status_code == 200
-
-    resp = await _create_account(client, member_headers, group_id=group_id, starting_balance=50_00)
-
-    assert resp.status_code == 201
-    data = resp.json()
-    account_id = UUID(data["id"])
-    owner_local_dt = _created_at_in_tz(data, "Pacific/Kiritimati")
-    acting_user_local_dt = _created_at_in_tz(data, "Pacific/Honolulu")
-    assert owner_local_dt != acting_user_local_dt
-
-    async with TestSession() as session:
-        txn = await session.scalar(select(Transaction).where(Transaction.account_id == account_id))
-        snapshot = await session.scalar(select(AccountBalanceSnapshot).where(AccountBalanceSnapshot.account_id == account_id))
-
-    assert txn is not None
-    assert snapshot is not None
-    assert txn.dt == owner_local_dt
-    assert snapshot.dt == owner_local_dt
-    assert txn.dt != acting_user_local_dt
-    assert snapshot.balance == 50_00
 
 
 async def test_create_account_starting_balance_rolls_back_if_balance_adjustment_category_missing(client):

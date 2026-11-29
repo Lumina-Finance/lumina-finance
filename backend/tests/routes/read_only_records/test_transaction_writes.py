@@ -9,6 +9,7 @@ import pytest
 from app.allowance_hook import AllowanceKind
 from tests.routes.read_only_records._helpers import _new_transaction, _open_account, _sign_up_holding_usd
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, refuse_other_currencies
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 from tests.routes.transactions._import_helpers import _import_run
 
@@ -32,8 +33,11 @@ async def _transaction_ids(client, headers, account_id: str) -> list[str]:
 async def test_add_transaction_to_an_account_in_another_currency(client, currency, in_group, refused, added):
     """Only a personal account in another currency, while the check refuses other currencies, refuses the transaction with its sentence"""
     headers = await _sign_up_holding_usd(client)
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"] if in_group else None
-    account_id = await _open_account(client, headers, "Travel", currency=currency, group_id=group_id)
+    if in_group:
+        group_id = await create_group(client, headers)
+        account_id = await seed_group_account(client, headers, group_id, name="Travel", currency=currency)
+    else:
+        account_id = await _open_account(client, headers, "Travel", currency=currency)
     category_id = await _get_system_category_id(client, headers)
     if refused:
         refuse_other_currencies()
@@ -74,8 +78,8 @@ async def test_move_transaction_onto_or_off_a_read_only_account_is_refused_and_m
     """
     headers = await _sign_up_holding_usd(client)
     usd_id = await _open_account(client, headers, "Travel")
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
-    other_id = await _open_account(client, headers, "Joint", group_id=group_id)
+    group_id = await create_group(client, headers)
+    other_id = await seed_group_account(client, headers, group_id, name="Joint", currency="USD")
     source_id = other_id if direction == "onto" else usd_id
     target_id = usd_id if direction == "onto" else other_id
     transaction_id = await _new_transaction(client, headers, source_id)
@@ -156,8 +160,8 @@ async def test_bulk_move_onto_a_read_only_account_is_refused_and_moves_nothing(c
     """Both transactions stay in the group's account they were picked from"""
     headers = await _sign_up_holding_usd(client)
     usd_id = await _open_account(client, headers, "Travel")
-    group_id = (await client.post("/groups", json={"name": "Household"}, headers=headers)).json()["id"]
-    joint_id = await _open_account(client, headers, "Joint", group_id=group_id)
+    group_id = await create_group(client, headers)
+    joint_id = await seed_group_account(client, headers, group_id, name="Joint", currency="USD")
     transaction_ids = [await _new_transaction(client, headers, joint_id) for _ in range(2)]
     refuse_other_currencies()
 

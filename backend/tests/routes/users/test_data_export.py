@@ -21,9 +21,17 @@ from tests.routes.support.bank_sync_helpers import (
     _commit_other_users_account,
     _commit_review_item,
     _import_a_file,
-    _new_account,
     _sign_up,
     _update_connection,
+)
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_group_account,
+    seed_group_base_budget,
+    seed_group_category,
+    seed_group_merchant,
+    seed_group_tag,
+    seed_group_tax_advantaged_category,
 )
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 
@@ -153,23 +161,13 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
     await _create_account(client, headers, name="Visa", account_kind="revolving", account_type="credit_card", credit_limit=500_000)
 
     # The user administers a group, so they can read everything it holds, none of which is theirs to export
-    group = await _post(client, headers, "/groups", name="Smith Family")
-    joint = await _new_account(client, headers, "Joint", group_id=group)
-    shared_category = await _post(client, headers, "/categories", name="Shared outings", kind="expense", group_id=group)
-    await _post(client, headers, "/merchants", name="Shared shop", group_id=group)
-    await _post(client, headers, "/tags", name="shared-tag", group_id=group)
-    await _post(
-        client,
-        headers,
-        "/base-budgets",
-        name="Shared budget",
-        currency="CAD",
-        recurrence_freq="monthly",
-        recurrence_dom=1,
-        category_ids=[shared_category],
-        group_id=group,
-    )
-    await _post(client, headers, "/tax-advantaged-categories", name="Shared TFSA", tax_treatment="tax_free", currency="CAD", group_id=group)
+    group = await create_group(client, headers)
+    joint = await seed_group_account(client, headers, group, name="Joint")
+    shared_category = await seed_group_category(client, headers, group, name="Shared outings")
+    await seed_group_merchant(client, headers, group, "Shared shop")
+    await seed_group_tag(client, headers, group, "shared-tag")
+    await seed_group_base_budget(client, headers, group, [shared_category], name="Shared budget")
+    await seed_group_tax_advantaged_category(client, headers, group, name="Shared TFSA")
 
     groceries = await _get_system_category_id(client, headers)
     transfer = await _get_system_category_id(client, headers, "Transfer")

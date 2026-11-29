@@ -15,7 +15,6 @@ from tests.conftest import TestSession
 from tests.routes.accounts._account_helpers import _create_second_user, _created_at_in_tz, _FixedClock, _signup_user
 from tests.routes.accounts._balance_snapshot_helpers import (
     _create_category,
-    _create_group,
     _create_transaction,
     _grant_account_permission,
 )
@@ -27,6 +26,7 @@ from tests.routes.support import (
     _record_starting_balance,
     _seed_currency,
 )
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # The zone every test signup stores. Its evening is already the next day in UTC
@@ -214,11 +214,10 @@ async def test_record_starting_balance_on_a_new_group_account_uses_the_group_own
     member_resp = await _signup_user(client, email="member@example.com", first_name="Member", tz="Pacific/Honolulu")
     member_headers = _get_auth_header(member_resp)
     member_id = member_resp.json()["user"]["id"]
-    group_id = await _create_group(client, owner_headers)
-    assert (await client.post(f"/groups/{group_id}/members", json={"user_id": member_id}, headers=owner_headers)).status_code == 201
-    promoted = await client.patch(f"/groups/{group_id}/members/{member_id}", json={"is_admin": True}, headers=owner_headers)
-    assert promoted.status_code == 200
-    account_data = (await _create_account(client, member_headers, group_id=group_id)).json()
+    group_id = await create_group(client, owner_headers)
+    await seed_group_member(group_id, member_id, is_admin=True)
+    account_id = await seed_group_account(client, member_headers, group_id)
+    account_data = (await client.get(f"/accounts/{account_id}", headers=member_headers)).json()
     owner_day = _created_at_in_tz(account_data, "Pacific/Kiritimati")
     assert owner_day != _created_at_in_tz(account_data, "Pacific/Honolulu")
     created_at = datetime.fromisoformat(account_data["created_at"])
@@ -242,11 +241,10 @@ async def test_record_starting_balance_on_an_account_shared_through_a_grant_retu
     member_resp = await _create_second_user(client)
     member_headers = _get_auth_header(member_resp)
     member_id = member_resp.json()["user"]["id"]
-    await _create_group(client, member_headers)
-    group_id = await _create_group(client, owner_headers)
-    added = await client.post(f"/groups/{group_id}/members", json={"user_id": member_id}, headers=owner_headers)
-    assert added.status_code == 201
-    account_id = (await _create_account(client, owner_headers, group_id=group_id)).json()["id"]
+    await create_group(client, member_headers)
+    group_id = await create_group(client, owner_headers)
+    await seed_group_member(group_id, member_id)
+    account_id = await seed_group_account(client, owner_headers, group_id)
     granted = await _grant_account_permission(client, owner_headers, account_id, member_id, "admin")
     assert granted.status_code == 201
 

@@ -25,13 +25,6 @@ async def _create_category(client, headers, **overrides):
     return resp.json()["id"]
 
 
-async def _create_group(client, headers, **overrides):
-    """Create a group via POST /groups"""
-    payload = {"name": "Smith Family", **overrides}
-    resp = await client.post("/groups", json=payload, headers=headers)
-    return resp.json()["id"]
-
-
 async def _create_base_budget(client, headers, *, category_ids=None, **overrides):
     """Create a base budget via POST /base-budgets
 

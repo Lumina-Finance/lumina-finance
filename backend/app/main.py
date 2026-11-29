@@ -30,7 +30,6 @@ from app.routes.budgets import router as budget_router
 from app.routes.categories import router as category_router
 from app.routes.currency import router as currency_router
 from app.routes.dashboard import router as dashboard_router
-from app.routes.groups import router as group_router
 from app.routes.import_rules import router as import_rule_router
 from app.routes.insights import router as insights_router
 from app.routes.institution import router as institution_router
@@ -133,6 +132,9 @@ app.add_middleware(RequestObserverMiddleware)
 observe_requests(log_source_address)
 observe_requests(log_request)
 
+# The routes in app.routes.groups stay unmounted until shared groups are built, and a request that
+# names a group is refused on each create schema and on the tax-advantaged category update
+
 app.include_router(auth_router)
 app.include_router(app_version_router)
 app.include_router(user_router)
@@ -149,7 +151,6 @@ app.include_router(transaction_router)
 app.include_router(bank_sync_router)
 app.include_router(bank_link_router)
 app.include_router(review_router)
-app.include_router(group_router)
 app.include_router(base_budget_router)
 app.include_router(budget_router)
 app.include_router(dashboard_router)

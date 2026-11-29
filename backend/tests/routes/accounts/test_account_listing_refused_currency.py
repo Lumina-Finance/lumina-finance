@@ -16,6 +16,7 @@ from tests.conftest import TestSession
 from tests.routes.accounts._account_helpers import _FixedClock
 from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, seed_usd_currency
+from tests.routes.support.group_helpers import create_group, seed_group_account
 
 
 async def test_list_accounts_leaves_out_a_personal_account_in_another_currency_the_check_refuses_converting(client, monkeypatch):
@@ -31,17 +32,17 @@ async def test_list_accounts_leaves_out_a_personal_account_in_another_currency_t
 
     headers = _get_auth_header(await _create_user(client))
     await seed_usd_currency()
-    group = await client.post("/groups", json={"name": "Household"}, headers=headers)
+    group_id = await create_group(client, headers)
     created = {
-        "CAD Cash": (await _create_account(client, headers, name="CAD Cash")).json(),
-        "USD Cash": (await _create_account(client, headers, name="USD Cash", currency="USD")).json(),
-        "USD Joint": (await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group.json()["id"])).json(),
+        "CAD Cash": (await _create_account(client, headers, name="CAD Cash")).json()["id"],
+        "USD Cash": (await _create_account(client, headers, name="USD Cash", currency="USD")).json()["id"],
+        "USD Joint": await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD"),
     }
     async with TestSession() as session:
-        for account in created.values():
+        for account_id in created.values():
             await session.execute(
                 update(AccountBalanceSnapshot)
-                .where(AccountBalanceSnapshot.account_id == UUID(account["id"]))
+                .where(AccountBalanceSnapshot.account_id == UUID(account_id))
                 .values(balance=200_00, dt=date(2026, 3, 20)),
             )
         await session.commit()

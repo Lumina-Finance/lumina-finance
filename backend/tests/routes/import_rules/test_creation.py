@@ -23,6 +23,13 @@ from tests.routes.support import (
     _make_tag,
     _system_category_id,
 )
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_group_account,
+    seed_group_category,
+    seed_group_merchant,
+    seed_group_tag,
+)
 
 NO_ACTION = "Choose a merchant, a category or at least one tag"
 
@@ -159,12 +166,12 @@ async def test_a_transfer_category_is_refused_on_the_category(client):
 async def test_what_a_rule_names_must_be_the_users_own_and_never_another_users_or_a_groups(client):
     """Each merchant, category, tag and account that isn't the user's own is refused on its field, group ones included"""
     headers = await _signed_in(client)
-    group_id = (await client.post("/groups", json={"name": "Smith Family"}, headers=headers)).json()["id"]
+    group_id = await create_group(client, headers)
     group = {
-        "merchant": await _make_merchant(client, headers, "Group shop", group_id=group_id),
-        "category": await _make_category(client, headers, "Group category", group_id=group_id),
-        "tag": await _make_tag(client, headers, "Group tag", group_id=group_id),
-        "account": (await _create_account(client, headers, name="Joint", group_id=group_id)).json()["id"],
+        "merchant": await seed_group_merchant(client, headers, group_id, "Group shop"),
+        "category": await seed_group_category(client, headers, group_id, name="Group category"),
+        "tag": await seed_group_tag(client, headers, group_id, "Group tag"),
+        "account": await seed_group_account(client, headers, group_id, name="Joint"),
     }
     other_headers = _get_auth_header(await _create_second_user(client))
     other = {

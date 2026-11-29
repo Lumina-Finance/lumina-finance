@@ -245,25 +245,6 @@ export async function findReferenceId(
 }
 
 /**
- * Create a group over the API, with the user as its only member.
- *
- * @param request - Playwright request context
- * @param user - Group owner
- * @param name - Group name
- * @returns The group's id
- * @throws When creation does not answer 201
- */
-export async function createGroup(request: APIRequestContext, user: TestUser, name: string): Promise<string> {
-  const response = await request.post(`${API_BASE_URL}/groups`, { headers: asUser(user), data: { name } })
-  if (response.status() !== 201) {
-    throw new Error(`creating group ${name} answered ${response.status()}: ${await response.text()}`)
-  }
-
-  const body = (await response.json()) as { id: string }
-  return body.id
-}
-
-/**
  * Create an institution over the API, in Canada with an example.com website unless `details` say otherwise.
  *
  * @param request - Playwright request context
@@ -294,9 +275,6 @@ export async function createInstitution(
 export interface CreateCategoryOptions {
   name: string
   kind?: 'expense' | 'income' | 'transfer'
-
-  /** Makes it a group category, which every member of the group can see */
-  groupId?: string
 }
 
 /**
@@ -315,7 +293,7 @@ export async function createCategory(
 ): Promise<string> {
   const response = await request.post(`${API_BASE_URL}/categories`, {
     headers: asUser(user),
-    data: { name: options.name, kind: options.kind ?? 'expense', group_id: options.groupId },
+    data: { name: options.name, kind: options.kind ?? 'expense' },
   })
   if (response.status() !== 201) {
     throw new Error(`creating category ${options.name} answered ${response.status()}: ${await response.text()}`)
@@ -345,9 +323,6 @@ export interface CreateAccountOptions {
 
   /** Credit limit in minor units, for a revolving account */
   creditLimit?: number
-
-  /** Makes it a group account, which every member of the group can see */
-  groupId?: string
 
   /** Links the account to a tax-advantaged category, and its row and its institution's header carry the tag */
   taxAdvantagedCategoryId?: string
@@ -379,7 +354,6 @@ export async function createAccount(
       institution_id: options.institutionId,
       starting_balance: options.startingBalance ?? null,
       credit_limit: options.creditLimit,
-      group_id: options.groupId,
       tax_advantaged_category_id: options.taxAdvantagedCategoryId,
     },
   })

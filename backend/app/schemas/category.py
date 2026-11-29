@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.group import UnavailableGroupId
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH
 from app.schemas.names import TrimmedName
 
@@ -33,12 +34,12 @@ class CategoryResponse(BaseModel):
 
 
 class CreateCategoryRequest(BaseModel):
-    """Create a new category. Personal by default, or group-scoped if group_id is provided."""
+    """Create a new personal category. A group is refused until groups are served."""
 
     name: TrimmedName = Field(min_length=1, max_length=MAX_CATEGORY_NAME_LENGTH)
     kind: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # CategoryKind enum value
     icon: str | None = Field(None, max_length=MAX_CATEGORY_ICON_LENGTH)
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
 
 
 class UpdateCategoryRequest(BaseModel):

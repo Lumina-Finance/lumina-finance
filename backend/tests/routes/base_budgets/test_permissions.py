@@ -1,4 +1,11 @@
+import uuid
+
+import sqlalchemy as sa
+
+from app.models.group import GroupMember
+from tests.conftest import TestSession
 from tests.routes.support import _create_user, _get_auth_header, sign_up_confirmed
+from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
 
 # --- Helpers ---
 
@@ -20,39 +27,10 @@ async def _create_second_user(client, email="other@example.com", first_name="Oth
     return _get_auth_header(resp), resp.json()["user"]["id"]
 
 
-async def _create_group(client, headers):
-    """Create a group and return its ID."""
-    resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    return resp.json()["id"]
-
-
 async def _create_category(client, headers, **overrides):
     """Create a category and return its ID."""
     payload = {"name": "Test Groceries", "kind": "expense", **overrides}
     resp = await client.post("/categories", json=payload, headers=headers)
-    return resp.json()["id"]
-
-
-async def _create_group_base_budget(client, headers, group_id, *, name="Family Budget", category_name="Shared"):
-    """Create a group-scoped base budget and return its ID
-
-    Caller can override `name` and `category_name` so multiple budgets can be
-    created in the same group without tripping the per-group uniqueness on
-    either base budget names or category names
-    """
-    cat_id = await _create_category(client, headers, name=category_name, group_id=group_id)
-    resp = await client.post(
-        "/base-budgets",
-        json={
-            "name": name,
-            "currency": "CAD",
-            "group_id": group_id,
-            "recurrence_freq": "monthly",
-            "recurrence_dom": 1,
-            "category_ids": [cat_id],
-        },
-        headers=headers,
-    )
     return resp.json()["id"]
 
 
@@ -74,23 +52,19 @@ async def _create_personal_base_budget(client, headers):
 
 
 async def _setup_group_with_member_and_base_budget(client):
-    """Create a group with an admin (owner), a regular member, and a group base budget
+    """Seed a group with an admin (owner), a regular member, and a group base budget
 
     Returns:
         Tuple of (admin_headers, member_headers, member_user_id, group_id, base_budget_id)
     """
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, admin_headers)
+    group_id = await create_group(client, admin_headers)
 
     member_headers, member_user_id = await _create_second_user(client)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, member_user_id)
 
-    base_budget_id = await _create_group_base_budget(client, admin_headers, group_id)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     return admin_headers, member_headers, member_user_id, group_id, base_budget_id
 
@@ -201,8 +175,8 @@ async def test_grant_base_budget_permission_to_admin_member_returns_422(client):
     admin_headers = _get_auth_header(signup_resp)
     user_id = signup_resp.json()["user"]["id"]
 
-    group_id = await _create_group(client, admin_headers)
-    base_budget_id = await _create_group_base_budget(client, admin_headers, group_id)
+    group_id = await create_group(client, admin_headers)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     resp = await client.post(
         f"/base-budgets/{base_budget_id}/permissions",
@@ -216,13 +190,11 @@ async def test_grant_base_budget_permission_to_admin_member_returns_422(client):
 
 async def test_grant_base_budget_permission_to_promoted_admin_returns_422(client):
     """Cannot grant permission to a member who was promoted to admin."""
-    admin_headers, _, member_user_id, group_id, base_budget_id = await _setup_group_with_member_and_base_budget(client)
-
-    await client.patch(
-        f"/groups/{group_id}/members/{member_user_id}",
-        json={"is_admin": True},
-        headers=admin_headers,
-    )
+    admin_headers = _get_auth_header(await _create_user(client))
+    group_id = await create_group(client, admin_headers)
+    _, member_user_id = await _create_second_user(client)
+    await seed_group_member(group_id, member_user_id, is_admin=True)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     resp = await client.post(
         f"/base-budgets/{base_budget_id}/permissions",
@@ -238,8 +210,8 @@ async def test_grant_base_budget_permission_to_non_member_returns_422(client):
     """Cannot grant permission to a user who is not a member of the group."""
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, admin_headers)
-    base_budget_id = await _create_group_base_budget(client, admin_headers, group_id)
+    group_id = await create_group(client, admin_headers)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     _, outsider_user_id = await _create_second_user(client)
 
@@ -307,8 +279,8 @@ async def test_grant_base_budget_permission_as_outsider_returns_404(client):
     """A user who is not a member of the group cannot grant permissions — 404."""
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, admin_headers)
-    base_budget_id = await _create_group_base_budget(client, admin_headers, group_id)
+    group_id = await create_group(client, admin_headers)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     outsider_headers, outsider_user_id = await _create_second_user(client)
 
@@ -381,11 +353,7 @@ async def test_list_base_budget_permissions_filters_by_user_id(client):
         email="third@example.com",
         first_name="Third",
     )
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": third_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, third_user_id)
 
     await client.post(
         f"/base-budgets/{base_budget_id}/permissions",
@@ -447,11 +415,7 @@ async def test_list_base_budget_permissions_filter_by_group_member_without_permi
         email="third@example.com",
         first_name="Third",
     )
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": third_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, third_user_id)
 
     resp = await client.get(
         f"/base-budgets/{base_budget_id}/permissions?user_id={third_user_id}",
@@ -470,11 +434,7 @@ async def test_list_base_budget_permissions_orders_by_created_at(client):
         email="third@example.com",
         first_name="Third",
     )
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": third_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, third_user_id)
 
     first = await client.post(
         f"/base-budgets/{base_budget_id}/permissions",
@@ -546,8 +506,8 @@ async def test_list_base_budget_permissions_as_outsider_returns_404(client):
     """A user not in the group cannot list permissions — 404."""
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, admin_headers)
-    base_budget_id = await _create_group_base_budget(client, admin_headers, group_id)
+    group_id = await create_group(client, admin_headers)
+    base_budget_id = await create_group_base_budget(client, admin_headers, group_id)
 
     outsider_headers, _ = await _create_second_user(client)
 
@@ -609,8 +569,9 @@ async def test_revoke_base_budget_permission_does_not_remove_member(client):
         headers=admin_headers,
     )
 
-    members_resp = await client.get(f"/groups/{group_id}/members", headers=admin_headers)
-    member_ids = {m["user_id"] for m in members_resp.json()}
+    async with TestSession() as session:
+        result = await session.execute(sa.select(GroupMember.user_id).where(GroupMember.group_id == uuid.UUID(group_id)))
+        member_ids = {str(user_id) for user_id in result.scalars()}
     assert member_user_id in member_ids
 
 
@@ -630,7 +591,7 @@ async def test_revoke_base_budget_permission_nonexistent_permission_returns_404(
 async def test_revoke_base_budget_permission_wrong_base_budget_returns_404(client):
     """A permission belonging to a different base budget cannot be revoked through this one."""
     admin_headers, _, member_user_id, group_id, base_budget_a = await _setup_group_with_member_and_base_budget(client)
-    base_budget_b = await _create_group_base_budget(
+    base_budget_b = await create_group_base_budget(
         client,
         admin_headers,
         group_id,

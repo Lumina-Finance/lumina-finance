@@ -8,6 +8,7 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member, seed_group_tax_advantaged_category
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -24,11 +25,6 @@ async def _create_second_user(client):
             "base_currency": "CAD",
         },
     )
-
-
-async def _create_group(client, headers, **overrides):
-    """Create a group."""
-    return await client.post("/groups", json={"name": "Household", **overrides}, headers=headers)
 
 
 async def _create_tax_advantaged_category(client, headers, **overrides):
@@ -143,19 +139,6 @@ async def test_create_tax_advantaged_category_rejects_taxable_treatment(client):
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "Tax-advantaged categories require a non-taxable tax treatment"
-
-
-async def test_create_group_scoped_tax_advantaged_category_requires_membership(client):
-    """Only group members can create a tax-advantaged category in that group context."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    group_id = (await _create_group(client, headers)).json()["id"]
-    other_headers = _get_auth_header(await _create_second_user(client))
-
-    resp = await _create_tax_advantaged_category(client, other_headers, group_id=group_id)
-
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Group not found"
 
 
 async def test_list_tax_advantaged_categories_only_returns_owned_tax_advantaged_categories(client):
@@ -484,17 +467,14 @@ async def test_group_tax_advantaged_category_counts_transaction_created_by_non_o
     owner_resp = await _create_user(client)
     owner_headers = _get_auth_header(owner_resp)
     owner_id = owner_resp.json()["user"]["id"]
-    group_id = (await _create_group(client, owner_headers)).json()["id"]
+    group_id = await create_group(client, owner_headers)
 
     member_resp = await _create_second_user(client)
     member_user_id = member_resp.json()["user"]["id"]
-    add_member = await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=owner_headers)
-    assert add_member.status_code == 201
+    await seed_group_member(group_id, member_user_id)
 
-    tax_advantaged_category_id = (await _create_tax_advantaged_category(client, owner_headers, group_id=group_id)).json()["id"]
-    account_id = (
-        await _create_account(client, owner_headers, group_id=group_id, tax_advantaged_category_id=tax_advantaged_category_id)
-    ).json()["id"]
+    tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, owner_headers, group_id, name="TFSA")
+    account_id = await seed_group_account(client, owner_headers, group_id, tax_advantaged_category_id=tax_advantaged_category_id)
     transfer_id = await _get_system_category_id("Transfer")
     current_year = datetime.now(UTC).year
     await _seed_transaction(account_id, transfer_id, member_user_id, 123_000, date(current_year, 2, 1))

@@ -10,12 +10,12 @@ from tests.conftest import TestSession
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
     _create_category,
-    _create_group,
     _create_transaction,
     _get_budget_utilization_entry,
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
 
 # --- GET /base-budgets/{id}/utilizations — currency and scope filtering ---
 
@@ -113,8 +113,8 @@ async def test_get_budget_utilization_personal_budget_excludes_group_account_tra
     headers = _get_auth_header(signup_resp)
 
     personal_account_id = (await _create_account(client, headers)).json()["id"]
-    group_id = await _create_group(client, headers)
-    group_account_id = (await _create_account(client, headers, name="Joint Chequing", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, headers)
+    group_account_id = await seed_group_account(client, headers, group_id, name="Joint Chequing")
 
     # Personal category, used on both the personal account and the group account
     groceries = await _create_category(client, headers, name="Test Groceries")
@@ -150,22 +150,18 @@ async def test_get_budget_utilization_group_budget_excludes_personal_account_tra
     headers = _get_auth_header(signup_resp)
     user_id = uuid.UUID(signup_resp.json()["user"]["id"])
 
-    group_id = await _create_group(client, headers)
-    group_account_id = uuid.UUID(
-        (await _create_account(client, headers, name="Joint", group_id=group_id)).json()["id"],
-    )
+    group_id = await create_group(client, headers)
+    group_account_id = uuid.UUID(await seed_group_account(client, headers, group_id, name="Joint"))
     personal_account_id = uuid.UUID(
         (await _create_account(client, headers, name="Personal Chequing")).json()["id"],
     )
-    group_groceries = uuid.UUID(
-        await _create_category(client, headers, name="Test Groceries", group_id=group_id),
-    )
+    group_groceries = uuid.UUID(await seed_group_category(client, headers, group_id, name="Test Groceries"))
 
     base_id, budget_id = await _create_base_with_instance(
         client,
         headers,
         category_ids=[str(group_groceries)],
-        base_overrides={"group_id": group_id},
+        group_id=group_id,
     )
 
     # Legitimate group account txn — should be counted

@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.group import UnavailableGroupId
 from app.schemas.import_run import MAX_IMPORT_MAPPINGS
 from app.schemas.names import TrimmedName
 
@@ -32,11 +33,11 @@ class MerchantResponse(BaseModel):
 
 
 class CreateMerchantRequest(BaseModel):
-    """Create a new merchant. Personal by default, or group-scoped if group_id is provided."""
+    """Create a new personal merchant. A group is refused until groups are served."""
 
     name: TrimmedName = Field(min_length=1, max_length=256)
     default_category_id: uuid.UUID | None = None
-    group_id: uuid.UUID | None = None
+    group_id: UnavailableGroupId = None
 
 
 class UpdateMerchantRequest(BaseModel):

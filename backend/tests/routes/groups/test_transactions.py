@@ -5,6 +5,15 @@ and documents current limitations around group account transactions
 """
 
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id, sign_up_confirmed
+from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_helpers import (
+    create_group,
+    remove_member,
+    seed_group_account,
+    seed_group_category,
+    seed_group_member,
+    seed_group_tag,
+)
 
 # --- Helpers ---
 
@@ -85,25 +94,8 @@ async def _get_system_category_id(client, headers, name="Groceries"):
     return next(category["id"] for category in resp.json() if category["name"] == name)
 
 
-async def _create_group(client, headers, **overrides):
-    """Create a group via POST /groups
-
-    Defaults: name="Smith Family"
-
-    Args:
-        client: The async test client
-        headers: Auth headers for the requesting user
-        **overrides: Fields to override in the default payload
-
-    Returns:
-        The HTTP response from the API
-    """
-    payload = {"name": "Smith Family", **overrides}
-    return await client.post("/groups", json=payload, headers=headers)
-
-
 async def _setup_group_with_two_members(client):
-    """Create two users in the same group, each with their own account and category
+    """Seed two users in the same group, each with their own account and category
 
     User 1 is the group owner (admin). User 2 is added as a regular member
 
@@ -122,8 +114,7 @@ async def _setup_group_with_two_members(client):
     cat1 = await _create_category(client, headers1, name="User1 Groceries")
 
     # Create group
-    group_resp = await _create_group(client, headers1)
-    group_id = group_resp.json()["id"]
+    group_id = await create_group(client, headers1)
 
     # User 2 — group member
     signup2 = await sign_up_confirmed(
@@ -142,11 +133,7 @@ async def _setup_group_with_two_members(client):
     cat2 = await _create_category(client, headers2, name="User2 Groceries")
 
     # Add user 2 to group
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": user2_id},
-        headers=headers1,
-    )
+    await seed_group_member(group_id, user2_id)
 
     return (
         headers1,
@@ -240,75 +227,6 @@ async def _create_merchant(client, headers, **overrides):
     return await client.post("/merchants", json=payload, headers=headers)
 
 
-async def _create_tag(client, headers, **overrides):
-    """Create a tag via POST /tags."""
-    payload = {"name": "vacation", **overrides}
-    return await client.post("/tags", json=payload, headers=headers)
-
-
-async def _setup_group_with_shared_account(client):
-    """Create a group with admin, member, group account, category, and merchant
-
-    Args:
-        client: The async test client
-
-    Returns:
-        Tuple of (admin_headers, member_headers, member_user_id,
-                  group_id, account_id, category_id, merchant_id)
-    """
-    signup1 = await _create_user(client)
-    admin_headers = _get_auth_header(signup1)
-
-    group_resp = await _create_group(client, admin_headers)
-    group_id = group_resp.json()["id"]
-
-    signup2 = await sign_up_confirmed(
-        client,
-        {
-            "email": "member@example.com",
-            "password": "SecurePassword123!",
-            "first_name": "Member",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-    member_headers = _get_auth_header(signup2)
-    member_user_id = signup2.json()["user"]["id"]
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
-
-    acct_resp = await _create_account(client, admin_headers, name="Joint Checking", group_id=group_id)
-    account_id = acct_resp.json()["id"]
-
-    cat_resp = await _create_category(client, admin_headers, name="Group Groceries", group_id=group_id)
-    category_id = cat_resp.json()["id"]
-
-    merchant_resp = await _create_merchant(client, admin_headers, name="Group Costco", group_id=group_id)
-    merchant_id = merchant_resp.json()["id"]
-
-    return admin_headers, member_headers, member_user_id, group_id, account_id, category_id, merchant_id
-
-
-async def _grant_account_permission(client, admin_headers, account_id, user_id, level):
-    """Grant an account permission to a user
-
-    Args:
-        client: The async test client
-        admin_headers: Auth headers for a group admin
-        account_id: UUID of the account
-        user_id: UUID of the target user
-        level: Permission level ("read", "write", "admin")
-    """
-    await client.post(
-        f"/accounts/{account_id}/permissions",
-        json={"user_id": user_id, "level": level},
-        headers=admin_headers,
-    )
-
-
 async def test_create_transaction_on_group_account_as_admin(client):
     """Admin can create a transaction on a group account with group category and merchant."""
     admin_headers, _, _, _, account_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
@@ -370,9 +288,8 @@ async def test_create_transaction_with_group_category(client):
     admin_headers, member_headers, member_user_id, group_id, account_id, _, _ = await _setup_group_with_shared_account(client)
     await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
 
-    # Create a different group category as the member
-    cat_resp = await _create_category(client, member_headers, name="Games", kind="expense", group_id=group_id)
-    category_id = cat_resp.json()["id"]
+    # Seed a different group category as the member
+    category_id = await seed_group_category(client, member_headers, group_id, name="Games")
 
     resp = await _create_transaction(client, member_headers, account_id, category_id)
 
@@ -414,8 +331,7 @@ async def test_create_transaction_with_group_tag(client):
     admin_headers, member_headers, member_user_id, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
     await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
 
-    tag_resp = await _create_tag(client, admin_headers, name="Shared Trip", group_id=group_id)
-    tag_id = tag_resp.json()["id"]
+    tag_id = await seed_group_tag(client, admin_headers, group_id, "Shared Trip")
 
     resp = await _create_transaction(client, member_headers, account_id, category_id, tag_ids=[tag_id])
 
@@ -429,14 +345,14 @@ async def test_create_transaction_with_group_tag_on_personal_account_returns_422
     admin_headers, _, _, _, _, _, group_id = await _setup_group_with_two_members(client)
     personal_account = await _create_account(client, admin_headers, name="Personal Chequing")
     personal_category = await _create_category(client, admin_headers, name="Personal Groceries")
-    tag_resp = await _create_tag(client, admin_headers, name="Shared Trip", group_id=group_id)
+    tag_id = await seed_group_tag(client, admin_headers, group_id, "Shared Trip")
 
     resp = await _create_transaction(
         client,
         admin_headers,
         personal_account.json()["id"],
         personal_category.json()["id"],
-        tag_ids=[tag_resp.json()["id"]],
+        tag_ids=[tag_id],
     )
 
     assert resp.status_code == 422
@@ -576,13 +492,7 @@ async def test_move_transaction_to_archived_group_account_returns_422(client):
     """Moving a transaction onto an archived group account is rejected."""
     admin_headers, _, _, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
 
-    second_acct = await _create_account(
-        client,
-        admin_headers,
-        name="Joint Savings",
-        group_id=group_id,
-    )
-    archived_account_id = second_acct.json()["id"]
+    archived_account_id = await seed_group_account(client, admin_headers, group_id, name="Joint Savings")
     archive_resp = await client.patch(
         f"/accounts/{archived_account_id}",
         json={"is_archived": True},
@@ -771,11 +681,7 @@ async def test_bulk_update_refuses_a_transfer_recording_an_account_now_out_of_re
     ).json()["id"]
     merchant_id = (await _create_merchant(client, member_headers, name="Member Costco")).json()["id"]
 
-    remove_resp = await client.delete(
-        f"/groups/{group_id}/members/{member_user_id}",
-        headers=admin_headers,
-    )
-    assert remove_resp.status_code in (200, 204)
+    await remove_member(group_id, member_user_id)
 
     resp = await client.patch(
         "/transactions/bulk",

@@ -1,5 +1,6 @@
 """Linking an existing refund, choosing what deleting a linked transaction takes, and keeping links valid"""
 
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.transactions._helpers import (
     NONEXISTENT_ID,
     _create_account,
@@ -206,8 +207,8 @@ async def test_a_transaction_in_an_archived_account_is_neither_offered_nor_linke
 
 async def _group_account_id(client, headers):
     """Create a group and an account belonging to it, and return the account id"""
-    group_id = (await client.post("/groups", json={"name": "Smith Family"}, headers=headers)).json()["id"]
-    return (await _create_account(client, headers, name="Shared", group_id=group_id)).json()["id"]
+    group_id = await create_group(client, headers)
+    return await seed_group_account(client, headers, group_id, name="Shared")
 
 
 async def test_a_transaction_in_a_group_account_is_neither_offered_nor_linked(client):

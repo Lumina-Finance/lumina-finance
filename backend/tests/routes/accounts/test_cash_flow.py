@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tests.routes.support import _create_account, _create_user, _get_auth_header, _get_system_merchant_id, sign_up_confirmed
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
 
 # --- Helpers ---
 
@@ -105,12 +106,6 @@ async def _create_second_user(client):
         },
     )
     return _get_auth_header(resp), resp.json()["user"]["id"]
-
-
-async def _create_group(client, headers):
-    """Create a group and return its id."""
-    resp = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    return resp.json()["id"]
 
 
 async def _grant_account_permission(client, admin_headers, account_id, user_id, level):
@@ -779,16 +774,11 @@ async def test_group_member_without_read_permission_returns_404(client):
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, admin_headers)
-    account_resp = await _create_account(client, admin_headers, group_id=group_id)
-    account_id = account_resp.json()["id"]
+    group_id = await create_group(client, admin_headers)
+    account_id = await seed_group_account(client, admin_headers, group_id)
 
     member_headers, member_user_id = await _create_second_user(client)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, member_user_id)
 
     resp = await client.get(
         f"/accounts/{account_id}/cash-flow",
@@ -802,16 +792,11 @@ async def test_group_member_with_explicit_read_permission_succeeds(client):
     signup_resp = await _create_user(client)
     admin_headers = _get_auth_header(signup_resp)
 
-    group_id = await _create_group(client, admin_headers)
-    account_resp = await _create_account(client, admin_headers, group_id=group_id)
-    account_id = account_resp.json()["id"]
+    group_id = await create_group(client, admin_headers)
+    account_id = await seed_group_account(client, admin_headers, group_id)
 
     member_headers, member_user_id = await _create_second_user(client)
-    await client.post(
-        f"/groups/{group_id}/members",
-        json={"user_id": member_user_id},
-        headers=admin_headers,
-    )
+    await seed_group_member(group_id, member_user_id)
     grant_resp = await _grant_account_permission(
         client,
         admin_headers,

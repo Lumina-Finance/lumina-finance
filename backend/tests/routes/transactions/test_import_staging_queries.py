@@ -13,11 +13,9 @@ from app.models.base import PermissionLevel
 from app.models.import_run import ImportRun, ImportStagedRow
 from app.permissions.accounts import check_account_access, load_account_access_lookup
 from tests.conftest import ScopedSession, TestSession, scoped_engine
-from tests.routes.groups.test_transactions import (
-    _grant_account_permission,
-    _setup_group_with_shared_account,
-)
 from tests.routes.support import _get_system_merchant_id
+from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_helpers import create_group, seed_group_member
 from tests.routes.transactions._helpers import (
     _create_category,
     _create_merchant,
@@ -282,11 +280,8 @@ async def test_account_access_lookup_preserves_duplicate_grant_cardinality_error
     """The lookup retains all grants matched by the original account-and-user query"""
     admin, _member, member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
     await _grant_account_permission(client, admin, account_id, member_id, "read")
-    second_group = await client.post("/groups", headers=admin, json={"name": "Other group"})
-    assert second_group.status_code == 201, second_group.text
-    second_group_id = second_group.json()["id"]
-    added = await client.post(f"/groups/{second_group_id}/members", headers=admin, json={"user_id": member_id})
-    assert added.status_code == 201, added.text
+    second_group_id = await create_group(client, admin, name="Other group")
+    await seed_group_member(second_group_id, member_id)
     async with TestSession() as session:
         # The schema allows a second group's grant for the same account, so preserve the old refusal
         session.add(

@@ -11,6 +11,7 @@ from app.allowance_hook import AllowanceKind
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
@@ -34,8 +35,8 @@ async def test_transactions_overview_leaves_out_accounts_in_another_currency_the
     await _seed_usd_currency()
     headers, cad_account_id, category_id = await _setup_user_with_deps(client)
     usd_account_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
-    group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-    group_account_id = (await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group.json()["id"])).json()["id"]
+    group_id = await create_group(client, headers)
+    group_account_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
     await _create_transaction(client, headers, cad_account_id, category_id, amount=-5_000, dt="2026-03-14")
     await _create_transaction(client, headers, usd_account_id, category_id, amount=-3_000, currency="USD", dt="2026-03-14")
     await _create_transaction(client, headers, group_account_id, category_id, amount=-2_000, currency="USD", dt="2026-03-15")
@@ -75,8 +76,8 @@ async def test_transactions_overview_ranks_outliers_among_the_group_rows_alone_w
     headers, _cad_account_id, category_id = await _setup_user_with_deps(client)
     user_id = uuid.UUID((await client.get("/me", headers=headers)).json()["id"])
     personal_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
-    group = await client.post("/groups", json={"name": "Household"}, headers=headers)
-    joint_id = (await _create_account(client, headers, name="USD Joint", currency="USD", group_id=group.json()["id"])).json()["id"]
+    group_id = await create_group(client, headers)
+    joint_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
     personal_rows = {_row_id(1): -9, _row_id(2): -2, _row_id(3): -2, _row_id(4): -2}
     group_rows = {_row_id(10): -2, _row_id(11): -3, _row_id(12): -3, _row_id(13): -3}
     async with TestSession() as session:

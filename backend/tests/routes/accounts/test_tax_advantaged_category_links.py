@@ -1,6 +1,12 @@
 from app.models.currency import Currency
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_group_account,
+    seed_group_member,
+    seed_group_tax_advantaged_category,
+)
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -51,21 +57,6 @@ async def _create_tax_advantaged_category(client, headers, **overrides):
         **overrides,
     }
     return await client.post("/tax-advantaged-categories", json=payload, headers=headers)
-
-
-async def _create_group(client, headers):
-    """Create a group and return its ID
-
-    Args:
-        client: The async test client
-        headers: Auth headers for the requesting user
-
-    Returns:
-        The created group ID
-    """
-    resp = await client.post("/groups", json={"name": "Household"}, headers=headers)
-    assert resp.status_code == 201
-    return resp.json()["id"]
 
 
 async def test_create_personal_account_can_link_owned_tax_advantaged_category(client):
@@ -210,8 +201,8 @@ async def test_create_personal_account_rejects_group_scoped_tax_advantaged_categ
     """Personal accounts cannot link tax-advantaged categories scoped to a group."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, headers)
-    group_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers, group_id=group_id)).json()["id"]
+    group_id = await create_group(client, headers)
+    group_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, headers, group_id)
 
     resp = await _create_account(client, headers, tax_advantaged_category_id=group_tax_advantaged_category_id)
 
@@ -219,26 +210,13 @@ async def test_create_personal_account_rejects_group_scoped_tax_advantaged_categ
     assert resp.json()["detail"] == "Invalid tax-advantaged category"
 
 
-async def test_create_group_account_can_link_same_group_tax_advantaged_category(client):
-    """Group account can link a same-group tax-advantaged category at creation time."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, headers)
-    tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers, group_id=group_id)).json()["id"]
-
-    resp = await _create_account(client, headers, group_id=group_id, tax_advantaged_category_id=tax_advantaged_category_id)
-
-    assert resp.status_code == 201
-    assert resp.json()["tax_advantaged_category_id"] == tax_advantaged_category_id
-
-
 async def test_group_account_rejects_personal_tax_advantaged_category(client):
     """Group accounts cannot link personal tax-advantaged categorys."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
-    group_id = await _create_group(client, headers)
+    group_id = await create_group(client, headers)
     personal_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
-    account_id = (await _create_account(client, headers, group_id=group_id)).json()["id"]
+    account_id = await seed_group_account(client, headers, group_id)
 
     resp = await client.patch(
         f"/accounts/{account_id}",
@@ -254,22 +232,15 @@ async def test_group_account_link_requires_acting_tax_advantaged_category_owner_
     """Group account tax-advantaged categories can only be linked by the category owner when they are an account admin."""
     owner_resp = await _create_user(client)
     owner_headers = _get_auth_header(owner_resp)
-    group_id = await _create_group(client, owner_headers)
+    group_id = await create_group(client, owner_headers)
 
     member_resp = await _create_second_user(client)
     member_headers = _get_auth_header(member_resp)
     member_user_id = member_resp.json()["user"]["id"]
-    add_member = await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=owner_headers)
-    promote = await client.patch(
-        f"/groups/{group_id}/members/{member_user_id}",
-        json={"is_admin": True},
-        headers=owner_headers,
-    )
-    assert add_member.status_code == 201
-    assert promote.status_code == 200
+    await seed_group_member(group_id, member_user_id, is_admin=True)
 
-    member_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, member_headers, group_id=group_id)).json()["id"]
-    account_id = (await _create_account(client, owner_headers, group_id=group_id)).json()["id"]
+    member_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, member_headers, group_id)
+    account_id = await seed_group_account(client, owner_headers, group_id)
 
     owner_link_resp = await client.patch(
         f"/accounts/{account_id}",
@@ -292,16 +263,15 @@ async def test_group_account_rejects_tax_advantaged_category_owner_without_accou
     """A group category owner still needs account admin access to link their tax-advantaged category"""
     owner_resp = await _create_user(client)
     owner_headers = _get_auth_header(owner_resp)
-    group_id = await _create_group(client, owner_headers)
+    group_id = await create_group(client, owner_headers)
 
     member_resp = await _create_second_user(client)
     member_headers = _get_auth_header(member_resp)
     member_user_id = member_resp.json()["user"]["id"]
-    add_member = await client.post(f"/groups/{group_id}/members", json={"user_id": member_user_id}, headers=owner_headers)
-    assert add_member.status_code == 201
+    await seed_group_member(group_id, member_user_id)
 
-    member_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, member_headers, group_id=group_id)).json()["id"]
-    account_id = (await _create_account(client, owner_headers, group_id=group_id)).json()["id"]
+    member_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, member_headers, group_id)
+    account_id = await seed_group_account(client, owner_headers, group_id)
 
     resp = await client.patch(
         f"/accounts/{account_id}",
@@ -318,12 +288,10 @@ async def test_group_account_rejects_tax_advantaged_category_from_different_grou
     """Group account can only link tax-advantaged categories scoped to the same group."""
     owner_resp = await _create_user(client)
     owner_headers = _get_auth_header(owner_resp)
-    first_group_id = await _create_group(client, owner_headers)
-    second_group_id = (await client.post("/groups", json={"name": "Other Household"}, headers=owner_headers)).json()["id"]
-    other_group_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, owner_headers, group_id=second_group_id)).json()[
-        "id"
-    ]
-    account_id = (await _create_account(client, owner_headers, group_id=first_group_id)).json()["id"]
+    first_group_id = await create_group(client, owner_headers)
+    second_group_id = await create_group(client, owner_headers, name="Other Household")
+    other_group_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, owner_headers, second_group_id)
+    account_id = await seed_group_account(client, owner_headers, first_group_id)
 
     resp = await client.patch(
         f"/accounts/{account_id}",
