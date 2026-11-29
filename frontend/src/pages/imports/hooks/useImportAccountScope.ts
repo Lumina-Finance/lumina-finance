@@ -35,13 +35,7 @@ export interface ImportAccountScope {
 export function useImportAccountScope(): ImportAccountScope {
   const [searchParams] = useSearchParams()
   const accountId = searchParams.get(IMPORT_ACCOUNT_PARAM)
-  const {
-    data: accounts = [],
-    isError,
-    isFetching,
-    dataUpdatedAt,
-    refetch,
-  } = useAccounts()
+  const { data: accounts = [], isError, isFetching, dataUpdatedAt, refetch } = useAccounts()
 
   const account = useMemo(
     () => (accountId ? accounts.find((candidate) => candidate.id === accountId) : undefined),
@@ -76,7 +70,7 @@ export function useImportAccountScope(): ImportAccountScope {
     accountId,
     // Held back until the state settles, so nothing downstream can file rows into an account that
     // is archived, read-only or still being judged
-    account: state === 'ready' ? settledAccount ?? account ?? null : null,
+    account: state === 'ready' ? (settledAccount ?? account ?? null) : null,
     state,
     refetchAccounts: refetch,
   }
