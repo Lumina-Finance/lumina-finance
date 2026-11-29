@@ -2,13 +2,27 @@
 
 from urllib.parse import quote
 
-from app.config.env import require
+from app.config.env import read_count_setting, require
 from app.db.credentials import resolve_role_password
 
 # Every role connects to the same database, so host, port, and name are shared
 DB_HOST = require("DB_HOST")
 DB_PORT = require("DB_PORT")
 DB_NAME = require("DB_NAME")
+
+# The limits of the pool each server process serves requests from. The defaults are SQLAlchemy's own,
+# so a server that sets nothing runs the pool it always has. Each process holds its own pool, so the
+# most connections a server opens is the pool size plus the extra connections, times its processes
+
+# Connections the pool keeps open for reuse
+DB_POOL_SIZE = read_count_setting("DB_POOL_SIZE", 5)
+
+# Connections the pool may open beyond its size when all of those are busy. Zero caps the pool at its
+# size, so this is the one count that may be zero
+DB_POOL_MAX_OVERFLOW = read_count_setting("DB_POOL_MAX_OVERFLOW", 10, minimum=0)
+
+# Seconds a request waits for a free connection before it fails
+DB_POOL_TIMEOUT_SECONDS = read_count_setting("DB_POOL_TIMEOUT_SECONDS", 30)
 
 # SQLAlchemy driver used for every async PostgreSQL connection
 _DB_URL_SCHEME = "postgresql+asyncpg"

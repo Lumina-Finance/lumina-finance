@@ -8,7 +8,14 @@ from contextvars import ContextVar
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
-from app.config.database import APP_DB_USER, app_database_url, migration_database_url
+from app.config.database import (
+    APP_DB_USER,
+    DB_POOL_MAX_OVERFLOW,
+    DB_POOL_SIZE,
+    DB_POOL_TIMEOUT_SECONDS,
+    app_database_url,
+    migration_database_url,
+)
 
 # Seconds a new connection may take before a request fails, rather than the driver's minute,
 # so an unreachable database answers quickly. A reachable one connects in well under a second
@@ -19,12 +26,20 @@ def create_serving_engine(url: str) -> AsyncEngine:
     """Return the engine requests and the bank sync worker run on
 
     Each pooled connection is checked before reuse, so one the database or the network dropped
-    while it sat in the pool is replaced instead of failing the request that takes it
+    while it sat in the pool is replaced instead of failing the request that takes it. The pool's size,
+    extra connections and wait for a free one come from the environment
 
     Args:
         url: Connection URL of the app role
     """
-    return create_async_engine(url, pool_pre_ping=True, connect_args={"timeout": CONNECT_TIMEOUT_SECONDS})
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=DB_POOL_SIZE,
+        max_overflow=DB_POOL_MAX_OVERFLOW,
+        pool_timeout=DB_POOL_TIMEOUT_SECONDS,
+        connect_args={"timeout": CONNECT_TIMEOUT_SECONDS},
+    )
 
 
 engine = create_serving_engine(app_database_url())

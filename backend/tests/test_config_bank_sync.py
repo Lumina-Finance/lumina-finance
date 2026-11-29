@@ -37,6 +37,16 @@ def test_count_setting_above_its_maximum_is_refused_at_start(monkeypatch):
     assert read_count_setting("BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS", 20, maximum=24) == 24
 
 
+def test_count_setting_with_a_minimum_of_zero_keeps_zero_and_refuses_below_it(monkeypatch):
+    """A count that may be zero, such as the connections a pool opens beyond its size, still refuses a negative one"""
+    monkeypatch.setenv("BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS", "0")
+    assert read_count_setting("BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS", 20, minimum=0) == 0
+
+    monkeypatch.setenv("BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS", "-1")
+    with pytest.raises(RuntimeError, match="Invalid BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS"):
+        read_count_setting("BANK_SYNC_LUNAR_BANK_DAILY_REQUESTS", 20, minimum=0)
+
+
 def test_provider_switches_are_on_unless_the_environment_turns_them_off(monkeypatch):
     """A provider with nothing set is on and offered, and each switch reads from its own variable"""
     monkeypatch.delenv("BANK_SYNC_LUNAR_BANK_ENABLED", raising=False)
