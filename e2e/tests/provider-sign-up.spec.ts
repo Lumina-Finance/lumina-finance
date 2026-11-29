@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openPage, waitForSavedCache } from '../support/app'
+import { chooseFromDropdown, logInViaApi } from '../support/app'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only: the sign-in and sign-up pages read the same at every size, and the long-name test sets
@@ -58,8 +58,7 @@ test('keeps the mark and the label of a long provider name inside its button on 
   expect(layout).toEqual({ outside: [], ellipsis: true, title: `Continue with ${name}` })
 })
 
-test('asks for the provider on the confirm page and sends the link with the sign-in', async ({ page }) => {
-  await offerProviders(page, [PROVIDER])
+test('takes a provider sign-up link straight back through the provider, sending the link with the sign-in', async ({ page }) => {
   let body: unknown
   await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, (route) => {
     body = route.request().postDataJSON()
@@ -69,57 +68,69 @@ test('asks for the provider on the confirm page and sends the link with the sign
 
   await page.goto(confirmationLink())
 
-  await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible()
-  await expect(page.getByText(`Please confirm to finish creating your account for ${ADDRESS}. You'll sign in with Example.`)).toBeVisible()
+  await expect(page).toHaveURL(`${BASE_URL}/login?native=no`)
+  expect(body).toEqual({ signup_token: expect.stringContaining('.') })
+})
+
+test('says it is taking the person back while the provider answers, with no password and no button', async ({ page }) => {
+  // Held, so the page stays to be read
+  await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, () => {})
+
+  await page.goto(confirmationLink())
+
+  await expect(page.getByRole('heading', { name: 'Thanks for confirming your email' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText(
+    "We are taking you back to the app now. If this doesn't work automatically, click here.",
+  )
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Continue with Example' }).click()
-
-  await expect.poll(() => body).toEqual({ signup_token: expect.stringContaining('.') })
+  await expect(page.getByRole('button', { name: /^Continue with/ })).toHaveCount(0)
 })
 
-test('offers the provider on the confirm page in a browser that saved the provider list while signed in', async ({ page, request }) => {
-  const other = await signUpUser(request)
-  await offerProviders(page, [PROVIDER])
-  await logInViaApi(page, other)
+for (const [status, reason] of [[400, 'a refused link'], [404, 'a link whose provider is no longer offered']] as const) {
+  test(`says ${reason} is not valid`, async ({ page }) => {
+    await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, (route) => answer(route, status, { detail: 'Refused' }))
 
-  // The security settings list the providers, so the list lands in the cache this browser saves
-  await openPage(page, '/settings#security')
-  await expect(page.locator('#security').getByText(PROVIDER.display_name)).toBeVisible()
-  await waitForSavedCache(page, [`"display_name":"${PROVIDER.display_name}"`])
+    await page.goto(confirmationLink())
+
+    await expect(page.getByRole('heading', { name: 'Link not valid' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'here' })).toHaveCount(0)
+  })
+}
+
+test('tries the provider again from "here" when it could not be reached', async ({ page }) => {
+  let calls = 0
+  await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, (route) => {
+    calls += 1
+    if (calls === 1) return answer(route, 502, { detail: 'Provider unreachable' })
+    return answer(route, 200, { authorization_url: `${BASE_URL}/login?native=no` })
+  })
 
   await page.goto(confirmationLink())
+  await expect(page.getByRole('alert')).toHaveText('Could not reach the sign-in provider.')
+  await page.getByRole('button', { name: 'here' }).click()
 
-  await expect(page.getByRole('button', { name: 'Continue with Example' })).toBeVisible()
+  await expect(page).toHaveURL(`${BASE_URL}/login?native=no`)
+  expect(calls).toBe(2)
 })
 
-test('says a refused link is not valid', async ({ page }) => {
-  await offerProviders(page, [PROVIDER])
-  await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, (route) =>
-    answer(route, 400, { detail: 'Invalid or expired confirmation link' }))
+test('starts no second provider sign-in from "here" while the first is still under way', async ({ page }) => {
+  let calls = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, async (route) => {
+    calls += 1
+    await held
+    await answer(route, 200, { authorization_url: `${BASE_URL}/login?native=no` })
+  })
 
   await page.goto(confirmationLink())
-  await page.getByRole('button', { name: 'Continue with Example' }).click()
+  await expect.poll(() => calls).toBe(1)
+  await page.getByRole('button', { name: 'here' }).click()
+  release()
 
-  await expect(page.getByRole('heading', { name: 'Link not valid' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Continue with Example' })).toHaveCount(0)
-})
-
-test('says the link is not valid once its provider is no longer offered', async ({ page }) => {
-  await offerProviders(page, [])
-
-  await page.goto(confirmationLink())
-
-  await expect(page.getByRole('heading', { name: 'Link not valid' })).toBeVisible()
-})
-
-test('says the sign-in providers could not be loaded rather than calling the link not valid', async ({ page }) => {
-  await page.route(`${API_BASE_URL}/auth/oidc/providers`, (route) => answer(route, 500, { detail: 'Server error' }))
-
-  await page.goto(confirmationLink())
-
-  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Link not valid' })).toHaveCount(0)
+  // A second try would replace the first try's binding cookie, so the return could not finish
+  await expect(page).toHaveURL(`${BASE_URL}/login?native=no`)
+  expect(calls).toBe(1)
 })
 
 test('shows the check your email view once the profile form is sent', async ({ page }) => {
@@ -159,7 +170,6 @@ async function returnFromProviderAsNewAccount(page: Page, request: APIRequestCon
   expect(session.status()).toBe(200)
   const signIn = await session.json()
 
-  await offerProviders(page, [PROVIDER])
   await page.route(`${API_BASE_URL}/auth/oidc/example/authorize`, (route) =>
     answer(route, 200, { authorization_url: `${BASE_URL}/auth/oidc/callback?code=provider-code&state=signup.provider-state` }))
   const calls = { signIn: 0, link: 0 }
@@ -203,12 +213,11 @@ test('finishes a link opened in a browser that blocks session storage and is sig
 
   await logInViaApi(page, other)
   await page.goto(confirmationLink())
-  expect(await canReachSessionStorage(page)).toBe(false)
-  await page.getByRole('button', { name: 'Continue with Example' }).click()
 
   // The return completes as a sign-in, not a link to the account this browser was signed in to
   await expect(page).toHaveURL(`${BASE_URL}/`)
   expect(calls).toEqual({ signIn: 1, link: 0 })
+  expect(await canReachSessionStorage(page)).toBe(false)
 })
 
 test('finishes a link opened in a browser that blocks session storage with no one signed in', async ({ page, request }) => {
@@ -216,9 +225,8 @@ test('finishes a link opened in a browser that blocks session storage with no on
   const calls = await returnFromProviderAsNewAccount(page, request)
 
   await page.goto(confirmationLink())
-  expect(await canReachSessionStorage(page)).toBe(false)
-  await page.getByRole('button', { name: 'Continue with Example' }).click()
 
   await expect(page).toHaveURL(`${BASE_URL}/`)
   expect(calls).toEqual({ signIn: 1, link: 0 })
+  expect(await canReachSessionStorage(page)).toBe(false)
 })
