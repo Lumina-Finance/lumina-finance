@@ -224,6 +224,12 @@ async function openImports(page: Page, source?: string | RegExp) {
   }
 }
 
+async function openMigrate(page: Page, source: string | RegExp) {
+  await openPage(page, '/settings/migrate')
+  await chooseFromDropdown(page.locator('body'), 'Data source', source)
+  await expect(page.getByText('What to expect', { exact: true })).toBeVisible()
+}
+
 test('reads a CSV, an OFX, a QIF and a Firefly III file with no policy violation', async ({ page, request }) => {
   const violations = recordPolicyViolations(page.context())
   const user = await signUpUser(request)
@@ -268,7 +274,7 @@ test('imports an Actual Budget export with no policy violation', async ({ page, 
   const violations = recordPolicyViolations(page.context())
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openImports(page, 'Actual Budget')
+  await openMigrate(page, 'Actual Budget')
 
   const upload = page.locator('input[type="file"][accept=".zip,.sqlite,application/zip"]')
   await expect(upload).toBeEnabled()

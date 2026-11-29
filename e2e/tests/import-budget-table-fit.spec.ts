@@ -88,7 +88,7 @@ async function expectBudgetsToScroll(page: Page, label: string) {
 async function openFireflyBudgets(page: Page, request: APIRequestContext) {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /^Firefly III/)
   const uploads = page.locator('input[type="file"][accept=".csv,text/csv"]')
   for (const [index, file] of FIREFLY_FILES.entries()) {
@@ -103,7 +103,7 @@ async function openFireflyBudgets(page: Page, request: APIRequestContext) {
 async function openActualBudgets(page: Page, request: APIRequestContext) {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
   const upload = page.locator('input[type="file"][accept=".zip,.sqlite,application/zip"]')
   await expect(upload).toBeEnabled()

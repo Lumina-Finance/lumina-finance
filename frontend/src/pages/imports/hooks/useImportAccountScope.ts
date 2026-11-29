@@ -31,10 +31,13 @@ export interface ImportAccountScope {
  * import whose rows rest on creating an account. The commit refuses to write rows to an archived
  * account anyway, which is where a change made elsewhere belongs. Pointing the address at a
  * different account asks again
+ *
+ * @param isIgnored - Whether the page reads no account from the address, as the migrate page doesn't,
+ *   since a migration is never written to one account
  */
-export function useImportAccountScope(): ImportAccountScope {
+export function useImportAccountScope(isIgnored = false): ImportAccountScope {
   const [searchParams] = useSearchParams()
-  const accountId = searchParams.get(IMPORT_ACCOUNT_PARAM)
+  const accountId = isIgnored ? null : searchParams.get(IMPORT_ACCOUNT_PARAM)
   const { data: accounts = [], isError, isFetching, dataUpdatedAt, refetch } = useAccounts()
 
   const account = useMemo(

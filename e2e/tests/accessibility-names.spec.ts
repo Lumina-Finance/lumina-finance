@@ -27,6 +27,7 @@ test('names the import file-picker entry without opening a picker', async ({ pag
   const generic = page.getByRole('button', { name: /^Upload CSV file/ })
   await expect(generic).toBeVisible()
   await expect(generic).toHaveAccessibleName('Upload CSV files Every file needs the same columns.')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /Firefly III/)
   const transactions = page.getByRole('button', { name: /^Upload transactions CSV/ })
   const budgets = page.getByRole('button', { name: /^Upload budgets CSV/ })

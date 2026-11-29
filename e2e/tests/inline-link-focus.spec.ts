@@ -159,7 +159,7 @@ const LINKS: { name: string; reach: Reach }[] = [
     name: 'the Actual Budget export guide',
     reach: async (page, request) => {
       await signedIn(page, request)
-      await openPage(page, '/settings/imports')
+      await openPage(page, '/settings/migrate')
       await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
       return page.getByRole('link', { name: 'guide to exporting data', exact: true })
     },
@@ -168,7 +168,7 @@ const LINKS: { name: string; reach: Reach }[] = [
     name: 'the Firefly III export guide',
     reach: async (page, request) => {
       await signedIn(page, request)
-      await openPage(page, '/settings/imports')
+      await openPage(page, '/settings/migrate')
       await chooseFromDropdown(page.locator('body'), 'Data source', 'Firefly III')
       return page.getByRole('link', { name: 'guide to exporting data', exact: true })
     },

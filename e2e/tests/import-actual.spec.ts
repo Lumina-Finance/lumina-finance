@@ -28,7 +28,7 @@ const EDGES_MANIFEST = JSON.parse(readFileSync(new URL('../fixtures/actual-edges
 
 async function uploadActualExport(page: Page, user: TestUser, fixture: string) {
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
   await expect(page.getByText('What to expect', { exact: true })).toBeVisible()
 

@@ -85,7 +85,7 @@ interface StartedImport {
 async function startImport(page: Page, request: APIRequestContext, manifest: ActualManifest): Promise<StartedImport> {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
 
   const uploads = captureUploads(page)

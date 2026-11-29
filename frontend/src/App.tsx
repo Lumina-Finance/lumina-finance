@@ -41,6 +41,7 @@ const BudgetsPage = lazyPage(() => import('@/pages/budgets/BudgetsPage'))
 const InsightsPage = lazyPage(() => import('@/pages/insights/InsightsPage'))
 const SettingsPage = lazyPage(() => import('@/pages/settings/SettingsPage'))
 const ImportsPage = lazyPage(() => import('@/pages/imports/ImportsPage'))
+const MigratePage = lazyPage(() => import('@/pages/imports/MigratePage'))
 const BankAuthorizationPage = lazyPage(() => import('@/pages/settings/BankAuthorizationPage'))
 const AuthPage = lazyPage(() => import('@/pages/auth/AuthPage'))
 const ResetPasswordPage = lazyPage(() => import('@/pages/auth/ResetPasswordPage'))
@@ -110,7 +111,8 @@ function ProtectedRoute({
   // Derive layout from the displayed location, not the URL, so the focused-page
   // container and offsets switch in step with the content swap rather than jumping
   // ahead at navigation time and snapping the page between layouts
-  const isFocusedPage = displayLocation.pathname === '/settings/imports'
+  const isFocusedPage =
+    displayLocation.pathname === '/settings/imports' || displayLocation.pathname === '/settings/migrate'
   const desktopBottomPadding = displayLocation.pathname === '/transactions' ? 'min-[1050px]:pb-12' : 'min-[1050px]:pb-5'
   // The content clears the full sidebar when expanded and the icon rail when collapsed, matching the
   // sidebar's own left offset so it stays flush in either state
@@ -520,6 +522,7 @@ function AnimatedRoutes() {
           />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/imports" element={<ImportsPage />} />
+          <Route path="/settings/migrate" element={<MigratePage />} />
           <Route path="/settings/bank-authorization" element={<BankAuthorizationPage />} />
         </Route>
 

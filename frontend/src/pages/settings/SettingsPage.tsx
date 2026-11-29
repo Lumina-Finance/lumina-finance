@@ -159,7 +159,7 @@ export default function SettingsPage() {
         menuRef={sectionNavigation.mobileSettingsMenuRef}
         onMenuToggle={sectionNavigation.toggleMobileSettingsMenu}
         onSectionSelect={sectionNavigation.navigateFromMobileMenu}
-        onImportSelect={sectionNavigation.navigateToImport}
+        onMigrateSelect={sectionNavigation.navigateToMigrate}
         exporting={isExporting}
         onExportSelect={exportAllData}
       />
@@ -169,7 +169,7 @@ export default function SettingsPage() {
           sections={sections}
           activeSection={sectionNavigation.activeSection}
           onSectionSelect={sectionNavigation.navigateToSection}
-          onImportSelect={sectionNavigation.navigateToImport}
+          onMigrateSelect={sectionNavigation.navigateToMigrate}
           exporting={isExporting}
           onExportSelect={exportAllData}
         />

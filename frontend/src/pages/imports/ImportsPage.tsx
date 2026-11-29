@@ -51,7 +51,13 @@ import {
   useLastImportArrival,
   useTransactionImportWorkflow,
 } from './hooks'
-import { ACCOUNT_DATA_SOURCES, DEFAULT_DATA_SOURCE, getRememberedDataSource } from './utils'
+import {
+  DEFAULT_DATA_SOURCE,
+  DEFAULT_MIGRATE_DATA_SOURCE,
+  getRememberedDataSource,
+  IMPORT_DATA_SOURCES,
+  MIGRATE_DATA_SOURCES,
+} from './utils'
 import {
   chooseImportUndoOutcome,
   IMPORT_UNDONE_EMPTY_MESSAGE,
@@ -68,7 +74,7 @@ import {
   ImportSourceStep,
   ImportTagMatchingStep,
 } from './sections'
-import type { ImportDataSource } from './types'
+import type { ImportDataSource, ImportFlowKind } from './types'
 
 // What the header says each flow stages
 const FLOW_DESCRIPTIONS: Record<ImportDataSource, string> = {
@@ -79,29 +85,61 @@ const FLOW_DESCRIPTIONS: Record<ImportDataSource, string> = {
   qif: 'Stage Quicken 3.0 (QIF) files before they are added to your ledger.',
 }
 
-// The label above the page title, by what the flow imports
+// The label above the page title, by what the flow brings in
 const FLOW_EYEBROWS: Record<ImportDataSource, string> = {
   generic: 'CSV import',
-  firefly: 'CSV import',
-  actual: 'Budget import',
+  firefly: 'Firefly III migration',
+  actual: 'Actual Budget migration',
   ofx: 'Statement import',
   qif: 'Quicken 3.0 import',
 }
 
+// The words the page uses for itself, by whether it adds files the user already has or moves a
+// history over from another app
+const KIND_COPY: Record<
+  ImportFlowKind,
+  { title: string; rail: string; closeLabel: string; stepsLabel: string; sources: readonly ImportDataSource[] }
+> = {
+  import: {
+    title: 'Import transactions',
+    rail: 'Import',
+    closeLabel: 'Close import workflow',
+    stepsLabel: 'Import steps',
+    sources: IMPORT_DATA_SOURCES,
+  },
+  migrate: {
+    title: 'Migrate your data',
+    rail: 'Migrate',
+    closeLabel: 'Close migration',
+    stepsLabel: 'Migration steps',
+    sources: MIGRATE_DATA_SOURCES,
+  },
+}
+
 /**
- * Renders the import workflow page, switching between the generic CSV, OFX/QFX, Quicken 3.0 (QIF),
- * Firefly III and Actual Budget flows and showing the shared progress overlay while a commit runs
+ * Renders the import workflow page, switching between its flows and showing the shared progress
+ * overlay while a commit runs
+ *
+ * The import page offers the CSV, OFX/QFX and Quicken 3.0 (QIF) flows. The migrate page offers the
+ * Firefly III and Actual Budget flows, where a whole history moves over from another app. Each page
+ * lists only its own sources, and every flow still mounts, so the busy checks below cover all five
  *
  * Only one flow can be staged at a time, so changing the data source resets whichever flow is being
  * left, so its staged state cannot leak into a later import run
+ *
+ * @param kind - Whether this is the import page or the migrate page
  */
-export default function ImportsPage() {
+export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind }) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
-  const [dataSource, setDataSource] = useState<ImportDataSource>(DEFAULT_DATA_SOURCE)
-  const accountScope = useImportAccountScope()
+  const isMigrate = kind === 'migrate'
+  const copy = KIND_COPY[kind]
+  const [dataSource, setDataSource] = useState<ImportDataSource>(
+    isMigrate ? DEFAULT_MIGRATE_DATA_SOURCE : DEFAULT_DATA_SOURCE,
+  )
+  const accountScope = useImportAccountScope(isMigrate)
 
   // The choice on an account's page is kept apart from the general page's, which a change of query
   // string leaves mounted. It settles once per account, from the list, and then only the user changes
@@ -141,10 +179,10 @@ export default function ImportsPage() {
   }
   const scopedSource = isChoiceSettled ? scopedChoice.source : DEFAULT_DATA_SOURCE
 
-  // An import started from an account offers only the sources that write to one account, so the
-  // provider flows, whose exports cover many, stay on the general page. Read from the scope rather
-  // than from the stored choice, because a scope arriving over a staged provider export has to render
-  // the account's flow without disturbing what the user had. Leaving the scope gives that export back
+  // An import started from an account opens on the source last imported into it, kept apart from the
+  // choice on the general page. Read from the scope rather than from the stored choice, because a
+  // scope arriving over a staged import has to render the account's flow without disturbing what the
+  // user had. Leaving the scope gives that import back
   const isScopedToAccount = accountScope.state === 'ready'
   const chosenSource = isScopedToAccount ? scopedSource : dataSource
 
@@ -366,7 +404,7 @@ export default function ImportsPage() {
           type="button"
           className="app-icon-button absolute right-5 top-5 z-20 shrink-0 sm:right-8 sm:top-6"
           onClick={() => navigate('/settings')}
-          aria-label="Close import workflow"
+          aria-label={copy.closeLabel}
         >
           <X size={20} aria-hidden />
         </button>
@@ -413,7 +451,7 @@ export default function ImportsPage() {
           type="button"
           className="app-icon-button absolute right-5 top-5 z-20 shrink-0 sm:right-8 sm:top-6"
           onClick={() => navigate(originPath ?? '/settings')}
-          aria-label="Close import workflow"
+          aria-label={copy.closeLabel}
         >
           <X size={20} aria-hidden />
         </button>
@@ -428,7 +466,7 @@ export default function ImportsPage() {
         >
           <Upload size={19} strokeWidth={2} />
           <span className="rotate-180 text-xs font-semibold uppercase" style={{ writingMode: 'vertical-rl' }}>
-            Import
+            {copy.rail}
           </span>
         </div>
 
@@ -439,7 +477,7 @@ export default function ImportsPage() {
                 <p className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--app-accent)' }}>
                   {FLOW_EYEBROWS[activeFlow]}
                 </p>
-                <h1 className="font-serif text-3xl font-normal">Import transactions</h1>
+                <h1 className="font-serif text-3xl font-normal">{copy.title}</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6" style={{ color: 'var(--app-text-muted)' }}>
                   {FLOW_DESCRIPTIONS[activeFlow]}
                 </p>
@@ -476,14 +514,9 @@ export default function ImportsPage() {
                   onUndone={handleImportUndone}
                   arrival={arrivedEntry ? { count: arrivalCount, runId: arrivedEntry.id } : null}
                 />
-                {/* An import started from an account offers the sources that write to one account */}
                 {/* Ends where the files step below it does, which keeps a gutter beside its scrolling box */}
                 <div className="xl:pr-1">
-                  <ImportSourceStep
-                    value={chosenSource}
-                    sources={isScopedToAccount ? ACCOUNT_DATA_SOURCES : undefined}
-                    onChange={handleDataSourceChange}
-                  />
+                  <ImportSourceStep value={chosenSource} sources={copy.sources} onChange={handleDataSourceChange} />
                 </div>
                 <div className="min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
                   {activeFlow === 'firefly' && <FireflyFilesStep {...fireflyWorkflow} />}
@@ -496,7 +529,7 @@ export default function ImportsPage() {
 
               <div
                 role="region"
-                aria-label="Import steps"
+                aria-label={copy.stepsLabel}
                 className="min-w-0 xl:h-full xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1"
               >
                 <SkippedRowsReviewContext.Provider value={skippedReviewCount}>

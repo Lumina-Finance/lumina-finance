@@ -433,6 +433,9 @@ export async function waitPastMotion(page: Page): Promise<void> {
   }), IMPORT_SETUP_MOTION_MS)
 }
 
+// The title of the import page and of the migrate page. Both share the setup panel the helpers below leave
+const IMPORT_PAGE_TITLE = /^(Import transactions|Migrate your data)$/
+
 /**
  * Moves focus and the pointer out of the import's setup panel, which stays slid out over the steps
  * beside it while the pointer is on it, as it is after `showImportSetup`. On desktop it then expects
@@ -441,7 +444,7 @@ export async function waitPastMotion(page: Page): Promise<void> {
  * @param page - Page showing an import
  */
 export async function leaveImportSetup(page: Page): Promise<void> {
-  await page.getByRole('heading', { name: 'Import transactions' }).click()
+  await page.getByRole('heading', { name: IMPORT_PAGE_TITLE }).click()
   if (!await isAtLeast(page, IMPORT_SIDE_BY_SIDE_BREAKPOINT_PX)) return
   await expect(page.getByRole('button', { name: 'Expand import setup', exact: true })).toHaveAttribute('aria-expanded', 'false')
 }
@@ -454,7 +457,7 @@ export async function leaveImportSetup(page: Page): Promise<void> {
  * @param page - Page showing a staged import
  */
 export async function applyImportDates(page: Page): Promise<void> {
-  await page.getByRole('heading', { name: 'Import transactions' }).click()
+  await page.getByRole('heading', { name: IMPORT_PAGE_TITLE }).click()
 }
 
 /**

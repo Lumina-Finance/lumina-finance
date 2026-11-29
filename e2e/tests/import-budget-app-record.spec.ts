@@ -71,7 +71,7 @@ async function finishImport(page: Page) {
 async function openFirefly(page: Page, request: Parameters<typeof signUpUser>[0]) {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /^Firefly III/)
   const uploads = page.locator('input[type="file"][accept=".csv,text/csv"]')
   for (const [index, file] of FIREFLY_FILES.entries()) {
@@ -88,7 +88,7 @@ async function openFirefly(page: Page, request: Parameters<typeof signUpUser>[0]
 async function openActual(page: Page, request: Parameters<typeof signUpUser>[0]) {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
   const upload = page.locator('input[type="file"][accept=".zip,.sqlite,application/zip"]')
   await expect(upload).toBeEnabled()

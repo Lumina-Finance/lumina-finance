@@ -465,7 +465,7 @@ test('keeps an open dropdown, and the setup sections with it, open when the poin
   await page.getByRole('button', { name: 'Expand import setup', exact: true }).hover()
   const dropdown = page.getByRole('combobox', { name: 'Data source' })
   await dropdown.click()
-  const options = page.getByRole('option', { name: /^Firefly III/ })
+  const options = page.getByRole('option', { name: /^OFX/ })
   await expect(options).toBeVisible()
 
   await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2)
@@ -503,8 +503,9 @@ test('scrolls the field with an error into view when it holds the setup sections
 // cards for the files still to come
 test('keeps the Firefly upload cards in view until all three files are staged', async ({ page, request }) => {
   await openImport(page, request, DESKTOP)
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /^Firefly III/)
-  const files = ['transactions.csv', 'budgets.csv', 'accounts.csv']
+  const files =['transactions.csv', 'budgets.csv', 'accounts.csv']
     .map((name) => fileURLToPath(new URL(`../fixtures/firefly-export/${name}`, import.meta.url)))
   const uploads = page.locator('input[type="file"][accept=".csv,text/csv"]')
 
