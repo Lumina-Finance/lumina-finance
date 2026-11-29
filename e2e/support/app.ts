@@ -371,8 +371,14 @@ export function waitForImportSave(page: Page, isThisSave: (url: string) => boole
     && isThisSave(response.url()) && response.status() !== 202, { timeout: 0 })
 }
 
+// The commit button of the import page and of the migrate page, where it says migration in place of import
+const COMMIT_BUTTON_NAME = /^Commit (import|migration)$/
+
+// The strip that opens the setup panel on the import page and on the migrate page
+const EXPAND_SETUP_NAME = /^Expand (import|migration) setup$/
+
 /**
- * Click Commit import and wait, under the test's own limit, for the save to settle.
+ * Click Commit import, or Commit migration on the migrate page, and wait, under the test's own limit, for the save to settle.
  *
  * An import sends its requests one after another, and on a busy host they can outlast an assertion's
  * wait, so a check of the overlay timed from the click races the server. The server answers the save
@@ -385,7 +391,7 @@ export function waitForImportSave(page: Page, isThisSave: (url: string) => boole
  * @returns The answer that settles the save, whatever its status
  */
 export async function commitImport(page: Page, { via = 'click' }: { via?: 'click' | 'keyboard' | 'event' } = {}): Promise<Response> {
-  const commit = page.getByRole('button', { name: 'Commit import', exact: true })
+  const commit = page.getByRole('button', { name: COMMIT_BUTTON_NAME })
   await expect(commit).toBeEnabled()
   const committed = waitForImportSave(page)
   if (via === 'keyboard') await commit.press('Enter')
@@ -407,7 +413,7 @@ export async function commitImport(page: Page, { via = 'click' }: { via?: 'click
  */
 export async function showImportSetup(page: Page): Promise<void> {
   if (!await isAtLeast(page, IMPORT_SIDE_BY_SIDE_BREAKPOINT_PX)) return
-  const strip = page.getByRole('button', { name: 'Expand import setup', exact: true })
+  const strip = page.getByRole('button', { name: EXPAND_SETUP_NAME })
   await expect(strip).toBeVisible()
   // A pointer that chose the file is still, by the browser's reckoning, on the setup column it collapsed
   // under, so moving onto the strip would send no pointer-enter and the panel would stay out only while
@@ -446,7 +452,7 @@ const IMPORT_PAGE_TITLE = /^(Import transactions|Migrate your data)$/
 export async function leaveImportSetup(page: Page): Promise<void> {
   await page.getByRole('heading', { name: IMPORT_PAGE_TITLE }).click()
   if (!await isAtLeast(page, IMPORT_SIDE_BY_SIDE_BREAKPOINT_PX)) return
-  await expect(page.getByRole('button', { name: 'Expand import setup', exact: true })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: EXPAND_SETUP_NAME })).toHaveAttribute('aria-expanded', 'false')
 }
 
 /**

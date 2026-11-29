@@ -45,24 +45,24 @@ test('a Firefly III export imports to the balances, totals and budgets Firefly I
   }
   await leaveImportSetup(page)
 
-  const commit = page.getByRole('button', { name: 'Commit import', exact: true })
+  const commit = page.getByRole('button', { name: 'Commit migration', exact: true })
   await expect(commit).toBeEnabled()
   await commit.click()
-  const progress = page.getByRole('dialog', { name: 'Import progress' })
-  // A failed or stopped import ends the wait too, and fails with what the dialog says. The import
+  const progress = page.getByRole('dialog', { name: 'Migration progress' })
+  // A failed or stopped migration ends the wait too, and fails with what the dialogue says. The migration
   // is most of the test, so only the test's own timeout bounds the wait, not the minute an
   // expectation gets
-  const outcome = progress.getByText(/^Import (complete|failed|stopped)$/)
+  const outcome = progress.getByText(/^Migration (complete|failed|stopped)$/)
   await expect(outcome).toBeVisible({ timeout: 0 })
-  if (await outcome.textContent() !== 'Import complete') throw new Error(`The import did not complete: ${await progress.innerText()}`)
+  if (await outcome.textContent() !== 'Migration complete') throw new Error(`The migration did not complete: ${await progress.innerText()}`)
 
-  // Read before Done, which leaves the import screen. Either title is absent when nothing was skipped
+  // Read before Done, since Done leaves the migrate screen. Either title is absent when nothing was skipped
   const readTitle = async (pattern: RegExp) => {
     const title = page.getByText(pattern)
     return await title.count() ? await title.first().textContent() : null
   }
   const skipped = {
-    rows: await readTitle(/^\d+ rows? (was|were) not imported$/),
+    rows: await readTitle(/^\d+ rows? (was|were) not migrated$/),
     budgets: await readTitle(/^\d+ budgets? skipped$/),
   }
   await progress.getByRole('button', { name: 'Done', exact: true }).click()

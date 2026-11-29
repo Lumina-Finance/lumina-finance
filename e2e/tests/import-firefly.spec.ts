@@ -15,22 +15,22 @@ test('imports a Firefly III export with only the budgets left ticked', async ({ 
   // Category matching explains how the import files transfers once the transactions are staged
   await expect(page.getByText('Transfers and debt payments', { exact: true })).toBeVisible()
 
-  const budgets = page.getByRole('table').filter({ has: page.getByRole('checkbox', { name: 'Import Food' }) })
+  const budgets = page.getByRole('table').filter({ has: page.getByRole('checkbox', { name: 'Migrate Food' }) })
   await expect(budgets.getByRole('columnheader')).toHaveText([/.*/, 'Budget', 'Cadence', 'Latest amount', 'Categories', 'First period', 'Changes'])
 
   // The header box clears every budget and then brings them all back
-  const rows = budgets.getByRole('checkbox', { name: /^Import / })
+  const rows = budgets.getByRole('checkbox', { name: /^Migrate / })
   await budgets.getByRole('checkbox', { name: 'Deselect all budgets' }).click()
   for (const box of await rows.all()) await expect(box).not.toBeChecked()
   await budgets.getByRole('checkbox', { name: 'Select all budgets' }).click()
   for (const box of await rows.all()) await expect(box).toBeChecked()
 
   // A budget left out stays in the list, crossed off and tagged
-  await budgets.getByRole('checkbox', { name: 'Import Travel' }).click()
-  await expect(budgets.getByRole('checkbox', { name: 'Import Travel' })).not.toBeChecked()
-  await expect(budgets.getByRole('checkbox', { name: 'Import Food' })).toBeChecked()
-  await expect(budgets.getByText('Not imported', { exact: true })).toHaveCount(1)
-  const rowOf = (name: string) => budgets.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Import ${name}` }) })
+  await budgets.getByRole('checkbox', { name: 'Migrate Travel' }).click()
+  await expect(budgets.getByRole('checkbox', { name: 'Migrate Travel' })).not.toBeChecked()
+  await expect(budgets.getByRole('checkbox', { name: 'Migrate Food' })).toBeChecked()
+  await expect(budgets.getByText('Not migrated', { exact: true })).toHaveCount(1)
+  const rowOf = (name: string) => budgets.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Migrate ${name}` }) })
   await expect(rowOf('Travel').getByText('Travel', { exact: true }).first()).toHaveCSS('text-decoration-line', 'line-through')
   const shading = (name: string) => rowOf(name).evaluate((row) => getComputedStyle(row).backgroundColor)
   expect(await shading('Travel')).not.toBe(await shading('Food'))
@@ -38,7 +38,7 @@ test('imports a Firefly III export with only the budgets left ticked', async ({ 
   // Every budget still ticked is created, not just the first
   const ticked: string[] = []
   for (const box of await rows.all()) {
-    if (await box.isChecked()) ticked.push((await box.getAttribute('aria-label') ?? '').replace(/^Import /, ''))
+    if (await box.isChecked()) ticked.push((await box.getAttribute('aria-label') ?? '').replace(/^Migrate /, ''))
   }
   expect(ticked.length).toBeGreaterThan(1)
 
@@ -70,7 +70,7 @@ test('a committed Firefly III import asks no account question while the account 
 
   // Every account is new and answered by default, so nothing is asked before the commit either
   const question = page.getByText(/^Choose an account for/)
-  await expect(page.getByRole('button', { name: 'Commit import', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Commit migration', exact: true })).toBeEnabled()
   await expect(question).toHaveCount(0)
 
   isHolding = true
@@ -78,7 +78,7 @@ test('a committed Firefly III import asks no account question while the account 
   expect(response.status()).toBe(200)
 
   // The finished button is the fence: the question, if it was coming, comes with the finished state
-  await expect(page.getByRole('button', { name: 'Imported', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Migrated', exact: true })).toBeDisabled()
   await expect(question).toHaveCount(0)
   await expect(page.getByText('No preview rows', { exact: true })).toHaveCount(0)
   release()

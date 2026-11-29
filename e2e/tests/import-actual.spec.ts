@@ -54,20 +54,20 @@ test('imports an Actual Budget export with the balances and budgets Actual showe
   // Income budgets are left out, and the two spending budgets ended before this month
   await expect(page.getByText('1 budget skipped', { exact: true })).toBeVisible()
   for (const name of ['Bills', 'Food']) {
-    await expect(page.getByRole('checkbox', { name: `Import ${name}` })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: `Migrate ${name}` })).toBeChecked()
   }
 
   // The header box clears every budget, crossing each off, and then brings them all back
   await page.getByRole('checkbox', { name: 'Deselect all budgets' }).click()
   for (const name of ['Bills', 'Food']) {
-    await expect(page.getByRole('checkbox', { name: `Import ${name}` })).not.toBeChecked()
+    await expect(page.getByRole('checkbox', { name: `Migrate ${name}` })).not.toBeChecked()
   }
-  await expect(page.getByText('Not imported', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('Not migrated', { exact: true })).toHaveCount(2)
   await page.getByRole('checkbox', { name: 'Select all budgets' }).click()
   for (const name of ['Bills', 'Food']) {
-    await expect(page.getByRole('checkbox', { name: `Import ${name}` })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: `Migrate ${name}` })).toBeChecked()
   }
-  await expect(page.getByText('Not imported', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Not migrated', { exact: true })).toHaveCount(0)
 
   const response = await commitExport(page)
   const result = await response.json() as { transactions_created: number; budgets: { name: string }[] }
@@ -113,7 +113,7 @@ test('imports loan payments Actual gave a category as spending in it, which its 
     await expect(page.getByRole('listbox')).toHaveCount(0)
   }
 
-  const paymentMode = page.getByRole('radiogroup', { name: 'Import Car (transfers in Actual) as' })
+  const paymentMode = page.getByRole('radiogroup', { name: 'Migrate Car (transfers in Actual) as' })
   await expect(paymentMode.getByRole('radio', { name: 'Transfer' })).toHaveAttribute('aria-checked', 'true')
 
   // Kept as transfers by default, the payments are left out of the Car budget, which the budget step
@@ -282,8 +282,8 @@ test('leaves out a budget left unticked', async ({ page, request }) => {
   const user = await signUpUser(request)
   await uploadActualExport(page, user, YEN_FIXTURE)
 
-  await page.getByRole('checkbox', { name: 'Import Food' }).click()
-  await expect(page.getByText('Not imported', { exact: true })).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Migrate Food' }).click()
+  await expect(page.getByText('Not migrated', { exact: true })).toHaveCount(1)
 
   const result = await (await commitExport(page)).json() as { budgets: { name: string }[] }
   expect(result.budgets.map((budget) => budget.name)).toEqual(['Bills'])
@@ -345,24 +345,24 @@ test('imports nothing twice after a save that landed but whose answer was lost',
 
   // The save runs on the server before its answer is dropped, which on a busy host can outlast the check below
   const firstSaveDropped = page.waitForEvent('requestfailed', (sent) => commitUrl.test(sent.url()))
-  await page.getByRole('button', { name: 'Commit import', exact: true }).click()
+  await page.getByRole('button', { name: 'Commit migration', exact: true }).click()
   await firstSaveDropped
   const overlay = page.getByRole('dialog')
   await expect(overlay.getByText('Save interrupted', { exact: true })).toBeVisible()
-  await expect(overlay.getByText('The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.', { exact: true })).toBeVisible()
-  await expect(overlay.getByRole('strong')).toHaveText('stay on the import page')
-  await expect(overlay.getByText('Leaving the import page? Check your transactions before importing again.', { exact: true })).toBeVisible()
+  await expect(overlay.getByText('The migration was interrupted. Try again to finish saving your migration. Nothing will be added twice as long as you stay on the migration page.', { exact: true })).toBeVisible()
+  await expect(overlay.getByRole('strong')).toHaveText('stay on the migration page')
+  await expect(overlay.getByText('Leaving the migration page? Check your transactions before migrating again.', { exact: true })).toBeVisible()
   // The save carries on in the background after the answer is lost
   await expect.poll(() => countLedgerTransactions(request, user)).toBeGreaterThan(0)
   const ledgerAfterFirstSave = await countLedgerTransactions(request, user)
   expect(ledgerAfterFirstSave).toBeGreaterThan(0)
 
-  await overlay.getByRole('button', { name: 'Back to import', exact: true }).click()
+  await overlay.getByRole('button', { name: 'Back to migration', exact: true }).click()
   await expect(page.getByText('Save interrupted. Please try again.', { exact: true })).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Import Food' }).click()
+  await page.getByRole('checkbox', { name: 'Migrate Food' }).click()
   await commitImport(page)
 
-  await expect(overlay.getByText('Import complete', { exact: true })).toBeVisible()
-  await expect(overlay.getByText('Your earlier import was saved, so this one wasn\'t imported.', { exact: true })).toBeVisible()
+  await expect(overlay.getByText('Migration complete', { exact: true })).toBeVisible()
+  await expect(overlay.getByText('Your earlier migration was saved, so this one wasn\'t migrated.', { exact: true })).toBeVisible()
   expect(await countLedgerTransactions(request, user)).toBe(ledgerAfterFirstSave)
 })

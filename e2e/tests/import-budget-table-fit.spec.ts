@@ -27,14 +27,14 @@ const FIREFLY_FILES = ['transactions.csv', 'budgets.csv', 'accounts.csv']
 const ACTUAL_FILE = fileURLToPath(new URL('../fixtures/actual-yen/export.zip', import.meta.url))
 
 // The archived budget in the Firefly III export
-const ARCHIVED_BUDGET_CHECKBOX = 'Import Retired'
+const ARCHIVED_BUDGET_CHECKBOX = 'Migrate Retired'
 
 // Soft, so a run on a broken table reports every size rather than stopping at the first
 const soft = expect.configure({ soft: true })
 
 /** The budgets a step offers, as the table */
 function budgetsOf(page: Page) {
-  return page.locator('table').filter({ has: page.getByRole('checkbox', { name: /^Import / }) })
+  return page.locator('table').filter({ has: page.getByRole('checkbox', { name: /^Migrate / }) })
 }
 
 /** How many pieces of text sit in the headers and cells of `budgets`, and which of them break over lines */

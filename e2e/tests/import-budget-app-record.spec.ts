@@ -62,7 +62,7 @@ async function finishImport(page: Page) {
   const response = await commitImport(page)
   expect(response.status()).toBe(200)
   const overlay = page.getByRole('dialog')
-  await expect(overlay.getByText('Import complete', { exact: true })).toBeVisible()
+  await expect(overlay.getByText('Migration complete', { exact: true })).toBeVisible()
   await overlay.getByRole('button', { name: 'Review skipped rows', exact: true }).click()
   await expect(overlay).toBeHidden()
   return await response.json() as { transactions_created: number }
@@ -109,7 +109,7 @@ test('keeps a finished Firefly III import as its record until another export is 
   await expectAllLocked(categoryAnswers(page))
   expect(await readAnswers(accountAnswers(page))).toEqual(accountsBefore)
   expect(await readAnswers(categoryAnswers(page))).toEqual(categoriesBefore)
-  const skippedTitle = page.getByText('2 rows were not imported', { exact: true })
+  const skippedTitle = page.getByText('2 rows were not migrated', { exact: true })
   await expect(skippedTitle).toBeVisible()
 
   // A file the import can't read leaves the record as it was, with the refusal on its slot
@@ -150,7 +150,7 @@ test('locks every answer of a finished Actual Budget import and starts over for 
     await expect(page.getByRole('listbox')).toHaveCount(0)
   }
 
-  const paymentMode = page.getByRole('radiogroup', { name: 'Import Car (transfers in Actual) as' })
+  const paymentMode = page.getByRole('radiogroup', { name: 'Migrate Car (transfers in Actual) as' })
   await paymentMode.getByRole('radio', { name: 'Expense' }).click()
   const accountsBefore = await readAnswers(accountAnswers(page))
   const categoriesBefore = await readAnswers(categoryAnswers(page))
@@ -210,5 +210,5 @@ test('starts over when the file of an Actual Budget import that has not run is r
   await showImportSetup(page)
   await expect(removeButtons(page)).toHaveCount(1)
   await expect(accountAnswers(page).first()).toBeEnabled()
-  await expect(page.getByRole('button', { name: 'Commit import', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Commit migration', exact: true })).toBeEnabled()
 })
