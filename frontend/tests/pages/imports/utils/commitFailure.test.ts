@@ -73,19 +73,13 @@ describe('what is left after an import stops', () => {
 
 describe('what the user is told after stopping an import', () => {
   it('says nothing was written when they stopped it before the commit', () => {
-    const failure = getImportCommitFailure(
-      new ImportRunError('The operation was aborted', 'staging', null),
-      true,
-    )
+    const failure = getImportCommitFailure(new ImportRunError('The operation was aborted', 'staging', null), true)
 
     expect(failure.message).toBe('Import stopped, and nothing was added to your ledger.')
   })
 
   it('says the write may have finished when they stopped it during the commit', () => {
-    const failure = getImportCommitFailure(
-      new ImportRunError('The operation was aborted', 'commit', RUN_ID),
-      true,
-    )
+    const failure = getImportCommitFailure(new ImportRunError('The operation was aborted', 'commit', RUN_ID), true)
 
     expect(failure.message).toBe(
       'Import stopped while it was being written. Check your transactions before importing again.',
@@ -93,7 +87,7 @@ describe('what the user is told after stopping an import', () => {
   })
 })
 
-describe('whether the message is the backend\'s own English reason', () => {
+describe("whether the message is the backend's own English reason", () => {
   function refused(detail?: string) {
     return new ImportRunError('Account is archived', 'commit', RUN_ID, {
       cause: new ApiError('Account is archived', 422, { detail }),
@@ -102,12 +96,20 @@ describe('whether the message is the backend\'s own English reason', () => {
 
   it('is true when the server explained the refusal, however the error was wrapped', () => {
     expect(getImportCommitFailure(refused('Account is archived'), false).isServerReason).toBe(true)
-    expect(getImportCommitFailure(new ApiError('Account is archived', 422, { detail: 'Account is archived' }), false).isServerReason).toBe(true)
+    expect(
+      getImportCommitFailure(new ApiError('Account is archived', 422, { detail: 'Account is archived' }), false)
+        .isServerReason,
+    ).toBe(true)
   })
 
-  it('is false for wording the app wrote, since that reads in the page\'s language', () => {
+  it("is false for wording the app wrote, since that reads in the page's language", () => {
     expect(getImportCommitFailure(refused(undefined), false).isServerReason).toBe(false)
-    expect(getImportCommitFailure(new ImportRunError('Failed to fetch', 'commit', RUN_ID, { cause: new TypeError('Failed to fetch') }), false).isServerReason).toBe(false)
+    expect(
+      getImportCommitFailure(
+        new ImportRunError('Failed to fetch', 'commit', RUN_ID, { cause: new TypeError('Failed to fetch') }),
+        false,
+      ).isServerReason,
+    ).toBe(false)
     expect(getImportCommitFailure(new ApiError('Session expired', 401), false).isServerReason).toBe(false)
   })
 
