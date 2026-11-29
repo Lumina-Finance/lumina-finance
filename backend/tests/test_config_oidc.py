@@ -221,6 +221,19 @@ def test_scopes_without_openid_are_refused_for_an_added_provider_too():
         validate_sign_in_provider(_example(scopes="email profile"))
 
 
+@pytest.mark.parametrize("mode", ["query", "form_post"])
+def test_a_response_mode_the_app_takes_is_accepted(mode):
+    """A provider answers by redirect or by form post"""
+    validate_sign_in_provider(_example(response_mode=mode))
+
+
+@pytest.mark.parametrize("mode", ["fragment", "", "FORM_POST"])
+def test_any_other_response_mode_is_refused(mode):
+    """Only the two modes the app can take are accepted, so a typo fails at startup instead of at the first sign-in"""
+    with pytest.raises(RuntimeError, match="'example' response mode must be one of query, form_post"):
+        validate_sign_in_provider(_example(response_mode=mode))
+
+
 @pytest.mark.parametrize("host", ["https://cdn.example.test", "cdn.example.test:8443", "cdn.example.test/keys", "CDN.example.test", ""])
 def test_an_endpoint_host_that_is_not_a_bare_lowercase_name_is_refused_without_naming_a_setting(host):
     """A provider added by code has no setting to point at, so the refusal names only the provider and the host"""

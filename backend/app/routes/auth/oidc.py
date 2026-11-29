@@ -5,6 +5,7 @@ from typing import Annotated
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import current_session_id_ctx, get_db
@@ -56,6 +57,7 @@ from app.services.auth import (
 )
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.mfa_challenge import issue_reauth_stepup_proof
+from app.services.auth.oidc_form_callback import take_form_callback
 from app.services.profile_deletion import profile_deletion_wait_seconds
 
 router = APIRouter(prefix="/oidc", tags=["auth"])
@@ -176,6 +178,28 @@ async def oidc_callback_route(
         )
 
     return await issue_and_store_tokens(db, request, response, result)
+
+
+@router.post("/form-callback", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)
+async def oidc_form_callback_route(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Take the answer a provider posts to the redirect and send the browser on to the sign-in page's callback
+
+    A provider that returns its answer by form post can't be redirected to a page. Its answer is read here,
+    the name it may send kept on the matching roundtrip, and the browser redirected with the code and state,
+    so the page finishes the sign-in as it does for any provider. The redirect is the same whether or not
+    the state matches a roundtrip, and no name travels in it
+
+    Args:
+        request: FastAPI request object holding the posted form
+        db: Active database session
+
+    Returns:
+        A redirect to the sign-in page's callback
+    """
+    return RedirectResponse(await take_form_callback(db, await request.body()), status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)

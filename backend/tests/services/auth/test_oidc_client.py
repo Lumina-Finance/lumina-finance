@@ -134,6 +134,23 @@ def test_build_authorization_url_carries_code_flow_params():
     assert params["code_challenge"] == ["challenge-1"]
     assert params["code_challenge_method"] == ["S256"]
     assert "max_age" not in params
+    assert "response_mode" not in params
+
+
+def test_build_authorization_url_asks_for_the_response_mode_it_is_given():
+    """A provider that posts its answer is asked to by the URL, and any other is left to its default"""
+    url = build_authorization_url(
+        _metadata(),
+        client_id=CLIENT_ID,
+        scopes="openid email profile",
+        redirect_uri="https://app.test/api/auth/oidc/form-callback",
+        state="state-1",
+        nonce="nonce-1",
+        code_challenge="challenge-1",
+        response_mode="form_post",
+    )
+
+    assert parse_qs(urlparse(url).query)["response_mode"] == ["form_post"]
 
 
 # --- Discovery ---

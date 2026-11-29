@@ -16,6 +16,8 @@ from app.config.oidc import (
     OIDC_AUTHORIZATION_REQUEST_EXPIRE_SECONDS,
     OIDC_REAUTH_MAX_AGE_SECONDS,
     OIDC_REQUIRE_VERIFIED_EMAIL,
+    OIDC_RESPONSE_MODE_FORM_POST,
+    SignInProvider,
 )
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
@@ -44,6 +46,9 @@ from app.services.auth.webauthn import is_passkey_registered
 # The one callback path every provider registers, appended to the public app origin
 OIDC_REDIRECT_PATH = "/auth/oidc/callback"
 
+# Where a provider that posts its answer is sent, a backend route since a page can't take a post
+OIDC_FORM_REDIRECT_PATH = "/api/auth/oidc/form-callback"
+
 # Machine-readable conflict code the client matches to offer a password sign-in instead
 OIDC_EMAIL_CONFLICT_CODE = "email_already_registered"
 
@@ -71,9 +76,10 @@ class OidcOnboardingClaims:
     last_name: str | None
 
 
-def get_oidc_redirect_uri() -> str:
-    """Return the callback URL registered with every provider"""
-    return f"{APP_URL}{OIDC_REDIRECT_PATH}"
+def get_oidc_redirect_uri(definition: SignInProvider) -> str:
+    """Return the callback URL registered with a provider, the page's or the backend route's that takes a posted answer"""
+    path = OIDC_FORM_REDIRECT_PATH if definition.response_mode == OIDC_RESPONSE_MODE_FORM_POST else OIDC_REDIRECT_PATH
+    return f"{APP_URL}{path}"
 
 
 async def delete_expired_oidc_authorization_requests(db: AsyncSession) -> None:
@@ -160,12 +166,13 @@ async def _begin_authorization(
         metadata,
         client_id=definition.client_id,
         scopes=definition.scopes,
-        redirect_uri=get_oidc_redirect_uri(),
+        redirect_uri=get_oidc_redirect_uri(definition),
         state=state,
         nonce=nonce,
         code_challenge=code_challenge,
         prompt=prompt,
         max_age=max_age,
+        response_mode=OIDC_RESPONSE_MODE_FORM_POST if definition.response_mode == OIDC_RESPONSE_MODE_FORM_POST else None,
     )
 
 
@@ -248,13 +255,17 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     # Asked after the email conflict above, so a registered address keeps its own answer
     await reject_refused_provider_signup(email)
 
+    # An address's local part isn't a name, so a provider that posts its answer, and so sends a name when it has
+    # one, leaves the first name empty for the person to type when neither the post nor the token had one
+    definition = definition_for(provider)
+    posts_answer = definition is not None and definition.response_mode == OIDC_RESPONSE_MODE_FORM_POST
     return OidcOnboardingClaims(
         provider_slug=provider.slug,
         subject=subject,
         email=email,
         email_verified=email_verified,
-        first_name=_derive_first_name(claims, email),
-        last_name=_derive_last_name(claims),
+        first_name=request_row.first_name or _derive_first_name(claims, "" if posts_answer else email),
+        last_name=request_row.last_name or _derive_last_name(claims),
     )
 
 
@@ -399,7 +410,7 @@ async def _exchange_and_verify_roundtrip(
         client_secret=await client_secret_for(provider, definition),
         code=code,
         code_verifier=request_row.code_verifier,
-        redirect_uri=get_oidc_redirect_uri(),
+        redirect_uri=get_oidc_redirect_uri(definition),
     )
     claims = await verify_provider_id_token(token_response["id_token"], metadata, definition.client_id, request_row.nonce, max_age=max_age)
 

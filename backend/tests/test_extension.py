@@ -85,7 +85,8 @@ EXPECTED_SHAPES: dict[str, str] = {
     "sync_sign_in_providers": "async sync_sign_in_providers() -> None",
     "SignInProvider": (
         "SignInProvider(slug: str, display_name: str, issuer: str, client_id: str, client_secret: str | Callable[[], str], "
-        "scopes: str = ..., endpoint_hosts: frozenset[str] = ...)"
+        "scopes: str = ..., endpoint_hosts: frozenset[str] = ..., "
+        "response_mode: str = ...)"
     ),
     "add_sign_in_provider": "add_sign_in_provider(provider: SignInProvider) -> None",
     "run_startup_checks": "run_startup_checks() -> None",

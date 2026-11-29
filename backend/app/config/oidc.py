@@ -18,6 +18,12 @@ OIDC_GENERIC_DEFAULT_DISPLAY_NAME = "OIDC"
 # The default scope set covers exactly the claims sign-in needs: subject, email, and name
 OIDC_DEFAULT_SCOPES = "openid email profile"
 
+# How a provider returns its answer. The browser carries it to the page in the address by default, and a
+# provider that posts it as a form is answered by the backend route that takes the post
+OIDC_RESPONSE_MODE_QUERY = "query"
+OIDC_RESPONSE_MODE_FORM_POST = "form_post"
+OIDC_RESPONSE_MODES = (OIDC_RESPONSE_MODE_QUERY, OIDC_RESPONSE_MODE_FORM_POST)
+
 # Whether onboarding a new account requires the provider to assert email_verified as true. Strict by
 # default so an unverified address cannot create an account. Some self-hosted providers do not verify
 # email addresses, or report them as verified without checking, so an operator using one sets this
@@ -70,6 +76,7 @@ class SignInProvider:
     client_secret: str | Callable[[], str] = field(repr=False)
     scopes: str = OIDC_DEFAULT_SCOPES
     endpoint_hosts: frozenset[str] = frozenset()
+    response_mode: str = OIDC_RESPONSE_MODE_QUERY
 
 
 def _oidc_env_key(slug: str, field: str) -> str:
@@ -167,6 +174,8 @@ def validate_sign_in_provider(provider: SignInProvider) -> None:
     _validate_oidc_issuer(slug, provider.issuer)
     if "openid" not in provider.scopes.split():
         raise RuntimeError(f"OIDC provider {slug!r} scopes must include openid: {provider.scopes!r}")
+    if provider.response_mode not in OIDC_RESPONSE_MODES:
+        raise RuntimeError(f"OIDC provider {slug!r} response mode must be one of {', '.join(OIDC_RESPONSE_MODES)}: {provider.response_mode!r}")
     for host in provider.endpoint_hosts:
         if not _BARE_HOST_PATTERN.fullmatch(host):
             raise RuntimeError(f"OIDC provider {slug!r} endpoint hosts must be bare lowercase host names such as auth.example.com: {host!r}")

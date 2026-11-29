@@ -187,6 +187,7 @@ def build_authorization_url(
     code_challenge: str,
     prompt: str | None = None,
     max_age: int | None = None,
+    response_mode: str | None = None,
 ) -> str:
     """Return the provider URL the browser is sent to for sign-in
 
@@ -202,6 +203,7 @@ def build_authorization_url(
             silently reusing an existing session
         max_age: Optional freshness window in seconds, requiring the provider to have authenticated
             the user within it and to return auth_time, which the reauth step-up then verifies
+        response_mode: Optional way for the provider to return its answer, left out to take its default
 
     Returns:
         The authorization endpoint URL with the code flow parameters applied
@@ -221,6 +223,8 @@ def build_authorization_url(
         parameters["prompt"] = prompt
     if max_age is not None:
         parameters["max_age"] = str(max_age)
+    if response_mode is not None:
+        parameters["response_mode"] = response_mode
     query = urlencode(parameters)
 
     # Some providers publish an authorization endpoint that already carries a query string
