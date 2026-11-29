@@ -48,7 +48,7 @@ const FATAL_PARSE_ERROR_CODE = 'MissingQuotes'
 
 // The separators the reader tells apart, and the only ones the user can choose in their place
 export const IMPORT_DELIMITERS = [',', ';'] as const
-export type ImportDelimiter = typeof IMPORT_DELIMITERS[number]
+export type ImportDelimiter = (typeof IMPORT_DELIMITERS)[number]
 
 const HEADER_ALIASES = new Set([
   'account',
@@ -187,8 +187,10 @@ export function getSharedReadingChoices(reading: CsvReading | undefined): CsvRea
 
 // How many lines from each end of the file the reading preview shows
 const READING_PREVIEW_ROWS = 4
-const SINGLE_COLUMN_ERROR = 'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.'
-export const SINGLE_COLUMN_SEPARATOR_ERROR = 'Only one column was found. Choose the separator your file uses under Separator.'
+const SINGLE_COLUMN_ERROR =
+  'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.'
+export const SINGLE_COLUMN_SEPARATOR_ERROR =
+  'Only one column was found. Choose the separator your file uses under Separator.'
 const UNREADABLE_TEXT_ERROR = 'This file is not readable. Export it as a CSV encoded in UTF-8 and upload it again.'
 
 /**
@@ -335,9 +337,13 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     }
 
     const toDraft = (parsed: ParsedCsv): ImportFileDraft => {
-      const read = { ...(parsed.delimiter && { delimiter: parsed.delimiter }), ...(parsed.reading && { reading: parsed.reading }) }
+      const read = {
+        ...(parsed.delimiter && { delimiter: parsed.delimiter }),
+        ...(parsed.reading && { reading: parsed.reading }),
+      }
       if (parsed.error) {
-        const error = offersReadingChoices && parsed.error === SINGLE_COLUMN_ERROR ? SINGLE_COLUMN_SEPARATOR_ERROR : parsed.error
+        const error =
+          offersReadingChoices && parsed.error === SINGLE_COLUMN_ERROR ? SINGLE_COLUMN_SEPARATOR_ERROR : parsed.error
         return refuse(error, read)
       }
 
@@ -533,8 +539,7 @@ function shouldPreferDelimiterResult(
   const candidate = getDelimiterEvidence(records, supportedCurrencyCodes)
   if (current.dates > 0) return false
   if (candidate.total < current.total) return false
-  return candidate.dates > current.dates
-    || (candidate.dates === current.dates && candidate.headers > current.headers)
+  return candidate.dates > current.dates || (candidate.dates === current.dates && candidate.headers > current.headers)
 }
 
 /** Counts strict structural and general cell evidence for one candidate delimiter */
@@ -593,7 +598,9 @@ export function buildParsedCsv(
   const isHeaderChosen = choices?.headerRow !== undefined
   const start = isHeaderChosen
     ? Math.min(choices.headerRow! - 1, end - 1)
-    : choices ? findTableStart(records.slice(0, end)) : 0
+    : choices
+      ? findTableStart(records.slice(0, end))
+      : 0
 
   const table = records.slice(start, end)
   const hasHeaderRow = isHeaderChosen || detectHeaderRow(table, supportedCurrencyCodes)
@@ -666,7 +673,12 @@ export function findTableStart(records: string[][]) {
   const top = records.slice(0, TABLE_START_SEARCH_ROWS)
   const widest = Math.max(...top.map((record) => record.length))
   const heading = top.findIndex((record) => record.length === widest)
-  if (heading > 0 && isHeadingRecord(records[heading]) && records[heading + 1] && !isHeadingRecord(records[heading + 1])) {
+  if (
+    heading > 0 &&
+    isHeadingRecord(records[heading]) &&
+    records[heading + 1] &&
+    !isHeadingRecord(records[heading + 1])
+  ) {
     return heading
   }
 
@@ -694,7 +706,8 @@ export function findTableStart(records: string[][]) {
 function buildReadingPreview(records: string[][], start: number, end: number): CsvPreviewLine[] {
   const indexes = new Set<number>()
   for (let index = 0; index < Math.min(READING_PREVIEW_ROWS, records.length); index += 1) indexes.add(index)
-  for (let index = Math.max(0, records.length - READING_PREVIEW_ROWS); index < records.length; index += 1) indexes.add(index)
+  for (let index = Math.max(0, records.length - READING_PREVIEW_ROWS); index < records.length; index += 1)
+    indexes.add(index)
 
   return [...indexes].map((index) => ({
     rowNumber: index + 1,
@@ -816,29 +829,30 @@ function detectHeaderRow(records: string[][], supportedCurrencyCodes: Set<string
   const following = records.slice(1, 6)
   if (following.length === 0) return false
 
-  const knownHeaderShiftCount = first.filter((cell, index) => (
-    isKnownHeaderCell(cell)
-    && following.some((record) => {
-      const nextCell = record[index] ?? ''
-      return Boolean(nextCell.trim()) && !isKnownHeaderCell(nextCell)
-    })
-  )).length
+  const knownHeaderShiftCount = first.filter(
+    (cell, index) =>
+      isKnownHeaderCell(cell) &&
+      following.some((record) => {
+        const nextCell = record[index] ?? ''
+        return Boolean(nextCell.trim()) && !isKnownHeaderCell(nextCell)
+      }),
+  ).length
   if (headerAliasCount > 0 && knownHeaderShiftCount === headerAliasCount) return true
 
-  const dataShiftCount = first.filter((cell, index) => (
-    isHeaderTextCell(cell, supportedCurrencyCodes)
-    && following.some((record) => isDataLikeCell(record[index] ?? '', supportedCurrencyCodes))
-  )).length
+  const dataShiftCount = first.filter(
+    (cell, index) =>
+      isHeaderTextCell(cell, supportedCurrencyCodes) &&
+      following.some((record) => isDataLikeCell(record[index] ?? '', supportedCurrencyCodes)),
+  ).length
 
   if (dataShiftCount >= 2) return true
 
   // One column of nothing but amounts under a text cell is as clear as two columns of data, which
   // is all a file with a single amount column and no date column can offer. The first row has no
   // data-like cell by here, so it is not a transaction whose own amount sits in that column
-  return first.some((cell, index) => (
-    isHeaderTextCell(cell, supportedCurrencyCodes)
-    && isColumnOfBareAmounts(following, index)
-  ))
+  return first.some(
+    (cell, index) => isHeaderTextCell(cell, supportedCurrencyCodes) && isColumnOfBareAmounts(following, index),
+  )
 }
 
 /** Reports whether every filled cell of one column in the given records is an amount, and some is */
@@ -865,14 +879,14 @@ function isKnownHeaderCell(value: string) {
 function isHeaderTextCell(value: string, supportedCurrencyCodes: Set<string>) {
   const trimmed = value.trim()
   // A letter of any script, since a heading written in Japanese, Korean or Chinese has no a to z
-  return Boolean(trimmed)
-    && /\p{L}/u.test(trimmed)
-    && !isDataLikeCell(trimmed, supportedCurrencyCodes)
-    && trimmed.length <= 48
+  return (
+    Boolean(trimmed) &&
+    /\p{L}/u.test(trimmed) &&
+    !isDataLikeCell(trimmed, supportedCurrencyCodes) &&
+    trimmed.length <= 48
+  )
 }
 
 function isDataLikeCell(value: string, supportedCurrencyCodes: Set<string>) {
-  return isValidDateValue(value)
-    || isBareImportAmount(value)
-    || isSupportedCurrency(value, supportedCurrencyCodes)
+  return isValidDateValue(value) || isBareImportAmount(value) || isSupportedCurrency(value, supportedCurrencyCodes)
 }
