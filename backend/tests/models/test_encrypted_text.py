@@ -10,6 +10,7 @@ from app.models.types import EncryptedText, find_encrypted_columns
 _EXPECTED_ENCRYPTED_COLUMNS = [
     ("bank_authorizations", "credentials_encrypted"),
     ("bank_connections", "credential_encrypted"),
+    ("oidc_authorization_requests", "signup_token"),
     ("oidc_providers", "client_secret_encrypted"),
     ("totp_credentials", "secret_encrypted"),
 ]
