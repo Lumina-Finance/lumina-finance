@@ -1,6 +1,7 @@
 import { ImportRowProblemsTable, ImportRowWarningsTable } from '@/pages/imports/components'
 import { ImportPreviewLayout } from '@/pages/imports/sections'
 import { getSkippedRowsDisplay } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import type { FireflyImportWorkflow } from '@/pages/imports/firefly/hooks'
 
 type FireflyPreviewStepProps = Pick<
@@ -46,7 +47,11 @@ export function FireflyPreviewStep({
   canCommitImport,
   handleCommitImport,
 }: FireflyPreviewStepProps) {
-  const skipped = getSkippedRowsDisplay({ liveForecastRows: predictedSkippedRows, completedImport })
+  const skipped = getSkippedRowsDisplay({
+    liveForecastRows: predictedSkippedRows,
+    completedImport,
+    wording: MIGRATE_WORDING,
+  })
 
   return (
     <ImportPreviewLayout

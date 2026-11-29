@@ -81,6 +81,9 @@ export type ImportDateRange = {
 }
 export type ImportCategoryKind = Category['kind']
 export type ImportDataSource = 'generic' | 'firefly' | 'actual' | 'ofx' | 'qif'
+
+/** Whether a page adds files the user already has, or moves a history over from another app */
+export type ImportFlowKind = 'import' | 'migrate'
 export type ImportOverlayPhase = 'idle' | 'importing' | 'success' | 'error' | 'cancelled'
 export type ImportProgressStepStatus = 'active' | 'queued' | 'done'
 

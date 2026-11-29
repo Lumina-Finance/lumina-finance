@@ -76,7 +76,7 @@ export function ActualAccountMappingStep({
       )}
     >
       These are closed in Actual, so they are created archived, with a balance adjustment bringing each to zero on the
-      day you import:
+      day you migrate:
     </ImportNotice>
   )
 
@@ -115,7 +115,7 @@ export function ActualAccountMappingStep({
       }
       emptyState={
         budget
-          ? { title: 'No accounts to import into', description: 'This budget has no open or closed accounts.' }
+          ? { title: 'No accounts to migrate into', description: 'This budget has no open or closed accounts.' }
           : { title: 'No accounts detected', description: 'Upload the budget export first.' }
       }
       sources={accountSources}

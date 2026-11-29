@@ -76,11 +76,11 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
   }
 
   /**
-   * Routes to imports from either settings navigation surface
+   * Routes to the migrate page from either settings navigation surface
    */
-  function navigateToImport() {
+  function navigateToMigrate() {
     setSettingsMenuOpen(false)
-    navigate('/settings/imports', { state: buildImportOriginState(location) })
+    navigate('/settings/migrate', { state: buildImportOriginState(location) })
   }
 
   /**
@@ -239,7 +239,7 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
     mobileSettingsMenuRef,
     navigateToSection,
     navigateFromMobileMenu,
-    navigateToImport,
+    navigateToMigrate,
     toggleMobileSettingsMenu,
   }
 }

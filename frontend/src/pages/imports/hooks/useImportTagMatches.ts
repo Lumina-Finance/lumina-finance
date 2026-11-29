@@ -7,6 +7,7 @@ import { getNameKey } from '@/api/shared/nameKey'
 import { useAuth } from '@/hooks/useAuth'
 import { MAX_IMPORT_MAPPINGS } from '@/pages/imports/constants'
 import { buildImportTagOptions } from '@/pages/imports/utils'
+import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 
 // Tags one search page holds, matching what the transaction modal's own tag search uses
 const TAG_SEARCH_PAGE_SIZE = 20
@@ -20,8 +21,10 @@ const TAG_SEARCH_PAGE_SIZE = 20
  * runs one search query at a time
  *
  * @param importedTags - One tag name per tag the file resolves to
+ * @param wording - The words of the page the flow runs on, used for the dropdown's action group.
+ *   Defaults to the import page's
  */
-export function useImportTagMatches(importedTags: string[]) {
+export function useImportTagMatches(importedTags: string[], wording: FlowWording = IMPORT_WORDING) {
   const { accessToken } = useAuth()
   const [tagSearch, setTagSearch] = useState('')
 
@@ -65,8 +68,8 @@ export function useImportTagMatches(importedTags: string[]) {
   const tagOptions = useMemo(() => {
     // Only the user's own tags are offered, since an import never files rows under a group's
     const searched: Tag[] = (searchPages?.pages.flat() ?? []).filter((tag) => tag.group_id === null)
-    return buildImportTagOptions([...matchedTagByKey.values(), ...searched], pickedTagLabels)
-  }, [matchedTagByKey, pickedTagLabels, searchPages])
+    return buildImportTagOptions([...matchedTagByKey.values(), ...searched], pickedTagLabels, wording)
+  }, [matchedTagByKey, pickedTagLabels, searchPages, wording])
 
   return {
     matchedTagByKey,

@@ -2,13 +2,22 @@ import type { SavedAccountImportSource } from '@/api/transaction-imports'
 import type { ImportDataSource } from '@/pages/imports/types'
 
 /**
- * The sources an account's own import page offers, in the order it lists them. Firefly III and Actual
- * Budget exports cover many accounts, so they stay on the general Imports page
+ * The sources the import page offers, in the order it lists them, from the Transactions page and from
+ * an account's page alike. Each reads a file of transactions the user already has
  */
-export const ACCOUNT_DATA_SOURCES: readonly ImportDataSource[] = ['generic', 'ofx', 'qif']
+export const IMPORT_DATA_SOURCES: readonly ImportDataSource[] = ['generic', 'ofx', 'qif']
 
-/** What the page opens on when nothing applies: no earlier import, or one from a source it doesn't offer */
+/**
+ * The sources the migrate page offers, in the order it lists them. Firefly III and Actual Budget
+ * exports cover many accounts, so neither can be written to a single account
+ */
+export const MIGRATE_DATA_SOURCES: readonly ImportDataSource[] = ['firefly', 'actual']
+
+/** What the import page opens on when nothing applies: no earlier import, or one from a source it doesn't offer */
 export const DEFAULT_DATA_SOURCE: ImportDataSource = 'generic'
+
+/** What the migrate page opens on */
+export const DEFAULT_MIGRATE_DATA_SOURCE: ImportDataSource = 'firefly'
 
 /**
  * Picks the source an account's import page opens on from the sources saved for the user's accounts

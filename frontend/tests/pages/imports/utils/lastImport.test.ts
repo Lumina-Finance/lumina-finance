@@ -58,6 +58,15 @@ describe('what undoing an import deletes', () => {
   ])('lists every count for %o', (overrides, sentence) => {
     expect(describeUndoDeletion(entry(overrides))).toBe(sentence)
   })
+
+  it('says migration for what a Firefly III migration added, and keeps import for a CSV file', () => {
+    expect(describeUndoDeletion(entry({ source: 'firefly', file_name: null }))).toBe(
+      'This deletes everything this migration added: 240 transactions.',
+    )
+    expect(describeUndoDeletion(entry({ source: 'generic', file_name: null }))).toBe(
+      'This deletes everything this import added: 240 transactions.',
+    )
+  })
 })
 
 describe('counting what an import wrote and what of it waits for review', () => {

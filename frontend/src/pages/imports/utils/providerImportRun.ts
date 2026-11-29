@@ -25,7 +25,7 @@ export type BudgetCountCheck = 'checking' | 'failed' | null
 const BUDGET_COUNT_CHECK_MESSAGES = {
   checking: 'Checking how many budgets you already have.',
   failed:
-    "Your budgets couldn't be loaded, so the selected budgets can't be checked. Please try again, or unselect them to import the rest.",
+    "Your budgets couldn't be loaded, so the selected budgets can't be checked. Please try again, or unselect them to migrate the rest.",
 } as const
 
 /**
@@ -65,13 +65,13 @@ export function getProviderBudgetSelectionError(
   const remaining = Math.max(0, MAX_BASE_BUDGETS - existing)
   if (selected.length > remaining) {
     return remaining === 0
-      ? `You can keep up to ${MAX_BASE_BUDGETS} budgets and already have ${existing}, so none can be imported. Please unselect them to import the rest.`
-      : `Please select at most ${remaining} budget${remaining === 1 ? '' : 's'} to import, since you can keep up to ${MAX_BASE_BUDGETS} and already have ${existing}.`
+      ? `You can keep up to ${MAX_BASE_BUDGETS} budgets and already have ${existing}, so none can be migrated. Please unselect them to migrate the rest.`
+      : `Please select at most ${remaining} budget${remaining === 1 ? '' : 's'} to migrate, since you can keep up to ${MAX_BASE_BUDGETS} and already have ${existing}.`
   }
 
   const overLimit = selected.find((budget) => budget.categoryCount > MAX_BUDGET_CATEGORIES)
   if (overLimit) {
-    return `${overLimit.name} tracks ${overLimit.categoryCount} categories, and a budget can track up to ${MAX_BUDGET_CATEGORIES}. Please unselect it to import the rest.`
+    return `${overLimit.name} tracks ${overLimit.categoryCount} categories, and a budget can track up to ${MAX_BUDGET_CATEGORIES}. Please unselect it to migrate the rest.`
   }
   return buildError
 }
@@ -87,12 +87,12 @@ export function getProviderBudgetSelectionError(
  */
 export function formatProviderImportSummary(result: JournalImportRunResponse, skippedCount: number) {
   const parts = [
-    `${result.rows_imported} row${result.rows_imported === 1 ? '' : 's'} imported`,
+    `${result.rows_imported} row${result.rows_imported === 1 ? '' : 's'} migrated`,
     `${result.transactions_created} transaction${result.transactions_created === 1 ? '' : 's'} created`,
     `${skippedCount} skipped`,
   ]
   if (result.budgets_created > 0) {
-    parts.push(`${result.budgets_created} budget${result.budgets_created === 1 ? '' : 's'} imported`)
+    parts.push(`${result.budgets_created} budget${result.budgets_created === 1 ? '' : 's'} migrated`)
   }
   if (result.accounts_archived > 0) {
     parts.push(`${result.accounts_archived} account${result.accounts_archived === 1 ? '' : 's'} archived`)

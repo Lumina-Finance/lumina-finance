@@ -3,6 +3,7 @@ import { STEP_DOT_WAVE_MS } from '@/pages/imports/components/ProgressOverlay'
 import { getRowsOutsideDateRangeExplanation } from '@/pages/imports/constants'
 import type { ImportOverlayPhase } from '@/pages/imports/types'
 import { getImportCommitFailure } from '@/pages/imports/utils/commitFailure'
+import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 import { LOADING_ANIMATION_MIN_MS } from '@/utils/timing'
 
 /**
@@ -28,7 +29,7 @@ export interface ImportRunStageState {
 export const IMPORT_RUN_STAGE_ORDER: ImportRunStage[] = ['uploading', 'saving']
 
 /** What the overlay calls the save, which is the same for every import */
-export const IMPORT_RUN_SAVING_LABEL = 'Saving the import'
+export const getImportRunSavingLabel = ({ noun }: FlowWording) => `Saving the ${noun}`
 
 const IMPORT_RUN_OVERLAY_MIN_MS = LOADING_ANIMATION_MIN_MS
 
@@ -58,10 +59,12 @@ const IMPORT_RUN_NOTHING_SAVED_NOTE = 'Nothing was added to your ledger.'
 // settles it either way without writing anything twice, since the screen keeps the upload, so the
 // copy leads with that and leaves what is unknown to the note for someone about to leave
 const IMPORT_RUN_INTERRUPTED_TITLE = 'Save interrupted'
-const IMPORT_RUN_INTERRUPTED_MESSAGE = 'The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.'
+const getInterruptedMessage = ({ noun }: FlowWording) =>
+  `The ${noun} was interrupted. Try again to finish saving your ${noun}. Nothing will be added twice as long as you stay on the ${noun} page.`
 // The one condition the promise rests on, set in bold so it isn't read past
-const IMPORT_RUN_INTERRUPTED_EMPHASIS = 'stay on the import page'
-const IMPORT_RUN_INTERRUPTED_NOTE = 'Leaving the import page? Check your transactions before importing again.'
+const getInterruptedEmphasis = ({ noun }: FlowWording) => `stay on the ${noun} page`
+const getInterruptedNote = ({ noun, gerund }: FlowWording) =>
+  `Leaving the ${noun} page? Check your transactions before ${gerund} again.`
 const IMPORT_RUN_INTERRUPTED_FOOTER = 'Save interrupted. Please try again.'
 
 // Why an import stopped before sending anything when the server gave no answer about the upload
@@ -69,7 +72,10 @@ const IMPORT_RUN_INTERRUPTED_FOOTER = 'Save interrupted. Please try again.'
 const IMPORT_RUN_UNSETTLED_REASON = 'The interrupted save could not be checked'
 
 /** Said in place of the summary when an import was not sent because the interrupted save had landed */
-export const IMPORT_SAVED_EARLIER_MESSAGE = 'Your earlier import was saved, so this one wasn\'t imported.'
+export const getSavedEarlierMessage = ({ noun, past }: FlowWording) =>
+  `Your earlier ${noun} was saved, so this one wasn't ${past}.`
+
+export const IMPORT_SAVED_EARLIER_MESSAGE = getSavedEarlierMessage(IMPORT_WORDING)
 
 /** What one completed import wrote, with the rows it left out, captured when it started */
 export interface CompletedImport<TResult, TSkipped> {
@@ -134,6 +140,9 @@ interface ImportRunDependencies<TResult, TSkipped> {
   discardStagedRun: (runId: string) => void
   settleStagedRun: (runId: string) => Promise<StagedRunSettlement>
   wait: (milliseconds: number) => Promise<void>
+
+  /** The words of the page the import runs on, used for its failures. Defaults to the import page's */
+  wording?: FlowWording
 }
 
 /** How one attempt reaches the server: by uploading the whole import, or by saving a kept upload */
@@ -168,6 +177,7 @@ export function createImportRunController<TResult, TSkipped>({
   discardStagedRun,
   settleStagedRun,
   wait,
+  wording = IMPORT_WORDING,
 }: ImportRunDependencies<TResult, TSkipped>) {
   let state: ImportRunState<TResult, TSkipped> = IMPORT_RUN_IDLE
 
@@ -301,7 +311,7 @@ export function createImportRunController<TResult, TSkipped>({
       if (!controller.signal.aborted) await minimumOverlay
       if (attemptId !== currentAttemptId) return
 
-      const failure = getImportCommitFailure(error, controller.signal.aborted)
+      const failure = getImportCommitFailure(error, controller.signal.aborted, wording)
       if (failure.discardableRunId) discardStagedRun(failure.discardableRunId)
       stagedAnswers = failure.retryableRunId ? runAnswers : null
       stagedSkippedRows = failure.retryableRunId ? runSkippedRows : []
@@ -442,14 +452,17 @@ export interface ImportRunFailureCopy {
  * Says what a failed import left behind: nothing, or a save that was interrupted and may already
  * have landed, which saving again from this screen settles without writing anything twice
  */
-export function describeImportRunFailure({ message, interrupted, isServerReason }: Pick<ImportRunFailure, 'message' | 'interrupted' | 'isServerReason'>): ImportRunFailureCopy {
+export function describeImportRunFailure(
+  { message, interrupted, isServerReason }: Pick<ImportRunFailure, 'message' | 'interrupted' | 'isServerReason'>,
+  wording: FlowWording = IMPORT_WORDING,
+): ImportRunFailureCopy {
   if (interrupted) {
     return {
       overlayTitle: IMPORT_RUN_INTERRUPTED_TITLE,
-      overlayMessage: IMPORT_RUN_INTERRUPTED_MESSAGE,
+      overlayMessage: getInterruptedMessage(wording),
       overlayReason: null,
-      overlayEmphasis: IMPORT_RUN_INTERRUPTED_EMPHASIS,
-      overlayNote: IMPORT_RUN_INTERRUPTED_NOTE,
+      overlayEmphasis: getInterruptedEmphasis(wording),
+      overlayNote: getInterruptedNote(wording),
       footerMessage: IMPORT_RUN_INTERRUPTED_FOOTER,
       footerLang: null,
     }
@@ -489,9 +502,13 @@ export function describeImportRunFailure({ message, interrupted, isServerReason 
 export function getSkippedRowsDisplay<TResult, TSkipped>({
   liveForecastRows,
   completedImport,
+  wording = IMPORT_WORDING,
 }: {
   liveForecastRows: TSkipped[]
   completedImport: CompletedImport<TResult, TSkipped> | null
+
+  /** The words of the page the import runs on. Defaults to the import page's */
+  wording?: FlowWording
 }) {
   const rows = completedImport?.skippedRowsAtCommit ?? liveForecastRows
   const totalCount = rows.length
@@ -500,8 +517,8 @@ export function getSkippedRowsDisplay<TResult, TSkipped>({
     rows,
     totalCount,
     title: completedImport
-      ? `${totalCount} row${plural} ${totalCount === 1 ? 'was' : 'were'} not imported`
-      : `${totalCount} row${plural} will not be imported`,
+      ? `${totalCount} row${plural} ${totalCount === 1 ? 'was' : 'were'} not ${wording.past}`
+      : `${totalCount} row${plural} will not be ${wording.past}`,
   }
 }
 

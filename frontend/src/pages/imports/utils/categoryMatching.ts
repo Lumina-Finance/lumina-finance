@@ -27,6 +27,7 @@ import type {
 import { DEBT_PAYMENT_CATEGORY_NAME } from '@/utils/transfers'
 import { DEFAULT_IMPORT_AMOUNT_FORMAT, type ImportAmountFormat } from './amountFormats'
 import { includeEveryImportRow } from './common'
+import { IMPORT_WORDING, type FlowWording } from './flowWording'
 import { getImportRowCategorySource, resolveImportAmount } from './columnMapping'
 
 // The seeded category each source standing for rows with no category is matched to, since such rows
@@ -382,16 +383,18 @@ export function getCsvCategoryRenames({
  * or nothing while it keeps its own
  *
  * @param label - The source as the row names it
+ * @param wording - The words of the page the import runs on. Defaults to the import page's
  */
 export function getImportCategoryRenameField(
   label: string,
   rename: ImportCategoryRename | undefined,
   onChange: (name: string) => void,
+  wording: FlowWording = IMPORT_WORDING,
 ) {
   if (rename === undefined) return undefined
   return {
     label: getImportCategoryRenameLabel(label),
-    help: getImportCategoryRenameHelp(rename),
+    help: getImportCategoryRenameHelp(rename, wording),
     value: rename.name,
     isProposed: rename.isProposed,
     onChange,

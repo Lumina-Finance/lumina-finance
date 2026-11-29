@@ -9,6 +9,7 @@ import {
   MAX_IMPORT_MAPPINGS,
   SKIP_TAG_VALUE,
 } from '@/pages/imports/constants'
+import { getActionGroupLabel, IMPORT_WORDING, type FlowWording } from './flowWording'
 import { buildImportNameMappings, getImportNameAnswer, getImportNameRowState } from './nameMatching'
 
 /**
@@ -21,13 +22,18 @@ import { buildImportNameMappings, getImportNameAnswer, getImportNameRowState } f
  * @param pickedLabelsById - What tags already picked are called, so one chosen through the search
  *   stays offerable once the search that found it is cleared
  */
-export function buildImportTagOptions(tags: Tag[], pickedLabelsById: Record<string, string> = {}): DropdownOption[] {
+export function buildImportTagOptions(
+  tags: Tag[],
+  pickedLabelsById: Record<string, string> = {},
+  wording: FlowWording = IMPORT_WORDING,
+): DropdownOption[] {
   const labelsById = new Map(Object.entries(pickedLabelsById))
   for (const tag of tags) labelsById.set(tag.id, tag.name)
+  const actionGroup = getActionGroupLabel(wording)
 
   return [
-    { value: CREATE_TAG_VALUE, label: 'Create new tag', group: 'Import action' },
-    { value: SKIP_TAG_VALUE, label: 'Skip', group: 'Import action' },
+    { value: CREATE_TAG_VALUE, label: 'Create new tag', group: actionGroup },
+    { value: SKIP_TAG_VALUE, label: 'Skip', group: actionGroup },
     ...[...labelsById.entries()]
       .sort(([, first], [, second]) => first.localeCompare(second))
       .map(([id, label]) => ({
@@ -91,15 +97,20 @@ export function getJournalImportedTags(rowTagNames: Iterable<string[]>) {
  *
  * @param answers - What the tag step holds, absent where the file has no tags to answer
  * @param addError - Records a reason the import cannot be sent
+ * @param wording - The words of the page the import runs on, used for the reasons
  */
-export function buildImportTagPayload(answers: ImportTagAnswers | undefined, addError: (message: string) => void) {
+export function buildImportTagPayload(
+  answers: ImportTagAnswers | undefined,
+  addError: (message: string) => void,
+  wording: FlowWording = IMPORT_WORDING,
+) {
   if (!answers) return []
 
   if (answers.importedTags.length > MAX_IMPORT_MAPPINGS) {
-    addError(getTooManyMappingsError('tag', answers.importedTags.length))
+    addError(getTooManyMappingsError('tag', answers.importedTags.length, wording))
   }
 
-  const built = buildImportTagMappings(answers)
+  const built = buildImportTagMappings(answers, wording)
   for (const message of built.errors) addError(message)
   return built.mappings
 }
@@ -111,13 +122,12 @@ export function buildImportTagPayload(answers: ImportTagAnswers | undefined, add
  * @param matchedTagByKey - The tags the file's values already match
  * @param tagMappings - What the user chose for each value, blank where they left it alone
  * @param tagCreateNames - The name the user wrote for a value being created
+ * @param wording - The words of the page the import runs on, used for the errors
  */
-export function buildImportTagMappings({
-  importedTags,
-  matchedTagByKey,
-  tagMappings,
-  tagCreateNames,
-}: ImportTagAnswers) {
+export function buildImportTagMappings(
+  { importedTags, matchedTagByKey, tagMappings, tagCreateNames }: ImportTagAnswers,
+  wording: FlowWording = IMPORT_WORDING,
+) {
   return buildImportNameMappings<Tag, TransactionImportTagMapping>({
     values: importedTags,
     matchedByKey: matchedTagByKey,
@@ -131,6 +141,7 @@ export function buildImportTagMappings({
     // A tag is written under the capitals it is given, so Travel typed for TRAVEL is a correction
     keepsCapitalCorrections: true,
     maxNameLength: IMPORT_TAG_NAME_MAX_LENGTH,
+    wording,
   })
 }
 

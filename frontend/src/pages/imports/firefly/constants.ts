@@ -48,7 +48,7 @@ export const FIREFLY_TAG_TOO_LONG_REASON = 'Tag name is too long'
  * Why a budget no transaction references is never imported, since its tracked
  * categories can only be inferred from the transactions that carry it
  */
-export const FIREFLY_BUDGET_NO_TRANSACTIONS_REASON = 'No imported transactions reference this budget'
+export const FIREFLY_BUDGET_NO_TRANSACTIONS_REASON = 'No migrated transactions reference this budget'
 
 /**
  * Why a budget whose transactions all lost their categories is never imported
@@ -124,14 +124,14 @@ export function getFireflyBudgetAmountReason(amount: string, currencyCode: strin
  * user's own and can track only their own categories and the built-in ones
  */
 export function getFireflyBudgetGroupCategoryReason(categoryName: string) {
-  return `Its category ${categoryName} is matched to a group category, and an imported budget can only track your own or built-in categories`
+  return `Its category ${categoryName} is matched to a group category, and a migrated budget can only track your own or built-in categories`
 }
 
 /**
  * Why a budget past one of the budget import's limits is never imported
  */
 export function getFireflyBudgetOverLimitReason(what: string, count: number, maxCount: number) {
-  return `Its ${what} is ${count.toLocaleString()}, and the importer takes up to ${maxCount.toLocaleString()}`
+  return `Its ${what} is ${count.toLocaleString()}, and the migrator takes up to ${maxCount.toLocaleString()}`
 }
 
 /**
@@ -227,7 +227,7 @@ export const FIREFLY_TRANSFER_ENDPOINT_UNTRACKED_REASON = 'Transfer endpoint is 
 
 export function getFireflyUnsupportedTypeReason(type: string) {
   return (
-    `Journal type "${type}" is not supported, the importer handles` +
+    `Journal type "${type}" is not supported, the migrator handles` +
     ' withdrawals, deposits, transfers, opening balances, and reconciliations'
   )
 }

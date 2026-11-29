@@ -103,12 +103,12 @@ export function getOfxFixedAccountCurrencyError(
   accountName: string,
   accountCurrency: string,
 ) {
-  return `This statement is in ${statementCurrency}, but ${accountName} is in ${accountCurrency}. Import it into an account in ${statementCurrency} from the Imports page in Settings.`
+  return `This statement is in ${statementCurrency}, but ${accountName} is in ${accountCurrency}. Import it into an account in ${statementCurrency} with the Import button on the Transactions page.`
 }
 
 /** Says why a file is refused on an account's own import page, which takes one statement */
 export function getOfxMultipleStatementsReason(statementCount: number) {
-  return `This file holds ${statementCount} statements. Import it from the Imports page in Settings, where each statement can go to its own account.`
+  return `This file holds ${statementCount} statements. Import it with the Import button on the Transactions page, where each statement can go to its own account.`
 }
 
 /** Says what the files hold that the import leaves out */

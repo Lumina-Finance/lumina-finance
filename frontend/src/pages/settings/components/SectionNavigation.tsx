@@ -20,7 +20,7 @@ type SettingsMobileSectionMenuProps = {
   menuRef: RefObject<HTMLDivElement | null>
   onMenuToggle: () => void
   onSectionSelect: (id: SettingsSectionId) => void
-  onImportSelect: () => void
+  onMigrateSelect: () => void
   exporting: boolean
   onExportSelect: () => void
 }
@@ -29,7 +29,7 @@ type SettingsDesktopSectionSidebarProps = {
   sections: SettingsSection[]
   activeSection: SettingsSectionId
   onSectionSelect: (id: SettingsSectionId) => void
-  onImportSelect: () => void
+  onMigrateSelect: () => void
   exporting: boolean
   onExportSelect: () => void
 }
@@ -66,7 +66,7 @@ export function SettingsMobileSectionMenu({
   menuRef,
   onMenuToggle,
   onSectionSelect,
-  onImportSelect,
+  onMigrateSelect,
   exporting,
   onExportSelect,
 }: SettingsMobileSectionMenuProps) {
@@ -132,9 +132,9 @@ export function SettingsMobileSectionMenu({
                       onSelect={onSectionSelect}
                     />
                   ))}
-                  <button type="button" onClick={onImportSelect} className="app-nav-link">
+                  <button type="button" onClick={onMigrateSelect} className="app-nav-link">
                     <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                    Import
+                    Migrate
                   </button>
                   <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
                 </nav>
@@ -154,7 +154,7 @@ export function SettingsDesktopSectionSidebar({
   sections,
   activeSection,
   onSectionSelect,
-  onImportSelect,
+  onMigrateSelect,
   exporting,
   onExportSelect,
 }: SettingsDesktopSectionSidebarProps) {
@@ -171,9 +171,9 @@ export function SettingsDesktopSectionSidebar({
         ))}
       </nav>
       <div className="sticky bottom-6 row-start-3 space-y-0.5">
-        <button type="button" onClick={onImportSelect} className="app-nav-link">
+        <button type="button" onClick={onMigrateSelect} className="app-nav-link">
           <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-          Import
+          Migrate
         </button>
         <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
       </div>

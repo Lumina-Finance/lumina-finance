@@ -6,6 +6,7 @@ import {
 import { ImportInfoCard } from '@/pages/imports/components'
 import { ImportCategoryMatchingLayout } from '@/pages/imports/sections'
 import { getCategorySourceLabel, getImportCategoryRenameField } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import type { FireflyImportWorkflow } from '@/pages/imports/firefly/hooks'
 
 type FireflyCategoryMatchingStepProps = Pick<
@@ -53,18 +54,19 @@ export function FireflyCategoryMatchingStep({
       index="03"
       description="Exported category names matched an existing category where possible. The rest are queued as new categories."
       sourceLabel="Category from export"
-      empty={transactionsFile
-        ? {
-            title: 'No categories to match',
-            description: 'No imported row keeps a category of its own. Transfers are filed under Transfer and balance rows under Balance Adjustment.',
-          }
-        : { title: 'No imported categories detected', description: 'Upload the transactions CSV first.' }}
+      empty={
+        transactionsFile
+          ? {
+              title: 'No categories to match',
+              description:
+                'No migrated row keeps a category of its own. Transfers are filed under Transfer and balance rows under Balance Adjustment.',
+            }
+          : { title: 'No migrated categories detected', description: 'Upload the transactions CSV first.' }
+      }
       rows={importedCategories.map((source) => {
         const value = resolvedCategoryMappings[source] ?? ''
         const existingMatch = Boolean(value) && value !== CREATE_CATEGORY_VALUE
-        const detailKind = existingMatch
-          ? categoryById.get(value)?.kind ?? ''
-          : resolvedCategoryKinds[source] ?? ''
+        const detailKind = existingMatch ? (categoryById.get(value)?.kind ?? '') : (resolvedCategoryKinds[source] ?? '')
 
         return {
           id: source,
@@ -79,6 +81,7 @@ export function FireflyCategoryMatchingStep({
             source,
             categoryRenames[source],
             (name) => setCategoryCreateNames((current) => ({ ...current, [source]: name })),
+            MIGRATE_WORDING,
           ),
         }
       })}
@@ -92,7 +95,11 @@ export function FireflyCategoryMatchingStep({
           whatever its Firefly III type, and only a row paying or paid by someone keeps its category */}
       {transactionsFile && (
         <ImportInfoCard title={TRANSFERS_AND_DEBT_PAYMENTS_TITLE}>
-          {TRANSFERS_EXPLANATION} Anything in Firefly III between two accounts you're importing, like your asset accounts, loans, debts and mortgages, is imported as a transfer, whatever its type in Firefly III. So a payment recorded as a withdrawal into a loan, debt or mortgage is a transfer too, and its category isn't imported. A payment recorded as a withdrawal to an expense account is imported as spending in its category, which you can match to Debt Payment below.
+          {TRANSFERS_EXPLANATION} Anything in Firefly III between two accounts you're migrating, like your asset
+          accounts, loans, debts and mortgages, is migrated as a transfer, whatever its type in Firefly III. So a
+          payment recorded as a withdrawal into a loan, debt or mortgage is a transfer too, and its category isn't
+          migrated. A payment recorded as a withdrawal to an expense account is migrated as spending in its category,
+          which you can match to Debt Payment below.
         </ImportInfoCard>
       )}
     </ImportCategoryMatchingLayout>

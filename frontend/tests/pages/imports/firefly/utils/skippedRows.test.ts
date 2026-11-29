@@ -26,6 +26,7 @@ import {
   type FireflyRowResolutionOptions,
 } from '@/pages/imports/firefly/utils'
 import { FIREFLY_GENERIC_SKIP_REASON, FIREFLY_MISSING_REQUIRED_VALUES_REASON } from '@/pages/imports/firefly/constants'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { createNameKeyedAccountSources } from './fixtures'
 
 const EXPECTED_DEBT_PAYMENT_NOTE =
@@ -235,11 +236,12 @@ describe('getSkippedRowsDisplay after a Firefly III commit', () => {
           savedEarlier: false,
           answers: {},
         },
+        wording: MIGRATE_WORDING,
       }),
     ).toEqual({
       rows: [predictionAtCommit.skippedRows[0]],
       totalCount: 1,
-      title: '1 row was not imported',
+      title: '1 row was not migrated',
     })
   })
 })
@@ -300,7 +302,7 @@ describe('forecastFireflyImport', () => {
     const { skippedRows: skipped } = forecastFireflyImport([createFireflyRow({ notes })], createOptions())
 
     expect(skipped).toHaveLength(1)
-    expect(skipped[0].reason).toBe(getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1))
+    expect(skipped[0].reason).toBe(getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1, MIGRATE_WORDING))
   })
 
   it('keeps a row sitting exactly on both limits', () => {
@@ -328,7 +330,7 @@ describe('forecastFireflyImport', () => {
         rowNumber: 2,
         cells: row,
         reason:
-          'Journal type "Liability credit" is not supported, the importer handles withdrawals, deposits, transfers, opening balances, and reconciliations',
+          'Journal type "Liability credit" is not supported, the migrator handles withdrawals, deposits, transfers, opening balances, and reconciliations',
       },
     ])
   })
@@ -481,7 +483,7 @@ describe('forecastFireflyImport', () => {
     })
 
     expect(forecastFireflyImport([row], options).skippedRows.map((skipped) => skipped.reason)).toEqual([
-      'Journal type "Liability credit" is not supported, the importer handles withdrawals, deposits, transfers, opening balances, and reconciliations',
+      'Journal type "Liability credit" is not supported, the migrator handles withdrawals, deposits, transfers, opening balances, and reconciliations',
     ])
     expect(isFireflyRowUploadable(row, new Map())).toBe(false)
   })
@@ -775,7 +777,7 @@ describe('forecastFireflyImport', () => {
     )
 
     expect(forecast.skippedRows.map((row) => row.reason)).toEqual([
-      'Journal type "Liability credit" is not supported, the importer handles withdrawals, deposits, transfers, opening balances, and reconciliations',
+      'Journal type "Liability credit" is not supported, the migrator handles withdrawals, deposits, transfers, opening balances, and reconciliations',
     ])
     expect(getForecastRowWarnings(forecast)).toEqual([])
   })
@@ -864,7 +866,7 @@ describe('Firefly rows past what the import endpoint takes', () => {
 
   // These rows may be left out for other reasons as well, which the length check is not about
   const pastLimit = (rows: FireflySkippedRowDetail[]) =>
-    rows.filter((row) => row.reason.includes('and the importer takes up to'))
+    rows.filter((row) => row.reason.includes('and the migrator takes up to'))
 
   it.each(cases)(
     'drops a row whose %s is past its limit and uploads one at the limit',
@@ -878,7 +880,7 @@ describe('Firefly rows past what the import endpoint takes', () => {
       expect(pastLimit(skipped)).toEqual([
         expect.objectContaining({
           journalId: overLimitRow.journal_id,
-          reason: `The ${field} is ${(maxLength + 1).toLocaleString()} characters, and the importer takes up to ${maxLength.toLocaleString()}.`,
+          reason: `The ${field} is ${(maxLength + 1).toLocaleString()} characters, and the migrator takes up to ${maxLength.toLocaleString()}.`,
         }),
       ])
     },

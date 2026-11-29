@@ -20,26 +20,26 @@ describe('the import budgets step refusals', () => {
 
   it('refuses a selection past the budgets the person may still add, with how many that is', () => {
     expect(getProviderBudgetSelectionError(selectBudgets(101), 0, false, null)).toBe(
-      'Please select at most 100 budgets to import, since you can keep up to 100 and already have 0.',
+      'Please select at most 100 budgets to migrate, since you can keep up to 100 and already have 0.',
     )
     expect(getProviderBudgetSelectionError(selectBudgets(2), 99, false, null)).toBe(
-      'Please select at most 1 budget to import, since you can keep up to 100 and already have 99.',
+      'Please select at most 1 budget to migrate, since you can keep up to 100 and already have 99.',
     )
   })
 
   it('refuses any selection from someone who already has 100 or more budgets', () => {
     expect(getProviderBudgetSelectionError(selectBudgets(1), 100, false, null)).toBe(
-      'You can keep up to 100 budgets and already have 100, so none can be imported. Please unselect them to import the rest.',
+      'You can keep up to 100 budgets and already have 100, so none can be migrated. Please unselect them to migrate the rest.',
     )
     expect(getProviderBudgetSelectionError(selectBudgets(1), 105, false, null)).toBe(
-      'You can keep up to 100 budgets and already have 105, so none can be imported. Please unselect them to import the rest.',
+      'You can keep up to 100 budgets and already have 105, so none can be migrated. Please unselect them to migrate the rest.',
     )
   })
 
   it('refuses a selected budget tracking more than 100 categories, naming it', () => {
     expect(getProviderBudgetSelectionError([{ name: 'Everything', categoryCount: 100 }], 0, false, null)).toBeNull()
     expect(getProviderBudgetSelectionError([{ name: 'Everything', categoryCount: 101 }], 0, false, null)).toBe(
-      'Everything tracks 101 categories, and a budget can track up to 100. Please unselect it to import the rest.',
+      'Everything tracks 101 categories, and a budget can track up to 100. Please unselect it to migrate the rest.',
     )
   })
 
@@ -54,7 +54,7 @@ describe('the import budgets step refusals', () => {
       'Checking how many budgets you already have.',
     )
     expect(getProviderBudgetSelectionError(selectBudgets(1), null, true, null)).toBe(
-      "Your budgets couldn't be loaded, so the selected budgets can't be checked. Please try again, or unselect them to import the rest.",
+      "Your budgets couldn't be loaded, so the selected budgets can't be checked. Please try again, or unselect them to migrate the rest.",
     )
   })
 

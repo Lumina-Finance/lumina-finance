@@ -52,15 +52,15 @@ export function FireflyAccountMappingStep({
       notice={
         <ImportNotice title="How currencies are read">
           Amounts are written in each mapped account&apos;s currency. Rows without an amount in that currency are
-          skipped and reported after the import.
+          skipped and reported after the migration.
         </ImportNotice>
       }
       emptyState={
         transactionsFile
           ? {
-              title: 'No accounts to import into',
+              title: 'No accounts to migrate into',
               description:
-                'No row in this export can be imported into an asset or liability account. The preview lists why each row is skipped.',
+                'No row in this export can be migrated into an asset or liability account. The preview lists why each row is skipped.',
             }
           : { title: 'No account names detected', description: 'Upload the transactions CSV first.' }
       }

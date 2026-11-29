@@ -24,11 +24,11 @@ const FIREFLY_EXPORT_DOCS_URL = 'https://docs.firefly-iii.org/tutorials/firefly-
 
 // Each optional slot's hint says what skipping it costs
 const FILE_SLOTS: Array<{ kind: FireflyFileKind; label: string; hint: string; required: boolean }> = [
-  { kind: 'transactions', label: 'Transactions CSV', hint: 'The journal rows to import.', required: true },
+  { kind: 'transactions', label: 'Transactions CSV', hint: 'The journal rows to migrate.', required: true },
   {
     kind: 'budgets',
     label: 'Budgets CSV',
-    hint: 'Without it, create budgets by hand after the import.',
+    hint: 'Without it, create budgets by hand after the migration.',
     required: false,
   },
   {

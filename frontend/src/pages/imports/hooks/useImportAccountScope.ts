@@ -9,7 +9,7 @@ import { getImportAccountScopeState, type ImportAccountScopeState } from '@/page
  * The account an import was started from, and what the page should do about it
  */
 export interface ImportAccountScope {
-  /** The account the address points at, null on an ordinary import started from Settings */
+  /** The account the address points at, null on an ordinary import and on the migrate page */
   accountId: string | null
 
   /** The account itself, only once it is settled that an import may be written to it */
@@ -31,17 +31,14 @@ export interface ImportAccountScope {
  * import whose rows rest on creating an account. The commit refuses to write rows to an archived
  * account anyway, which is where a change made elsewhere belongs. Pointing the address at a
  * different account asks again
+ *
+ * @param isIgnored - Whether the page reads no account from the address, as the migrate page doesn't,
+ *   since a migration is never written to one account
  */
-export function useImportAccountScope(): ImportAccountScope {
+export function useImportAccountScope(isIgnored = false): ImportAccountScope {
   const [searchParams] = useSearchParams()
-  const accountId = searchParams.get(IMPORT_ACCOUNT_PARAM)
-  const {
-    data: accounts = [],
-    isError,
-    isFetching,
-    dataUpdatedAt,
-    refetch,
-  } = useAccounts()
+  const accountId = isIgnored ? null : searchParams.get(IMPORT_ACCOUNT_PARAM)
+  const { data: accounts = [], isError, isFetching, dataUpdatedAt, refetch } = useAccounts()
 
   const account = useMemo(
     () => (accountId ? accounts.find((candidate) => candidate.id === accountId) : undefined),
@@ -76,7 +73,7 @@ export function useImportAccountScope(): ImportAccountScope {
     accountId,
     // Held back until the state settles, so nothing downstream can file rows into an account that
     // is archived, read-only or still being judged
-    account: state === 'ready' ? settledAccount ?? account ?? null : null,
+    account: state === 'ready' ? (settledAccount ?? account ?? null) : null,
     state,
     refetchAccounts: refetch,
   }

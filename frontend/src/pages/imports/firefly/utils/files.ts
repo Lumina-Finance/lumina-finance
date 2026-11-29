@@ -1,5 +1,6 @@
 import type { ImportFileDraft } from '@/pages/imports/types'
 import { readCsvFile } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import {
   FIREFLY_ACCOUNTS_REQUIRED_HEADERS,
   FIREFLY_BUDGETS_REQUIRED_HEADERS,
@@ -43,13 +44,17 @@ export async function readFireflyCsvFile(
     requireDataRows: kind === 'transactions',
     unescapeCell: unescapeFireflyCell,
     readRecords: readFireflyCsvRecords,
+    wording: MIGRATE_WORDING,
   })
   if (draft.error) return draft
 
   const headers = new Set(draft.headers)
   const missing = REQUIRED_HEADERS_BY_KIND[kind].filter((header) => !headers.has(header))
   if (missing.length > 0) {
-    return { ...draft, error: `This is not a Firefly III ${kind} export. It is missing the columns: ${formatValueList(missing)}.` }
+    return {
+      ...draft,
+      error: `This is not a Firefly III ${kind} export. It is missing the columns: ${formatValueList(missing)}.`,
+    }
   }
 
   if (kind === 'accounts') {

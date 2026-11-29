@@ -6,6 +6,7 @@ import {
 import { ImportInfoCard, ImportSegmentedToggle } from '@/pages/imports/components'
 import { ImportCategoryMatchingLayout, type ImportCategoryMatchRow } from '@/pages/imports/sections'
 import { getImportCategoryRenameField } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import type { Category } from '@/api/categories'
 import type { ActualImportWorkflow } from '@/pages/imports/actual/hooks'
 import { ACTUAL_CREDIT_PAYMENT_CATEGORY_SOURCE, getActualPaymentsHelp } from '@/pages/imports/actual/constants'
@@ -41,7 +42,8 @@ function getPaymentModeOptions(source: ActualCategorySource): Array<{ value: Act
   ]
 }
 
-const CREDIT_PAYMENTS_HELP = "Transfers without a category in Actual from your other accounts into a credit card, line of credit or HELOC, going by the account types under Account mapping. They're imported under Credit Card Payment on both accounts, so they don't count as spending, since the purchases already counted when you made them."
+const CREDIT_PAYMENTS_HELP =
+  "Transfers without a category in Actual from your other accounts into a credit card, line of credit or HELOC, going by the account types under Account mapping. They're migrated under Credit Card Payment on both accounts, so they don't count as spending, since the purchases already counted when you made them."
 
 /**
  * Category matching step of the Actual Budget import flow, showing every category the imported rows
@@ -72,16 +74,19 @@ export function ActualCategoryMatchingStep({
   refetchCategories,
 }: ActualCategoryMatchingStepProps) {
   const isImportFinished = Boolean(importResult)
-  const hasCategorisedTransfers = visibleCategorySources.some((source) => source.role === 'transfer' && source.categoryId)
+  const hasCategorisedTransfers = visibleCategorySources.some(
+    (source) => source.role === 'transfer' && source.categoryId,
+  )
   const categoryByActualId = new Map(budget?.categories.map((category) => [category.id, category]))
   const visibleIds = new Set(visibleCategorySources.map((source) => source.id))
   const transferOptions = getActualTransferCategoryOptions(categoryMatchOptions, categoryById)
 
   // Payments filed in their category take one of its own kind, so the row can never quietly turn them
   // back into transfers while its toggle says otherwise
-  const kindOptions = (kind: Category['kind']) => categoryMatchOptions.filter((option) => (
-    option.value === CREATE_CATEGORY_VALUE || categoryById.get(option.value)?.kind === kind
-  ))
+  const kindOptions = (kind: Category['kind']) =>
+    categoryMatchOptions.filter(
+      (option) => option.value === CREATE_CATEGORY_VALUE || categoryById.get(option.value)?.kind === kind,
+    )
 
   const rows: ImportCategoryMatchRow[] = visibleCategorySources.map((source) => {
     const isTransfer = source.role === 'transfer'
@@ -111,19 +116,17 @@ export function ActualCategoryMatchingStep({
       // The category's own row already shows whether its answer was filled in or is new
       autoFilled: autoFilledCategories.has(mappingId) && !sharesVisibleRow,
       hideCreateBadge: sharesVisibleRow,
-      detailKind: existingMatch ? categoryById.get(value)?.kind ?? '' : resolvedCategoryKinds[mappingId] ?? '',
+      detailKind: existingMatch ? (categoryById.get(value)?.kind ?? '') : (resolvedCategoryKinds[mappingId] ?? ''),
       detailDisabled: existingMatch || isTransfer,
-      detailNode: paymentMode
-        ? (
-            <ImportSegmentedToggle
-              options={getPaymentModeOptions(source)}
-              value={paymentMode}
-              label={`Import ${source.label} as`}
-              onChange={(mode) => setPaymentMode(source.id, mode)}
-              disabled={categoriesLoading || isImportFinished}
-            />
-          )
-        : undefined,
+      detailNode: paymentMode ? (
+        <ImportSegmentedToggle
+          options={getPaymentModeOptions(source)}
+          value={paymentMode}
+          label={`Migrate ${source.label} as`}
+          onChange={(mode) => setPaymentMode(source.id, mode)}
+          disabled={categoriesLoading || isImportFinished}
+        />
+      ) : undefined,
       onDetailKindChange: (kind) => setCategoryCreateKinds((current) => ({ ...current, [mappingId]: kind })),
       value,
       onChange: (nextValue) => setCategoryMappings((current) => ({ ...current, [mappingId]: nextValue })),
@@ -131,8 +134,13 @@ export function ActualCategoryMatchingStep({
         source.label,
         rename,
         (name) => setCategoryCreateNames((current) => ({ ...current, [mappingId]: name })),
+        MIGRATE_WORDING,
       ),
-      options: !isTransfer ? undefined : paymentMode === 'category' ? kindOptions(source.isIncome ? 'income' : 'expense') : transferOptions,
+      options: !isTransfer
+        ? undefined
+        : paymentMode === 'category'
+          ? kindOptions(source.isIncome ? 'income' : 'expense')
+          : transferOptions,
     }
   })
 
@@ -141,9 +149,11 @@ export function ActualCategoryMatchingStep({
       index="03"
       description="Actual categories matched an existing category where possible. The rest are queued as new categories."
       sourceLabel="Category from Actual"
-      empty={budget
-        ? { title: 'No categories to match', description: 'No imported row or budget uses a category of its own.' }
-        : { title: 'No imported categories detected', description: 'Upload the budget export first.' }}
+      empty={
+        budget
+          ? { title: 'No categories to match', description: 'No migrated row or budget uses a category of its own.' }
+          : { title: 'No migrated categories detected', description: 'Upload the budget export first.' }
+      }
       rows={rows}
       options={categoryMatchOptions}
       categoriesLoading={categoriesLoading}
@@ -153,13 +163,19 @@ export function ActualCategoryMatchingStep({
     >
       {budget && (
         <ImportInfoCard title={TRANSFERS_AND_DEBT_PAYMENTS_TITLE}>
-          {TRANSFERS_EXPLANATION} So does paying a loan or mortgage you track as an account, where only the interest counts as spending. If you'd rather not track the debt as an account, you can record the whole payment as an expense in Debt Payment.
+          {TRANSFERS_EXPLANATION} So does paying a loan or mortgage you track as an account, where only the interest
+          counts as spending. If you'd rather not track the debt as an account, you can record the whole payment as an
+          expense in Debt Payment.
         </ImportInfoCard>
       )}
 
       {hasCategorisedTransfers && (
         <ImportInfoCard title="Payments to off-budget accounts">
-          In Actual, money moved between your budget and an off-budget account, like a loan payment, can have a category. Those rows are marked "transfers in Actual" and are imported as transfers. Transfers don't count as spending or income, so if you'd like these counted the way Actual did, switch the row to Expense, or to Income for an income category. The payment then counts in that category on your budget account, and the off-budget account still records it, so its balance stays right.
+          In Actual, money moved between your budget and an off-budget account, like a loan payment, can have a
+          category. Those rows are marked "transfers in Actual" and are migrated as transfers. Transfers don't count as
+          spending or income, so if you'd like these counted the way Actual did, switch the row to Expense, or to Income
+          for an income category. The payment then counts in that category on your budget account, and the off-budget
+          account still records it, so its balance stays right.
         </ImportInfoCard>
       )}
     </ImportCategoryMatchingLayout>

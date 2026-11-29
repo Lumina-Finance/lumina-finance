@@ -196,7 +196,7 @@ test('leaves an Actual Budget import as the export has it, whatever the rules sa
   const user = await signUpUser(request)
   const expectUnchanged = await seedRuleForEveryPayment(request, user)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
   const upload = page.locator('input[type="file"][accept=".zip,.sqlite,application/zip"]')
   await expect(upload).toBeEnabled()

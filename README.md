@@ -40,7 +40,8 @@ Lumina Finance gives you one place to track accounts, transactions, budgets, and
 - **Accounts** - Lumina Finance helps you track cash, credit, savings, and every other account type, with a detailed view and balance history for each. You can group accounts by institution or account type and add notes to each one. Archived accounts can be hidden when you don't need to see them.
 - **Multi-currency** - Exchange rate conversions help you follow accounts and activity in different currencies across dashboards, budgets, runway, and insights.
 - **Transactions** - You can add transactions and organize them with merchants, categories, tags, and notes to keep your records clear. Keyboard shortcuts let you add a transaction without touching the mouse. Refunds can be linked to the expense they repay, and the list can be exported as a CSV file.
-- **Imports** - CSV files and OFX or QFX bank statements bring in new transactions from your bank as you go, several files at a time, and statements skip the transactions you've already imported. App-specific importers help you move your history over from another app.
+- **Imports** - CSV files and OFX or QFX bank statements bring in new transactions from your bank as you go, several files at a time, and statements skip the transactions you've already imported.
+- **Migration** - Migrators help you move your whole history over from Firefly III or Actual Budget in one go, from a page of their own in settings.
 - **Tax-advantaged accounts** - Accounts with the same tax-advantaged structure can be grouped together, helping you track their contribution and withdrawal limits in one place.
 - **Budgets** - Recurring and one-time budgets help you compare your spending against the amounts you set for each category. Their history stays available after you archive them.
 - **Dashboard** - The dashboard brings your net worth, credit usage across the cards you choose, spending compared with the previous period or your average, savings rate, recent activity, and top budgets together in one beautifully presented view.
@@ -52,16 +53,23 @@ Lumina Finance gives you one place to track accounts, transactions, budgets, and
 
 ### Importers
 
-The app-specific importers are in beta. The Actual Budget and Firefly III importers are tested every week against each app's latest release.
+The importers add the transactions in files you already have, from the Transactions page or an account's page. The Quicken 3.0 (QIF) importer is in beta.
 
-<!-- markdownlint-disable MD033 -->
 | Importer | Used for | Status |
 |-|-|-|
 | CSV | Everyday imports from your bank | |
 | OFX and QFX | Everyday imports from your bank's statements | |
 | Quicken 3.0 (QIF) | Moving over from Quicken 3.0 | Beta |
-| Actual Budget | Moving over from Actual Budget | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/actual-check.yml"><img alt="Actual Budget import check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/actual-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
-| Firefly III | Moving over from Firefly III | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/firefly-check.yml"><img alt="Firefly III import check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/firefly-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
+
+### Migrators
+
+The migrators move your whole history over from another app, from the Migrate page in settings. They are in beta, and they are tested every week against each app's latest release.
+
+<!-- markdownlint-disable MD033 -->
+| Migrator | Used for | Status |
+|-|-|-|
+| Actual Budget | Moving over from Actual Budget | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/actual-check.yml"><img alt="Actual Budget migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/actual-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
+| Firefly III | Moving over from Firefly III | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/firefly-check.yml"><img alt="Firefly III migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/firefly-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
 <!-- markdownlint-enable MD033 -->
 
 ### Roadmap
@@ -78,7 +86,7 @@ This roadmap may change as Lumina Finance evolves based on user feedback, techni
 - [X] Application security improvements and fixes
 - [X] OIDC and WebAuthN support
 - [X] Refunds linked to the expenses they repay
-- [X] Importers for Actual Budget, Firefly III and Quicken (QIF)
+- [X] Migrators for Actual Budget and Firefly III, and an importer for Quicken (QIF)
 - [X] Group accounts by institution or account type
 
 </details>

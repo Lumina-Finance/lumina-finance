@@ -1,6 +1,7 @@
 import type { CsvPreviewLine, CsvReading, CsvReadingChoices, CsvRow, ImportFileDraft } from '@/pages/imports/types'
 import { formatBytes, normalizeImportHeading } from './common'
 import { isBareImportAmount } from './amountFormats'
+import { IMPORT_WORDING, type FlowWording } from './flowWording'
 import { isSupportedCurrency, isValidAmountValue, isValidDateValue } from './valueParsers'
 
 /**
@@ -47,7 +48,7 @@ const FATAL_PARSE_ERROR_CODE = 'MissingQuotes'
 
 // The separators the reader tells apart, and the only ones the user can choose in their place
 export const IMPORT_DELIMITERS = [',', ';'] as const
-export type ImportDelimiter = typeof IMPORT_DELIMITERS[number]
+export type ImportDelimiter = (typeof IMPORT_DELIMITERS)[number]
 
 const HEADER_ALIASES = new Set([
   'account',
@@ -186,8 +187,10 @@ export function getSharedReadingChoices(reading: CsvReading | undefined): CsvRea
 
 // How many lines from each end of the file the reading preview shows
 const READING_PREVIEW_ROWS = 4
-const SINGLE_COLUMN_ERROR = 'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.'
-export const SINGLE_COLUMN_SEPARATOR_ERROR = 'Only one column was found. Choose the separator your file uses under Separator.'
+const SINGLE_COLUMN_ERROR =
+  'Only one column was found. Check this is a CSV whose fields are separated by a comma or semicolon.'
+export const SINGLE_COLUMN_SEPARATOR_ERROR =
+  'Only one column was found. Choose the separator your file uses under Separator.'
 const UNREADABLE_TEXT_ERROR = 'This file is not readable. Export it as a CSV encoded in UTF-8 and upload it again.'
 
 /**
@@ -233,6 +236,7 @@ interface ParsedCsv {
  * rows, which the reader then finds the table's start for and points its refusals to
  * @param headerRow - The header row the user chose, counted from 1, found by the reader when left out
  * @param skipLastRows - How many lines the user chose to leave out from the end of the file
+ * @param wording - The words the refusals of a file too big use, the import page's unless the migrate page reads it
  */
 export async function readCsvFile(
   file: File,
@@ -245,6 +249,7 @@ export async function readCsvFile(
     offersReadingChoices = false,
     headerRow,
     skipLastRows,
+    wording = IMPORT_WORDING,
   }: {
     requireDataRows: boolean
     unescapeCell?: (value: string) => string
@@ -253,12 +258,13 @@ export async function readCsvFile(
     offersReadingChoices?: boolean
     headerRow?: number
     skipLastRows?: number
+    wording?: FlowWording
   },
 ): Promise<ImportFileDraft> {
   const { draft } = await readCsvFileWithLayout(
     file,
     supportedCurrencyCodes,
-    { requireDataRows, unescapeCell, readRecords, delimiter, offersReadingChoices, headerRow, skipLastRows },
+    { requireDataRows, unescapeCell, readRecords, delimiter, offersReadingChoices, headerRow, skipLastRows, wording },
     [],
   )
   return draft
@@ -300,6 +306,7 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     offersReadingChoices = false,
     headerRow,
     skipLastRows,
+    wording = IMPORT_WORDING,
   }: Parameters<typeof readCsvFile>[2],
   layouts: readonly Layout[],
 ): Promise<{ draft: ImportFileDraft; layout: Layout | null }> {
@@ -313,7 +320,8 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     ...read,
   })
 
-  if (file.size > MAX_IMPORT_FILE_BYTES) return { draft: refuse(getFileTooLargeError(file.size)), layout: null }
+  if (file.size > MAX_IMPORT_FILE_BYTES)
+    return { draft: refuse(getFileTooLargeError(file.size, wording)), layout: null }
 
   try {
     const text = await file.text()
@@ -329,9 +337,13 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
     }
 
     const toDraft = (parsed: ParsedCsv): ImportFileDraft => {
-      const read = { ...(parsed.delimiter && { delimiter: parsed.delimiter }), ...(parsed.reading && { reading: parsed.reading }) }
+      const read = {
+        ...(parsed.delimiter && { delimiter: parsed.delimiter }),
+        ...(parsed.reading && { reading: parsed.reading }),
+      }
       if (parsed.error) {
-        const error = offersReadingChoices && parsed.error === SINGLE_COLUMN_ERROR ? SINGLE_COLUMN_SEPARATOR_ERROR : parsed.error
+        const error =
+          offersReadingChoices && parsed.error === SINGLE_COLUMN_ERROR ? SINGLE_COLUMN_SEPARATOR_ERROR : parsed.error
         return refuse(error, read)
       }
 
@@ -347,7 +359,7 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
       return draft
     }
 
-    const known = parseKnownCsvText(text, supportedCurrencyCodes, requireDataRows, unescapeCell, readRecords)
+    const known = parseKnownCsvText(text, supportedCurrencyCodes, requireDataRows, unescapeCell, readRecords, wording)
     if (known) return { draft: toDraft(known), layout: null }
 
     const detected = await parseCsvRecords(text, supportedCurrencyCodes, unescapeCell, delimiter)
@@ -361,11 +373,17 @@ export async function readCsvFileWithLayout<Layout extends CsvLayoutReading>(
       if (!read.records || !hasLayoutHeaders(read.records, layout)) continue
 
       const choices = { headerRow: layout.headerRow }
-      return { draft: toDraft(shapeCsvRecords(read, supportedCurrencyCodes, requireDataRows, choices)), layout }
+      return {
+        draft: toDraft(shapeCsvRecords(read, supportedCurrencyCodes, requireDataRows, choices, wording)),
+        layout,
+      }
     }
 
     const choices = offersReadingChoices ? { headerRow, skipLastRows } : undefined
-    return { draft: toDraft(shapeCsvRecords(detected, supportedCurrencyCodes, requireDataRows, choices)), layout: null }
+    return {
+      draft: toDraft(shapeCsvRecords(detected, supportedCurrencyCodes, requireDataRows, choices, wording)),
+      layout: null,
+    }
   } catch (error) {
     return { draft: refuse(getCsvReadError(error)), layout: null }
   }
@@ -406,9 +424,13 @@ function shapeCsvRecords(
   supportedCurrencyCodes: Set<string>,
   requireDataRows: boolean,
   choices: CsvReadingChoices | undefined,
+  wording: FlowWording,
 ): ParsedCsv {
   if (!read.records) return { ...refuseParsedCsv(getMalformedQuoteError(read.malformedRow)), delimiter: read.delimiter }
-  return { ...buildParsedCsv(read.records, supportedCurrencyCodes, requireDataRows, choices), delimiter: read.delimiter }
+  return {
+    ...buildParsedCsv(read.records, supportedCurrencyCodes, requireDataRows, choices, wording),
+    delimiter: read.delimiter,
+  }
 }
 
 /**
@@ -486,6 +508,7 @@ function parseKnownCsvText(
   requireDataRows: boolean,
   unescapeCell: (value: string) => string,
   readRecords: ((text: string) => string[][] | null) | undefined,
+  wording: FlowWording,
 ): ParsedCsv | null {
   const read = readRecords?.(normalizeLineEndings(text))
   if (!read) return null
@@ -496,7 +519,7 @@ function parseKnownCsvText(
     if (record.some(Boolean)) records.push(record)
   }
 
-  return buildParsedCsv(records, supportedCurrencyCodes, requireDataRows)
+  return buildParsedCsv(records, supportedCurrencyCodes, requireDataRows, undefined, wording)
 }
 
 /** Reports whether an explicit delimiter reading is demonstrably stronger than Papa's guess */
@@ -516,8 +539,7 @@ function shouldPreferDelimiterResult(
   const candidate = getDelimiterEvidence(records, supportedCurrencyCodes)
   if (current.dates > 0) return false
   if (candidate.total < current.total) return false
-  return candidate.dates > current.dates
-    || (candidate.dates === current.dates && candidate.headers > current.headers)
+  return candidate.dates > current.dates || (candidate.dates === current.dates && candidate.headers > current.headers)
 }
 
 /** Counts strict structural and general cell evidence for one candidate delimiter */
@@ -556,12 +578,14 @@ function getDelimiterEvidence(rows: string[][], supportedCurrencyCodes: Set<stri
  * @param requireDataRows - Whether headings with nothing under them are refused
  * @param choices - The flow's reading choices, absent where it offers none and the table starts on
  * the first record and runs to the last
+ * @param wording - The words a refusal of too many rows uses, the import page's unless the migrate page reads it
  */
 export function buildParsedCsv(
   records: string[][],
   supportedCurrencyCodes: Set<string>,
   requireDataRows = true,
   choices?: CsvReadingChoices,
+  wording: FlowWording = IMPORT_WORDING,
 ): ParsedCsv {
   if (records.length === 0) return refuseParsedCsv(NO_READABLE_ROWS_ERROR)
 
@@ -574,7 +598,9 @@ export function buildParsedCsv(
   const isHeaderChosen = choices?.headerRow !== undefined
   const start = isHeaderChosen
     ? Math.min(choices.headerRow! - 1, end - 1)
-    : choices ? findTableStart(records.slice(0, end)) : 0
+    : choices
+      ? findTableStart(records.slice(0, end))
+      : 0
 
   const table = records.slice(start, end)
   const hasHeaderRow = isHeaderChosen || detectHeaderRow(table, supportedCurrencyCodes)
@@ -591,7 +617,7 @@ export function buildParsedCsv(
 
   if (headers.length < MIN_IMPORT_COLUMNS) return refuse(SINGLE_COLUMN_ERROR)
   if (requireDataRows && dataRecords.length === 0) return refuse(NO_DATA_ROWS_ERROR)
-  if (dataRecords.length > MAX_IMPORT_ROWS) return refuse(getTooManyRowsError(dataRecords.length))
+  if (dataRecords.length > MAX_IMPORT_ROWS) return refuse(getTooManyRowsError(dataRecords.length, wording))
 
   // Only a record wider than the headings loses anything, because a row is built by walking the
   // headings and a value past the last one has nowhere to go. A short record is padded instead,
@@ -647,7 +673,12 @@ export function findTableStart(records: string[][]) {
   const top = records.slice(0, TABLE_START_SEARCH_ROWS)
   const widest = Math.max(...top.map((record) => record.length))
   const heading = top.findIndex((record) => record.length === widest)
-  if (heading > 0 && isHeadingRecord(records[heading]) && records[heading + 1] && !isHeadingRecord(records[heading + 1])) {
+  if (
+    heading > 0 &&
+    isHeadingRecord(records[heading]) &&
+    records[heading + 1] &&
+    !isHeadingRecord(records[heading + 1])
+  ) {
     return heading
   }
 
@@ -675,7 +706,8 @@ export function findTableStart(records: string[][]) {
 function buildReadingPreview(records: string[][], start: number, end: number): CsvPreviewLine[] {
   const indexes = new Set<number>()
   for (let index = 0; index < Math.min(READING_PREVIEW_ROWS, records.length); index += 1) indexes.add(index)
-  for (let index = Math.max(0, records.length - READING_PREVIEW_ROWS); index < records.length; index += 1) indexes.add(index)
+  for (let index = Math.max(0, records.length - READING_PREVIEW_ROWS); index < records.length; index += 1)
+    indexes.add(index)
 
   return [...indexes].map((index) => ({
     rowNumber: index + 1,
@@ -719,12 +751,12 @@ function getCsvReadError(error: unknown) {
   return 'Unable to read file'
 }
 
-function getFileTooLargeError(size: number) {
-  return `This file is ${formatBytes(size)}, and the importer reads files up to ${formatBytes(MAX_IMPORT_FILE_BYTES)}.`
+function getFileTooLargeError(size: number, wording: FlowWording) {
+  return `This file is ${formatBytes(size)}, and the ${wording.agent} reads files up to ${formatBytes(MAX_IMPORT_FILE_BYTES)}.`
 }
 
-function getTooManyRowsError(rowCount: number) {
-  return `This file has ${rowCount.toLocaleString()} rows, and the importer reads up to ${MAX_IMPORT_ROWS.toLocaleString()}.`
+function getTooManyRowsError(rowCount: number, wording: FlowWording) {
+  return `This file has ${rowCount.toLocaleString()} rows, and the ${wording.agent} reads up to ${MAX_IMPORT_ROWS.toLocaleString()}.`
 }
 
 /**
@@ -797,29 +829,30 @@ function detectHeaderRow(records: string[][], supportedCurrencyCodes: Set<string
   const following = records.slice(1, 6)
   if (following.length === 0) return false
 
-  const knownHeaderShiftCount = first.filter((cell, index) => (
-    isKnownHeaderCell(cell)
-    && following.some((record) => {
-      const nextCell = record[index] ?? ''
-      return Boolean(nextCell.trim()) && !isKnownHeaderCell(nextCell)
-    })
-  )).length
+  const knownHeaderShiftCount = first.filter(
+    (cell, index) =>
+      isKnownHeaderCell(cell) &&
+      following.some((record) => {
+        const nextCell = record[index] ?? ''
+        return Boolean(nextCell.trim()) && !isKnownHeaderCell(nextCell)
+      }),
+  ).length
   if (headerAliasCount > 0 && knownHeaderShiftCount === headerAliasCount) return true
 
-  const dataShiftCount = first.filter((cell, index) => (
-    isHeaderTextCell(cell, supportedCurrencyCodes)
-    && following.some((record) => isDataLikeCell(record[index] ?? '', supportedCurrencyCodes))
-  )).length
+  const dataShiftCount = first.filter(
+    (cell, index) =>
+      isHeaderTextCell(cell, supportedCurrencyCodes) &&
+      following.some((record) => isDataLikeCell(record[index] ?? '', supportedCurrencyCodes)),
+  ).length
 
   if (dataShiftCount >= 2) return true
 
   // One column of nothing but amounts under a text cell is as clear as two columns of data, which
   // is all a file with a single amount column and no date column can offer. The first row has no
   // data-like cell by here, so it is not a transaction whose own amount sits in that column
-  return first.some((cell, index) => (
-    isHeaderTextCell(cell, supportedCurrencyCodes)
-    && isColumnOfBareAmounts(following, index)
-  ))
+  return first.some(
+    (cell, index) => isHeaderTextCell(cell, supportedCurrencyCodes) && isColumnOfBareAmounts(following, index),
+  )
 }
 
 /** Reports whether every filled cell of one column in the given records is an amount, and some is */
@@ -846,14 +879,14 @@ function isKnownHeaderCell(value: string) {
 function isHeaderTextCell(value: string, supportedCurrencyCodes: Set<string>) {
   const trimmed = value.trim()
   // A letter of any script, since a heading written in Japanese, Korean or Chinese has no a to z
-  return Boolean(trimmed)
-    && /\p{L}/u.test(trimmed)
-    && !isDataLikeCell(trimmed, supportedCurrencyCodes)
-    && trimmed.length <= 48
+  return (
+    Boolean(trimmed) &&
+    /\p{L}/u.test(trimmed) &&
+    !isDataLikeCell(trimmed, supportedCurrencyCodes) &&
+    trimmed.length <= 48
+  )
 }
 
 function isDataLikeCell(value: string, supportedCurrencyCodes: Set<string>) {
-  return isValidDateValue(value)
-    || isBareImportAmount(value)
-    || isSupportedCurrency(value, supportedCurrencyCodes)
+  return isValidDateValue(value) || isBareImportAmount(value) || isSupportedCurrency(value, supportedCurrencyCodes)
 }

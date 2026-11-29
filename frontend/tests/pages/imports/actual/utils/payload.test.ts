@@ -40,6 +40,7 @@ import {
 } from '@/pages/imports/constants'
 import type { ImportCategoryKind } from '@/pages/imports/types'
 import { getImportCategoryRenames } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildActualBudget, fileActualPaymentsInCategory, normaliseActualFixture } from './fixtures'
 
 const CURRENCIES = [
@@ -479,9 +480,12 @@ describe('Actual Budget import payload', () => {
     answers.accountMappings[checking.id] = familyChequing.id
 
     expect(buildActualImportPayload(journal, answers).errors).toEqual([
-      getImportGroupAccountError(checking.label),
-      getImportGroupCategoryError(groceries.label),
+      getImportGroupAccountError(checking.label, MIGRATE_WORDING),
+      getImportGroupCategoryError(groceries.label, MIGRATE_WORDING),
     ])
+    expect(getImportGroupAccountError(checking.label, MIGRATE_WORDING)).toMatch(
+      /Migrations don't write to group accounts\.$/,
+    )
   })
 
   it('leaves a stale group account answer alone on an account with no rows, since nothing is written to it', async () => {
@@ -583,7 +587,7 @@ describe('the tag answers an Actual Budget import sends', () => {
 
     expect(build.payload).toBeNull()
     expect(build.errors).toContain(
-      'The import can\'t go ahead: the new tag "Trip" has no name. Enter one in Tag matching.',
+      'The migration can\'t go ahead: the new tag "Trip" has no name. Enter one in Tag matching.',
     )
   })
 })

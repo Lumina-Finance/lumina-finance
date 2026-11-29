@@ -12,6 +12,7 @@ import { IMPORT_INSET_STYLE } from '@/pages/imports/constants'
 import { useFlashWhenVisible } from '@/pages/imports/hooks/useFlashWhenVisible'
 import { useUndoableEntry } from '@/pages/imports/hooks/useUndoableEntry'
 import { UndoImportConfirm } from '@/pages/imports/components/UndoImportConfirm'
+import { getSavedImportWording, useFlowWording } from '@/pages/imports/utils/flowWording'
 import { IMPORT_SOURCE_LABELS, UNNAMED_IMPORT_FILE, formatImportedTransactions } from '@/pages/imports/utils/lastImport'
 import { joinImportSummaryParts } from '@/pages/imports/utils/common'
 import { DATE_FORMATS, formatDate } from '@/utils/date'
@@ -28,8 +29,8 @@ const COLUMN_GAP = '-2rem'
  * changed, so this shows nothing once there is none to undo. Left out until it arrives, so a new user
  * never sees it flash, and grown into place when it does, so the steps below slide down rather than jump
  *
- * @param onUndone - Told the ID of the import once it is undone, for the page to put its importers right
- *   and say what happened
+ * @param onUndone - Told the ID and source of the import once it is undone, for the page to put its
+ *   importers right and say what happened in the words of that source
  * @param arrival - The latest import another tab saved while the page was open, and how many have come.
  *   The card flashes three times for it, and again for each one after, but never for any other import,
  *   so a card that mounts again later for this tab's own import stays still
@@ -40,9 +41,10 @@ export function LastImportCard({
   arrival = null,
 }: {
   className?: string
-  onUndone: (runId: string) => void
+  onUndone: (runId: string, source: LastImport['source']) => void
   arrival?: { count: number; runId: string } | null
 }) {
+  const wording = useFlowWording()
   const lastImport = useLastImport()
   const undo = useUndoImportRun()
   const { user } = useAuth()
@@ -63,7 +65,7 @@ export function LastImportCard({
     undo.mutate(pendingEntry.id, {
       onSuccess: () => {
         setIsConfirmOpen(false)
-        onUndone(pendingEntry.id)
+        onUndone(pendingEntry.id, pendingEntry.source)
       },
       onError: (error) => {
         setUndoError(error instanceof ApiError ? error.message : 'Something went wrong. Please try again.')
@@ -95,7 +97,7 @@ export function LastImportCard({
               style={IMPORT_INSET_STYLE}
             >
               <p role="alert" style={{ color: 'var(--app-negative)' }}>
-                Your last import couldn't be loaded.
+                Your last {wording.noun} couldn't be loaded.
               </p>
               <button
                 type="button"
@@ -157,6 +159,7 @@ function LastImportRow({
 }) {
   const isFlashing = useFlashWhenVisible(flashKey)
   const fileName = entry.file_name ?? UNNAMED_IMPORT_FILE
+  const { noun } = getSavedImportWording(entry.source)
   const details = [
     IMPORT_SOURCE_LABELS[entry.source],
     formatDate(new Date(entry.committed_at), DATE_FORMATS.monthDayYear, timeZone),
@@ -169,7 +172,7 @@ function LastImportRow({
     <section
       className={`rounded-lg px-4 py-3 ${isFlashing ? 'import-last-import-flash' : ''} ${className}`}
       style={IMPORT_INSET_STYLE}
-      aria-label="Last import"
+      aria-label={`Last ${noun}`}
     >
       {/* The undo sits beside the heading, so the lines below have the card's whole width and the date fits on one */}
       <div className="flex items-center gap-3">
@@ -182,16 +185,16 @@ function LastImportRow({
             aria-hidden
           />
           <h2 className="text-[0.9375rem] font-semibold leading-5" style={{ color: 'var(--app-text)' }}>
-            Last import
+            Last {noun}
           </h2>
         </div>
         <button
           type="button"
           className="app-secondary-button h-8 shrink-0 px-3 text-sm"
           onClick={onUndo}
-          aria-label={`Undo import of ${fileName}`}
+          aria-label={`Undo ${noun} of ${fileName}`}
         >
-          Undo import
+          Undo {noun}
         </button>
       </div>
       <div className="mt-2 min-w-0">
@@ -205,7 +208,7 @@ function LastImportRow({
           Can be undone until {formatDate(new Date(entry.undo_until), DATE_FORMATS.monthDayTime, timeZone)}
         </p>
         <p className="mt-2 text-xs font-semibold leading-5" style={{ color: 'var(--app-text)' }}>
-          Any other change makes this import permanent.
+          Any other change makes this {noun} permanent.
         </p>
       </div>
     </section>

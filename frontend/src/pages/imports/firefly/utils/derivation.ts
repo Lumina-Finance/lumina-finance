@@ -12,6 +12,7 @@ import {
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportCategoryKind } from '@/pages/imports/types'
 import { findUnnamedSourceCategory, sortImportedCategorySources } from '@/pages/imports/utils/categoryMatching'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { isGroupResource } from '@/pages/imports/utils/resourceScope'
 import {
   FIREFLY_BALANCE_ROW_UNATTACHED_REASON,
@@ -154,7 +155,9 @@ export function isFireflyMerchantRow(row: CsvRow) {
 export function getFireflyRowCategorySource(row: CsvRow) {
   const category = row.category?.trim()
   if (category) return category
-  return row.type?.trim().toLowerCase() === FIREFLY_TYPE_DEPOSIT ? JOURNAL_NO_CATEGORY_MONEY_IN_SOURCE : JOURNAL_NO_CATEGORY_SOURCE
+  return row.type?.trim().toLowerCase() === FIREFLY_TYPE_DEPOSIT
+    ? JOURNAL_NO_CATEGORY_MONEY_IN_SOURCE
+    : JOURNAL_NO_CATEGORY_SOURCE
 }
 
 /**
@@ -178,8 +181,10 @@ export function getFireflyRowShapeSkipReason(row: CsvRow): string | null {
   }
   if (isSourceTracked && isDestinationTracked) return null
 
-  if (journalType === FIREFLY_TYPE_WITHDRAWAL) return isSourceTracked ? null : FIREFLY_WITHDRAWAL_SOURCE_UNTRACKED_REASON
-  if (journalType === FIREFLY_TYPE_DEPOSIT) return isDestinationTracked ? null : FIREFLY_DEPOSIT_DESTINATION_UNTRACKED_REASON
+  if (journalType === FIREFLY_TYPE_WITHDRAWAL)
+    return isSourceTracked ? null : FIREFLY_WITHDRAWAL_SOURCE_UNTRACKED_REASON
+  if (journalType === FIREFLY_TYPE_DEPOSIT)
+    return isDestinationTracked ? null : FIREFLY_DEPOSIT_DESTINATION_UNTRACKED_REASON
   return FIREFLY_TRANSFER_ENDPOINT_UNTRACKED_REASON
 }
 
@@ -268,7 +273,7 @@ export function getFireflyRowOverLimitReason(row: CsvRow, groupSizes: FireflySpl
   if (tagCount > MAX_IMPORT_TAGS_PER_ROW) return getRowTooManyTagsReason(tagCount)
 
   const notesLength = countCharacters(getFireflyRowSentNotes(row, groupSizes) ?? '')
-  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength)
+  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength, MIGRATE_WORDING)
 
   // Only the amounts the row is sent with are checked, since an amount in a code Lumina cannot
   // hold is left out of the upload
@@ -302,7 +307,7 @@ export function getFireflyRowOverLimitReason(row: CsvRow, groupSizes: FireflySpl
  * Says a row field is longer than the import endpoint takes
  */
 function getFireflyFieldTooLongReason(field: string, length: number, maxLength: number) {
-  return `The ${field} is ${length.toLocaleString()} characters, and the importer takes up to ${maxLength.toLocaleString()}.`
+  return `The ${field} is ${length.toLocaleString()} characters, and the migrator takes up to ${maxLength.toLocaleString()}.`
 }
 
 /**
@@ -316,10 +321,12 @@ function getFireflyFieldTooLongReason(field: string, length: number, maxLength: 
  * @param groupSizes - Group sizes across the whole export, which decide the notes a split is sent with
  */
 export function isFireflyRowUploadable(row: CsvRow, groupSizes: FireflySplitGroupSizes): boolean {
-  return isFireflyRowImportable(row)
-    && getFireflyRowShapeSkipReason(row) === null
-    && getFireflyOverlongTag(row) === null
-    && getFireflyRowOverLimitReason(row, groupSizes) === null
+  return (
+    isFireflyRowImportable(row) &&
+    getFireflyRowShapeSkipReason(row) === null &&
+    getFireflyOverlongTag(row) === null &&
+    getFireflyRowOverLimitReason(row, groupSizes) === null
+  )
 }
 
 /**
@@ -377,9 +384,8 @@ export function getFireflyAccountSources(
     addEndpoint(row.destination_name, row.destination_type)
   }
 
-  const byAccount = ([, a]: [string, FireflyAccountEndpoint], [, b]: [string, FireflyAccountEndpoint]) => (
+  const byAccount = ([, a]: [string, FireflyAccountEndpoint], [, b]: [string, FireflyAccountEndpoint]) =>
     compareFireflyAccounts(a, b)
-  )
   const listedOnly = [...(accountDetails ?? [])].filter(([key]) => !endpoints.has(key))
   const numbered = [
     ...[...endpoints].sort(byAccount).map(([key, account], index) => ({ key, account, id: `account-${index + 1}` })),
@@ -618,4 +624,3 @@ export function inferFireflyCategoryMappings(
 
   return next
 }
-

@@ -45,7 +45,7 @@ describe("the QIF import on an account's own page", () => {
 
     expect(QIF_FORMAT.getMultipleStatementsReason(3)).toBe(reason)
     expect(reason).toContain('This file holds 3 accounts.')
-    expect(reason).toContain('Imports page in Settings')
+    expect(reason).toContain('Import button on the Transactions page')
   })
 
   it('has a card that names the account, keeps its other promises and says several accounts are refused', () => {

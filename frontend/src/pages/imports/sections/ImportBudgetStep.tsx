@@ -64,7 +64,7 @@ export function ImportBudgetStep<Budget extends { name: string; isArchived: bool
   ...table
 }: ImportBudgetStepProps<Budget>) {
   return (
-    <ImportStep index="05" title="Budget import" description={description}>
+    <ImportStep index="05" title="Budget migration" description={description}>
       {children}
 
       {skippedRows.length > 0 && (
@@ -117,7 +117,7 @@ export function ImportBudgetStep<Budget extends { name: string; isArchived: bool
       {detectedCount === 0 ? (
         <EmptyState title="No budgets detected" description={noBudgetsDescription} />
       ) : table.budgets.length === 0 ? (
-        <EmptyState title="No importable budgets" description={allSkippedDescription} />
+        <EmptyState title="No budgets that can be migrated" description={allSkippedDescription} />
       ) : (
         <ImportBudgetSelectionTable {...table} />
       )}

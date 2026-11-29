@@ -6,7 +6,7 @@ import type { ImportOverlayPhase, ImportProgressStep, ImportProgressStepStatus }
 import { useDialogFocus } from '@/components/modal/focus'
 import { registerOpenModal, unregisterOpenModal } from '@/components/modal/stack'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
-import { GENERIC_IMPORT_FAILURE } from '@/utils/importFailure'
+import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 const OVERLAY_BACKGROUND = 'var(--app-bg)'
 const OVERLAY_TEXT = 'var(--app-text)'
@@ -182,6 +182,7 @@ export function ImportProgressOverlay({
   steps,
   summary,
 }: ImportProgressOverlayProps) {
+  const wording = useFlowWording()
   const token = useId()
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -215,17 +216,17 @@ export function ImportProgressOverlay({
     ended && endedTitle
       ? endedTitle
       : stopped
-        ? 'Import stopped'
+        ? `${wording.nounCapital} stopped`
         : failed
-          ? 'Import failed'
+          ? `${wording.nounCapital} failed`
           : complete
-            ? 'Import complete'
-            : 'Importing'
+            ? `${wording.nounCapital} complete`
+            : wording.gerundCapital
   const message = ended
-    ? (error ?? (stopped ? 'Import stopped.' : GENERIC_IMPORT_FAILURE))
+    ? (error ?? (stopped ? `${wording.nounCapital} stopped.` : `${wording.nounCapital} failed.`))
     : complete
-      ? summary || 'Your import is complete.'
-      : 'Your import is being added to your ledger, and nothing is saved until it finishes.'
+      ? summary || `Your ${wording.noun} is complete.`
+      : `Your ${wording.noun} is being added to your ledger, and nothing is saved until it finishes.`
   // A completion message wraps like any other, since cutting it short on a phone hides what was imported
   const messageStyle = {
     color: complete ? OVERLAY_SUCCESS : failed ? OVERLAY_ERROR : OVERLAY_MUTED_TEXT,
@@ -253,7 +254,7 @@ export function ImportProgressOverlay({
           tabIndex={-1}
         >
           <h2 id={titleId} className="sr-only">
-            Import progress
+            {wording.nounCapital} progress
           </h2>
           <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
             {title}. {complete || ended ? '' : (steps?.find((step) => step.status === 'active')?.label ?? '')}{' '}
@@ -368,7 +369,7 @@ export function ImportProgressOverlay({
                       className={`app-secondary-button ${overlayButtonClass} sm:min-w-[8.5rem]`}
                       onClick={onCancel}
                     >
-                      Stop import
+                      Stop {wording.noun}
                     </button>
                   </motion.div>
                 )}
@@ -418,7 +419,7 @@ export function ImportProgressOverlay({
                       className={`app-secondary-button ${overlayButtonClass} sm:min-w-[8.5rem]`}
                       onClick={onReturnToImport}
                     >
-                      Back to import
+                      Back to {wording.noun}
                     </button>
                   </motion.div>
                 )}

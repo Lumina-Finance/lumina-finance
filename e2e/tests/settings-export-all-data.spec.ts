@@ -45,18 +45,18 @@ test('says nothing was downloaded when the export fails, and the button works ag
   await expect(page.getByRole('button', EXPORT_BUTTON)).toBeEnabled()
 })
 
-test('sits under Import in the settings sidebar, at its width', async ({ page, request }) => {
+test('sits under Migrate in the settings sidebar, at its width', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
 
-  const importBox = (await page.getByRole('button', { name: 'Import', exact: true }).boundingBox())!
+  const migrateBox = (await page.getByRole('button', { name: 'Migrate', exact: true }).boundingBox())!
   const exportButton = page.getByRole('button', EXPORT_BUTTON)
   const exportBox = (await exportButton.boundingBox())!
-  expect(exportBox.y).toBeGreaterThan(importBox.y + importBox.height - 1)
-  expect(exportBox.x).toBe(importBox.x)
-  expect(exportBox.width).toBe(importBox.width)
+  expect(exportBox.y).toBeGreaterThan(migrateBox.y + migrateBox.height - 1)
+  expect(exportBox.x).toBe(migrateBox.x)
+  expect(exportBox.width).toBe(migrateBox.width)
 })
 
 // The compact menu unmounts its items when it closes, so the page has to own a download already started
@@ -76,9 +76,9 @@ test('finishes the download after the compact settings menu closes', async ({ pa
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
   await menuToggle.click()
   const menu = page.locator('#settings-mobile-section-menu')
-  const importBox = (await menu.getByRole('button', { name: 'Import', exact: true }).boundingBox())!
+  const migrateBox = (await menu.getByRole('button', { name: 'Migrate', exact: true }).boundingBox())!
   const exportButton = menu.getByRole('button', EXPORT_BUTTON)
-  expect((await exportButton.boundingBox())!.y).toBeGreaterThan(importBox.y + importBox.height - 1)
+  expect((await exportButton.boundingBox())!.y).toBeGreaterThan(migrateBox.y + migrateBox.height - 1)
 
   await exportButton.click()
   await expect(exportButton).toHaveAttribute('aria-busy', 'true')

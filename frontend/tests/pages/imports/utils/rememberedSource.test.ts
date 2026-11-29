@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedAccountImportSource } from '@/api/transaction-imports'
 import { getRememberedDataSource } from '@/pages/imports/utils'
-import { ACCOUNT_DATA_SOURCES } from '@/pages/imports/utils/rememberedSource'
+import { IMPORT_DATA_SOURCES, MIGRATE_DATA_SOURCES } from '@/pages/imports/utils/rememberedSource'
 
 const SAVED: SavedAccountImportSource[] = [
   { account_id: 'checking', source: 'ofx' },
@@ -25,7 +25,16 @@ describe('getRememberedDataSource', () => {
   })
 
   it('offers QIF on an account page, so the source it remembers is one the page lists', () => {
-    expect(ACCOUNT_DATA_SOURCES).toEqual(['generic', 'ofx', 'qif'])
+    expect(IMPORT_DATA_SOURCES).toEqual(['generic', 'ofx', 'qif'])
+  })
+
+  it('offers the two migrators on the migrate page only, so no source is offered on both pages', () => {
+    expect(MIGRATE_DATA_SOURCES).toEqual(['firefly', 'actual'])
+    expect(IMPORT_DATA_SOURCES.filter((source) => MIGRATE_DATA_SOURCES.includes(source))).toEqual([])
+  })
+
+  it.each(SAVED.map((entry) => entry.account_id))('opens %s on a source the import page offers', (accountId) => {
+    expect(IMPORT_DATA_SOURCES).toContain(getRememberedDataSource(SAVED, accountId))
   })
 
   it('opens on CSV for an account last imported into from a CSV file', () => {

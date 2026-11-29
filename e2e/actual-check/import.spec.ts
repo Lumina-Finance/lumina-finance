@@ -85,7 +85,7 @@ interface StartedImport {
 async function startImport(page: Page, request: APIRequestContext, manifest: ActualManifest): Promise<StartedImport> {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', 'Actual Budget')
 
   const uploads = captureUploads(page)
@@ -128,28 +128,28 @@ async function importAndCompare(
 
   // Budgets compare with what Actual counted against them, which takes each category's payments to
   // off-budget accounts filed in the category rather than kept as the transfers they start as
-  for (const paymentMode of await page.getByRole('radiogroup', { name: /^Import .* \(transfers in Actual\) as$/ }).all()) {
+  for (const paymentMode of await page.getByRole('radiogroup', { name: /^Migrate .* \(transfers in Actual\) as$/ }).all()) {
     await paymentMode.getByRole('radio', { name: /^(Expense|Income)$/ }).click()
   }
 
-  const commit = page.getByRole('button', { name: 'Commit import', exact: true })
+  const commit = page.getByRole('button', { name: 'Commit migration', exact: true })
   await expect(commit).toBeEnabled()
   await commit.click()
-  const progress = page.getByRole('dialog', { name: 'Import progress' })
+  const progress = page.getByRole('dialog', { name: 'Migration progress' })
 
-  // A failed or stopped import ends the wait too, and fails with what the dialog says. Only the
-  // test's own timeout bounds the import, not the minute an expectation gets
-  const outcome = progress.getByText(/^Import (complete|failed|stopped)$/)
+  // A failed or stopped migration ends the wait too, and fails with what the dialogue says. Only the
+  // test's own timeout bounds the migration, not the minute an expectation gets
+  const outcome = progress.getByText(/^Migration (complete|failed|stopped)$/)
   await expect(outcome).toBeVisible({ timeout: 0 })
-  if (await outcome.textContent() !== 'Import complete') throw new Error(`The import did not complete: ${await progress.innerText()}`)
+  if (await outcome.textContent() !== 'Migration complete') throw new Error(`The migration did not complete: ${await progress.innerText()}`)
 
-  // Read before Done, which leaves the import screen. Either title is absent when nothing was skipped
+  // Read before Done, since Done leaves the migrate screen. Either title is absent when nothing was skipped
   const readTitle = async (pattern: RegExp) => {
     const title = page.getByText(pattern)
     return await title.count() ? await title.first().textContent() : null
   }
   const skipped = {
-    rows: await readTitle(/^\d+ rows? (was|were) not imported$/),
+    rows: await readTitle(/^\d+ rows? (was|were) not migrated$/),
     budgets: await readTitle(/^\d+ budgets? skipped$/),
   }
   const skippedRows = await readSkippedRows(page)

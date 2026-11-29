@@ -7,6 +7,7 @@ import {
   type JournalImportSource,
 } from '@/api/provider-imports'
 import { formatProviderImportSummary, PROVIDER_IMPORT_UPLOAD_LABEL } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { useImportRun } from './useImportRun'
 
 /**
@@ -28,6 +29,7 @@ export function useProviderImportRun<TSkipped>({
     answers,
     uploadLabel: PROVIDER_IMPORT_UPLOAD_LABEL,
     mutations: [importJournal, commitStagedJournal],
+    wording: MIGRATE_WORDING,
     formatSummary: ({ result, skippedRowsAtCommit }) => formatProviderImportSummary(result, skippedRowsAtCommit.length),
   })
 
@@ -38,9 +40,13 @@ export function useProviderImportRun<TSkipped>({
   )
 
   /**
-   * Whether Commit import can start an import now, given what the provider's own answers hold
+   * Whether the commit button can start a migration now, given what the provider's own answers hold
    */
-  const canCommit = ({ hasPayload, isProcessingFile, budgetSelectionError }: {
+  const canCommit = ({
+    hasPayload,
+    isProcessingFile,
+    budgetSelectionError,
+  }: {
     hasPayload: boolean
     isProcessingFile: boolean
     budgetSelectionError: string | null
@@ -50,7 +56,10 @@ export function useProviderImportRun<TSkipped>({
    * Starts the import. It creates the budgets selected when it started, so they are captured here
    * along with the rows it leaves out
    */
-  const startImport = async ({ skippedRows, ...request }: Omit<JournalImportRequest, 'source'> & { skippedRows: TSkipped[] }) => {
+  const startImport = async ({
+    skippedRows,
+    ...request
+  }: Omit<JournalImportRequest, 'source'> & { skippedRows: TSkipped[] }) => {
     const journalRequest: JournalImportRequest = { source, ...request }
     // An import from another app takes no date range, so no row is left out for its date
     await run.startImport(skippedRows, 0, {

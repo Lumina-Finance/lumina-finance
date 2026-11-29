@@ -14,12 +14,12 @@ const EXPORT_FILES = ['transactions.csv', 'budgets.csv', 'accounts.csv']
   .map((name) => fileURLToPath(new URL(`../fixtures/firefly-export/${name}`, import.meta.url)))
 
 /**
- * Opens the importer on Firefly III and stages the three export files, leaving the setup panel
+ * Opens the migrate page on Firefly III and stages the three export files, leaving the setup panel
  *
  * @param page - Page of a signed-in user
  */
 export async function stageFireflyExport(page: Page): Promise<void> {
-  await openPage(page, '/settings/imports')
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /^Firefly III/)
 
   // The screen reads one file at a time and refuses another meanwhile, so each lands before the next

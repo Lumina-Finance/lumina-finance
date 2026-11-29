@@ -74,5 +74,5 @@ export function getQifLeftOutNotice({ investment }: { investment: number }, file
 
 /** Says why a file is refused on an account's own import page, which takes one account from each file */
 export function getQifMultipleStatementsReason(statementCount: number) {
-  return `This file holds ${statementCount} accounts. Import it from the Imports page in Settings, where each one can go to an account of its own.`
+  return `This file holds ${statementCount} accounts. Import it with the Import button on the Transactions page, where each one can go to an account of its own.`
 }

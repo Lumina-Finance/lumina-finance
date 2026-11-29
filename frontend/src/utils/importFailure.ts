@@ -16,6 +16,6 @@ export const GENERIC_IMPORT_FAILURE = 'Import failed.'
  * A rejection that is not an error, and one carrying an empty message, both fall back, since an
  * empty message reaches the user as a failure notice with nothing in it
  */
-export function getImportFailureMessage(error: unknown) {
-  return error instanceof Error && error.message ? error.message : GENERIC_IMPORT_FAILURE
+export function getImportFailureMessage(error: unknown, fallback: string = GENERIC_IMPORT_FAILURE) {
+  return error instanceof Error && error.message ? error.message : fallback
 }

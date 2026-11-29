@@ -1,5 +1,6 @@
 import type { LastImport } from '@/api/import-runs'
 import { formatList } from '@/utils/formatList'
+import { getSavedImportWording, IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 
 /** How the last import names the app it came from */
 export const IMPORT_SOURCE_LABELS: Record<LastImport['source'], string> = {
@@ -13,12 +14,17 @@ export const IMPORT_SOURCE_LABELS: Record<LastImport['source'], string> = {
 /** Shown for an import saved without a file name */
 export const UNNAMED_IMPORT_FILE = 'Unnamed file'
 
-/** Said when the importer that ran the undone import is open again with its files and answers */
-export const IMPORT_UNDONE_REOPENED_MESSAGE =
-  'Import undone. Your files and answers are back, so you can change anything and import again.'
-
-/** Said when the undone import's files and answers are not on this screen to return to */
-export const IMPORT_UNDONE_EMPTY_MESSAGE = 'Import undone. Upload the files again to import them.'
+/**
+ * Says an import was undone, and what the screen holds now
+ *
+ * With the importer that ran the undone import open again, its files and answers are back to change.
+ * Otherwise they are not on this screen to return to, so the files go up again
+ */
+export function getImportUndoneMessage(isReopened: boolean, wording: FlowWording = IMPORT_WORDING) {
+  return isReopened
+    ? `${wording.nounCapital} undone. Your files and answers are back, so you can change anything and ${wording.verb} again.`
+    : `${wording.nounCapital} undone. Upload the files again to ${wording.verb} them.`
+}
 
 /** What an undo does to one importer on the page */
 export type ImportUndoOutcome = 'reopen' | 'reset' | 'keep'
@@ -82,7 +88,7 @@ export function describeUndoDeletion(entry: LastImport) {
     countWord(entry.budget_count, 'budget', 'budgets'),
   ].filter((part): part is string => part !== null)
 
-  return `This deletes everything ${entry.file_name ?? 'this import'} added: ${formatList(parts)}.`
+  return `This deletes everything ${entry.file_name ?? `this ${getSavedImportWording(entry.source).noun}`} added: ${formatList(parts)}.`
 }
 
 function countWord(count: number, singular: string, plural: string) {

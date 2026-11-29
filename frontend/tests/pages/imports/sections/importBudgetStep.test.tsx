@@ -26,6 +26,31 @@ function renderStep(selectionCheck: BudgetCountCheck, selectionError: string | n
   return renderToStaticMarkup(<ImportBudgetStep {...(props as unknown as Parameters<typeof ImportBudgetStep>[0])} />)
 }
 
+describe('the import budgets step when every budget was left out', () => {
+  it('says no budget can be migrated, in the words of the migrate page', () => {
+    const props = {
+      description: 'Budgets',
+      detectedCount: 3,
+      skippedHeaders: [],
+      skippedAmountHeaders: [],
+      skippedRows: [],
+      selectionError: null,
+      selectionCheck: 'ready',
+      onRetrySelectionCheck: () => undefined,
+      isRetryingSelectionCheck: false,
+      noBudgetsDescription: 'None',
+      allSkippedDescription: 'All skipped',
+      budgets: [],
+    }
+    const markup = renderToStaticMarkup(
+      <ImportBudgetStep {...(props as unknown as Parameters<typeof ImportBudgetStep>[0])} />,
+    )
+
+    expect(markup).toContain('No budgets that can be migrated')
+    expect(markup).not.toContain('No importable budgets')
+  })
+})
+
 describe('the import budgets step while it waits on the count of budgets', () => {
   it('shows the wait as a neutral status line with no retry button', () => {
     const message = getProviderBudgetSelectionError([{ name: 'A', categoryCount: 1 }], null, false, null)

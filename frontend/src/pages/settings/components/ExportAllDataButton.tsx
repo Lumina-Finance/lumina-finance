@@ -6,7 +6,7 @@ type ExportAllDataButtonProps = {
 }
 
 /**
- * Settings menu item that starts the download of all the user's data, under Import in both settings
+ * Settings menu item that starts the download of all the user's data, under Migrate in both settings
  * menus and styled like it. While the download runs it is disabled and spins in place of its icon
  */
 export default function ExportAllDataButton({ exporting, onExport }: ExportAllDataButtonProps) {

@@ -18,6 +18,7 @@ import type {
 import { FIREFLY_TYPE_DEPOSIT } from '@/pages/imports/firefly/constants'
 import type { FireflyAccountSources, FireflyImportBuildResult } from '@/pages/imports/firefly/types'
 import { buildImportAccountMapping, buildImportCategoryMapping } from '@/pages/imports/utils/importMappings'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildImportTagPayload, getJournalImportedTags, type ImportTagAnswers } from '@/pages/imports/utils/tagMatching'
 import {
   getFireflyRowAmounts,
@@ -82,15 +83,15 @@ export function buildFireflyImportPayload({
   }
 
   if (!transactionsFile) addError('Upload the transactions CSV file.')
-  if (transactionsFile?.error) addError(`"${transactionsFile.name}" can't be imported. ${transactionsFile.error}`)
+  if (transactionsFile?.error) addError(`"${transactionsFile.name}" can't be migrated. ${transactionsFile.error}`)
 
   // One run holds up to this many distinct values of each kind across all its batches, so an
   // export past it is refused here rather than by the server part way through the upload
   if (accountSources.list.length > MAX_IMPORT_MAPPINGS) {
-    addError(getTooManyMappingsError('account', accountSources.list.length))
+    addError(getTooManyMappingsError('account', accountSources.list.length, MIGRATE_WORDING))
   }
   if (importedCategories.length > MAX_IMPORT_MAPPINGS) {
-    addError(getTooManyMappingsError('category', importedCategories.length))
+    addError(getTooManyMappingsError('category', importedCategories.length, MIGRATE_WORDING))
   }
 
   const {
@@ -123,6 +124,7 @@ export function buildFireflyImportPayload({
         // An existing account only the accounts export lists takes no rows, so its state is not checked
         takesRows: hasRows || details === null,
         refusesGroupAccount: true,
+        wording: MIGRATE_WORDING,
         getNameTooLongError: getImportAccountNameTooLongError,
       },
       addError,
@@ -149,6 +151,7 @@ export function buildFireflyImportPayload({
         categoryById,
         createdByKey,
         refusesGroupCategory: true,
+        wording: MIGRATE_WORDING,
       },
       addError,
     )
@@ -156,9 +159,9 @@ export function buildFireflyImportPayload({
   }
 
   // Only the tag names answered differently from what the commit would do unasked are sent
-  const tags = buildImportTagPayload(tagAnswers, addError)
+  const tags = buildImportTagPayload(tagAnswers, addError, MIGRATE_WORDING)
 
-  if (payloadRows.length === 0) addError(getImportNoRowsError('export'))
+  if (payloadRows.length === 0) addError(getImportNoRowsError('export', MIGRATE_WORDING))
 
   const writtenSources = { accounts: sentAccountSources, categories: writtenCategorySources }
   if (errors.length > 0) return { errors, payload: null, writtenSources, archiveAccountSources }

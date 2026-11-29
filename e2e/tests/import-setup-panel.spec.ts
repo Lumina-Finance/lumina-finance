@@ -465,7 +465,7 @@ test('keeps an open dropdown, and the setup sections with it, open when the poin
   await page.getByRole('button', { name: 'Expand import setup', exact: true }).hover()
   const dropdown = page.getByRole('combobox', { name: 'Data source' })
   await dropdown.click()
-  const options = page.getByRole('option', { name: /^Firefly III/ })
+  const options = page.getByRole('option', { name: /^OFX/ })
   await expect(options).toBeVisible()
 
   await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2)
@@ -503,6 +503,7 @@ test('scrolls the field with an error into view when it holds the setup sections
 // cards for the files still to come
 test('keeps the Firefly upload cards in view until all three files are staged', async ({ page, request }) => {
   await openImport(page, request, DESKTOP)
+  await openPage(page, '/settings/migrate')
   await chooseFromDropdown(page.locator('body'), 'Data source', /^Firefly III/)
   const files = ['transactions.csv', 'budgets.csv', 'accounts.csv']
     .map((name) => fileURLToPath(new URL(`../fixtures/firefly-export/${name}`, import.meta.url)))
@@ -512,13 +513,13 @@ test('keeps the Firefly upload cards in view until all three files are staged', 
   await expect(page.getByText('transactions.csv', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Upload budgets CSV/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Upload accounts CSV/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Expand import setup', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Expand migration setup', exact: true })).toHaveCount(0)
 
   await expect(uploads.nth(1)).toBeEnabled()
   await uploads.nth(1).setInputFiles(files[1])
   await expect(uploads.nth(2)).toBeEnabled()
   await uploads.nth(2).setInputFiles(files[2])
-  await expect(page.getByRole('button', { name: 'Expand import setup', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Expand migration setup', exact: true })).toBeVisible()
 })
 
 const hasSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)

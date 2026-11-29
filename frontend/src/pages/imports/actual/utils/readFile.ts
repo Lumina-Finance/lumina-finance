@@ -64,7 +64,8 @@ export async function readActualBudgetFile(
   const bytes = new Uint8Array(await file.slice(0, SQLITE_SIGNATURE.length).arrayBuffer())
 
   if (startsWithZipSignature(bytes)) {
-    if (file.size > MAX_ACTUAL_ZIP_BYTES) return refuse(`The zip is over ${MAX_ACTUAL_ZIP_BYTES / MIB} MB, which is more than the import opens.`)
+    if (file.size > MAX_ACTUAL_ZIP_BYTES)
+      return refuse(`The zip is over ${MAX_ACTUAL_ZIP_BYTES / MIB} MB, which is more than the migration opens.`)
     const unpacked = await unpackActualZip(new Uint8Array(await file.arrayBuffer()))
     if ('reason' in unpacked) return refuse(unpacked.reason)
     return readActualDatabase(unpacked.database, unpacked.budgetName, loadSqlEngine)
@@ -72,7 +73,7 @@ export async function readActualBudgetFile(
 
   if (new TextDecoder().decode(bytes) === SQLITE_SIGNATURE) {
     if (file.size > MAX_ACTUAL_DATABASE_BYTES) {
-      return refuse(`The file is over ${MAX_ACTUAL_DATABASE_BYTES / MIB} MB, which is more than the import opens.`)
+      return refuse(`The file is over ${MAX_ACTUAL_DATABASE_BYTES / MIB} MB, which is more than the migration opens.`)
     }
     return readActualDatabase(new Uint8Array(await file.arrayBuffer()), null, loadSqlEngine)
   }
@@ -94,7 +95,9 @@ function startsWithZipSignature(bytes: Uint8Array) {
  * Takes the database and budget name out of an export zip, which holds them at its top or inside
  * one folder. Sizes come from the zip's listing, so an oversized entry is refused before inflating
  */
-async function unpackActualZip(zip: Uint8Array): Promise<{ database: Uint8Array; budgetName: string | null } | { reason: string }> {
+async function unpackActualZip(
+  zip: Uint8Array,
+): Promise<{ database: Uint8Array; budgetName: string | null } | { reason: string }> {
   const { unzipSync } = await import('fflate')
   let declaredTotal = 0
   let entries: Record<string, Uint8Array>
@@ -105,21 +108,29 @@ async function unpackActualZip(zip: Uint8Array): Promise<{ database: Uint8Array;
       filter: (entry) => {
         declaredTotal += entry.originalSize
         if (declaredTotal > MAX_ACTUAL_UNPACKED_BYTES) throw new ZipTooLargeError()
-        return isActualZipEntry(entry.name, ACTUAL_DATABASE_FILE_NAME) || isActualZipEntry(entry.name, ACTUAL_METADATA_FILE_NAME)
+        return (
+          isActualZipEntry(entry.name, ACTUAL_DATABASE_FILE_NAME) ||
+          isActualZipEntry(entry.name, ACTUAL_METADATA_FILE_NAME)
+        )
       },
     })
   } catch (error) {
     if (error instanceof ZipTooLargeError) {
-      return { reason: `The zip unpacks to over ${MAX_ACTUAL_UNPACKED_BYTES / MIB} MB, which is more than the import opens.` }
+      return {
+        reason: `The zip unpacks to over ${MAX_ACTUAL_UNPACKED_BYTES / MIB} MB, which is more than the migration opens.`,
+      }
     }
     return { reason: `The zip can't be opened. ${ACTUAL_FILE_GUIDANCE}` }
   }
 
   const databases = Object.keys(entries).filter((name) => isActualZipEntry(name, ACTUAL_DATABASE_FILE_NAME))
-  if (databases.length !== 1) return { reason: `The zip doesn't hold one Actual Budget ${ACTUAL_DATABASE_FILE_NAME}. ${ACTUAL_FILE_GUIDANCE}` }
+  if (databases.length !== 1)
+    return { reason: `The zip doesn't hold one Actual Budget ${ACTUAL_DATABASE_FILE_NAME}. ${ACTUAL_FILE_GUIDANCE}` }
   const database = entries[databases[0]]
   if (database.length > MAX_ACTUAL_DATABASE_BYTES) {
-    return { reason: `The budget inside the zip is over ${MAX_ACTUAL_DATABASE_BYTES / MIB} MB, which is more than the import opens.` }
+    return {
+      reason: `The budget inside the zip is over ${MAX_ACTUAL_DATABASE_BYTES / MIB} MB, which is more than the migration opens.`,
+    }
   }
 
   const metadataName = Object.keys(entries).find((name) => isActualZipEntry(name, ACTUAL_METADATA_FILE_NAME))
@@ -160,24 +171,29 @@ async function readActualDatabase(
     const missing = findMissingColumns(database)
     if (missing) {
       const version = databaseVersion === null ? '' : ` (Actual database version ${databaseVersion})`
-      return refuse(`This Actual Budget file${version} has no ${missing}, which the import reads. ${ACTUAL_FILE_GUIDANCE}`)
+      return refuse(
+        `This Actual Budget file${version} has no ${missing}, which the migration reads. ${ACTUAL_FILE_GUIDANCE}`,
+      )
     }
 
     const preferences = readPreferences(database)
-    const currencyCode = preferences.get('flags.currency') === 'true'
-      ? preferences.get('defaultCurrencyCode')?.trim().toUpperCase() || null
-      : null
+    const currencyCode =
+      preferences.get('flags.currency') === 'true'
+        ? preferences.get('defaultCurrencyCode')?.trim().toUpperCase() || null
+        : null
     const budgetDecimals = currencyCode && ACTUAL_ZERO_DECIMAL_CURRENCIES.has(currencyCode) ? 0 : 2
 
     const transactions = readTransactions(database)
 
     // Actual writes every date as YYYYMMDD and every amount as a whole number of hundredths, so a row
     // that isn't was written by something else, and no reading of it can be trusted
-    const malformed = transactions.filter((transaction) => !transaction.date || !Number.isSafeInteger(transaction.amount)).length
+    const malformed = transactions.filter(
+      (transaction) => !transaction.date || !Number.isSafeInteger(transaction.amount),
+    ).length
     if (malformed > 0) {
       return refuse(
-        `This budget has ${malformed.toLocaleString()} ${malformed === 1 ? 'transaction' : 'transactions'} whose date or amount `
-        + "isn't stored the way Actual stores them, so it can't be imported.",
+        `This budget has ${malformed.toLocaleString()} ${malformed === 1 ? 'transaction' : 'transactions'} whose date or amount ` +
+          "isn't stored the way Actual stores them, so it can't be migrated.",
       )
     }
 
@@ -205,7 +221,9 @@ async function readActualDatabase(
 function selectRows(database: Database, sql: string): Record<string, SqlValue>[] {
   const [result] = database.exec(sql)
   if (!result) return []
-  return result.values.map((values) => Object.fromEntries(result.columns.map((column, index) => [column, values[index]])))
+  return result.values.map((values) =>
+    Object.fromEntries(result.columns.map((column, index) => [column, values[index]])),
+  )
 }
 
 function readDatabaseVersion(database: Database) {
@@ -229,39 +247,48 @@ function findMissingColumns(database: Database) {
 }
 
 function readPreferences(database: Database) {
-  return new Map(selectRows(database, 'SELECT id, value FROM preferences').map((row) => [String(row.id), row.value === null ? '' : String(row.value)]))
+  return new Map(
+    selectRows(database, 'SELECT id, value FROM preferences').map((row) => [
+      String(row.id),
+      row.value === null ? '' : String(row.value),
+    ]),
+  )
 }
 
 const text = (value: SqlValue) => (value === null || value === undefined ? null : String(value))
 const flag = (value: SqlValue) => value === 1 || value === '1'
 
 function readAccounts(database: Database): ActualAccount[] {
-  return selectRows(database, 'SELECT id, name, offbudget, closed, type FROM accounts WHERE tombstone = 0 ORDER BY sort_order, name')
-    .map((row) => ({
-      id: String(row.id),
-      name: text(row.name)?.trim() ?? '',
-      offBudget: flag(row.offbudget),
-      closed: flag(row.closed),
-      type: text(row.type)?.trim() || null,
-    }))
+  return selectRows(
+    database,
+    'SELECT id, name, offbudget, closed, type FROM accounts WHERE tombstone = 0 ORDER BY sort_order, name',
+  ).map((row) => ({
+    id: String(row.id),
+    name: text(row.name)?.trim() ?? '',
+    offBudget: flag(row.offbudget),
+    closed: flag(row.closed),
+    type: text(row.type)?.trim() || null,
+  }))
 }
 
 function readPayees(database: Database): ActualPayee[] {
-  return selectRows(database, 'SELECT id, name, transfer_acct FROM v_payees WHERE tombstone = 0')
-    .map((row) => ({
-      id: String(row.id),
-      name: text(row.name)?.trim() ?? '',
-      transferAccountId: text(row.transfer_acct),
-    }))
+  return selectRows(database, 'SELECT id, name, transfer_acct FROM v_payees WHERE tombstone = 0').map((row) => ({
+    id: String(row.id),
+    name: text(row.name)?.trim() ?? '',
+    transferAccountId: text(row.transfer_acct),
+  }))
 }
 
 function readCategories(database: Database): ActualCategory[] {
-  return selectRows(database, `
+  return selectRows(
+    database,
+    `
     SELECT c.id, c.name, c.is_income, c.hidden, g.name AS group_name, g.hidden AS group_hidden
     FROM v_categories c
     LEFT JOIN category_groups g ON g.id = c."group"
     WHERE c.tombstone = 0
-  `).map((row) => ({
+  `,
+  ).map((row) => ({
     id: String(row.id),
     name: text(row.name)?.trim() ?? '',
     groupName: text(row.group_name)?.trim() || null,
@@ -276,13 +303,16 @@ function readCategories(database: Database): ActualCategory[] {
  * read as the ordinary rows Actual then shows
  */
 function readTransactions(database: Database): ActualTransaction[] {
-  return selectRows(database, `
+  return selectRows(
+    database,
+    `
     SELECT id, account, amount, notes, date, is_parent, parent_id, transfer_id, starting_balance_flag,
       payee, category
     FROM v_transactions
     WHERE account IS NOT NULL
     ORDER BY date, sort_order DESC, id
-  `).map((row) => ({
+  `,
+  ).map((row) => ({
     id: String(row.id),
     accountId: String(row.account),
     date: formatActualDate(row.date),
@@ -307,12 +337,15 @@ function readTransactions(database: Database): ActualTransaction[] {
  */
 function readBudgetFigures(database: Database, budgetType: ActualBudgetType): ActualBudgetFigure[] {
   const table = budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets'
-  return selectRows(database, `
+  return selectRows(
+    database,
+    `
     SELECT b.month, c.id AS category, b.amount, b.carryover
     FROM ${table} b
     JOIN v_categories c ON c.id = b.category AND c.tombstone = 0
     ORDER BY b.month
-  `).map((row) => ({
+  `,
+  ).map((row) => ({
     month: formatActualMonth(row.month),
     categoryId: String(row.category),
     amount: typeof row.amount === 'number' ? row.amount : 0,
@@ -329,7 +362,8 @@ function formatActualDate(value: SqlValue) {
   if (!/^\d{8}$/.test(digits)) return ''
   const [year, month, day] = [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
-  const isRealDay = year >= 1 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  const isRealDay =
+    year >= 1 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   return isRealDay ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}` : ''
 }
 

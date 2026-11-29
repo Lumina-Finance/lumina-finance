@@ -16,9 +16,12 @@ import {
   getSkippedRowsDisplay,
   type ImportRunState,
 } from '@/pages/imports/utils'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 
 const RESULT = { rows_imported: 3 } as JournalImportRunResponse
-const SKIPPED_AT_START: FireflySkippedRowDetail[] = [{ id: 'file-1-6', journalId: '7', rowNumber: 8, cells: {}, reason: 'Left out' }]
+const SKIPPED_AT_START: FireflySkippedRowDetail[] = [
+  { id: 'file-1-6', journalId: '7', rowNumber: 8, cells: {}, reason: 'Left out' },
+]
 const OUTSIDE_RANGE_AT_START = 3
 
 function deferred<T>() {
@@ -73,15 +76,24 @@ describe('import run', () => {
     const staged = deferred<void>()
     const saved = deferred<JournalImportRunResponse>()
 
-    const running = controller.start(SKIPPED_AT_START, OUTSIDE_RANGE_AT_START, {}, {
-      upload: async (_signal, onStaged) => {
-        await staged.promise
-        await onStaged('run-7')
-        return saved.promise
+    const running = controller.start(
+      SKIPPED_AT_START,
+      OUTSIDE_RANGE_AT_START,
+      {},
+      {
+        upload: async (_signal, onStaged) => {
+          await staged.promise
+          await onStaged('run-7')
+          return saved.promise
+        },
+        commit: vi.fn(),
       },
-      commit: vi.fn(),
+    )
+    expect(controller.getState()).toMatchObject({
+      overlayPhase: 'importing',
+      canStop: true,
+      stageState: { stage: 'uploading' },
     })
-    expect(controller.getState()).toMatchObject({ overlayPhase: 'importing', canStop: true, stageState: { stage: 'uploading' } })
 
     staged.resolve()
     await vi.waitFor(() => expect(controller.getState().stageState).toEqual({ stage: 'saving', isFinished: false }))
@@ -105,12 +117,18 @@ describe('import run', () => {
   it('reports a stop during the upload as stopped, with nothing kept to save again', async () => {
     const { controller } = createHarness()
 
-    const running = controller.start(SKIPPED_AT_START, OUTSIDE_RANGE_AT_START, {}, {
-      upload: (signal) => new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(new ImportRunError('Aborted', 'staging', null)))
-      }),
-      commit: vi.fn(),
-    })
+    const running = controller.start(
+      SKIPPED_AT_START,
+      OUTSIDE_RANGE_AT_START,
+      {},
+      {
+        upload: (signal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new ImportRunError('Aborted', 'staging', null)))
+          }),
+        commit: vi.fn(),
+      },
+    )
     controller.stop()
     await running
 
@@ -124,7 +142,11 @@ describe('import run', () => {
   it('keeps an upload whose save was interrupted, and Try again saves only that upload with the rows it left out', async () => {
     const { controller, settleStagedRun } = createHarness()
     const requests = await failWhileSaving(controller, {})
-    expect(controller.getState()).toMatchObject({ overlayPhase: 'error', stagedRunId: 'run-1', failure: { interrupted: true } })
+    expect(controller.getState()).toMatchObject({
+      overlayPhase: 'error',
+      stagedRunId: 'run-1',
+      failure: { interrupted: true },
+    })
 
     await controller.retry()
 
@@ -148,7 +170,12 @@ describe('import run', () => {
     const { controller, discardStagedRun } = createHarness()
     const upload = deferred<JournalImportRunResponse>()
 
-    const running = controller.start(SKIPPED_AT_START, OUTSIDE_RANGE_AT_START, {}, { upload: () => upload.promise, commit: vi.fn() })
+    const running = controller.start(
+      SKIPPED_AT_START,
+      OUTSIDE_RANGE_AT_START,
+      {},
+      { upload: () => upload.promise, commit: vi.fn() },
+    )
     controller.close()
     expect(controller.getState().overlayPhase).toBe('importing')
     upload.reject(new ImportRunError('The server went away', 'commit', 'run-1'))
@@ -185,7 +212,7 @@ describe('import run', () => {
     controller.close()
     const requests = createRequests()
 
-    await controller.start([], 0,{ changed: true }, requests)
+    await controller.start([], 0, { changed: true }, requests)
 
     expect(settleStagedRun).toHaveBeenCalledWith('run-1')
     expect(requests.upload).toHaveBeenCalledTimes(1)
@@ -207,8 +234,12 @@ describe('import run', () => {
       throw new ImportRunError('The server went away', 'commit', 'run-2')
     })
 
-    await controller.start([], 0,{ changed: true }, requests)
-    expect(controller.getState()).toMatchObject({ overlayPhase: 'error', stagedRunId: 'run-2', failure: { interrupted: true } })
+    await controller.start([], 0, { changed: true }, requests)
+    expect(controller.getState()).toMatchObject({
+      overlayPhase: 'error',
+      stagedRunId: 'run-2',
+      failure: { interrupted: true },
+    })
 
     await controller.retry()
 
@@ -230,7 +261,7 @@ describe('import run', () => {
     expect(discardStagedRun).not.toHaveBeenCalled()
     const requests = createRequests()
 
-    await controller.start([], 0,{ changed: true }, requests)
+    await controller.start([], 0, { changed: true }, requests)
 
     expect(requests.upload).not.toHaveBeenCalled()
     expect(requests.commit).toHaveBeenCalledWith('run-1', expect.any(AbortSignal))
@@ -256,10 +287,14 @@ describe('import run', () => {
     controller.close()
     const requests = createRequests()
 
-    await controller.start([], 0,{ changed: true }, requests)
+    await controller.start([], 0, { changed: true }, requests)
 
     expect(requests.upload).not.toHaveBeenCalled()
-    expect(controller.getState()).toMatchObject({ overlayPhase: 'error', stagedRunId: 'run-1', failure: { interrupted: true } })
+    expect(controller.getState()).toMatchObject({
+      overlayPhase: 'error',
+      stagedRunId: 'run-1',
+      failure: { interrupted: true },
+    })
 
     settleStagedRun.mockResolvedValueOnce('discarded')
     await controller.retry()
@@ -273,13 +308,18 @@ describe('import run', () => {
     const upload = deferred<JournalImportRunResponse>()
     let uploadSignal: AbortSignal | undefined
 
-    const running = controller.start(SKIPPED_AT_START, OUTSIDE_RANGE_AT_START, {}, {
-      upload: (signal) => {
-        uploadSignal = signal
-        return upload.promise
+    const running = controller.start(
+      SKIPPED_AT_START,
+      OUTSIDE_RANGE_AT_START,
+      {},
+      {
+        upload: (signal) => {
+          uploadSignal = signal
+          return upload.promise
+        },
+        commit: vi.fn(),
       },
-      commit: vi.fn(),
-    })
+    )
     controller.reset()
     upload.resolve(RESULT)
     await running
@@ -305,7 +345,8 @@ describe('describing a failed import', () => {
 
     expect(copy).toEqual({
       overlayTitle: 'Save interrupted',
-      overlayMessage: 'The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.',
+      overlayMessage:
+        'The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.',
       overlayReason: null,
       overlayEmphasis: 'stay on the import page',
       overlayNote: 'Leaving the import page? Check your transactions before importing again.',
@@ -318,7 +359,9 @@ describe('describing a failed import', () => {
   })
 
   it('says a refused import added nothing, beside its reason', () => {
-    expect(describeImportRunFailure({ message: 'Account is archived', interrupted: false, isServerReason: true })).toEqual({
+    expect(
+      describeImportRunFailure({ message: 'Account is archived', interrupted: false, isServerReason: true }),
+    ).toEqual({
       overlayTitle: null,
       overlayMessage: 'Nothing was added to your ledger.',
       overlayReason: 'Account is archived.',
@@ -329,12 +372,35 @@ describe('describing a failed import', () => {
     })
   })
 
-  it('keeps wording the app wrote in one sentence with the note, since only the backend\'s reason is English', () => {
-    expect(describeImportRunFailure({ message: 'Import failed.', interrupted: false, isServerReason: false })).toMatchObject({
+  it("keeps wording the app wrote in one sentence with the note, since only the backend's reason is English", () => {
+    expect(
+      describeImportRunFailure({ message: 'Import failed.', interrupted: false, isServerReason: false }),
+    ).toMatchObject({
       overlayMessage: 'Import failed. Nothing was added to your ledger.',
       overlayReason: null,
       footerLang: null,
     })
+  })
+})
+
+describe('the words a migration uses for what it did', () => {
+  it('says migrated in the skipped rows title, which the weekly checks read', () => {
+    expect(
+      getSkippedRowsDisplay({ liveForecastRows: SKIPPED_AT_START, completedImport: null, wording: MIGRATE_WORDING }),
+    ).toMatchObject({ title: '1 row will not be migrated' })
+  })
+
+  it('says a stopped save is a migration, and what to check before migrating again', () => {
+    const copy = describeImportRunFailure(
+      { message: 'Failed to fetch', interrupted: true, isServerReason: false },
+      MIGRATE_WORDING,
+    )
+
+    expect(copy.overlayMessage).toBe(
+      'The migration was interrupted. Try again to finish saving your migration. Nothing will be added twice as long as you stay on the migration page.',
+    )
+    expect(copy.overlayNote).toBe('Leaving the migration page? Check your transactions before migrating again.')
+    expect(copy.overlayMessage).toContain(copy.overlayEmphasis)
   })
 })
 
@@ -368,10 +434,19 @@ describe('the rows an import leaves out', () => {
   it('shows the rows the import started without, under a past-tense title, once it has run', () => {
     const liveRows = [{ ...SKIPPED_AT_START[0], id: 'file-1-9', rowNumber: 10 }]
 
-    expect(getSkippedRowsDisplay({
-      liveForecastRows: liveRows,
-      completedImport: { result: RESULT, runId: 'run-1', skippedRowsAtCommit: SKIPPED_AT_START, outsideRangeCountAtCommit: 0, savedEarlier: false, answers: {} },
-    })).toEqual({
+    expect(
+      getSkippedRowsDisplay({
+        liveForecastRows: liveRows,
+        completedImport: {
+          result: RESULT,
+          runId: 'run-1',
+          skippedRowsAtCommit: SKIPPED_AT_START,
+          outsideRangeCountAtCommit: 0,
+          savedEarlier: false,
+          answers: {},
+        },
+      }),
+    ).toEqual({
       rows: SKIPPED_AT_START,
       totalCount: 1,
       title: '1 row was not imported',
@@ -381,15 +456,25 @@ describe('the rows an import leaves out', () => {
   // Dates changed after the import no longer change what it wrote, so the note keeps the count the
   // import started with
   it('says how many rows the chosen dates left out, in the past tense, once the import has run', () => {
-    expect(getOutsideRangeRowsNote({
-      liveCount: 7,
-      completedImport: { result: RESULT, runId: 'run-1', skippedRowsAtCommit: [], outsideRangeCountAtCommit: OUTSIDE_RANGE_AT_START, savedEarlier: false, answers: {} },
-    })).toBe('3 rows were dated outside the chosen dates, so they weren\'t imported.')
+    expect(
+      getOutsideRangeRowsNote({
+        liveCount: 7,
+        completedImport: {
+          result: RESULT,
+          runId: 'run-1',
+          skippedRowsAtCommit: [],
+          outsideRangeCountAtCommit: OUTSIDE_RANGE_AT_START,
+          savedEarlier: false,
+          answers: {},
+        },
+      }),
+    ).toBe("3 rows were dated outside the chosen dates, so they weren't imported.")
   })
 
   it('says how many rows the chosen dates leave out before the import runs, and nothing while that is unknown', () => {
-    expect(getOutsideRangeRowsNote({ liveCount: 7, completedImport: null }))
-      .toBe('7 rows are dated outside the chosen dates, so they won\'t be imported.')
+    expect(getOutsideRangeRowsNote({ liveCount: 7, completedImport: null })).toBe(
+      "7 rows are dated outside the chosen dates, so they won't be imported.",
+    )
     expect(getOutsideRangeRowsNote({ liveCount: null, completedImport: null })).toBeNull()
   })
 })

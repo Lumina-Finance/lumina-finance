@@ -7,6 +7,7 @@ import { buildBankMessageSet, buildFile, CAFE } from '../support/ofx'
 // Runs on desktop only: where the import page leads back to is the same at every size
 
 const CLOSE_NAME = 'Close import workflow'
+const CLOSE_MIGRATE_NAME = 'Close migration'
 
 async function expectPath(page: Page, pathname: string) {
   await expect.poll(() => new URL(page.url()).pathname).toBe(pathname)
@@ -40,14 +41,14 @@ test('closes back to the Transactions page the import was opened from', async ({
   await expectPath(page, '/transactions')
 })
 
-test('closes back to Settings when the import was opened from Settings', async ({ page, request }) => {
+test('closes back to Settings when the migrate page was opened from Settings', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
 
   await openPage(page, '/settings')
-  await page.getByRole('button', { name: 'Import', exact: true }).first().click()
-  await expectPath(page, '/settings/imports')
-  await page.getByRole('button', { name: CLOSE_NAME }).click()
+  await page.getByRole('button', { name: 'Migrate', exact: true }).first().click()
+  await expectPath(page, '/settings/migrate')
+  await page.getByRole('button', { name: CLOSE_MIGRATE_NAME }).click()
   await expectPath(page, '/settings')
 })
 
@@ -57,6 +58,15 @@ test('closes to Settings when the import page was opened directly', async ({ pag
 
   await openPage(page, '/settings/imports')
   await page.getByRole('button', { name: CLOSE_NAME }).click()
+  await expectPath(page, '/settings')
+})
+
+test('closes to Settings when the migrate page was opened directly', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+
+  await openPage(page, '/settings/migrate')
+  await page.getByRole('button', { name: CLOSE_MIGRATE_NAME }).click()
   await expectPath(page, '/settings')
 })
 
