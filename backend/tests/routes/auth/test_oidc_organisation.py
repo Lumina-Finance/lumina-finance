@@ -9,9 +9,8 @@ from app.models.oidc import OidcIdentity
 from app.services.auth import oidc_login
 from tests.conftest import TestSession
 from tests.routes.support import SIGNUP_PAYLOAD, _get_auth_header, _seed_currency, sign_up_confirmed
-from tests.routes.support.oidc_helpers import EXAMPLE_SLUG, _claims, _seed_example_provider, _start_sign_in
-
-_PROFILE = {"first_name": "Sso", "tz": "America/Toronto", "base_currency": "CAD"}
+from tests.routes.support.mailbox import mailbox
+from tests.routes.support.oidc_helpers import EXAMPLE_SLUG, _claims, _seed_example_provider, _sign_up_through_provider
 
 
 async def _stored_organisation() -> str | None:
@@ -21,11 +20,9 @@ async def _stored_organisation() -> str | None:
 
 
 async def _sign_up(client) -> None:
-    """Sign in through the Example provider as a new user and complete the profile form"""
-    state = await _start_sign_in(client, EXAMPLE_SLUG)
-    onboarding = (await client.post("/auth/oidc/callback", json={"code": "c", "state": state})).json()
-    created = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **_PROFILE})
-    assert created.status_code == 201
+    """Sign up through the Example provider, from its first sign-in to the emailed link"""
+    created = await _sign_up_through_provider(client, mailbox, EXAMPLE_SLUG)
+    assert created.status_code == 200
 
 
 @pytest.mark.parametrize(

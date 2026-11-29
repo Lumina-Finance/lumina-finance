@@ -6,10 +6,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, status
+import jwt
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql import func as sa_func
 
 from app.config.oidc import (
@@ -21,10 +22,12 @@ from app.config.oidc import (
 )
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
+from app.encryption import decrypt, encrypt
 from app.models.auth import AuthIdentity
 from app.models.base import AuthProvider
 from app.models.oidc import OidcAuthorizationRequest, OidcIdentity, OidcProvider
 from app.models.user import User
+from app.schemas.names import UNSAFE_PERSON_NAME_CHARACTERS
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.oidc_client import (
     build_authorization_url,
@@ -38,10 +41,12 @@ from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
 from app.services.auth.sessions import delete_other_user_auth_sessions
 from app.services.auth.sign_in_providers import definition_for
-from app.services.auth.signup import reject_missing_base_currency, reject_registered_email
+from app.services.auth.signup import INVALID_LINK_DETAIL, reject_missing_base_currency, send_signup_confirmation
 from app.services.auth.token_hashing import hash_token
+from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
+from app.signup_check_hook import is_signup_allowed
 
 # The one callback path every provider registers, appended to the public app origin
 OIDC_REDIRECT_PATH = "/auth/oidc/callback"
@@ -57,6 +62,12 @@ OIDC_EMAIL_CONFLICT_CODE = "email_already_registered"
 OIDC_PURPOSE_LOGIN = "login"
 OIDC_PURPOSE_LINK = "link"
 OIDC_PURPOSE_REAUTH = "reauth"
+
+# Starts the state of a roundtrip begun from an emailed sign-up link, so the callback page sends the return to
+# the sign-in callback even where someone is signed in. The page holds a copy of this marker, and the random
+# part never holds a dot. The marker only picks the callback, since the stored purpose and the hash of the whole
+# state still decide what completes
+OIDC_SIGNUP_STATE_PREFIX = "signup."
 
 # The users and oidc_identities email columns are VARCHAR(254), the longest address RFC 3696 allows
 _EMAIL_MAX_LENGTH = 254
@@ -94,24 +105,53 @@ async def delete_expired_oidc_authorization_requests(db: AsyncSession) -> None:
     await db.execute(delete(OidcAuthorizationRequest).where(OidcAuthorizationRequest.expires_at < sa_func.now()))
 
 
-async def begin_oidc_sign_in(db: AsyncSession, provider: OidcProvider) -> tuple[str, str]:
+async def begin_oidc_sign_in(db: AsyncSession, provider: OidcProvider, signup_token: str | None = None) -> tuple[str, str]:
     """Start a sign-in roundtrip and return the provider URL and the browser binding secret
 
     Args:
         db: Active database session
         provider: Enabled provider the user picked
+        signup_token: Confirmation token of an emailed provider sign-up link, so the roundtrip creates its account
 
     Returns:
         The provider's authorization URL and the binding secret the callback must present
 
     Raises:
-        HTTPException: The provider's discovery document cannot be fetched
+        HTTPException: The sign-up token is invalid, expired or not for this provider, or the provider's
+            discovery document cannot be fetched
     """
+    if signup_token is not None:
+        check_signup_token_for(signup_token, provider)
+
     # The binding secret is handed to the browser as a cookie and its hash is stored, so the
     # callback proves it runs in the same browser that started the flow
     binding_token = secrets.token_urlsafe(32)
-    authorization_url = await _begin_authorization(db, provider, OIDC_PURPOSE_LOGIN, browser_binding_hash=hash_token(binding_token))
+    authorization_url = await _begin_authorization(
+        db, provider, OIDC_PURPOSE_LOGIN, browser_binding_hash=hash_token(binding_token), signup_token=signup_token
+    )
     return authorization_url, binding_token
+
+
+def check_signup_token_for(signup_token: str, provider: OidcProvider) -> SignupConfirmationClaims:
+    """Return the claims of a provider sign-up link made for the provider
+
+    Args:
+        signup_token: Confirmation token from the emailed link
+        provider: The provider the link is being used with
+
+    Returns:
+        The profile the link carries, naming the provider identity it is for
+
+    Raises:
+        HTTPException: The token cannot be decoded, is expired, is a password sign-up's, or names another provider
+    """
+    try:
+        claims = decode_signup_confirmation_token(signup_token)
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL) from None
+    if claims.provider_link is None or claims.provider_link.provider_slug != provider.slug:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL)
+    return claims
 
 
 async def _begin_authorization(
@@ -122,6 +162,7 @@ async def _begin_authorization(
     browser_binding_hash: str | None = None,
     prompt: str | None = None,
     max_age: int | None = None,
+    signup_token: str | None = None,
 ) -> str:
     """Store a single-use roundtrip for a purpose and return the provider redirect URL
 
@@ -134,6 +175,7 @@ async def _begin_authorization(
         prompt: Optional OpenID prompt forwarded to the provider, "login" asks it to reauthenticate
         max_age: Optional freshness window forwarded to the provider, set for a reauth so the
             returning token must prove authentication within it
+        signup_token: Confirmation token of an emailed sign-up link, kept encrypted on a login roundtrip
 
     Returns:
         The provider's authorization URL bound to the stored roundtrip
@@ -148,6 +190,8 @@ async def _begin_authorization(
     metadata = await get_provider_metadata(definition.issuer)
 
     state = secrets.token_urlsafe(32)
+    if signup_token is not None:
+        state = OIDC_SIGNUP_STATE_PREFIX + state
     nonce = secrets.token_urlsafe(32)
     code_verifier, code_challenge = generate_pkce_pair()
 
@@ -160,6 +204,7 @@ async def _begin_authorization(
             provider_id=provider.id,
             purpose=purpose,
             user_id=user_id,
+            signup_token=encrypt(signup_token) if signup_token is not None else None,
             expires_at=datetime.now(UTC) + timedelta(seconds=OIDC_AUTHORIZATION_REQUEST_EXPIRE_SECONDS),
         )
     )
@@ -185,7 +230,8 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     The stored roundtrip is consumed and committed before the provider is contacted, so a
     replayed callback finds it already spent. The binding secret is verified first, so a
     stolen state and code cannot complete a login in a browser that never started it
-    Resolution then runs in order: a known provider subject signs in, a provider-verified email
+    A roundtrip begun from an emailed sign-up link creates that link's account and nothing else.
+    Any other resolves in order: a known provider subject signs in, a provider-verified email
     matching an existing account is refused so it can be linked from settings under step-up
     instead, and any other email onboards a new user. An unverified email is never matched
     against accounts, so the answer is the same whether or not it is registered
@@ -197,13 +243,15 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
         browser_binding_token: Secret read from the login binding cookie
 
     Returns:
-        The signed-in user, or the verified claims the signup completion step needs
+        The signed-in user, the account a sign-up link created, or the verified claims the signup
+        completion step needs
 
     Raises:
         HTTPException: The roundtrip is unknown or expired, the binding secret is missing
             or wrong, the provider rejects the exchange, the token does not verify, the email is
             missing, unverified when verification is required, or verified and already registered,
-            or a new user would be onboarded while registration is closed or the sign-up check refuses
+            or a new user would be onboarded while registration is closed or the sign-up check refuses.
+            A sign-up link's roundtrip is also refused as `_create_account_from_link` describes
     """
     request_row = await _consume_authorization_request(db, state, OIDC_PURPOSE_LOGIN)
 
@@ -221,6 +269,10 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     identity = await _find_identity(db, provider.id, subject)
     if identity is not None:
         return await _sign_in_identity(db, identity)
+
+    # A roundtrip begun from an emailed sign-up link creates that link's account, and nothing else
+    if request_row.signup_token is not None:
+        return await _create_account_from_link(db, decrypt(request_row.signup_token), provider, claims, organisation_id)
 
     email = _require_provider_email(claims)
     email_verified = _is_email_verified(claims)
@@ -247,8 +299,8 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     # self-hosted providers do not verify email addresses, or report them as verified without
     # checking, so OIDC_REQUIRE_VERIFIED_EMAIL lets the operator relax it for those. Existing-account
     # takeover is prevented regardless, since a provider sign-in is never auto-linked by email. With
-    # the policy relaxed, an unverified address that is already registered meets its refusal when
-    # the signup completes, not here. The flag is recorded as the provider stated it either way
+    # the policy relaxed, an unverified address that is already registered is sent no link when the
+    # profile form is submitted, not refused here. The flag is recorded as the provider stated it either way
     if OIDC_REQUIRE_VERIFIED_EMAIL and not email_verified:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -272,18 +324,22 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     )
 
 
-async def complete_oidc_signup(
+async def request_oidc_signup(
     db: AsyncSession,
     onboarding: OidcOnboardingClaims,
     first_name: str,
     last_name: str | None,
     tz: str,
     base_currency: str,
-) -> User:
-    """Create the user a first-time provider sign-in onboarded, with their chosen profile fields
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Email the address a first-time provider sign-in asserted a link that finishes creating the account
 
-    Nothing was persisted when onboarding began, so this recreates every check a signup
-    needs before inserting the user, the provider link, and the OIDC auth identity together
+    No account exists yet. The link carries the profile and names the provider identity it is for, and the
+    account is created only when that identity signs in again through the link. The send goes through the
+    password sign-up's, so it keeps the same cap, the same wait after a failed send and the same silence for
+    a registered or refused address
 
     Args:
         db: Active database session
@@ -292,69 +348,125 @@ async def complete_oidc_signup(
         last_name: Optional last name confirmed on the completion form
         tz: IANA timezone collected at completion
         base_currency: Base currency collected at completion
-
-    Returns:
-        The newly created user
+        background_tasks: Runs the send once the response is out
+        session_factory: Opens the session that releases the cap record of a send that is skipped or fails
 
     Raises:
-        HTTPException: Registration is closed, the provider vanished, the email or subject was
-            claimed meanwhile, or the base currency is invalid
+        HTTPException: Registration is closed, the provider is gone or the base currency is invalid
     """
     # An onboarding token issued while registration was open outlives a change of setting
     reject_closed_registration()
 
-    provider_query = select(OidcProvider).where(OidcProvider.slug == onboarding.provider_slug, OidcProvider.enabled)
-
-    # The provider must still be enabled when signup completes, not just when it began
-    provider = (await db.execute(provider_query)).scalar_one_or_none()
-    if provider is None:
+    # The provider must still be enabled and registered when the link is asked for, not just when onboarding began
+    provider = (
+        await db.execute(select(OidcProvider).where(OidcProvider.slug == onboarding.provider_slug, OidcProvider.enabled))
+    ).scalar_one_or_none()
+    if provider is None or definition_for(provider) is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    # The subject could have been claimed by a parallel completion of the same onboarding
-    if await _find_identity(db, provider.id, onboarding.subject) is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sign-in already linked to an account")
-
-    user_id = uuid.uuid4()
-
-    # The provider and identity checks above ran before any identity existed, so close that
-    # transaction and adopt the new user id, so the inserts below run on a connection
-    # stamped for the self-only users policy
-    current_user_id_ctx.set(user_id)
-    await db.commit()
-
-    await reject_registered_email(db, onboarding.email)
+    # Asked before any further query, so a slow check holds no database connection while it waits
+    allowed = await is_signup_allowed(onboarding.email)
     await reject_missing_base_currency(db, base_currency)
 
-    user = User(
-        id=user_id,
+    claims = SignupConfirmationClaims(
         email=onboarding.email,
         first_name=first_name,
         last_name=last_name,
         tz=tz,
         base_currency=base_currency,
+        provider_link=ProviderLink(provider_slug=provider.slug, subject=onboarding.subject),
+    )
+    await send_signup_confirmation(db, claims, allowed, background_tasks, session_factory, provider_name=provider.display_name)
+
+
+async def _create_account_from_link(
+    db: AsyncSession, signup_token: str, provider: OidcProvider, claims: dict, organisation_id: str | None
+) -> User:
+    """Create the account an emailed provider sign-up link was sent for, once its provider identity has signed in
+
+    Args:
+        db: Active database session
+        signup_token: Confirmation token stored on the roundtrip
+        provider: Provider the roundtrip went to
+        claims: Verified claims of the returning identity
+        organisation_id: Organisation the verified token placed the identity in
+
+    Returns:
+        The newly created user
+
+    Raises:
+        HTTPException: The link is invalid, expired or for another provider, the identity is another account of
+            the provider, its address differs from the link's or is unverified when verification is required,
+            registration is closed, the sign-up check refuses, or the address was registered meanwhile
+    """
+    # The check refuses a token that names no provider identity, so the link is always there
+    link_claims = check_signup_token_for(signup_token, provider)
+    link = link_claims.provider_link
+    if link.subject != claims["sub"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"This link is for another {provider.display_name} account. Please continue with the account you signed up with",
+        )
+
+    email = _require_provider_email(claims)
+    if fold_email(email) != fold_email(link_claims.email):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The identity provider's email address must match the email address you signed up with",
+        )
+    email_verified = _is_email_verified(claims)
+
+    # A link sent while registration was open outlives a change of setting
+    reject_closed_registration()
+    if OIDC_REQUIRE_VERIFIED_EMAIL and not email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Identity provider did not verify the email address",
+        )
+    await reject_refused_provider_signup(email)
+    await reject_missing_base_currency(db, link_claims.base_currency)
+
+    user_id = uuid.uuid4()
+
+    # The checks above ran before any identity existed, so close that transaction and adopt the new
+    # user id, so the inserts below run on a connection stamped for the self-only users policy
+    current_user_id_ctx.set(user_id)
+    await db.commit()
+
+    # An address registered since the link was sent is refused as a link used twice is
+    if await find_user_id_by_email(db, link_claims.email) is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL)
+
+    user = User(
+        id=user_id,
+        email=link_claims.email,
+        first_name=link_claims.first_name,
+        last_name=link_claims.last_name,
+        tz=link_claims.tz,
+        base_currency=link_claims.base_currency,
     )
     db.add(user)
 
-    # A parallel completion of the same onboarding token can claim the email or provider subject
-    # first, so the unique indexes turn that race into a conflict rather than an unhandled error
-    # The user is flushed first so its row exists before the identity rows that reference it
+    # A parallel use of the same link can claim the email or provider subject first, so the unique
+    # indexes turn that race into the same refusal as a link used twice. The user is flushed first so
+    # its row exists before the identity rows that reference it
     try:
         await db.flush()
-        db.add(_build_oidc_auth_identity(user.id, onboarding.email_verified))
+        db.add(_build_oidc_auth_identity(user.id, email_verified))
         db.add(
             OidcIdentity(
                 user_id=user.id,
                 provider_id=provider.id,
-                subject=onboarding.subject,
-                email=onboarding.email,
-                organisation_id=onboarding.organisation_id,
+                subject=link.subject,
+                email=email,
+                organisation_id=organisation_id,
                 last_login_at=datetime.now(UTC),
             )
         )
         await db.commit()
     except IntegrityError as error:
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Sign-in already linked to an account") from error
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL) from error
 
     await db.refresh(user)
     return user
@@ -811,6 +923,17 @@ async def _find_user_id_by_provider_email(db: AsyncSession, claims: dict, email:
     return user_id
 
 
+def _offered_name(value: object) -> str | None:
+    """Return a claim's name trimmed for the completion form, or None for one that isn't text or that the form refuses
+
+    A direction mark is invisible on the form, so a name holding one would be refused with nothing the
+    person can see to fix
+    """
+    if not isinstance(value, str) or UNSAFE_PERSON_NAME_CHARACTERS.search(value):
+        return None
+    return value.strip() or None
+
+
 def _derive_first_name(claims: dict, email: str) -> str:
     """Return the best first name the provider's claims offer for the completion form
 
@@ -819,20 +942,18 @@ def _derive_first_name(claims: dict, email: str) -> str:
         email: Email the provider asserted
 
     Returns:
-        The given name, the first word of the full name, or the email's local part
+        The first the form accepts of the given name, the full name's first word and the email's local
+        part, or an empty name when the form accepts none
     """
-    given_name = claims.get("given_name")
-    if isinstance(given_name, str) and given_name.strip():
-        return given_name.strip()
-
-    full_name = claims.get("name")
-    if isinstance(full_name, str) and full_name.strip():
-        return full_name.strip().split()[0]
-
-    return email.split("@")[0]
+    full_name = _offered_name(claims.get("name"))
+    candidates = (
+        _offered_name(claims.get("given_name")),
+        full_name.split()[0] if full_name else None,
+        _offered_name(email.split("@")[0]),
+    )
+    return next((name for name in candidates if name), "")
 
 
 def _derive_last_name(claims: dict) -> str | None:
-    """Return the family name the provider's claims offer for the completion form, ignoring one that isn't text"""
-    family_name = claims.get("family_name")
-    return family_name if isinstance(family_name, str) and family_name else None
+    """Return the family name the provider's claims offer for the completion form, ignoring one the form refuses"""
+    return _offered_name(claims.get("family_name"))

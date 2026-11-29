@@ -176,14 +176,27 @@ def create_oidc_onboarding_token(
 
 
 @dataclass(frozen=True)
+class ProviderLink:
+    """The provider identity a confirmation link's account is created for, once its holder signs in with it"""
+
+    provider_slug: str
+    subject: str
+
+
+@dataclass(frozen=True)
 class SignupConfirmationClaims:
-    """Profile typed at sign-up, carried by the confirmation link's signed token"""
+    """Profile typed at sign-up, carried by the confirmation link's signed token
+
+    A sign-up through a provider also names the identity the account is for. Its link opens no password
+    form, since the account is created only when that identity signs in
+    """
 
     email: str
     first_name: str
     last_name: str | None
     tz: str
     base_currency: str
+    provider_link: ProviderLink | None = None
 
 
 def create_signup_confirmation_token(claims: SignupConfirmationClaims) -> str:
@@ -235,14 +248,16 @@ def decode_signup_confirmation_token(confirmation_token: str) -> SignupConfirmat
     if payload.get("token_use") != SIGNUP_CONFIRMATION_TOKEN_USE:
         raise jwt.InvalidTokenError("Invalid token use")
     try:
+        link = payload.get("provider_link")
         return SignupConfirmationClaims(
             email=payload["email"],
             first_name=payload["first_name"],
             last_name=payload.get("last_name"),
             tz=payload["tz"],
             base_currency=payload["base_currency"],
+            provider_link=None if link is None else ProviderLink(link["provider_slug"], link["subject"]),
         )
-    except KeyError as missing:
+    except (KeyError, TypeError) as missing:
         raise jwt.InvalidTokenError("Incomplete confirmation token") from missing
 
 

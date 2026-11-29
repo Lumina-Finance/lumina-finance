@@ -59,17 +59,18 @@ def render_reset_email(reset_link: str, expiry_minutes: int) -> RenderedEmail:
     return RenderedEmail(subject=_RESET_SUBJECT, text_body=text_body, html_body=html_body)
 
 
-def render_signup_confirmation_email(confirm_link: str, expiry_hours: int) -> RenderedEmail:
+def render_signup_confirmation_email(confirm_link: str, expiry_hours: int, provider_name: str | None = None) -> RenderedEmail:
     """Render the email that carries a new address its confirmation link
 
     Args:
         confirm_link: URL carrying the signed confirmation token
         expiry_hours: Hours until the confirmation link expires
+        provider_name: Sign-in provider's name for an account that is signed in to through one, with no password to choose
 
     Returns:
         The rendered subject and both body parts
     """
-    context = {"app_name": email_service_name(), "confirm_link": confirm_link, "expiry_hours": expiry_hours}
+    context = {"app_name": email_service_name(), "confirm_link": confirm_link, "expiry_hours": expiry_hours, "provider_name": provider_name}
     html_body = _environment.get_template("signup_confirmation.html").render(context)
     text_body = _environment.get_template("signup_confirmation.txt").render(context)
     return RenderedEmail(subject=_SIGNUP_CONFIRMATION_SUBJECT, text_body=text_body, html_body=html_body)

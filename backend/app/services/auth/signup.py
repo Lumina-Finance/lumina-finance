@@ -118,13 +118,37 @@ async def request_signup(
     allowed = await is_signup_allowed(data.email)
     await reject_missing_base_currency(db, data.base_currency)
 
-    # Signed on every path, so a registered or refused address does the same work as an allowed new one
     claims = SignupConfirmationClaims(data.email, data.first_name, data.last_name, data.tz, data.base_currency)
+    await send_signup_confirmation(db, claims, allowed, background_tasks, session_factory)
+
+
+async def send_signup_confirmation(
+    db: AsyncSession,
+    claims: SignupConfirmationClaims,
+    allowed: bool,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
+    provider_name: str | None = None,
+) -> None:
+    """Email the claims' address its confirmation link under the daily cap, or send a registered or refused address nothing
+
+    Shared by the password sign-up and the sign-up through a provider, so both keep the same cap, the same
+    wait after a failed send and the same work on every path before the answer, whatever the address
+
+    Args:
+        db: Active database session
+        claims: Profile the link's token carries, and the address the link goes to
+        allowed: Whether the installed sign-up check allowed the address
+        background_tasks: Runs the send once the response is out
+        session_factory: Opens the session that releases the cap record of a send that is skipped or fails
+        provider_name: The sign-in provider's name for a link whose account is signed in to through that provider
+    """
+    # Signed on every path, so a registered or refused address does the same work as an allowed new one
     token = create_signup_confirmation_token(claims)
-    registered = await find_user_id_by_email(db, data.email) is not None
-    send_id = await _reserve_send(db, data.email)
+    registered = await find_user_id_by_email(db, claims.email) is not None
+    send_id = await _reserve_send(db, claims.email)
     if send_id is not None and allowed and not registered:
-        background_tasks.add_task(_send_confirmation_email, data.email, token, send_id, session_factory)
+        background_tasks.add_task(_send_confirmation_email, claims.email, token, send_id, session_factory, provider_name)
 
 
 async def _reserve_send(db: AsyncSession, email: str) -> uuid.UUID | None:
@@ -160,6 +184,7 @@ async def _send_confirmation_email(
     token: str,
     send_id: uuid.UUID,
     session_factory: async_sessionmaker[AsyncSession],
+    provider_name: str | None,
 ) -> None:
     """Email the confirmation link after the response, unless the address is waiting or already being sent to
 
@@ -180,6 +205,7 @@ async def _send_confirmation_email(
         message = render_signup_confirmation_email(
             f"{APP_URL}{_CONFIRM_PATH}?token={token}",
             SIGNUP_CONFIRMATION_TOKEN_EXPIRE_SECONDS // 3600,
+            provider_name,
         )
         await get_email_sender().send(recipient, message)
     except Exception as error:
@@ -228,6 +254,10 @@ async def confirm_signup(db: AsyncSession, confirmation_token: str, password: st
         claims = decode_signup_confirmation_token(confirmation_token)
     except jwt.PyJWTError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL) from None
+
+    # A provider sign-up's account is signed in to through its provider, so its link never sets a password
+    if claims.provider_link is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL)
 
     # A link sent while registration was open outlives a change of setting
     reject_closed_registration()

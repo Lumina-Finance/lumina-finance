@@ -12,9 +12,9 @@ from app.services.auth.oidc_login import (
     complete_oidc_link,
     complete_oidc_reauth,
     complete_oidc_sign_in,
-    complete_oidc_signup,
     is_oidc_provider_linked,
     list_oidc_identities,
+    request_oidc_signup,
     unlink_oidc_identity,
 )
 from app.services.auth.oidc_providers import (
@@ -82,7 +82,6 @@ __all__ = [
     "complete_oidc_link",
     "complete_oidc_reauth",
     "complete_oidc_sign_in",
-    "complete_oidc_signup",
     "complete_password_reset",
     "complete_totp_enrollment",
     "confirm_email_change",
@@ -117,6 +116,7 @@ __all__ = [
     "remove_passkey_with_step_up",
     "rename_passkey",
     "request_email_change",
+    "request_oidc_signup",
     "request_password_reset",
     "request_signup",
     "set_first_password",

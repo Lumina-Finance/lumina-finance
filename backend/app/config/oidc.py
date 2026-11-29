@@ -25,12 +25,12 @@ OIDC_RESPONSE_MODE_FORM_POST = "form_post"
 OIDC_RESPONSE_MODES = (OIDC_RESPONSE_MODE_QUERY, OIDC_RESPONSE_MODE_FORM_POST)
 
 # Whether onboarding a new account requires the provider to assert email_verified as true. Strict by
-# default so an unverified address cannot create an account. Some self-hosted providers do not verify
+# default so an unverified address cannot start an account. Some self-hosted providers do not verify
 # email addresses, or report them as verified without checking, so an operator using one sets this
-# false to onboard on any provider-supplied email. A provider sign-in is never auto-linked to an
-# existing account by email, but relaxed, someone can create an account on an address they don't own
-# before its owner signs up. A password reset by the owner removes every linked provider and ends
-# every session, though a second factor the claimant added still stands in the owner's way
+# false to let any provider-supplied email start a sign-up. The account is created only once the link
+# emailed to that address is opened and the same provider identity signs in through it, so someone
+# who types an address they don't own gets no account, and the address's owner gets emails they can
+# ignore, at most SIGNUP_DAILY_EMAIL_LIMIT a day. A provider sign-in is never auto-linked to an existing account by email
 OIDC_REQUIRE_VERIFIED_EMAIL = optional_bool_env("OIDC_REQUIRE_VERIFIED_EMAIL", default=True)
 
 # A sign-in roundtrip must finish within this window, covering the user authenticating at the provider

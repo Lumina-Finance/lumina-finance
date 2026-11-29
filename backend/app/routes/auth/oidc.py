@@ -4,11 +4,11 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Path, Request, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.database import current_session_id_ctx, get_db
+from app.database import current_session_id_ctx, get_db, get_session_factory
 from app.dependencies import get_current_user
 from app.models.oidc import OidcIdentity, OidcProvider
 from app.models.user import User
@@ -27,6 +27,7 @@ from app.routes.auth.token_helpers import (
 )
 from app.schemas.auth import (
     AuthResponse,
+    OidcAuthorizeRequest,
     OidcAuthorizeResponse,
     OidcCallbackRequest,
     OidcIdentitiesResponse,
@@ -47,12 +48,12 @@ from app.services.auth import (
     complete_oidc_link,
     complete_oidc_reauth,
     complete_oidc_sign_in,
-    complete_oidc_signup,
     create_oidc_onboarding_token,
     get_enabled_oidc_provider_by_slug,
     is_oidc_provider_linked,
     list_enabled_oidc_providers,
     list_oidc_identities,
+    request_oidc_signup,
     unlink_oidc_identity,
 )
 from app.services.auth.account_lockout import get_password_credential
@@ -97,6 +98,7 @@ async def authorize_oidc_route(
     request: Request,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
+    data: Annotated[OidcAuthorizeRequest | None, Body()] = None,
 ):
     """Start a sign-in with the named provider and return the URL to redirect the browser to
 
@@ -108,18 +110,19 @@ async def authorize_oidc_route(
         request: FastAPI request object
         response: FastAPI response object for setting the binding cookie
         db: Active database session
+        data: Optional confirmation token of an emailed provider sign-up link, so the roundtrip creates that account
 
     Returns:
         The provider's authorization URL bound to a stored single-use roundtrip
 
     Raises:
-        HTTPException: The provider is unknown or disabled, or discovery fails
+        HTTPException: The provider is unknown or disabled, the sign-up token is invalid, or discovery fails
     """
     provider = await get_enabled_oidc_provider_by_slug(db, slug)
     if provider is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown sign-in provider")
 
-    authorization_url, binding_token = await begin_oidc_sign_in(db, provider)
+    authorization_url, binding_token = await begin_oidc_sign_in(db, provider, data.signup_token if data is not None else None)
     set_oidc_login_binding_cookie(request, response, binding_token)
     return OidcAuthorizeResponse(authorization_url=authorization_url)
 
@@ -202,38 +205,39 @@ async def oidc_form_callback_route(
     return RedirectResponse(await take_form_callback(db, await request.body()), status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/signup", status_code=status.HTTP_204_NO_CONTENT)
 async def oidc_signup_route(
     data: OidcSignupRequest,
-    request: Request,
-    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
+    background_tasks: BackgroundTasks,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
 ):
-    """Create the account a first-time provider sign-in onboarded and issue a token pair
+    """Email the address a first-time provider sign-in asserted a link to finish creating the account
+
+    The response is 204 whether or not a message goes out, and no account exists until the link is
+    opened and the same provider identity signs in again
 
     Args:
         data: Onboarding token with the profile fields collected at completion
-        request: FastAPI request object
-        response: FastAPI response object for setting the refresh cookie
         db: Active database session
-
-    Returns:
-        Auth response with user info and access token
+        background_tasks: Runs the send once the response is out
+        session_factory: Opens the session that releases the send cap after a failed send
 
     Raises:
-        HTTPException: The onboarding token is invalid or expired, registration is closed, or
-            signup checks fail
+        HTTPException: The onboarding token is invalid or expired, registration is closed, the provider is
+            gone or the base currency is invalid
     """
     onboarding = _decode_onboarding_claims(data.onboarding_token)
-    user = await complete_oidc_signup(
+    await request_oidc_signup(
         db,
         onboarding,
         first_name=data.first_name,
         last_name=data.last_name,
         tz=data.tz,
         base_currency=data.base_currency,
+        background_tasks=background_tasks,
+        session_factory=session_factory,
     )
-    return await issue_and_store_tokens(db, request, response, user)
 
 
 @router.get("/identities", response_model=OidcIdentitiesResponse)

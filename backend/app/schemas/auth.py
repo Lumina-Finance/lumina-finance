@@ -20,7 +20,7 @@ from app.schemas.limits import (
     SecondFactorCode,
     Token,
 )
-from app.schemas.names import TrimmedName
+from app.schemas.names import UNSAFE_PERSON_NAME_CHARACTERS, TrimmedName
 from app.schemas.profile_preferences import ProfilePreferences
 
 _VALID_TIMEZONES = available_timezones()
@@ -391,6 +391,12 @@ class OidcProvidersResponse(BaseModel):
     providers: list[OidcProviderInfo]
 
 
+class OidcAuthorizeRequest(BaseModel):
+    """Optional body of a provider sign-in start, carrying the emailed sign-up link it finishes"""
+
+    signup_token: Token | None = None
+
+
 class OidcAuthorizeResponse(BaseModel):
     """The provider URL the browser is redirected to for sign-in"""
 
@@ -446,12 +452,24 @@ class OidcSignupRequest(BaseModel):
     @field_validator("first_name")
     @classmethod
     def validate_first_name(cls, v: str) -> str:
-        """Reject a blank first name at the API boundary"""
+        """Reject a blank first name, or one holding a character no name has, at the API boundary"""
         trimmed = v.strip()
         if not trimmed:
             msg = "First name cannot be empty"
             raise ValueError(msg)
+        if UNSAFE_PERSON_NAME_CHARACTERS.search(trimmed):
+            msg = "First name contains a character that can't be used in a name"
+            raise ValueError(msg)
         return trimmed
+
+    @field_validator("last_name")
+    @classmethod
+    def validate_last_name(cls, v: str | None) -> str | None:
+        """Reject a last name holding a character no name has, since the name travels in the emailed link"""
+        if v is not None and UNSAFE_PERSON_NAME_CHARACTERS.search(v):
+            msg = "Last name contains a character that can't be used in a name"
+            raise ValueError(msg)
+        return v
 
 
 class OidcIdentitySummary(BaseModel):

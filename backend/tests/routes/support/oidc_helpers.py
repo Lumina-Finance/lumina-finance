@@ -133,12 +133,40 @@ async def _store(provider: OidcProvider) -> OidcProvider:
     return provider
 
 
-async def _start_sign_in(client, slug: str = "test-idp") -> str:
-    """Begin a sign-in and return the state the provider would echo back"""
-    resp = await client.post(f"/auth/oidc/{slug}/authorize")
+async def _start_sign_in(client, slug: str = "test-idp", signup_token: str | None = None) -> str:
+    """Begin a sign-in, from an emailed sign-up link when it has one, and return the state the provider would echo back"""
+    resp = await client.post(f"/auth/oidc/{slug}/authorize", json={"signup_token": signup_token} if signup_token else None)
     assert resp.status_code == 200
     params = parse_qs(urlparse(resp.json()["authorization_url"]).query)
     return params["state"][0]
+
+
+PROFILE = {"first_name": "Sso", "last_name": "User", "tz": "America/Toronto", "base_currency": "CAD"}
+
+
+async def _request_provider_sign_up(client, mailbox, slug: str = "test-idp", profile: dict | None = None) -> str:
+    """Run a first-time sign-in, fill the profile form and return the token of the link that was emailed
+
+    The provider claims are the ones the caller set on the protocol stub
+    """
+    state = await _start_sign_in(client, slug)
+    onboarding = (await client.post("/auth/oidc/callback", json={"code": "any", "state": state})).json()
+    assert onboarding["onboarding_required"] is True
+    sent = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **(profile or PROFILE)})
+    assert sent.status_code == 204
+    return mailbox.confirmation_token(onboarding["email"])
+
+
+async def _confirm_with_provider(client, token: str, slug: str = "test-idp"):
+    """Open the emailed link and sign in with the provider, returning the callback response"""
+    state = await _start_sign_in(client, slug, signup_token=token)
+    return await client.post("/auth/oidc/callback", json={"code": "any", "state": state})
+
+
+async def _sign_up_through_provider(client, mailbox, slug: str = "test-idp", profile: dict | None = None):
+    """Take a first-time provider sign-in through the profile form and the emailed link, returning the final callback response"""
+    token = await _request_provider_sign_up(client, mailbox, slug, profile)
+    return await _confirm_with_provider(client, token, slug)
 
 
 def _claims(**overrides) -> dict:
