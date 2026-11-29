@@ -110,8 +110,8 @@ export default function ImportRulesList({
           // Positioned so the absolute screen-reader-only text in each row is clipped with its row. Otherwise that
           // text sits below the scroll area and gives the clipping box around the list a scroll of its own. A focus
           // or a scroll into view can then move that box and leave a blank band. The list takes no scroll anchoring:
-          // the end message below the rows comes and goes with the scroll position, and the browser shifting the
-          // content to keep a row in place each time made a list stopped short of its end scroll for ever
+          // the loading text below the rows comes and goes, and the browser shifting the content to keep a row in
+          // place each time made a list stopped short of its end scroll for ever
           className={
             shouldScrollRules
               ? 'relative max-h-[35rem] min-w-0 overflow-x-hidden overflow-y-auto pr-2 [overflow-anchor:none]'
@@ -170,8 +170,14 @@ export default function ImportRulesList({
               })}
             </ul>
           </SortableList>
-          {showRuleListEnd && !showFetchingMoreRules && !showInitialRuleLoading && (
-            <p className="py-4 text-center text-sm italic" style={{ color: 'var(--app-text-subtle)' }}>
+          {/* The end message keeps its room whether it shows or not, so reaching the end never lengthens the list. A
+              list that grew there moved its scroll limit under a row held by the keyboard, and the key pressed next
+              moved the row nowhere */}
+          {shouldScrollRules && !hasMoreRules && !showFetchingMoreRules && !showInitialRuleLoading && (
+            <p
+              className={`py-4 text-center text-sm italic ${showRuleListEnd ? '' : 'invisible'}`}
+              style={{ color: 'var(--app-text-subtle)' }}
+            >
               You've reached the end.
             </p>
           )}

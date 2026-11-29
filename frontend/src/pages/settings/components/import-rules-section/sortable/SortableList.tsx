@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   closestCenter,
   DndContext,
+  getClientRect,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   type Announcements,
+  type ClientRect,
   type DragEndEvent,
   type Modifier,
 } from '@dnd-kit/core'
@@ -68,7 +70,32 @@ export function SortableList({ entries, onMove, children }: SortableListProps) {
     return () => window.clearTimeout(timeoutId)
   }, [orderBeforeMove])
 
+  // The library measures the held row again whenever a node is added to or removed from any box around it, such as the
+  // list's "more" button as the scroll reaches the end. The library counts the scroll from the first measure, so a
+  // measure taken after the list has scrolled counts that scroll twice and draws the row too low by that distance,
+  // until the next scroll. The held row keeps its first measure
+  const isHeld = useRef(false)
+  const heldRect = useRef<ClientRect | null>(null)
+  const measuring = useMemo(
+    () => ({
+      draggable: {
+        // The library starts the drag before it measures the row, so the first measure of a drag is the one kept
+        measure: (node: HTMLElement) => {
+          const rect = heldRect.current ?? getClientRect(node, { ignoreTransform: true })
+          if (isHeld.current) heldRect.current = rect
+          return rect
+        },
+      },
+    }),
+    [],
+  )
+  const releaseHeldRect = useCallback(() => {
+    isHeld.current = false
+    heldRect.current = null
+  }, [])
+
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    releaseHeldRect()
     if (!over || active.id === over.id) return
     const from = ids.indexOf(String(active.id))
     const to = ids.indexOf(String(over.id))
@@ -83,7 +110,12 @@ export function SortableList({ entries, onMove, children }: SortableListProps) {
         sensors={sensors}
         collisionDetection={closestCenter}
         modifiers={[keepToColumn]}
+        measuring={measuring}
+        onDragStart={() => {
+          isHeld.current = true
+        }}
         onDragEnd={handleDragEnd}
+        onDragCancel={releaseHeldRect}
         accessibility={{
           announcements,
           screenReaderInstructions: { draggable: SORT_INSTRUCTIONS },
