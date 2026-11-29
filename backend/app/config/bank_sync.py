@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.config.env import optional_bool_env, optional_csv_env
+from app.config.env import optional_bool_env, optional_csv_env, read_count_setting
 
 # Jobs the worker runs at once unless the environment sets another number, so one slow bank
 # doesn't hold up every other connection's sync
@@ -94,26 +94,6 @@ def read_test_origin_setting(key: str) -> str | None:
     """
     value = os.getenv(key, "").strip()
     return _read_origin(key, value, schemes=("http", "https")) if value else None
-
-
-def read_count_setting(key: str, default: int, *, maximum: int | None = None) -> int:
-    """Return a setting that counts something, such as months, requests or jobs. It must be at least 1
-
-    Args:
-        key: Environment variable holding the count
-        default: The count when the variable is unset or blank
-        maximum: The most the count may be, or None for no limit
-
-    Raises:
-        RuntimeError: The value is not a whole number of at least 1, or is over the maximum
-    """
-    value = os.getenv(key, "").strip()
-    if not value:
-        return default
-    if not value.isdecimal() or int(value) < 1 or (maximum is not None and int(value) > maximum):
-        limits = "at least 1" if maximum is None else f"from 1 to {maximum}"
-        raise RuntimeError(f"Invalid {key} {value!r}. It must be a whole number {limits}")
-    return int(value)
 
 
 # How many jobs the worker runs at once, each on a different connection

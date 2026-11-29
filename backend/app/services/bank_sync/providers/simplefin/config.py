@@ -2,7 +2,8 @@
 
 import logging
 
-from app.config.bank_sync import provider_setting_key, read_count_setting, read_origin_list_setting, read_test_origin_setting
+from app.config.bank_sync import provider_setting_key, read_origin_list_setting, read_test_origin_setting
+from app.config.env import read_count_setting
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,8 @@ such as a daily request cap or how many jobs the worker runs at once, and each p
 
 import pytest
 
-from app.config.bank_sync import ProviderSettings, read_count_setting, read_provider_settings
+from app.config.bank_sync import ProviderSettings, read_provider_settings
+from app.config.env import read_count_setting
 
 
 def test_count_setting_reads_a_whole_number(monkeypatch):
