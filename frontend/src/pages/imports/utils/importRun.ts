@@ -58,7 +58,8 @@ const IMPORT_RUN_NOTHING_SAVED_NOTE = 'Nothing was added to your ledger.'
 // settles it either way without writing anything twice, since the screen keeps the upload, so the
 // copy leads with that and leaves what is unknown to the note for someone about to leave
 const IMPORT_RUN_INTERRUPTED_TITLE = 'Save interrupted'
-const IMPORT_RUN_INTERRUPTED_MESSAGE = 'The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.'
+const IMPORT_RUN_INTERRUPTED_MESSAGE =
+  'The import was interrupted. Try again to finish saving your import. Nothing will be added twice as long as you stay on the import page.'
 // The one condition the promise rests on, set in bold so it isn't read past
 const IMPORT_RUN_INTERRUPTED_EMPHASIS = 'stay on the import page'
 const IMPORT_RUN_INTERRUPTED_NOTE = 'Leaving the import page? Check your transactions before importing again.'
@@ -69,7 +70,7 @@ const IMPORT_RUN_INTERRUPTED_FOOTER = 'Save interrupted. Please try again.'
 const IMPORT_RUN_UNSETTLED_REASON = 'The interrupted save could not be checked'
 
 /** Said in place of the summary when an import was not sent because the interrupted save had landed */
-export const IMPORT_SAVED_EARLIER_MESSAGE = 'Your earlier import was saved, so this one wasn\'t imported.'
+export const IMPORT_SAVED_EARLIER_MESSAGE = "Your earlier import was saved, so this one wasn't imported."
 
 /** What one completed import wrote, with the rows it left out, captured when it started */
 export interface CompletedImport<TResult, TSkipped> {
@@ -442,7 +443,11 @@ export interface ImportRunFailureCopy {
  * Says what a failed import left behind: nothing, or a save that was interrupted and may already
  * have landed, which saving again from this screen settles without writing anything twice
  */
-export function describeImportRunFailure({ message, interrupted, isServerReason }: Pick<ImportRunFailure, 'message' | 'interrupted' | 'isServerReason'>): ImportRunFailureCopy {
+export function describeImportRunFailure({
+  message,
+  interrupted,
+  isServerReason,
+}: Pick<ImportRunFailure, 'message' | 'interrupted' | 'isServerReason'>): ImportRunFailureCopy {
   if (interrupted) {
     return {
       overlayTitle: IMPORT_RUN_INTERRUPTED_TITLE,

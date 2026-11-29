@@ -71,7 +71,9 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
         <colgroup>
           <col className="w-12" />
           <col className={nameWidthClassName} />
-          {columns.map((column) => <col key={column.header} className={column.widthClassName} />)}
+          {columns.map((column) => (
+            <col key={column.header} className={column.widthClassName} />
+          ))}
         </colgroup>
         <thead style={{ color: 'var(--app-text-subtle)', background: 'var(--app-input-bg)' }}>
           <tr>
@@ -88,7 +90,10 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
             </th>
             <th className="px-4 py-2.5 font-medium">Budget</th>
             {columns.map((column) => (
-              <th key={column.header} className={`px-4 py-2.5 font-medium ${column.align === 'right' ? 'text-right' : ''}`}>
+              <th
+                key={column.header}
+                className={`px-4 py-2.5 font-medium ${column.align === 'right' ? 'text-right' : ''}`}
+              >
                 {column.header}
               </th>
             ))}
@@ -103,7 +108,9 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
             return (
               <tr
                 key={key}
-                style={checked ? undefined : { background: IMPORT_EXCLUDED_ROW_BACKGROUND, color: 'var(--app-text-muted)' }}
+                style={
+                  checked ? undefined : { background: IMPORT_EXCLUDED_ROW_BACKGROUND, color: 'var(--app-text-muted)' }
+                }
               >
                 <td className="px-2 py-2.5 align-middle">
                   <span className="flex justify-center">
@@ -120,7 +127,10 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
                   <span className="inline-flex max-w-full min-w-0 items-center gap-2">
                     <span className={`truncate ${strike}`}>{budget.name}</span>
                     {!checked && (
-                      <span className="shrink-0 text-[0.6875rem] font-semibold uppercase" style={{ color: IMPORT_EXCLUDED_ROW_FAINT_TEXT }}>
+                      <span
+                        className="shrink-0 text-[0.6875rem] font-semibold uppercase"
+                        style={{ color: IMPORT_EXCLUDED_ROW_FAINT_TEXT }}
+                      >
                         Not imported
                       </span>
                     )}
@@ -148,7 +158,9 @@ export function ImportBudgetSelectionTable<Budget extends { name: string; isArch
                       column.tone === 'figure' ? 'font-financial tabular-nums' : '',
                       column.truncate ? 'max-w-0 truncate' : '',
                       strike,
-                    ].filter(Boolean).join(' ')}
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                     style={column.tone === 'muted' ? { color: 'var(--app-text-muted)' } : undefined}
                   >
                     {column.render(budget)}

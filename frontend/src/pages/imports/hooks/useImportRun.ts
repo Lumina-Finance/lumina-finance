@@ -61,12 +61,14 @@ export function useImportRun<TResult, TSkipped>({
   formatSavedEarlier?: (completed: CompletedImport<TResult, TSkipped>) => string
 }) {
   const [run, setRun] = useState<ImportRunState<TResult, TSkipped>>(IMPORT_RUN_IDLE)
-  const [controller] = useState(() => createImportRunController<TResult, TSkipped>({
-    onChange: setRun,
-    discardStagedRun: (runId) => void discardStagedRun(runId),
-    settleStagedRun,
-    wait: waitForMilliseconds,
-  }))
+  const [controller] = useState(() =>
+    createImportRunController<TResult, TSkipped>({
+      onChange: setRun,
+      discardStagedRun: (runId) => void discardStagedRun(runId),
+      settleStagedRun,
+      wait: waitForMilliseconds,
+    }),
+  )
 
   const { failure, completedImport, overlayPhase, stageState, canStop, stagedRunId } = run
   const importResult = completedImport?.result ?? null
@@ -76,24 +78,21 @@ export function useImportRun<TResult, TSkipped>({
   // The overlay says the most about a failure, and the line beside Commit import repeats it briefly
   const overlayFailureCopy = overlayPhase === 'error' ? failureCopy : null
 
-  const importOverlaySteps = useMemo<ImportProgressStep[] | undefined>(
-    () => {
-      if (!stageState) return undefined
+  const importOverlaySteps = useMemo<ImportProgressStep[] | undefined>(() => {
+    if (!stageState) return undefined
 
-      // A stage that has handed over leaves the list, so the overlay carries the stage holding it on
-      // top and the ones still waiting underneath. The stage on top turns done the moment its work
-      // lands and stays there struck off until the next one takes over
-      const { isFinished, stage } = stageState
-      const labels = { uploading: uploadLabel, saving: IMPORT_RUN_SAVING_LABEL }
-      const currentIndex = IMPORT_RUN_STAGE_ORDER.indexOf(stage)
-      return IMPORT_RUN_STAGE_ORDER.slice(currentIndex).map((id, index) => ({
-        id,
-        label: labels[id],
-        status: index > 0 ? 'queued' : isFinished ? 'done' : 'active',
-      }))
-    },
-    [stageState, uploadLabel],
-  )
+    // A stage that has handed over leaves the list, so the overlay carries the stage holding it on
+    // top and the ones still waiting underneath. The stage on top turns done the moment its work
+    // lands and stays there struck off until the next one takes over
+    const { isFinished, stage } = stageState
+    const labels = { uploading: uploadLabel, saving: IMPORT_RUN_SAVING_LABEL }
+    const currentIndex = IMPORT_RUN_STAGE_ORDER.indexOf(stage)
+    return IMPORT_RUN_STAGE_ORDER.slice(currentIndex).map((id, index) => ({
+      id,
+      label: labels[id],
+      status: index > 0 ? 'queued' : isFinished ? 'done' : 'active',
+    }))
+  }, [stageState, uploadLabel])
 
   const completedSkippedCount = completedImport?.skippedRowsAtCommit.length ?? 0
   const importOverlayOpen = overlayPhase !== 'idle'
@@ -102,18 +101,23 @@ export function useImportRun<TResult, TSkipped>({
   /**
    * Whether Commit import can start an import now, given what the import's own answers hold
    */
-  const canCommit = ({ hasPayload, isProcessingFile, blockReason = null }: {
+  const canCommit = ({
+    hasPayload,
+    isProcessingFile,
+    blockReason = null,
+  }: {
     hasPayload: boolean
     isProcessingFile: boolean
     blockReason?: string | null
-  }) => canStartImport({
-    hasPayload,
-    isProcessingFile,
-    blockReason,
-    overlayOpen: importOverlayOpen,
-    inFlight: isImportInFlight,
-    hasResult: importResult !== null,
-  })
+  }) =>
+    canStartImport({
+      hasPayload,
+      isProcessingFile,
+      blockReason,
+      overlayOpen: importOverlayOpen,
+      inFlight: isImportInFlight,
+      hasResult: importResult !== null,
+    })
 
   /**
    * Starts the import with the answers on screen
@@ -124,9 +128,8 @@ export function useImportRun<TResult, TSkipped>({
    *   chosen dates, captured now for the same reason
    * @param requests - How the import reaches the server
    */
-  const startImport = (skippedRows: TSkipped[], outsideRangeCount: number, requests: ImportRunRequests<TResult>) => (
+  const startImport = (skippedRows: TSkipped[], outsideRangeCount: number, requests: ImportRunRequests<TResult>) =>
     controller.start(skippedRows, outsideRangeCount, answers, requests)
-  )
 
   const retryImportCommit = async () => {
     if (isImportInFlight) return
@@ -175,7 +178,7 @@ export function useImportRun<TResult, TSkipped>({
       importSummary: !completedImport
         ? ''
         : completedImport.savedEarlier
-          ? formatSavedEarlier?.(completedImport) ?? IMPORT_SAVED_EARLIER_MESSAGE
+          ? (formatSavedEarlier?.(completedImport) ?? IMPORT_SAVED_EARLIER_MESSAGE)
           : formatSummary(completedImport),
       isImportInFlight,
       canStopImport: canStop,

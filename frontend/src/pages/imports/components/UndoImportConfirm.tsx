@@ -30,7 +30,9 @@ export function UndoImportConfirm({ entry, open, error, isUndoing, onConfirm, on
       onCancel={onCancel}
     >
       {entry && (
-        <p className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>{describeUndoDeletion(entry)}</p>
+        <p className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
+          {describeUndoDeletion(entry)}
+        </p>
       )}
     </ModalDeleteConfirm>
   )
