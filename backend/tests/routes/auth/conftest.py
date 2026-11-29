@@ -3,7 +3,10 @@ import pytest
 from app import dependencies
 from app.routes.auth import token_helpers
 from app.services.auth import discovery, registration, reset_send_limit, send_backoff, signup, tokens
-from tests.routes.support.oidc_helpers import provider_protocol  # noqa: F401  (a fixture the auth tests take by name)
+from tests.routes.support.oidc_helpers import (  # noqa: F401  (fixtures the auth tests take by name, one of them for every test)
+    empty_sign_in_registry,
+    provider_protocol,
+)
 from tests.services.bank_sync.authorizing_provider import AuthorizingProviderAdapter
 from tests.services.bank_sync.fake_provider import use_adapter
 

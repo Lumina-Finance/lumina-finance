@@ -5,7 +5,7 @@ import os
 import pytest
 
 from app.config import oidc
-from app.config.oidc import load_oidc_provider_configs
+from app.config.oidc import SignInProvider, load_oidc_provider_configs, validate_sign_in_provider
 
 
 @pytest.fixture(autouse=True)
@@ -141,3 +141,98 @@ def test_scopes_must_include_openid(monkeypatch):
 
     with pytest.raises(RuntimeError, match="must include openid"):
         load_oidc_provider_configs()
+
+
+def test_the_environment_provider_is_a_provider_whose_secret_stays_out_of_its_text(monkeypatch):
+    """The generic block loads as the same kind of provider code adds, and printing it shows no secret"""
+    _declare_generic(monkeypatch)
+
+    (provider,) = load_oidc_provider_configs()
+
+    assert isinstance(provider, SignInProvider)
+    assert provider.client_secret == "secret-abc"
+    assert "secret-abc" not in repr(provider)
+
+
+def _example(**overrides) -> SignInProvider:
+    """Return the made-up provider a test adds, with any field replaced"""
+    return SignInProvider(
+        **{
+            "slug": "example",
+            "display_name": "Example",
+            "issuer": "https://id.example.test",
+            "client_id": "client-1",
+            "client_secret": "secret-1",
+            **overrides,
+        }
+    )
+
+
+def test_a_complete_provider_with_a_text_or_function_secret_is_accepted():
+    """Both kinds of secret pass, and so do the longest slug and display name the columns hold"""
+    validate_sign_in_provider(_example())
+    validate_sign_in_provider(_example(client_secret=lambda: "made"))
+    validate_sign_in_provider(_example(slug="a" * 50, display_name="n" * 100))
+
+
+@pytest.mark.parametrize("slug", ["Example", "exa mple", "example_one", "-example", "example-", "exa--mple", "", "a" * 51])
+def test_a_slug_that_is_not_lowercase_words_of_letters_and_digits_is_refused(slug):
+    """A slug names the provider in a URL path, so only lowercase letters, digits and single hyphens in at most 50 characters pass"""
+    with pytest.raises(RuntimeError, match=r"slug .* must be lowercase letters, digits and hyphens, at most 50 characters"):
+        validate_sign_in_provider(_example(slug=slug))
+
+
+@pytest.mark.parametrize("display_name", ["", "   ", "n" * 101])
+def test_a_display_name_that_is_blank_or_longer_than_its_column_is_refused(display_name):
+    """The display name labels the sign-in button and is stored in a column 100 wide"""
+    with pytest.raises(RuntimeError, match="'example' needs a display name of at most 100 characters"):
+        validate_sign_in_provider(_example(display_name=display_name))
+
+
+@pytest.mark.parametrize("display_name", [" Example", "Example "])
+def test_a_display_name_with_spaces_around_it_is_refused(display_name):
+    """The button and the stored row show the name as given, so spaces around it are refused rather than kept"""
+    with pytest.raises(RuntimeError, match="'example' display name must not start or end with spaces"):
+        validate_sign_in_provider(_example(display_name=display_name))
+
+
+@pytest.mark.parametrize("client_id", ["", "  "])
+def test_a_blank_client_id_is_refused(client_id):
+    """A provider with no client id could not sign anyone in"""
+    with pytest.raises(RuntimeError, match="'example' needs a client id"):
+        validate_sign_in_provider(_example(client_id=client_id))
+
+
+def test_an_empty_text_secret_is_refused():
+    """A provider with no secret to send could not finish a sign-in"""
+    with pytest.raises(RuntimeError, match="'example' needs a client secret"):
+        validate_sign_in_provider(_example(client_secret=""))
+
+
+def test_an_issuer_that_is_not_https_is_refused_for_an_added_provider_too():
+    """The transport rule of the environment's provider holds for every provider"""
+    with pytest.raises(RuntimeError, match="'example' issuer must use https"):
+        validate_sign_in_provider(_example(issuer="http://id.example.test"))
+
+
+def test_scopes_without_openid_are_refused_for_an_added_provider_too():
+    """Without the openid scope there is no ID token to verify"""
+    with pytest.raises(RuntimeError, match="'example' scopes must include openid"):
+        validate_sign_in_provider(_example(scopes="email profile"))
+
+
+@pytest.mark.parametrize("host", ["https://cdn.example.test", "cdn.example.test:8443", "cdn.example.test/keys", "CDN.example.test", ""])
+def test_an_endpoint_host_that_is_not_a_bare_lowercase_name_is_refused_without_naming_a_setting(host):
+    """A provider added by code has no setting to point at, so the refusal names only the provider and the host"""
+    with pytest.raises(RuntimeError, match="'example' endpoint hosts must be bare lowercase host names") as refusal:
+        validate_sign_in_provider(_example(endpoint_hosts=frozenset({host})))
+
+    assert "OIDC_" not in str(refusal.value)
+
+
+def test_a_provider_is_refused_without_the_app_origin(monkeypatch):
+    """A provider needs the public app origin for its callback address, whether the environment or code supplies it"""
+    monkeypatch.setattr(oidc, "APP_URL", "")
+
+    with pytest.raises(RuntimeError, match="APP_URL is not set"):
+        validate_sign_in_provider(_example())

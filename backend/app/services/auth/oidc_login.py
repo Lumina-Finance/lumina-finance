@@ -19,7 +19,6 @@ from app.config.oidc import (
 )
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
-from app.encryption import decrypt
 from app.models.auth import AuthIdentity
 from app.models.base import AuthProvider
 from app.models.oidc import OidcAuthorizationRequest, OidcIdentity, OidcProvider
@@ -33,9 +32,10 @@ from app.services.auth.oidc_client import (
     get_provider_metadata,
     verify_provider_id_token,
 )
-from app.services.auth.oidc_providers import get_enabled_oidc_provider_by_id
+from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc_provider_by_id
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
 from app.services.auth.sessions import delete_other_user_auth_sessions
+from app.services.auth.sign_in_providers import definition_for
 from app.services.auth.signup import reject_missing_base_currency, reject_registered_email
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
@@ -130,9 +130,13 @@ async def _begin_authorization(
         The provider's authorization URL bound to the stored roundtrip
 
     Raises:
-        HTTPException: The provider's discovery document cannot be fetched
+        HTTPException: This process has no registered provider for the row, or the provider's discovery
+            document cannot be fetched
     """
-    metadata = await get_provider_metadata(provider.issuer)
+    definition = definition_for(provider)
+    if definition is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown sign-in provider")
+    metadata = await get_provider_metadata(definition.issuer)
 
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
@@ -154,8 +158,8 @@ async def _begin_authorization(
 
     return build_authorization_url(
         metadata,
-        client_id=provider.client_id,
-        scopes=provider.scopes,
+        client_id=definition.client_id,
+        scopes=definition.scopes,
         redirect_uri=get_oidc_redirect_uri(),
         state=state,
         nonce=nonce,
@@ -209,7 +213,7 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
         return await _sign_in_identity(db, identity)
 
     email = _require_provider_email(claims)
-    email_verified = claims.get("email_verified") is True
+    email_verified = _is_email_verified(claims)
 
     # An email that already belongs to an account is never linked automatically, even when the
     # provider verified it, so a provider sign-in can never join an existing account without the
@@ -380,22 +384,24 @@ async def _exchange_and_verify_roundtrip(
         userinfo when the token omitted it
 
     Raises:
-        HTTPException: The provider is gone or disabled, or the exchange or token does not verify
+        HTTPException: The provider is gone, disabled or no longer registered in this process, or the
+            exchange or token does not verify
     """
     provider = await get_enabled_oidc_provider_by_id(db, request_row.provider_id)
-    if provider is None:
+    definition = definition_for(provider) if provider is not None else None
+    if provider is None or definition is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    metadata = await get_provider_metadata(provider.issuer)
+    metadata = await get_provider_metadata(definition.issuer)
     token_response = await exchange_authorization_code(
         metadata,
-        client_id=provider.client_id,
-        client_secret=decrypt(provider.client_secret_encrypted),
+        client_id=definition.client_id,
+        client_secret=await client_secret_for(provider, definition),
         code=code,
         code_verifier=request_row.code_verifier,
         redirect_uri=get_oidc_redirect_uri(),
     )
-    claims = await verify_provider_id_token(token_response["id_token"], metadata, provider.client_id, request_row.nonce, max_age=max_age)
+    claims = await verify_provider_id_token(token_response["id_token"], metadata, definition.client_id, request_row.nonce, max_age=max_age)
 
     access_token = token_response.get("access_token")
     if not claims.get("email") and access_token:
@@ -532,7 +538,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
     )
     db.add(identity)
     if is_first_oidc_link:
-        db.add(_build_oidc_auth_identity(user.id, email_verified=claims.get("email_verified") is True))
+        db.add(_build_oidc_auth_identity(user.id, email_verified=_is_email_verified(claims)))
 
     # A parallel link of the same provider subject can insert first, so the unique constraint turns
     # that race into a conflict rather than an unhandled error
@@ -708,6 +714,12 @@ def _build_oidc_auth_identity(user_id: uuid.UUID, email_verified: bool) -> AuthI
         email_verified=email_verified,
         email_verified_at=datetime.now(UTC) if email_verified else None,
     )
+
+
+def _is_email_verified(claims: dict) -> bool:
+    """Return whether the provider asserted the email as verified, as a boolean or as the text "true", which some providers send"""
+    value = claims.get("email_verified")
+    return value is True or value == "true"
 
 
 def _require_provider_email(claims: dict) -> str:

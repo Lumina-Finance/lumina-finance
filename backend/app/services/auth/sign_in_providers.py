@@ -1,0 +1,69 @@
+"""The sign-in providers this process offers: the one the environment turns on and those added by code built on the app"""
+
+from app.config.oidc import OIDC_ENDPOINT_HOSTS_VARIABLE, OIDC_PROVIDER_CONFIGS, SignInProvider, validate_sign_in_provider
+from app.models.oidc import OidcProvider
+
+_added: dict[str, SignInProvider] = {}
+
+# Set once the provider rows are seeded, after which the registry takes no more providers
+_is_sealed = False
+
+# What the endpoint-host refusal calls the list of hosts a provider may use, when no setting names it
+_ENDPOINT_HOSTS_WITHOUT_SETTING = "its endpoint hosts"
+
+
+def add_sign_in_provider(provider: SignInProvider) -> None:
+    """Add a provider to the ones the app offers
+
+    Call it before `sync_sign_in_providers` runs, in every process that serves requests, with the same
+    providers in each. A provider is refused when its fields are invalid or its slug or issuer is already
+    registered, including the one the environment turns on
+
+    Args:
+        provider: The provider to add
+
+    Raises:
+        RuntimeError: The provider is invalid, its slug or issuer is already registered, or the
+            providers have already been seeded
+    """
+    if _is_sealed:
+        raise RuntimeError(f"Sign-in provider {provider.slug!r} was added after the providers were seeded")
+    validate_sign_in_provider(provider)
+    for registered in registered_providers():
+        if registered.slug == provider.slug:
+            raise RuntimeError(f"A sign-in provider with the slug {provider.slug!r} is already registered")
+        if registered.issuer == provider.issuer:
+            raise RuntimeError(f"Sign-in provider {provider.slug!r} has the issuer of {registered.slug!r}, which is already registered")
+    _added[provider.slug] = provider
+
+
+def registered_providers() -> list[SignInProvider]:
+    """Return every registered provider, the environment's first"""
+    return [*OIDC_PROVIDER_CONFIGS, *_added.values()]
+
+
+def seal_sign_in_providers() -> list[SignInProvider]:
+    """Stop taking providers and return the registered ones, for seeding the provider rows"""
+    global _is_sealed
+    _is_sealed = True
+    return registered_providers()
+
+
+def definition_for(row: OidcProvider) -> SignInProvider | None:
+    """Return the registered provider a stored row belongs to, or None when this process has none for its slug
+
+    A row with no registered provider is unknown to the app, and its stored values are never used in their place
+    """
+    return next((provider for provider in registered_providers() if provider.slug == row.slug), None)
+
+
+def endpoint_hosts_for(issuer: str) -> frozenset[str]:
+    """Return the hosts besides the issuer's that a registered issuer's discovered endpoints may use, none for an unknown issuer"""
+    return next((provider.endpoint_hosts for provider in registered_providers() if provider.issuer == issuer), frozenset())
+
+
+def endpoint_hosts_setting_for(issuer: str) -> str:
+    """Return what a refusal calls the list of hosts for an issuer, the setting for the environment's provider"""
+    if any(provider.issuer == issuer for provider in OIDC_PROVIDER_CONFIGS):
+        return OIDC_ENDPOINT_HOSTS_VARIABLE
+    return _ENDPOINT_HOSTS_WITHOUT_SETTING

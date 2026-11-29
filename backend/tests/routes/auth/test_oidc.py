@@ -11,10 +11,9 @@ from sqlalchemy import select, update
 
 from app import signup_check_hook
 from app.config.oidc import OIDC_REAUTH_MAX_AGE_SECONDS
-from app.encryption import encrypt
 from app.models.auth import AuthIdentity
 from app.models.base import AuthProvider
-from app.models.oidc import OidcAuthorizationRequest, OidcIdentity, OidcProvider
+from app.models.oidc import OidcAuthorizationRequest, OidcIdentity
 from app.models.user import User
 from app.services.auth import oidc_login, registration
 from app.services.auth.saved_copy_key import derive_saved_copy_key
@@ -36,46 +35,7 @@ from tests.routes.support import (
     _sign_in_again,
     sign_up_confirmed,
 )
-from tests.routes.support.oidc_helpers import CLIENT_ID, ISSUER
-
-
-async def _seed_provider(slug: str = "test-idp", enabled: bool = True) -> OidcProvider:
-    """Insert an enabled provider row the routes can resolve"""
-    provider = OidcProvider(
-        slug=slug,
-        display_name="Test IdP",
-        issuer=ISSUER,
-        client_id=CLIENT_ID,
-        client_secret_encrypted=encrypt("secret-abc"),
-        scopes="openid email profile",
-        enabled=enabled,
-    )
-    async with TestSession() as session:
-        session.add(provider)
-        await session.commit()
-        await session.refresh(provider)
-    return provider
-
-
-async def _start_sign_in(client, slug: str = "test-idp") -> str:
-    """Begin a sign-in and return the state the provider would echo back"""
-    resp = await client.post(f"/auth/oidc/{slug}/authorize")
-    assert resp.status_code == 200
-    params = parse_qs(urlparse(resp.json()["authorization_url"]).query)
-    return params["state"][0]
-
-
-def _claims(**overrides) -> dict:
-    """Return verified-token claims for a routine provider user"""
-    return {
-        "sub": "subject-1",
-        "email": "sso-user@example.com",
-        "email_verified": True,
-        "given_name": "Sso",
-        "family_name": "User",
-        **overrides,
-    }
-
+from tests.routes.support.oidc_helpers import _claims, _seed_provider, _start_sign_in
 
 # --- Provider listing ---
 
@@ -171,8 +131,8 @@ async def test_callback_never_auto_links_verified_email(client, provider_protoco
     assert oidc_auth_identities == []
 
 
-# Claim values a provider can send that are not the boolean true, which is the only verified value
-UNVERIFIED_EMAIL_CLAIMS = [False, None, "true", "false"]
+# Claim values a provider can send that don't say the address is verified, since only the boolean true or the text "true" does
+UNVERIFIED_EMAIL_CLAIMS = [False, None, "false", "yes", "True", 1]
 
 
 async def _callback_with_unverified_email(client, provider_protocol, email_verified):
@@ -902,6 +862,24 @@ async def test_link_attaches_provider_to_account(client, provider_protocol):
     assert identity.subject == "subject-1"
     assert str(auth_identity.user_id) == user_id
     await _assert_other_sessions_kept(client, caller, other)
+
+
+@pytest.mark.parametrize(("email_verified", "is_verified"), [(True, True), ("true", True), ("yes", False), (None, False)])
+async def test_link_records_the_provider_email_as_verified_when_it_says_so_as_a_boolean_or_as_the_text_true(
+    client, provider_protocol, email_verified, is_verified
+):
+    """A first link records whether the provider verified the address, reading the boolean and the text the same"""
+    auth, _ = await _create_password_user(client)
+    await _seed_provider()
+    provider_protocol["claims"] = _claims(email_verified=email_verified)
+
+    state = await _start_link(client, auth)
+    resp = await client.post("/auth/oidc/link/callback", headers=auth, json={"code": "any", "state": state})
+
+    assert resp.status_code == 200
+    async with TestSession() as session:
+        auth_identity = (await session.execute(select(AuthIdentity).where(AuthIdentity.auth_provider == AuthProvider.OIDC))).scalar_one()
+    assert auth_identity.email_verified is is_verified
 
 
 async def test_link_closed_registration_attaches_provider(client, provider_protocol, monkeypatch):

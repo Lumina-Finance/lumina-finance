@@ -45,6 +45,8 @@ SUPPORTED_POINTS: dict[str, str] = {
     "verify_app_role_is_unprivileged": "app.database:verify_app_role_is_unprivileged",
     "verify_database_keys": "app.db.database_keys:verify_database_keys",
     "sync_sign_in_providers": "app.startup:sync_sign_in_providers",
+    "SignInProvider": "app.config.oidc:SignInProvider",
+    "add_sign_in_provider": "app.services.auth.sign_in_providers:add_sign_in_provider",
     "run_startup_checks": "app.services.bank_sync.providers.registry:run_startup_checks",
     "use_valkey": "app.valkey_store:use_valkey",
     "run_cleanup_timer": "app.services.maintenance.expired_records:run_cleanup_timer",

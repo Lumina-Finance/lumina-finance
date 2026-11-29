@@ -12,7 +12,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 
-from app.services.auth import oidc_client
+from app.config.oidc import SignInProvider
+from app.services.auth import oidc_client, sign_in_providers
 from app.services.auth.oidc_client import (
     build_authorization_url,
     exchange_authorization_code,
@@ -20,6 +21,10 @@ from app.services.auth.oidc_client import (
     generate_pkce_pair,
     get_provider_metadata,
     verify_provider_id_token,
+)
+from tests.routes.support.oidc_helpers import (  # noqa: F401  (a fixture every test here runs under)
+    empty_sign_in_registry,
+    register_provider,
 )
 
 ISSUER = "https://idp.test"
@@ -70,9 +75,11 @@ class _FakeProvider:
             "/jwks": lambda: httpx.Response(200, json=_jwks_document()),
         }
         self.request_counts: dict[str, int] = {}
+        self.requests: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         """Answer one mocked provider request by path"""
+        self.requests.append(request)
         path = request.url.path
         self.request_counts[path] = self.request_counts.get(path, 0) + 1
         builder = self.responses.get(path)
@@ -189,11 +196,9 @@ async def test_discovery_refuses_a_plain_http_token_endpoint_and_logs_why(fake_p
     ("allowed_hosts", "is_accepted"),
     [(frozenset(), False), (frozenset({"cdn.other.example"}), True)],
 )
-async def test_discovery_accepts_a_keys_endpoint_on_another_host_only_when_allowed(
-    fake_provider, monkeypatch, caplog, allowed_hosts, is_accepted
-):
-    """Keys published on another host are used only when the configuration lists that host"""
-    monkeypatch.setattr(oidc_client, "OIDC_ENDPOINT_HOSTS_BY_ISSUER", {ISSUER: allowed_hosts})
+async def test_discovery_accepts_a_keys_endpoint_on_another_host_only_when_allowed(fake_provider, allowed_hosts, is_accepted):
+    """Keys published on another host are used only when the provider's registration lists that host"""
+    register_provider(issuer=ISSUER, endpoint_hosts=allowed_hosts)
     _serve_discovery(fake_provider, jwks_uri="https://cdn.other.example/jwks")
 
     if is_accepted:
@@ -202,10 +207,33 @@ async def test_discovery_accepts_a_keys_endpoint_on_another_host_only_when_allow
     else:
         with pytest.raises(HTTPException):
             await get_provider_metadata(ISSUER)
-        assert (
-            "jwks_uri 'https://cdn.other.example/jwks' is on a host that is neither the issuer's nor listed in OIDC_GENERIC_ENDPOINT_HOSTS"
-            in caplog.text
-        )
+
+
+async def test_discovery_refusal_for_the_environments_provider_names_its_setting(fake_provider, monkeypatch, caplog):
+    """The provider the environment turns on is told which setting lists its hosts"""
+    environment_provider = SignInProvider(slug="generic", display_name="OIDC", issuer=ISSUER, client_id=CLIENT_ID, client_secret="secret")
+    monkeypatch.setattr(sign_in_providers, "OIDC_PROVIDER_CONFIGS", [environment_provider])
+    _serve_discovery(fake_provider, jwks_uri="https://cdn.other.example/jwks")
+
+    with pytest.raises(HTTPException):
+        await get_provider_metadata(ISSUER)
+
+    assert (
+        "jwks_uri 'https://cdn.other.example/jwks' is on a host that is neither the issuer's nor listed in OIDC_GENERIC_ENDPOINT_HOSTS"
+        in caplog.text
+    )
+
+
+async def test_discovery_refusal_for_an_added_provider_names_no_setting(fake_provider, caplog):
+    """A provider added by code has no setting, so the refusal says its endpoint hosts"""
+    register_provider(issuer=ISSUER)
+    _serve_discovery(fake_provider, jwks_uri="https://cdn.other.example/jwks")
+
+    with pytest.raises(HTTPException):
+        await get_provider_metadata(ISSUER)
+
+    assert "jwks_uri 'https://cdn.other.example/jwks' is on a host that is neither the issuer's nor listed in its endpoint hosts" in caplog.text
+    assert "OIDC_" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -254,9 +282,9 @@ async def test_discovery_accepts_endpoints_on_the_issuer_host(fake_provider, iss
     assert metadata["token_endpoint"] == token_endpoint
 
 
-async def test_discovery_refuses_plain_http_off_a_loopback_issuer_host(fake_provider, monkeypatch, caplog):
-    """A loopback http issuer allows plain http only on its own host, even one the configuration lists"""
-    monkeypatch.setattr(oidc_client, "OIDC_ENDPOINT_HOSTS_BY_ISSUER", {"http://localhost:9000": frozenset({"127.0.0.1"})})
+async def test_discovery_refuses_plain_http_off_a_loopback_issuer_host(fake_provider, caplog):
+    """A loopback http issuer allows plain http only on its own host, even one the registration lists"""
+    register_provider(issuer="http://localhost:9000", endpoint_hosts=frozenset({"127.0.0.1"}))
     _serve_discovery(fake_provider, issuer="http://localhost:9000", token_endpoint="http://127.0.0.1:9000/token")
 
     with pytest.raises(HTTPException):
@@ -317,6 +345,46 @@ async def test_exchange_requires_id_token(fake_provider):
     with pytest.raises(HTTPException) as excinfo:
         await exchange_authorization_code(_metadata(), CLIENT_ID, "secret", code="c", code_verifier="v", redirect_uri="https://app.test/cb")
     assert excinfo.value.status_code == 401
+
+
+def _token_request_credentials(fake_provider) -> tuple[str | None, dict[str, list[str]]]:
+    """Return the Authorization header and the form fields of the one token request the provider received"""
+    (request,) = [request for request in fake_provider.requests if request.url.path == "/token"]
+    return request.headers.get("authorization"), parse_qs(request.content.decode())
+
+
+@pytest.mark.parametrize(
+    "methods",
+    [None, [], ["client_secret_basic"], ["client_secret_basic", "client_secret_post"], ["private_key_jwt"], "client_secret_post"],
+    ids=["unsaid", "none listed", "basic only", "both", "neither", "not a list"],
+)
+async def test_exchange_sends_the_secret_as_basic_credentials_unless_only_the_body_is_offered(fake_provider, methods):
+    """Basic credentials are the default, so a provider that lists the body method beside it or says nothing is sent them"""
+    fake_provider.responses["/token"] = lambda: httpx.Response(200, json={"id_token": "signed"})
+    metadata = {**_metadata(), **({} if methods is None else {"token_endpoint_auth_methods_supported": methods})}
+
+    await exchange_authorization_code(metadata, CLIENT_ID, "secret", code="c", code_verifier="v", redirect_uri="https://app.test/cb")
+
+    authorization, form = _token_request_credentials(fake_provider)
+    assert authorization is not None
+    assert authorization.startswith("Basic ")
+    assert "client_secret" not in form
+    assert "client_id" not in form
+
+
+async def test_exchange_sends_the_secret_in_the_body_when_that_is_the_only_method_listed(fake_provider):
+    """A provider that lists client_secret_post and not client_secret_basic is sent the id and secret as fields"""
+    fake_provider.responses["/token"] = lambda: httpx.Response(200, json={"id_token": "signed"})
+    metadata = {**_metadata(), "token_endpoint_auth_methods_supported": ["client_secret_post"]}
+
+    await exchange_authorization_code(metadata, CLIENT_ID, "the-secret", code="c", code_verifier="v", redirect_uri="https://app.test/cb")
+
+    authorization, form = _token_request_credentials(fake_provider)
+    assert authorization is None
+    assert form["client_id"] == [CLIENT_ID]
+    assert form["client_secret"] == ["the-secret"]
+    assert form["code"] == ["c"]
+    assert form["redirect_uri"] == ["https://app.test/cb"]
 
 
 # --- ID token verification ---
