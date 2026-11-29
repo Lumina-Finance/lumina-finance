@@ -5,19 +5,24 @@ unreachable, slow or failing is treated as empty: a read is a miss and a write i
 request never fails on it. Each stage of a command (a free connection, connecting, the reply) is
 held to one operation timeout, so a command waits a few of them at worst, and after a failure a
 request does not wait at all until the cooldown ends
+
+A server that spreads its keys over several machines speaks the cluster protocol, and the plain
+client cannot use that. ClusterValkeyStore connects to one and behaves the same to its callers
 """
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from itertools import batched
 from time import monotonic  # By name, so a test can drive this clock without the event loop's
-from typing import NamedTuple, Self
+from typing import Any, NamedTuple, Self
 
 from valkey.asyncio import BlockingConnectionPool, Valkey
+from valkey.asyncio.cluster import ValkeyCluster
 
-from app.config.valkey import VALKEY_URL
+from app.config.valkey import VALKEY_CLUSTER, VALKEY_URL
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +47,11 @@ FAILURE_COOLDOWN_SECONDS = 30.0
 # command's reply and time limit small
 CHUNK_SIZE = 500
 
+# Longest one command takes against a cluster, as long as the plain client's four stages (a free
+# connection, connecting, writing, the reply) at their timeouts. The cluster client retries a command
+# after a failure a few times and sleeps between tries, with no overall time limit of its own
+CLUSTER_COMMAND_DEADLINE_SECONDS = 4 * OPERATION_TIMEOUT_SECONDS
+
 
 class ValkeyEntry(NamedTuple):
     """One value to store and how long it lives"""
@@ -54,11 +64,11 @@ class ValkeyEntry(NamedTuple):
 class ValkeyStore:
     """Reads and writes keys in ValKey, treating any failure as an empty cache"""
 
-    def __init__(self, client: Valkey, namespace: str = DEFAULT_NAMESPACE) -> None:
+    def __init__(self, client: Valkey | ValkeyCluster, namespace: str = DEFAULT_NAMESPACE) -> None:
         """Wrap a client
 
         Args:
-            client: Client over a pool that returns bytes
+            client: Client that returns bytes
             namespace: Prefix added to every key
         """
         self.client = client
@@ -101,7 +111,7 @@ class ValkeyStore:
         found: dict[str, bytes] = {}
         try:
             for chunk in batched(keys, CHUNK_SIZE, strict=False):
-                values = await self.client.mget([self.namespace + key for key in chunk])
+                values = await self._execute(self._mget, [self.namespace + key for key in chunk])
                 found.update({key: value for key, value in zip(chunk, values, strict=True) if value is not None})
         # Best effort: the caller can always do without a cached value. Every exception counts, since
         # beside its own errors the client passes through whatever the socket, TLS or its reply parser
@@ -128,7 +138,7 @@ class ValkeyStore:
                 async with self.client.pipeline(transaction=False) as pipeline:
                     for entry in chunk:
                         pipeline.set(self.namespace + entry.key, entry.value, px=entry.ttl // timedelta(milliseconds=1), nx=keep_existing)
-                    await pipeline.execute()
+                    await self._execute(pipeline.execute)
         # Best effort, for the same reason as a read: the caller already has the values, so storing
         # them can wait for another request
         except Exception as error:
@@ -152,7 +162,7 @@ class ValkeyStore:
             async with self.client.pipeline(transaction=False) as pipeline:
                 pipeline.zadd(self.namespace + key, {member: score})
                 pipeline.pexpire(self.namespace + key, ttl // timedelta(milliseconds=1))
-                await pipeline.execute()
+                await self._execute(pipeline.execute)
         # Best effort, for the same reason as any write: the caller can do without the record
         except Exception as error:
             self._start_cooldown(error)
@@ -175,7 +185,7 @@ class ValkeyStore:
             async with self.client.pipeline(transaction=False) as pipeline:
                 pipeline.zremrangebyscore(self.namespace + key, "-inf", f"({min_score}")
                 pipeline.zrange(self.namespace + key, 0, -1)
-                _, members = await pipeline.execute()
+                _, members = await self._execute(pipeline.execute)
         # Best effort, for the same reason as any read, though unlike a miss the caller learns it failed
         except Exception as error:
             self._start_cooldown(error)
@@ -186,6 +196,14 @@ class ValkeyStore:
         """Close the client and its pool"""
         await self.client.aclose(close_connection_pool=True)
 
+    async def _mget(self, keys: list[str]) -> list[bytes | None]:
+        """Read several keys in one command"""
+        return await self.client.mget(keys)
+
+    async def _execute(self, call: Callable[..., Awaitable], *args: object) -> Any:
+        """Await one command, or one pipeline's execute"""
+        return await call(*args)
+
     def _is_cooling_down(self) -> bool:
         """Whether a recent failure still has ValKey skipped"""
         return monotonic() < self._skip_until
@@ -194,6 +212,51 @@ class ValkeyStore:
         """Skip ValKey for a while and log why, without the address, which can hold a password"""
         self._skip_until = monotonic() + FAILURE_COOLDOWN_SECONDS
         logger.warning("ValKey failed with %s, so it is skipped for %d seconds", type(error).__name__, FAILURE_COOLDOWN_SECONDS)
+
+
+class ClusterValkeyStore(ValkeyStore):
+    """A store over a cluster, a server that spreads its keys over several machines and speaks the cluster protocol
+
+    Callers see the same behaviour as the plain store. Three things differ underneath: a read of
+    many keys is split by slot, since one command may not span slots. The cluster client retries a
+    failed command a few times with no overall time limit, so each command is given a deadline here.
+    The client has no pool to close, and it opens a connection to a machine whenever all of its
+    others are busy, instead of waiting for a free one as the plain pool does
+    """
+
+    @classmethod
+    def from_url(cls, url: str, namespace: str = DEFAULT_NAMESPACE) -> Self:
+        """Build a store whose client connects when first used
+
+        Args:
+            url: ValKey address, already checked by the configuration, with TLS from its scheme
+            namespace: Prefix added to every key
+
+        Returns:
+            A store over a new client that the caller closes
+        """
+        client = ValkeyCluster.from_url(
+            url,
+            socket_connect_timeout=OPERATION_TIMEOUT_SECONDS,
+            socket_timeout=OPERATION_TIMEOUT_SECONDS,
+            # The store's cooldown already answers a failure by skipping ValKey, and a retry inside the
+            # client would only hold the request longer
+            connection_error_retry_attempts=0,
+        )
+        return cls(client, namespace)
+
+    async def aclose(self) -> None:
+        """Close the client and its connections"""
+        await self.client.aclose()
+
+    async def _mget(self, keys: list[str]) -> list[bytes | None]:
+        """Read several keys, as one command for each slot they sit in, sent to the machine holding that slot"""
+        return await self.client.mget_nonatomic(keys)
+
+    async def _execute(self, call: Callable[..., Awaitable], *args: object) -> Any:
+        """Await one command, or one pipeline's execute, within the deadline"""
+        async with asyncio.timeout(CLUSTER_COMMAND_DEADLINE_SECONDS):
+            return await call(*args)
 
 
 # The store requests use, or None when the server runs without a cache
@@ -214,7 +277,7 @@ def _build_configured_store() -> ValkeyStore | None:
     # The cache is optional, and the client raises more than its own errors while reading an address,
     # a ValueError among them, so nothing it raises here may stop the server from starting
     try:
-        store = ValkeyStore.from_url(VALKEY_URL)
+        store = ClusterValkeyStore.from_url(VALKEY_URL) if VALKEY_CLUSTER else ValkeyStore.from_url(VALKEY_URL)
     except Exception as error:
         logger.warning("ValKey could not be set up (%s), so the server runs without it", type(error).__name__)
         return None
