@@ -240,6 +240,9 @@ test('opens the note on a renamed category in full in a short table', async ({ p
   await openMatchingSteps(page, request)
   await page.getByRole('combobox', { name: 'Existing category Salary', exact: true }).click()
   await page.getByRole('option', { name: 'Create new category' }).click()
+  // The dropdown is drawn over the page, as wide as its row, until its closing animation has ended. A note opened
+  // meanwhile has a corner under it, and a busy runner holds that animation on for longer
+  await expect(page.locator('.app-dropdown-glass-floating')).toHaveCount(0)
   const trigger = page.getByRole('button', { name: 'Why Salary has a new name', exact: true })
   const table = tableOf(page, 'Category matching')
 
