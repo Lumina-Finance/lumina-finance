@@ -20,6 +20,7 @@ from app import extension, main, startup
 from app import valkey_store as store_module
 from app.config.env import require
 from app.db import database_keys
+from app.services.auth import sign_in_providers
 from app.services.fx import rate_cache
 from app.services.fx.rate_cache import CachedFxRateProvider
 from app.services.maintenance import expired_records
@@ -213,10 +214,36 @@ async def test_syncing_the_sign_in_providers_seeds_the_configured_ones_and_says_
 
     monkeypatch.setattr(startup, "async_session", open_session)
     monkeypatch.setattr(startup, "sync_oidc_providers", record)
-    monkeypatch.setattr(startup, "OIDC_PROVIDER_CONFIGS", configs)
+    monkeypatch.setattr(startup, "seal_sign_in_providers", lambda: configs)
 
     with caplog.at_level(logging.INFO, logger=startup.logger.name):
         await extension.sync_sign_in_providers()
 
     assert synced == [("session", configs)]
     assert logged in caplog.text
+
+
+async def test_syncing_the_sign_in_providers_closes_the_registry_to_more_providers(monkeypatch):
+    """A provider added after the rows are seeded would have none, so the sync is what ends the time to add one"""
+    monkeypatch.setattr(sign_in_providers, "_added", {})
+    monkeypatch.setattr(sign_in_providers, "_is_sealed", False)
+    monkeypatch.setattr(sign_in_providers, "OIDC_PROVIDER_CONFIGS", [])
+
+    @asynccontextmanager
+    async def open_session():
+        yield "session"
+
+    async def seed(session, given) -> None:
+        """Take the seeding without a database"""
+
+    monkeypatch.setattr(startup, "async_session", open_session)
+    monkeypatch.setattr(startup, "sync_oidc_providers", seed)
+
+    await extension.sync_sign_in_providers()
+
+    with pytest.raises(RuntimeError, match="was added after the providers were seeded"):
+        extension.add_sign_in_provider(
+            extension.SignInProvider(
+                slug="example", display_name="Example", issuer="https://id.example.test", client_id="client", client_secret="secret"
+            )
+        )

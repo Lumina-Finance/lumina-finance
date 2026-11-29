@@ -4,10 +4,11 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Path, Request, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.database import current_session_id_ctx, get_db
+from app.database import current_session_id_ctx, get_db, get_session_factory
 from app.dependencies import get_current_user
 from app.models.oidc import OidcIdentity, OidcProvider
 from app.models.user import User
@@ -26,6 +27,7 @@ from app.routes.auth.token_helpers import (
 )
 from app.schemas.auth import (
     AuthResponse,
+    OidcAuthorizeRequest,
     OidcAuthorizeResponse,
     OidcCallbackRequest,
     OidcIdentitiesResponse,
@@ -46,16 +48,18 @@ from app.services.auth import (
     complete_oidc_link,
     complete_oidc_reauth,
     complete_oidc_sign_in,
-    complete_oidc_signup,
     create_oidc_onboarding_token,
     get_enabled_oidc_provider_by_slug,
     is_oidc_provider_linked,
     list_enabled_oidc_providers,
     list_oidc_identities,
+    request_oidc_signup,
     unlink_oidc_identity,
 )
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.mfa_challenge import issue_reauth_stepup_proof
+from app.services.auth.oidc_form_callback import take_form_callback
+from app.services.auth.sign_in_providers import logo_for, logo_url_for
 from app.services.profile_deletion import profile_deletion_wait_seconds
 
 router = APIRouter(prefix="/oidc", tags=["auth"])
@@ -67,6 +71,7 @@ def _build_identity_summary(identity: OidcIdentity, provider: OidcProvider) -> O
         id=identity.id,
         provider_slug=provider.slug,
         provider_display_name=provider.display_name,
+        provider_logo_url=logo_url_for(provider.slug),
         email=identity.email,
         created_at=identity.created_at,
         last_login_at=identity.last_login_at,
@@ -86,7 +91,43 @@ async def list_oidc_providers_route(
         The providers whose sign-in buttons the login page offers
     """
     providers = await list_enabled_oidc_providers(db)
-    return OidcProvidersResponse(providers=[OidcProviderInfo.model_validate(provider) for provider in providers])
+    return OidcProvidersResponse(
+        providers=[
+            OidcProviderInfo(slug=provider.slug, display_name=provider.display_name, logo_url=logo_url_for(provider.slug))
+            for provider in providers
+        ]
+    )
+
+
+@router.get("/providers/{slug}/logo")
+async def get_oidc_provider_logo_route(
+    slug: Annotated[str, Path(max_length=MAX_OIDC_SLUG_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Serve the logo of an enabled provider that has one
+
+    The address carries the logo's version, so the answer may be cached for good. The image is sent with
+    its type fixed, so a browser never reads it as anything else
+
+    Args:
+        slug: Provider whose logo the login page draws
+        db: Active database session
+
+    Returns:
+        The logo image as held since startup
+
+    Raises:
+        HTTPException: The provider is unknown, disabled, not registered here, or has no logo
+    """
+    provider = await get_enabled_oidc_provider_by_slug(db, slug)
+    logo = logo_for(slug) if provider is not None else None
+    if logo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown sign-in provider")
+    return Response(
+        content=logo.content,
+        media_type=logo.media_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{slug}/authorize", response_model=OidcAuthorizeResponse)
@@ -95,6 +136,7 @@ async def authorize_oidc_route(
     request: Request,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
+    data: Annotated[OidcAuthorizeRequest | None, Body()] = None,
 ):
     """Start a sign-in with the named provider and return the URL to redirect the browser to
 
@@ -106,18 +148,19 @@ async def authorize_oidc_route(
         request: FastAPI request object
         response: FastAPI response object for setting the binding cookie
         db: Active database session
+        data: Optional confirmation token of an emailed provider sign-up link, so the roundtrip creates that account
 
     Returns:
         The provider's authorization URL bound to a stored single-use roundtrip
 
     Raises:
-        HTTPException: The provider is unknown or disabled, or discovery fails
+        HTTPException: The provider is unknown or disabled, the sign-up token is invalid, or discovery fails
     """
     provider = await get_enabled_oidc_provider_by_slug(db, slug)
     if provider is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown sign-in provider")
 
-    authorization_url, binding_token = await begin_oidc_sign_in(db, provider)
+    authorization_url, binding_token = await begin_oidc_sign_in(db, provider, data.signup_token if data is not None else None)
     set_oidc_login_binding_cookie(request, response, binding_token)
     return OidcAuthorizeResponse(authorization_url=authorization_url)
 
@@ -178,38 +221,61 @@ async def oidc_callback_route(
     return await issue_and_store_tokens(db, request, response, result)
 
 
-@router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def oidc_signup_route(
-    data: OidcSignupRequest,
+@router.post("/form-callback", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)
+async def oidc_form_callback_route(
     request: Request,
-    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Create the account a first-time provider sign-in onboarded and issue a token pair
+    """Take the answer a provider posts to the redirect and send the browser on to the sign-in page's callback
+
+    A provider that returns its answer by form post can't be redirected to a page. Its answer is read here,
+    the name it may send kept on the matching roundtrip, and the browser redirected with the code and state,
+    so the page finishes the sign-in as it does for any provider. The redirect is the same whether or not
+    the state matches a roundtrip, and no name travels in it
 
     Args:
-        data: Onboarding token with the profile fields collected at completion
-        request: FastAPI request object
-        response: FastAPI response object for setting the refresh cookie
+        request: FastAPI request object holding the posted form
         db: Active database session
 
     Returns:
-        Auth response with user info and access token
+        A redirect to the sign-in page's callback
+    """
+    return RedirectResponse(await take_form_callback(db, await request.body()), status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/signup", status_code=status.HTTP_204_NO_CONTENT)
+async def oidc_signup_route(
+    data: OidcSignupRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    background_tasks: BackgroundTasks,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
+):
+    """Email the address a first-time provider sign-in asserted a link to finish creating the account
+
+    The response is 204 whether or not a message goes out, and no account exists until the link is
+    opened and the same provider identity signs in again
+
+    Args:
+        data: Onboarding token with the profile fields collected at completion
+        db: Active database session
+        background_tasks: Runs the send once the response is out
+        session_factory: Opens the session that releases the send cap after a failed send
 
     Raises:
-        HTTPException: The onboarding token is invalid or expired, registration is closed, or
-            signup checks fail
+        HTTPException: The onboarding token is invalid or expired, registration is closed, the provider is
+            gone or the base currency is invalid
     """
     onboarding = _decode_onboarding_claims(data.onboarding_token)
-    user = await complete_oidc_signup(
+    await request_oidc_signup(
         db,
         onboarding,
         first_name=data.first_name,
         last_name=data.last_name,
         tz=data.tz,
         base_currency=data.base_currency,
+        background_tasks=background_tasks,
+        session_factory=session_factory,
     )
-    return await issue_and_store_tokens(db, request, response, user)
 
 
 @router.get("/identities", response_model=OidcIdentitiesResponse)

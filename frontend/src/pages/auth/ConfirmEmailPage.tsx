@@ -5,9 +5,15 @@ import { AnimatePresence, animate, motion } from 'motion/react'
 import { ApiError, type AuthResponse } from '@/api/auth'
 import { useAuth } from '@/hooks/useAuth'
 import { NewPasswordForm } from '@/pages/auth/components/NewPasswordForm'
+import { ProviderSignupReturn } from '@/pages/auth/components/ProviderSignupReturn'
 import { SignupFactorSetup } from '@/pages/auth/components/SignupFactorSetup'
 import { AUTH_VIEW_TRANSITION } from '@/pages/auth/constants/authAnimations'
-import { FADE_OUT_MS, emailFromConfirmationToken, getAuthErrorMessage } from '@/pages/auth/utils/authForm'
+import {
+  FADE_OUT_MS,
+  emailFromConfirmationToken,
+  getAuthErrorMessage,
+  providerSlugFromConfirmationToken,
+} from '@/pages/auth/utils/authForm'
 import { usePasskeyConfig } from '@/api/passkeys'
 import { focusWhenShown } from '@/utils/focusWhenShown'
 import { assessPasskeySupport } from '@/utils/passkeySupport'
@@ -15,11 +21,12 @@ import { isNewPasswordValid } from '@/utils/passwordPolicy'
 import { AUTH_LOADING_MIN_MS, withMinDelay } from '@/utils/timing'
 
 /**
- * Renders the page the sign-up confirmation email links to, where the person chooses their password
- * and the account is created
+ * Renders the page the sign-up confirmation email links to, where the account is created
  *
- * The password is chosen here rather than at sign-up, so only whoever can read the email can set it.
- * Confirming signs the person in and offers the optional second-factor setup before the app
+ * A password sign-up chooses its password here rather than at sign-up, so only whoever can read the
+ * email can set it. Confirming signs the person in and offers the optional second-factor setup before
+ * the app. A provider sign-up's link instead sends the person through that provider again, and the
+ * account is created when the same provider identity returns
  */
 const ConfirmEmailPage = () => {
   const [searchParams] = useSearchParams()
@@ -36,6 +43,9 @@ const ConfirmEmailPage = () => {
   const [linkInvalid, setLinkInvalid] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
 
+  // A link from a provider sign-up has no password to choose. It finishes by signing in with that provider
+  const providerSlug = providerSlugFromConfirmationToken(token)
+
   // A link with no token cannot do anything, so send the visitor to log in
   if (!token) {
     return <Navigate to="/login" replace />
@@ -43,8 +53,7 @@ const ConfirmEmailPage = () => {
 
   const canSubmit = !submitting && isNewPasswordValid(password) && confirmPassword === password
 
-  const canUsePasskeys =
-    passkeyConfig.data !== undefined && assessPasskeySupport(passkeyConfig.data.rp_id).supported
+  const canUsePasskeys = passkeyConfig.data !== undefined && assessPasskeySupport(passkeyConfig.data.rp_id).supported
 
   /**
    * Creates the account, then moves to the second-factor offer with the new session held back until
@@ -108,7 +117,13 @@ const ConfirmEmailPage = () => {
     >
       <div className="w-full max-w-sm">
         <h1 className="font-serif text-4xl font-normal tracking-tight">
-          {linkInvalid ? 'Link not valid' : enrolling ? 'Account created' : 'Choose a password'}
+          {linkInvalid
+            ? 'Link not valid'
+            : enrolling
+              ? 'Account created'
+              : providerSlug
+                ? 'Thanks for confirming your email'
+                : 'Choose a password'}
         </h1>
 
         <AnimatePresence mode="wait" initial={false}>
@@ -136,8 +151,8 @@ const ConfirmEmailPage = () => {
               {...AUTH_VIEW_TRANSITION}
             >
               <p className="text-sm" style={{ color: 'var(--app-text-muted)' }} role="alert">
-                This confirmation link is invalid or has expired, or an account already exists for this email.
-                Sign up again for a new link, or log in if you already have an account.
+                This confirmation link is invalid or has expired, or an account already exists for this email. Sign up
+                again for a new link, or log in if you already have an account.
               </p>
               <p className="flex gap-6 text-sm">
                 <button
@@ -158,6 +173,13 @@ const ConfirmEmailPage = () => {
                 </button>
               </p>
             </motion.div>
+          ) : providerSlug ? (
+            <ProviderSignupReturn
+              key="provider-return"
+              slug={providerSlug}
+              token={token}
+              onLinkRefused={() => setLinkInvalid(true)}
+            />
           ) : (
             <motion.div key="confirm-form" {...AUTH_VIEW_TRANSITION}>
               <NewPasswordForm

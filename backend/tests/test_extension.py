@@ -83,6 +83,12 @@ EXPECTED_SHAPES: dict[str, str] = {
     "verify_app_role_is_unprivileged": "async verify_app_role_is_unprivileged() -> None",
     "verify_database_keys": "async verify_database_keys() -> None",
     "sync_sign_in_providers": "async sync_sign_in_providers() -> None",
+    "SignInProvider": (
+        "SignInProvider(slug: str, display_name: str, issuer: str, client_id: str, client_secret: str | Callable[[], str], "
+        "scopes: str = ..., endpoint_hosts: frozenset[str] = ..., "
+        "response_mode: str = ..., issuer_aliases: frozenset[str] = ..., organisation_claim: str | None = ..., logo_path: Path | None = ...)"
+    ),
+    "add_sign_in_provider": "add_sign_in_provider(provider: SignInProvider) -> None",
     "run_startup_checks": "run_startup_checks() -> None",
     "use_valkey": "use_valkey(store: ValkeyStore | None = ...) -> AsyncIterator[ValkeyStore | None]",
     "run_cleanup_timer": "run_cleanup_timer() -> AsyncIterator[None]",

@@ -28,6 +28,7 @@ PUBLIC_ROUTES = {
     ("GET", "/currencies/{currency_id}"),
     ("GET", "/auth/registration"),
     ("GET", "/auth/oidc/providers"),
+    ("GET", "/auth/oidc/providers/{slug}/logo"),
     ("GET", "/auth/passkeys/config"),
     # Sign-up
     ("POST", "/auth/signup"),
@@ -53,6 +54,7 @@ PUBLIC_ROUTES = {
     # Single sign-on and the app's code exchange both start before any access token exists
     ("POST", "/auth/oidc/{slug}/authorize"),
     ("POST", "/auth/oidc/callback"),
+    ("POST", "/auth/oidc/form-callback"),
     ("POST", "/auth/oidc/signup"),
     ("POST", "/auth/native/exchange"),
 }

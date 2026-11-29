@@ -1,8 +1,15 @@
 """Shared handling for the names a user gives a record"""
 
+import re
 from typing import Annotated, Any
 
 from pydantic import BeforeValidator
+
+# Characters a person's name never holds: the control characters, and the marks that reverse or isolate the
+# direction of the text after them. Such a mark could make a name in an email or on a screen read as something else
+UNSAFE_PERSON_NAME_CHARACTERS = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\N{LEFT-TO-RIGHT EMBEDDING}-\N{RIGHT-TO-LEFT OVERRIDE}\N{LEFT-TO-RIGHT ISOLATE}-\N{POP DIRECTIONAL ISOLATE}]"
+)
 
 
 def _trim_name(value: Any) -> Any:

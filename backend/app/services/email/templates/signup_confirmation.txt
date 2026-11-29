@@ -1,6 +1,6 @@
 Someone used this email address to start creating an account.
 
-Use this link within {{ expiry_hours }} hours to choose a password and finish creating your account:
+{% if provider_name %}Use this link within {{ expiry_hours }} hours to finish creating the account you'll sign in to with {{ provider_name }}:{% else %}Use this link within {{ expiry_hours }} hours to choose a password and finish creating your account:{% endif %}
 {{ confirm_link }}
 
 If this was not you, you can ignore this email

@@ -11,10 +11,9 @@ from sqlalchemy import select, update
 
 from app import signup_check_hook
 from app.config.oidc import OIDC_REAUTH_MAX_AGE_SECONDS
-from app.encryption import encrypt
 from app.models.auth import AuthIdentity
 from app.models.base import AuthProvider
-from app.models.oidc import OidcAuthorizationRequest, OidcIdentity, OidcProvider
+from app.models.oidc import OidcAuthorizationRequest, OidcIdentity
 from app.models.user import User
 from app.services.auth import oidc_login, registration
 from app.services.auth.saved_copy_key import derive_saved_copy_key
@@ -32,50 +31,20 @@ from tests.routes.support import (
     _resend_cookie,
     _saved_copy_key,
     _seed_currency,
-    _seed_reset_token,
     _sign_in_again,
     sign_up_confirmed,
 )
-from tests.routes.support.oidc_helpers import CLIENT_ID, ISSUER
-
-
-async def _seed_provider(slug: str = "test-idp", enabled: bool = True) -> OidcProvider:
-    """Insert an enabled provider row the routes can resolve"""
-    provider = OidcProvider(
-        slug=slug,
-        display_name="Test IdP",
-        issuer=ISSUER,
-        client_id=CLIENT_ID,
-        client_secret_encrypted=encrypt("secret-abc"),
-        scopes="openid email profile",
-        enabled=enabled,
-    )
-    async with TestSession() as session:
-        session.add(provider)
-        await session.commit()
-        await session.refresh(provider)
-    return provider
-
-
-async def _start_sign_in(client, slug: str = "test-idp") -> str:
-    """Begin a sign-in and return the state the provider would echo back"""
-    resp = await client.post(f"/auth/oidc/{slug}/authorize")
-    assert resp.status_code == 200
-    params = parse_qs(urlparse(resp.json()["authorization_url"]).query)
-    return params["state"][0]
-
-
-def _claims(**overrides) -> dict:
-    """Return verified-token claims for a routine provider user"""
-    return {
-        "sub": "subject-1",
-        "email": "sso-user@example.com",
-        "email_verified": True,
-        "given_name": "Sso",
-        "family_name": "User",
-        **overrides,
-    }
-
+from tests.routes.support.mailbox import mailbox
+from tests.routes.support.oidc_helpers import (
+    EXAMPLE_SLUG,
+    PROFILE,
+    _claims,
+    _request_provider_sign_up,
+    _seed_example_provider,
+    _seed_provider,
+    _sign_up_through_provider,
+    _start_sign_in,
+)
 
 # --- Provider listing ---
 
@@ -171,8 +140,8 @@ async def test_callback_never_auto_links_verified_email(client, provider_protoco
     assert oidc_auth_identities == []
 
 
-# Claim values a provider can send that are not the boolean true, which is the only verified value
-UNVERIFIED_EMAIL_CLAIMS = [False, None, "true", "false"]
+# Claim values a provider can send that don't say the address is verified, since only the boolean true or the text "true" does
+UNVERIFIED_EMAIL_CLAIMS = [False, None, "false", "yes", "True", 1]
 
 
 async def _callback_with_unverified_email(client, provider_protocol, email_verified):
@@ -377,15 +346,10 @@ async def test_signup_keeps_the_internal_address_a_provider_sends(client, provid
     await _seed_currency()
     await _seed_provider()
     provider_protocol["claims"] = _claims(email=email)
-    state = await _start_sign_in(client)
-    onboarding = (await client.post("/auth/oidc/callback", json={"code": "any", "state": state})).json()
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={"onboarding_token": onboarding["onboarding_token"], "first_name": "Sso", "tz": "America/Toronto", "base_currency": "CAD"},
-    )
+    resp = await _sign_up_through_provider(client, mailbox)
 
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["user"]["email"] == email
 
 
@@ -394,15 +358,10 @@ async def test_signup_stores_the_provider_address_in_the_typed_spelling(client, 
     await _seed_currency()
     await _seed_provider()
     provider_protocol["claims"] = _claims(email="sso@EXAMPLE.COM ")
-    state = await _start_sign_in(client)
-    onboarding = (await client.post("/auth/oidc/callback", json={"code": "any", "state": state})).json()
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={"onboarding_token": onboarding["onboarding_token"], "first_name": "Sso", "tz": "America/Toronto", "base_currency": "CAD"},
-    )
+    resp = await _sign_up_through_provider(client, mailbox)
 
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     assert resp.json()["user"]["email"] == "sso@example.com"
     async with TestSession() as session:
         assert (await session.execute(select(OidcIdentity.email))).scalar_one() == "sso@example.com"
@@ -467,8 +426,23 @@ async def test_callback_ignores_a_family_name_that_is_not_text(client, provider_
     assert resp.json()["last_name"] is None
 
 
-async def test_signup_completion_conflicts_when_the_provider_spells_the_domain_differently(client, provider_protocol, monkeypatch):
-    """With verification relaxed, an unverified address meets the typed account of the same address when the signup completes"""
+async def test_callback_offers_no_name_holding_a_direction_mark(client, provider_protocol):
+    """A claimed name the profile form would refuse for an invisible direction mark is passed over for the next one"""
+    await _seed_provider()
+    provider_protocol["claims"] = _claims(
+        given_name="Sso\N{RIGHT-TO-LEFT OVERRIDE}", name="\N{RIGHT-TO-LEFT ISOLATE}Ada Lovelace", family_name="User\N{LEFT-TO-RIGHT EMBEDDING}"
+    )
+
+    state = await _start_sign_in(client)
+    resp = await client.post("/auth/oidc/callback", json={"code": "any", "state": state})
+
+    assert resp.status_code == 200
+    assert resp.json()["first_name"] == "sso-user", "neither the given name nor the full name is offered"
+    assert resp.json()["last_name"] is None, "the family name is not offered"
+
+
+async def test_signup_request_sends_nothing_when_the_provider_spells_the_domain_differently(client, provider_protocol, monkeypatch):
+    """With verification relaxed, an unverified address that has the typed account of the same address is sent no link"""
     monkeypatch.setattr(oidc_login, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
     await _seed_currency()
     await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "sso@münchen.de"})
@@ -478,13 +452,10 @@ async def test_signup_completion_conflicts_when_the_provider_spells_the_domain_d
     onboarding = (await client.post("/auth/oidc/callback", json={"code": "any", "state": state})).json()
     assert onboarding["onboarding_required"] is True
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={"onboarding_token": onboarding["onboarding_token"], "first_name": "Sso", "tz": "America/Toronto", "base_currency": "CAD"},
-    )
+    resp = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **PROFILE})
 
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Email already registered"
+    assert resp.status_code == 204
+    assert mailbox.sent_to(onboarding["email"]) == []
     async with TestSession() as session:
         assert len((await session.execute(select(User))).scalars().all()) == 1
         assert (await session.execute(select(OidcIdentity))).scalars().all() == []
@@ -667,25 +638,17 @@ async def _onboard(client, provider_protocol) -> dict:
 
 
 async def test_signup_creates_user_with_linked_identity(client, provider_protocol):
-    """Completing onboarding creates the user, the provider link, and the OIDC auth identity"""
+    """Opening the emailed link and signing in creates the user, the provider link, and the OIDC auth identity"""
     await _seed_currency()
     await _seed_provider()
-    onboarding = await _onboard(client, provider_protocol)
+    provider_protocol["claims"] = _claims()
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "last_name": "User",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
+    resp = await _sign_up_through_provider(client, mailbox)
 
-    assert resp.status_code == 201
+    assert resp.status_code == 200
     body = resp.json()
     assert body["user"]["email"] == "sso-user@example.com"
+    assert body["user"]["first_name"] == "Sso"
     assert "access_token" in body
     assert _saved_copy_key(resp) == (derive_saved_copy_key(uuid.UUID(body["user"]["id"]), 0), 0)
 
@@ -696,139 +659,65 @@ async def test_signup_creates_user_with_linked_identity(client, provider_protoco
     assert str(auth_identity.user_id) == body["user"]["id"]
 
 
-async def test_signup_conflicts_with_an_account_registered_in_other_capitals_meanwhile(client, provider_protocol):
-    """Completing onboarding refuses an address that gained an account since, however it was capitalised"""
+async def test_signup_request_creates_no_account_before_the_link_is_used(client, provider_protocol):
+    """Submitting the profile form emails a link and changes nothing else"""
+    await _seed_currency()
+    await _seed_provider()
+    provider_protocol["claims"] = _claims()
+
+    await _request_provider_sign_up(client, mailbox)
+
+    async with TestSession() as session:
+        assert (await session.execute(select(User))).scalars().all() == []
+        assert (await session.execute(select(OidcIdentity))).scalars().all() == []
+
+
+async def test_signup_request_sends_nothing_to_an_address_registered_in_other_capitals_meanwhile(client, provider_protocol):
+    """An address that gained an account since the sign-in, however it was capitalised, is sent no link and answers alike"""
     await _seed_currency()
     await _seed_provider()
     onboarding = await _onboard(client, provider_protocol)
     await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "Sso-User@example.com"})
+    mailbox.sent.clear()
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
+    resp = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **PROFILE})
 
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Email already registered"
+    assert resp.status_code == 204
+    assert mailbox.sent_to("sso-user@example.com") == []
     async with TestSession() as session:
         assert len((await session.execute(select(User))).scalars().all()) == 1
 
 
-async def test_a_subject_unlinked_by_a_password_reset_cannot_reach_the_account_again(client, provider_protocol, monkeypatch):
-    """Once the address owner resets the password, a squatter's provider subject meets signup's refusal
-
-    With verification relaxed, someone can create an account through a provider on an address they
-    don't own. The owner reclaims it through the reset link, and that removes the squatter's link,
-    so their next sign-in lands on onboarding and the signup is refused as already registered
-    """
-    monkeypatch.setattr(oidc_login, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
-    await _seed_currency()
-    await _seed_provider()
-    provider_protocol["claims"] = _claims(email_verified=False)
-    signup_body = {"first_name": "Sso", "tz": "America/Toronto", "base_currency": "CAD"}
-    state = await _start_sign_in(client)
-    onboarding = (await client.post("/auth/oidc/callback", json={"code": "any", "state": state})).json()
-    squatted = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **signup_body})
-    assert squatted.status_code == 201
-    raw_token = await _seed_reset_token(uuid.UUID(squatted.json()["user"]["id"]))
-
-    reset = await client.post("/auth/password/reset", json={"token": raw_token, "new_password": "NewSecurePass123!"})
-    assert reset.status_code == 200
-    state = await _start_sign_in(client)
-    again = await client.post("/auth/oidc/callback", json={"code": "any", "state": state})
-    assert again.status_code == 200
-    assert again.json()["onboarding_required"] is True
-    resp = await client.post("/auth/oidc/signup", json={"onboarding_token": again.json()["onboarding_token"], **signup_body})
-
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Email already registered"
-    async with TestSession() as session:
-        assert (await session.execute(select(OidcIdentity))).scalars().all() == []
-
-
-async def test_signup_races_to_conflict_not_crash(client, provider_protocol, monkeypatch):
-    """An email registered between onboarding and signup is a conflict, not an unhandled error"""
-    await _seed_currency()
-    await _seed_provider()
-    onboarding = await _onboard(client, provider_protocol)
-
-    # Register the onboarding email after the token was minted, then hide it from the pre-check so the
-    # user insert is what trips the unique constraint, standing in for a parallel signup that commits first
-    await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "sso-user@example.com"})
-
-    async def blind_reject(db, email):
-        """Let onboarding proceed as if the email were still free"""
-        return None
-
-    monkeypatch.setattr(oidc_login, "reject_registered_email", blind_reject)
-
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-
-    assert resp.status_code == 409
-
-
-async def test_signup_replay_conflicts_once_linked(client, provider_protocol):
-    """Replaying a spent onboarding token conflicts instead of creating a duplicate"""
-    await _seed_currency()
-    await _seed_provider()
-    onboarding = await _onboard(client, provider_protocol)
-    payload = {
-        "onboarding_token": onboarding["onboarding_token"],
-        "first_name": "Sso",
-        "tz": "America/Toronto",
-        "base_currency": "CAD",
-    }
-
-    first = await client.post("/auth/oidc/signup", json=payload)
-    replay = await client.post("/auth/oidc/signup", json=payload)
-
-    assert first.status_code == 201
-    assert replay.status_code == 409
-
-
-async def test_signup_closed_after_onboarding_creates_no_user(client, provider_protocol, monkeypatch):
-    """An onboarding token issued while registration was open can't finish once it closes"""
+async def test_signup_request_closed_after_onboarding_sends_nothing(client, provider_protocol, monkeypatch):
+    """An onboarding token issued while registration was open can't ask for a link once it closes"""
     await _seed_currency()
     await _seed_provider()
     onboarding = await _onboard(client, provider_protocol)
     monkeypatch.setattr(registration, "REGISTRATION_ENABLED", False)
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "last_name": "User",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
+    resp = await client.post("/auth/oidc/signup", json={"onboarding_token": onboarding["onboarding_token"], **PROFILE})
 
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
+    assert mailbox.sent_to("sso-user@example.com") == []
 
+
+async def test_signup_request_for_an_unverified_address_goes_only_to_that_address(client, provider_protocol, monkeypatch):
+    """With verification relaxed, someone typing an address they don't own only makes the owner receive a link"""
+    monkeypatch.setattr(oidc_login, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
+    await _seed_currency()
+    await _seed_provider()
+    provider_protocol["claims"] = _claims(email_verified=False)
+
+    await _request_provider_sign_up(client, mailbox)
+
+    assert len(mailbox.sent_to("sso-user@example.com")) == 1
     async with TestSession() as session:
-        users = (await session.execute(select(User))).scalars().all()
-        identities = (await session.execute(select(OidcIdentity))).scalars().all()
-    assert users == []
-    assert identities == []
+        assert (await session.execute(select(User))).scalars().all() == []
 
 
-async def test_signup_rejects_forged_onboarding_token(client):
-    """A token signed with the wrong key or use never completes signup"""
+async def test_signup_request_rejects_forged_onboarding_token(client):
+    """A token signed with the wrong key or use never asks for a link"""
     forged = pyjwt.encode(
         {
             "sub": "subject-1",
@@ -842,17 +731,10 @@ async def test_signup_rejects_forged_onboarding_token(client):
         algorithm="HS256",
     )
 
-    resp = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": forged,
-            "first_name": "Sso",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
+    resp = await client.post("/auth/oidc/signup", json={"onboarding_token": forged, **PROFILE})
 
     assert resp.status_code == 401
+    assert mailbox.sent_to("sso-user@example.com") == []
 
 
 # --- Linking ---
@@ -902,6 +784,24 @@ async def test_link_attaches_provider_to_account(client, provider_protocol):
     assert identity.subject == "subject-1"
     assert str(auth_identity.user_id) == user_id
     await _assert_other_sessions_kept(client, caller, other)
+
+
+@pytest.mark.parametrize(("email_verified", "is_verified"), [(True, True), ("true", True), ("yes", False), (None, False)])
+async def test_link_records_the_provider_email_as_verified_when_it_says_so_as_a_boolean_or_as_the_text_true(
+    client, provider_protocol, email_verified, is_verified
+):
+    """A first link records whether the provider verified the address, reading the boolean and the text the same"""
+    auth, _ = await _create_password_user(client)
+    await _seed_provider()
+    provider_protocol["claims"] = _claims(email_verified=email_verified)
+
+    state = await _start_link(client, auth)
+    resp = await client.post("/auth/oidc/link/callback", headers=auth, json={"code": "any", "state": state})
+
+    assert resp.status_code == 200
+    async with TestSession() as session:
+        auth_identity = (await session.execute(select(AuthIdentity).where(AuthIdentity.auth_provider == AuthProvider.OIDC))).scalar_one()
+    assert auth_identity.email_verified is is_verified
 
 
 async def test_link_closed_registration_attaches_provider(client, provider_protocol, monkeypatch):
@@ -1193,6 +1093,22 @@ async def test_identities_lists_links_and_password_flag(client, provider_protoco
     assert body["has_password"] is True
     assert len(body["identities"]) == 1
     assert body["identities"][0]["provider_display_name"] == "Test IdP"
+    assert body["identities"][0]["provider_logo_url"] is None
+
+
+async def test_identities_carry_the_logo_address_of_a_provider_with_a_logo(client, provider_protocol, tmp_path):
+    """The settings rows and the reauth dialogue draw the same logo the login page does"""
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"\x89PNG\r\n\x1a\nbody")
+    auth, _ = await _create_password_user(client)
+    await _seed_example_provider(logo_path=logo)
+    provider_protocol["claims"] = _claims()
+    state = await _start_link(client, auth, EXAMPLE_SLUG)
+    await client.post("/auth/oidc/link/callback", headers=auth, json={"code": "any", "state": state})
+
+    identity = (await client.get("/auth/oidc/identities", headers=auth)).json()["identities"][0]
+
+    assert identity["provider_logo_url"].startswith(f"/auth/oidc/providers/{EXAMPLE_SLUG}/logo?v=")
 
 
 async def test_unlink_removes_identity_after_step_up(client, provider_protocol):
@@ -1287,17 +1203,8 @@ async def test_passwordless_account_cannot_unlink(client, provider_protocol):
     """An account created through a provider has no password, so unlink step-up is refused"""
     await _seed_currency()
     await _seed_provider()
-    onboarding = await _onboard(client, provider_protocol)
-    completed = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-    from tests.routes.support import _get_auth_header
+    provider_protocol["claims"] = _claims()
+    completed = await _sign_up_through_provider(client, mailbox)
 
     auth = _get_auth_header(completed)
     listing = (await client.get("/auth/oidc/identities", headers=auth)).json()
@@ -1320,18 +1227,8 @@ _NEW_PASSWORD = "NewSecurePass123!"
 
 async def _create_passwordless_user(client, provider_protocol):
     """Onboard an account through the provider and return its auth header and user id"""
-    from tests.routes.support import _get_auth_header
-
-    onboarding = await _onboard(client, provider_protocol)
-    completed = await client.post(
-        "/auth/oidc/signup",
-        json={
-            "onboarding_token": onboarding["onboarding_token"],
-            "first_name": "Sso",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
+    provider_protocol["claims"] = _claims()
+    completed = await _sign_up_through_provider(client, mailbox)
     return _get_auth_header(completed), completed.json()["user"]["id"]
 
 

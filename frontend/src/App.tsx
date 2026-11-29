@@ -1,9 +1,19 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, startTransition, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, type Location } from 'react-router'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useLocation,
+  useSearchParams,
+  type Location,
+} from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { useBankSyncHeartbeat } from '@/api/bank-sync'
 import { useCurrencies } from '@/api/currency'
 import { useServerNotice } from '@/api/version'
+import { providerSlugFromConfirmationToken } from '@/pages/auth/utils/authForm'
 import { AuthProvider } from '@/contexts/AuthProvider'
 import { DateFormatProvider } from '@/contexts/DateFormatProvider'
 import { NavCollapseProvider } from '@/contexts/NavCollapseProvider'
@@ -307,12 +317,20 @@ function ProtectedRoute({
   )
 }
 
-/** Redirect to / if already authenticated */
-function PublicRoute() {
+/**
+ * Redirect to / if already authenticated
+ *
+ * A provider sign-up link is the one page a signed-in browser may still open, since it belongs to the
+ * person who opened it and finishes as a sign-in to the account it creates
+ */
+function PublicRoute({ allowProviderSignupLink = false }: { allowProviderSignupLink?: boolean }) {
   const { user, loading } = useAuth()
+  const [searchParams] = useSearchParams()
 
   if (loading) return null
-  if (user) return <Navigate to="/" replace />
+  const isProviderSignupLink =
+    allowProviderSignupLink && providerSlugFromConfirmationToken(searchParams.get('token') ?? '') !== null
+  if (user && !isProviderSignupLink) return <Navigate to="/" replace />
 
   return (
     <ErrorBoundary variant="screen">
@@ -455,6 +473,8 @@ function AnimatedRoutes() {
           <Route path="/signup" element={<AuthPage />} />
           <Route path="/forgot-password" element={<AuthPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+        </Route>
+        <Route element={<PublicRoute allowProviderSignupLink />}>
           <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         </Route>
 

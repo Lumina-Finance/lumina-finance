@@ -18,6 +18,7 @@ from tests.conftest import ScopedSession, engine
 
 _TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 _OIDC_SECRET = "oidc-secret-1"
+_SIGNUP_TOKEN = "a.signed.confirmation"
 _BANK_CREDENTIAL = "https://user:secret@bridge.example/simplefin"
 
 
@@ -71,10 +72,29 @@ async def _store_secrets(key: str) -> None:
             text(
                 "INSERT INTO oidc_providers "
                 "(id, slug, display_name, issuer, client_id, client_secret_encrypted, scopes, enabled) "
-                "VALUES (gen_random_uuid(), 'generic', 'OIDC', 'https://issuer.example', "
+                "VALUES ('55555555-5555-4555-8555-555555555555', 'generic', 'OIDC', 'https://issuer.example', "
                 "'client-1', :secret, 'openid email', true)"
             ),
             {"secret": fernet.encrypt(_OIDC_SECRET.encode()).decode()},
+        )
+
+        # A provider whose secret is made at each request stores none, and a roundtrip carries a sealed confirmation
+        await connection.execute(
+            text(
+                "INSERT INTO oidc_providers "
+                "(id, slug, display_name, issuer, client_id, client_secret_encrypted, scopes, enabled) "
+                "VALUES (gen_random_uuid(), 'generated', 'Generated', 'https://generated.example', "
+                "'client-2', NULL, 'openid email', true)"
+            )
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO oidc_authorization_requests "
+                "(id, state_hash, nonce, code_verifier, provider_id, signup_token, expires_at) "
+                "VALUES (gen_random_uuid(), 'a-state', 'a-nonce', 'a-verifier', '55555555-5555-4555-8555-555555555555', "
+                ":token, now() + interval '10 minutes')"
+            ),
+            {"token": fernet.encrypt(_SIGNUP_TOKEN.encode()).decode()},
         )
         await connection.execute(
             text(
@@ -93,9 +113,9 @@ async def _store_secrets(key: str) -> None:
 
 
 async def _read_stored(table: str, column: str) -> str:
-    """Return the single stored token from a column"""
+    """Return a stored token from a column, leaving out a row that holds none"""
     async with engine.begin() as connection:
-        return await connection.scalar(text(f"SELECT {column} FROM {table} LIMIT 1"))  # noqa: S608
+        return await connection.scalar(text(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL LIMIT 1"))  # noqa: S608
 
 
 async def test_rotation_re_encrypts_every_labelled_column(current_key):
@@ -108,12 +128,17 @@ async def test_rotation_re_encrypts_every_labelled_column(current_key):
     assert rewritten == {
         ("bank_authorizations", "credentials_encrypted"): 1,
         ("bank_connections", "credential_encrypted"): 1,
+        ("oidc_authorization_requests", "signup_token"): 1,
         ("oidc_providers", "client_secret_encrypted"): 1,
         ("totp_credentials", "secret_encrypted"): 1,
     }
+    async with engine.begin() as connection:
+        unstored = await connection.scalar(text("SELECT count(*) FROM oidc_providers WHERE client_secret_encrypted IS NULL"))
+    assert unstored == 1, "a provider with no stored secret stays without one"
     for table, column, expected in (
         ("totp_credentials", "secret_encrypted", _TOTP_SECRET),
         ("oidc_providers", "client_secret_encrypted", _OIDC_SECRET),
+        ("oidc_authorization_requests", "signup_token", _SIGNUP_TOKEN),
         ("bank_connections", "credential_encrypted", _BANK_CREDENTIAL),
         ("bank_authorizations", "credentials_encrypted", _BANK_CREDENTIAL),
     ):
@@ -279,6 +304,7 @@ async def test_rotation_rewrites_nothing_on_an_empty_database(current_key):
     assert rewritten == {
         ("bank_authorizations", "credentials_encrypted"): 0,
         ("bank_connections", "credential_encrypted"): 0,
+        ("oidc_authorization_requests", "signup_token"): 0,
         ("oidc_providers", "client_secret_encrypted"): 0,
         ("totp_credentials", "secret_encrypted"): 0,
     }
@@ -505,6 +531,7 @@ async def test_a_key_file_that_cannot_be_removed_still_reports_the_rotation(curr
     assert rewritten == {
         ("bank_authorizations", "credentials_encrypted"): 1,
         ("bank_connections", "credential_encrypted"): 1,
+        ("oidc_authorization_requests", "signup_token"): 1,
         ("oidc_providers", "client_secret_encrypted"): 1,
         ("totp_credentials", "secret_encrypted"): 1,
     }

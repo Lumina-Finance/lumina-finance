@@ -25,8 +25,9 @@ class OidcProvider(Base):
     issuer: Mapped[str] = mapped_column(Text, nullable=False)
     client_id: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # Encrypted at rest so a leaked table cannot impersonate this client to the provider
-    client_secret_encrypted: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    # Encrypted at rest so a leaked table cannot impersonate this client to the provider. Null for a provider
+    # whose secret is made by a function at each token request, since that value is never stored
+    client_secret_encrypted: Mapped[str | None] = mapped_column(EncryptedText)
     scopes: Mapped[str] = mapped_column(Text, nullable=False)  # space-separated OAuth scopes
 
     # Providers removed from the environment are disabled rather than deleted, so linked
@@ -52,6 +53,9 @@ class OidcIdentity(Base):
     # Email as the provider asserted it, required across every flow that creates an identity so a
     # provider that supplies none is refused, and kept for support and the settings list
     email: Mapped[str] = mapped_column(VARCHAR(254), nullable=False)
+
+    # The organisation the provider placed the user in when the identity was created, null when it named none
+    organisation_id: Mapped[str | None] = mapped_column(VARCHAR(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -84,6 +88,16 @@ class OidcAuthorizationRequest(Base):
 
     # Set only for a link roundtrip, naming the signed-in account that passed step-up for it
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+
+    # The name a provider sent to the redirect on a first authorization, kept only for this roundtrip so the
+    # profile form can offer it
+    first_name: Mapped[str | None] = mapped_column(VARCHAR(256))
+    last_name: Mapped[str | None] = mapped_column(VARCHAR(256))
+
+    # The confirmation token of a roundtrip started from an emailed sign-up link. The account is created only
+    # when the provider returns the identity that token names. Encrypted at rest since it is a credential
+    # for creating that account until it expires
+    signup_token: Mapped[str | None] = mapped_column(EncryptedText)
 
     # Indexed so the scheduled cleanup finds expired roundtrips without reading every row
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

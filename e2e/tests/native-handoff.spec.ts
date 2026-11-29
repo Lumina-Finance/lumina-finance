@@ -133,21 +133,28 @@ test('hands a single sign-on to the app', async ({ page, request }) => {
   expect((await exchange(request, await code, verifier)).status()).toBe(200)
 })
 
-test('hands a first single sign-on to the app once its account is created', async ({ page, request }) => {
+// A first single sign-on creates no session. The account is finished from the emailed link, so the page
+// asks for that and hands nothing to the app
+test('asks a first single sign-on for the emailed link instead of handing a session to the app', async ({ page, request }) => {
   const signIn = await serverSignIn(page, request)
-  const { verifier, challenge } = pkcePair()
+  const { challenge } = pkcePair()
+  let handedOff = false
+  await page.route(`${API_BASE_URL}/auth/native/handoff`, (route) => {
+    handedOff = true
+    return route.fulfill({ status: 204 })
+  })
   await page.route(`${API_BASE_URL}/auth/oidc/callback`, (route) => route.fulfill({
     json: { onboarding_required: true, onboarding_token: 'onboarding', email: signIn.user.email, first_name: 'Test', last_name: null },
   }))
-  await page.route(`${API_BASE_URL}/auth/oidc/signup`, (route) => route.fulfill({ status: 201, json: signIn }))
+  await page.route(`${API_BASE_URL}/auth/oidc/signup`, (route) => route.fulfill({ status: 204 }))
 
   await openNativeSignIn(page, challenge)
   await page.goto('/auth/oidc/callback?code=provider-code&state=provider-state')
   await chooseFromDropdown(page.locator('body'), 'Base currency', /CAD/)
-  const code = waitForHandoffCode(page)
   await page.getByRole('button', { name: 'Create account' }).click()
 
-  expect((await exchange(request, await code, verifier)).status()).toBe(200)
+  await expect(page.getByRole('status')).toHaveText('Check your email to finish creating your account')
+  expect(handedOff).toBe(false)
 })
 
 /** Signs up in the page with a passkey as the second factor, then signs out, and returns the email */

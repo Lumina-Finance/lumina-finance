@@ -13,8 +13,8 @@ import httpx
 import jwt
 from fastapi import HTTPException, status
 
-from app.config.oidc import OIDC_ENDPOINT_HOSTS_BY_ISSUER, OIDC_ENDPOINT_HOSTS_VARIABLE
 from app.http_client import build_http_client
+from app.services.auth.sign_in_providers import endpoint_hosts_for, endpoint_hosts_setting_for, provider_with_issuer
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,24 @@ _ID_TOKEN_LEEWAY_SECONDS = 30
 
 _metadata_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _jwks_cache: dict[str, tuple[float, jwt.PyJWKSet]] = {}
+
+
+def accepted_issuers(issuer: str) -> list[str]:
+    """Return the issuer values a provider's discovery document and ID tokens may carry
+
+    The one place both issuer checks read, so a provider that spells its issuer in more than one way is
+    dealt with here
+
+    Args:
+        issuer: An issuer a provider is registered with, as its own or as one of its aliases
+
+    Returns:
+        The provider's issuer and its aliases, or just the issuer when no provider is registered with it
+    """
+    provider = provider_with_issuer(issuer)
+    if provider is None:
+        return [issuer]
+    return [provider.issuer, *sorted(provider.issuer_aliases)]
 
 
 def _http_client() -> httpx.AsyncClient:
@@ -98,14 +116,14 @@ async def get_provider_metadata(issuer: str) -> dict[str, Any]:
 
     # A document that names a different issuer than the URL it came from is misconfigured or
     # hostile, and every later issuer check would silently bind to the wrong identity
-    if metadata.get("issuer") != issuer:
+    if metadata.get("issuer") not in accepted_issuers(issuer):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Identity provider unavailable")
 
     # The token endpoint receives the client secret, the code and the PKCE verifier, the user info
     # endpoint the access token, and the browser is sent to the authorization endpoint, so each must
-    # be where the configured issuer is, or where the configuration says it may be. A refused
+    # be where the registered issuer is, or where its registration says it may be. A refused
     # document is not cached, so a fixed provider is picked up on the next sign-in
-    allowed_hosts = OIDC_ENDPOINT_HOSTS_BY_ISSUER.get(issuer, frozenset())
+    allowed_hosts = endpoint_hosts_for(issuer)
     for endpoint in _CHECKED_ENDPOINTS:
         value = metadata.get(endpoint)
         if not value:
@@ -160,7 +178,7 @@ def _find_endpoint_problem(issuer: str, value: Any, allowed_hosts: frozenset[str
     if not host:
         return "names no host"
     if host != parsed_issuer.hostname and host not in allowed_hosts:
-        return f"is on a host that is neither the issuer's nor listed in {OIDC_ENDPOINT_HOSTS_VARIABLE}"
+        return f"is on a host that is neither the issuer's nor listed in {endpoint_hosts_setting_for(issuer)}"
     return None
 
 
@@ -187,6 +205,7 @@ def build_authorization_url(
     code_challenge: str,
     prompt: str | None = None,
     max_age: int | None = None,
+    response_mode: str | None = None,
 ) -> str:
     """Return the provider URL the browser is sent to for sign-in
 
@@ -202,6 +221,7 @@ def build_authorization_url(
             silently reusing an existing session
         max_age: Optional freshness window in seconds, requiring the provider to have authenticated
             the user within it and to return auth_time, which the reauth step-up then verifies
+        response_mode: Optional way for the provider to return its answer, left out to take its default
 
     Returns:
         The authorization endpoint URL with the code flow parameters applied
@@ -221,6 +241,8 @@ def build_authorization_url(
         parameters["prompt"] = prompt
     if max_age is not None:
         parameters["max_age"] = str(max_age)
+    if response_mode is not None:
+        parameters["response_mode"] = response_mode
     query = urlencode(parameters)
 
     # Some providers publish an authorization endpoint that already carries a query string
@@ -235,6 +257,17 @@ def _client_secret_basic_auth(client_id: str, client_secret: str) -> httpx.Basic
     matters when a secret contains reserved characters
     """
     return httpx.BasicAuth(quote(client_id, safe=""), quote(client_secret, safe=""))
+
+
+def _sends_secret_in_body(metadata: dict[str, Any]) -> bool:
+    """Return whether the token endpoint takes the client secret in the request body rather than as HTTP Basic credentials
+
+    A provider that lists client_secret_post and not client_secret_basic can't be sent Basic credentials. One
+    that lists neither, or both, or no methods at all is sent them, which is what a provider that says nothing
+    is defined to take
+    """
+    methods = metadata.get("token_endpoint_auth_methods_supported")
+    return isinstance(methods, list) and "client_secret_post" in methods and "client_secret_basic" not in methods
 
 
 async def exchange_authorization_code(
@@ -261,18 +294,21 @@ async def exchange_authorization_code(
     Raises:
         HTTPException: The provider rejected the code or could not be reached
     """
+    form = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+        "code_verifier": code_verifier,
+    }
+    auth = None
+    if _sends_secret_in_body(metadata):
+        form = {**form, "client_id": client_id, "client_secret": client_secret}
+    else:
+        auth = _client_secret_basic_auth(client_id, client_secret)
+
     try:
         async with _http_client() as client:
-            response = await client.post(
-                metadata["token_endpoint"],
-                auth=_client_secret_basic_auth(client_id, client_secret),
-                data={
-                    "grant_type": "authorization_code",
-                    "code": code,
-                    "redirect_uri": redirect_uri,
-                    "code_verifier": code_verifier,
-                },
-            )
+            response = await client.post(metadata["token_endpoint"], auth=auth, data=form)
     except httpx.HTTPError as error:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Identity provider unavailable") from error
 
@@ -400,7 +436,7 @@ async def verify_provider_id_token(
             key=signing_key.key,
             algorithms=_ALLOWED_ID_TOKEN_ALGORITHMS,
             audience=client_id,
-            issuer=metadata["issuer"],
+            issuer=accepted_issuers(metadata["issuer"]),
             leeway=_ID_TOKEN_LEEWAY_SECONDS,
             options={"require": required_claims},
         )

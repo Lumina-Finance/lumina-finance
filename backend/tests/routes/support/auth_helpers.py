@@ -26,6 +26,7 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import SignupConfirmationClaims, create_signup_confirmation_token
 from tests.conftest import TestSession
 from tests.routes.support.mailbox import mailbox
+from tests.routes.support.oidc_helpers import register_provider
 
 # Key ID the tests give a second access key
 SECOND_ACCESS_KID = "access-second-test"
@@ -191,6 +192,7 @@ async def _link_sign_in_providers(user_id, count: int, *, first_index: int = 0) 
     """
     async with TestSession() as session:
         for index in range(first_index, first_index + count):
+            register_provider(f"linked-idp-{index}", f"https://linked-idp-{index}.test", display_name=f"Linked IdP {index}")
             provider = OidcProvider(
                 slug=f"linked-idp-{index}",
                 display_name=f"Linked IdP {index}",

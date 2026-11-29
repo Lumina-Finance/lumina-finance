@@ -336,6 +336,24 @@ def test_render_signup_confirmation_email_carries_link_in_both_parts():
         assert "24" in body
 
 
+def test_the_confirmation_email_asks_for_a_password_when_no_provider_is_named():
+    """A password sign-up's link opens a form to choose a password, in both parts"""
+    message = render_signup_confirmation_email("https://app.example.com/confirm-email?token=abc123", 24)
+
+    for body in (message.text_body, message.html_body):
+        assert "choose a password and finish creating your account" in body
+        assert "sign in to with" not in body
+
+
+def test_the_confirmation_email_names_the_provider_the_account_is_signed_in_to_with():
+    """A provider sign-up's link finishes the account through the provider, so no password is mentioned, in both parts"""
+    message = render_signup_confirmation_email("https://app.example.com/confirm-email?token=abc123", 24, "Example")
+
+    for body in (message.text_body, message.html_body):
+        assert "finish creating the account you'll sign in to with Example" in body
+        assert "choose a password" not in body
+
+
 def test_render_reset_email_carries_link_in_both_parts():
     """The rendered reset email includes the link and expiry in the HTML and text parts"""
     message = render_reset_email("https://app.example.com/reset-password?token=abc123", 15)

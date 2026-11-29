@@ -42,10 +42,13 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
               <PendingLabel
                 pending={busySlug === identity.provider_slug}
                 name={identity.provider_display_name}
-                className="gap-2"
+                className="min-w-0 gap-2"
               >
-                <ProviderMark name={identity.provider_display_name} />
-                {identity.provider_display_name}
+                <ProviderMark name={identity.provider_display_name} logoUrl={identity.provider_logo_url} />
+                {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
+                <span className="min-w-0 truncate" title={identity.provider_display_name}>
+                  {identity.provider_display_name}
+                </span>
               </PendingLabel>
             </button>
           ))}

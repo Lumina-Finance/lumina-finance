@@ -1,12 +1,16 @@
 """Request body size guard middleware"""
 
 import json
+import re
 
 from fastapi import HTTPException
 from starlette.datastructures import MutableHeaders
 
 # Every sign-in route lives under this prefix, the passkey, provider and native app routes included
 _SIGN_IN_PREFIX = "/auth/"
+
+# The one sign-in route whose answer is a public image rather than an account's own data
+_PROVIDER_LOGO_PATH = re.compile(r"/auth/oidc/providers/[^/]+/logo")
 
 # 5 MiB. An import goes in parts of at most 750 KiB, so the app's largest request stays well under
 # it. The rest of the limit is room for any other request to grow
@@ -120,12 +124,18 @@ def _counting_receive(receive, max_body_bytes: int):
     return counting_receive
 
 
+def _is_served_logo(path: str, status: int) -> bool:
+    """Say whether an answer is a sign-in provider's logo image, which holds nothing private and caches for good"""
+    return status == 200 and _PROVIDER_LOGO_PATH.fullmatch(path) is not None
+
+
 class SignInNoStoreMiddleware:
     """Tell every cache not to store an answer from the sign-in routes
 
     Those answers carry sessions, recovery codes, ceremony options and account details, so a shared
     or browser cache must never keep one. The header is set on every answer under the prefix, a
-    redirect or a refusal included, which a per-route header would leave to each new route to remember
+    redirect or a refusal included, which a per-route header would leave to each new route to remember.
+    The one exception is a provider's logo image, which the route caches for good under a versioned address
     """
 
     def __init__(self, app) -> None:
@@ -143,8 +153,8 @@ class SignInNoStoreMiddleware:
             return
 
         async def send_without_caching(message) -> None:
-            """Set the header as the response starts, over any value a route chose"""
-            if message["type"] == "http.response.start":
+            """Set the header as the response starts, over any value a route chose, except on a served logo"""
+            if message["type"] == "http.response.start" and not _is_served_logo(scope["path"], message["status"]):
                 MutableHeaders(scope=message)["Cache-Control"] = "no-store"
             await send(message)
 

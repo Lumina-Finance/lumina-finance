@@ -25,6 +25,7 @@ from app.routes.auth.token_helpers import (
 )
 from app.services.auth import tokens
 from app.services.auth.tokens import (
+    ProviderLink,
     SignupConfirmationClaims,
     create_access_token,
     create_mfa_challenge_token,
@@ -135,3 +136,24 @@ def test_every_token_signed_with_an_access_key_verifies_under_the_second_key(mon
     token = issue()
     assert decode(token), "the signing key's token"
     assert decode(signed_again(token, second_private_key, SECOND_ACCESS_KID)), "the second key's token"
+
+
+def test_a_confirmation_token_carries_the_provider_identity_it_is_for():
+    """A provider sign-up's token names the provider and subject, and a password sign-up's names none"""
+    plain = SignupConfirmationClaims(email="test@example.com", first_name="Test", last_name=None, tz="UTC", base_currency="CAD")
+    linked = SignupConfirmationClaims("test@example.com", "Test", None, "UTC", "CAD", ProviderLink("example", "subject-1"))
+
+    assert decode_signup_confirmation_token(create_signup_confirmation_token(plain)) == plain
+    assert decode_signup_confirmation_token(create_signup_confirmation_token(linked)) == linked
+
+
+def test_a_confirmation_token_whose_provider_identity_is_incomplete_is_refused():
+    """A link naming a provider but no subject is not a usable token"""
+    incomplete = SignupConfirmationClaims("test@example.com", "Test", None, "UTC", "CAD", ProviderLink("example", "subject-1"))
+    token = create_signup_confirmation_token(incomplete)
+    payload = jwt.decode(token, options={"verify_signature": False})
+    del payload["provider_link"]["subject"]
+    forged = jwt.encode(payload, tokens.JWT_ACCESS_PRIVATE_KEY, algorithm=tokens.JWT_ALGORITHM, headers={"kid": tokens.JWT_ACCESS_KID})
+
+    with pytest.raises(jwt.InvalidTokenError, match="Incomplete confirmation token"):
+        decode_signup_confirmation_token(forged)

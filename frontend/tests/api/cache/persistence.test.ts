@@ -8,7 +8,8 @@
  * copy behind for the next load to restore as fresh, and no save may write a request held while
  * offline along with what it sends, such as both passwords of a password change, the authenticator
  * secret and setup link of a setup in progress, or an emailed reset token. A copy saved before the
- * waiting bank items carried the fill of the import rules is dropped rather than restored as fresh
+ * waiting bank items carried the fill of the import rules is dropped rather than restored as fresh,
+ * and so is one saved before the sign-in providers carried their logo address
  */
 import { focusManager, MutationObserver, onlineManager, QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -338,6 +339,20 @@ describe('restoring the saved copy', () => {
     await reloaded.restore()
 
     expect(reloaded.client.getQueryData(['bank-sync', 'review', 'items', 'all'])).toBeUndefined()
+    expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('removes a copy saved before the sign-in providers carried their logo address', async () => {
+    const stored = await savedCopyOf((client) =>
+      client.setQueryData(['oidc', 'providers'], [{ slug: 'example', display_name: 'Example' }]),
+    )
+    // The shape that was current before, '15'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '15' })
+
+    const reloaded = loadPage(stored)
+    await reloaded.restore()
+
+    expect(reloaded.client.getQueryData(['oidc', 'providers'])).toBeUndefined()
     expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
   })
 
@@ -831,7 +846,7 @@ describe('a restore that fails', () => {
   async function entryHolding(text: string) {
     const key = await importSavedCopyKey(savedCopySession().saved_copy_key!)
     const entry = {
-      shape: '15',
+      shape: '16',
       userId: USER_A,
       keyNumber: 0,
       savedAt: Date.now(),
@@ -1007,7 +1022,7 @@ describe('what the saved copy keeps of the last check', () => {
         }),
       )
       const entry = {
-        shape: '15',
+        shape: '16',
         userId: USER_A,
         keyNumber: 0,
         savedAt: Date.now(),
