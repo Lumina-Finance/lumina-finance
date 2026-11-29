@@ -16,8 +16,8 @@ from app.models.tag import Tag
 from app.models.transaction import Transaction
 from app.services.importers.generic import service as generic_service
 from tests.conftest import TestSession
-from tests.routes.support import _create_account
 from tests.routes.support.bank_sync_helpers import BANK_DESCRIPTION, _build_bank_transaction
+from tests.routes.support.group_helpers import create_group, seed_group_account
 from tests.routes.transactions._helpers import _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _import_run, _open_run, _stage_batch
 
@@ -178,13 +178,9 @@ async def test_a_row_for_a_group_account_is_refused_on_manual_and_writes_nothing
     """Only a user's own accounts hold rows for review, so a group's account is refused naming it"""
     headers, _, category_id = await _setup_user_with_deps(client)
     await _choose(client, headers, "manual")
-    group = await client.post("/groups", json={"name": "Smith Family"}, headers=headers)
-    assert group.status_code == 201, group.text
-    joint = await _create_account(client, headers, name="Joint Checking", group_id=group.json()["id"])
+    joint_id = await seed_group_account(client, headers, await create_group(client, headers), name="Joint Checking")
 
-    resp = await _import_run(
-        client, headers, _payload(joint.json()["id"], {"source": "Spending", "category_id": category_id}, _ROWS), source="ofx"
-    )
+    resp = await _import_run(client, headers, _payload(joint_id, {"source": "Spending", "category_id": category_id}, _ROWS), source="ofx")
 
     assert resp.status_code == 422, resp.text
     assert "Joint Checking" in resp.json()["detail"]
