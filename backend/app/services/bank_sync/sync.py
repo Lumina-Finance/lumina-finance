@@ -93,6 +93,7 @@ from app.services.bank_sync.action_needed import (
     log_unsent_action_emails,
     send_action_emails,
 )
+from app.services.bank_sync.approve_all import MAX_ADDED_PER_PRESS
 from app.services.bank_sync.availability import LINK_LISTING, PROVIDER_GONE_DETAIL, adapter_for, enabled_adapters, provider_label
 from app.services.bank_sync.discovery import apply_discovery, store_fetched_balances
 from app.services.bank_sync.history_reminder import (
@@ -102,7 +103,7 @@ from app.services.bank_sync.history_reminder import (
     raise_history_reminders,
 )
 from app.services.bank_sync.holds import store_holds
-from app.services.bank_sync.ingestion import store_booked_records
+from app.services.bank_sync.ingestion import AddBudget, store_booked_records
 from app.services.bank_sync.jobs import ClaimedJob, JobNotHeld, enqueue_bank_sync_job, finish_job, lock_covered_links, lock_held_job
 from app.services.bank_sync.pending import store_pending_records
 from app.services.bank_sync.provider_requests import (
@@ -293,6 +294,9 @@ class _JobRun:
         # The links to read-only accounts, left out of the whole job: it brings nothing into them,
         # records no attempt for them and emails nobody about them
         self.skipped: set[uuid.UUID] = set()
+
+        # What an owner who skips review may still have added to the ledger across every part of the job
+        self.add_budget = AddBudget(MAX_ADDED_PER_PRESS)
 
         # The action-needed emails of each save once it commits, sent right after it and logged as
         # unsent by the caller when the job is cancelled first
@@ -781,7 +785,7 @@ class _JobRun:
                 held = [link for link in held if self._holds_range_window(link, running, part)]
             whole = [link for link in held if link.external_account_id in synced]
             deliveries = [(link, synced[link.external_account_id].records) for link in whole]
-            stored_changed = await store_booked_records(db, deliveries, observed_at=sent_at, running=running)
+            stored_changed = await store_booked_records(db, deliveries, observed_at=sent_at, running=running, add_budget=self.add_budget)
             holds_changed = await store_holds(
                 db, deliveries, first_day=part.first_day, last_day=part.last_day, observed_at=sent_at, running=running
             )

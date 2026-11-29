@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useAccounts } from '@/api/accounts'
-import { offersBankSync, useBankLinks, useBankProviders } from '@/api/bank-sync'
+import { readsBankItems, useBankLinks, useBankProviders } from '@/api/bank-sync'
 import { useAuth } from '@/hooks/useAuth'
 import type { ReviewItemAccount } from '@/components/transactions/bank-review/ReviewBlock'
 import { getReviewAccountIds } from '@/components/transactions/utils/bankReview'
@@ -22,9 +22,10 @@ export function useBankItemScope(listAccountIds: string[] | undefined) {
   const { data: links } = useBankLinks()
   const { data: providers } = useBankProviders()
 
-  // An unlinked account keeps its waiting items, so a user reads them while the deployment lets them
-  // link or they have a live link, and nothing is read until one of those has loaded
-  const readsItems = (links?.length ?? 0) > 0 || offersBankSync(providers)
+  // An unlinked account keeps its waiting items, and a row of an imported file waits with no bank at all, so a
+  // user reads them while the deployment lets them link, they have a live link or any item waits, and
+  // nothing is read until one of those has loaded
+  const readsItems = readsBankItems(links?.length, providers)
 
   // Undefined reads every account's items, and an empty list reads none
   const accountIds = accounts && user ? getReviewAccountIds(accounts, user.id, listAccountIds, readsItems) : []

@@ -78,6 +78,10 @@ BANK_LINK_STATES = {"active": "Linked", "choose_account": "Choose bank account",
 # Accepted is the export's own word: no screen shows a stored item's status, only the ledger row it became
 BANK_REVIEW_STATUSES = {"awaiting_review": "Needs review", "accepted": "Accepted", "dismissed": "Dismissed"}
 
+# What an item says it came from. Bank items are the ones a provider sent, and file items are rows of an
+# imported file still waiting for review
+BANK_ITEM_SOURCES = {"bank": "Bank", "file": "Imported file"}
+
 # frontend/src/utils/transfers.ts, OUTSIDE_ACCOUNT_LABEL
 OUTSIDE_ACCOUNT = "Outside this app"
 

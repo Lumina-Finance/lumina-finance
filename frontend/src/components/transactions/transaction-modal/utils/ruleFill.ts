@@ -55,12 +55,13 @@ export function getRuleFillLines(fill: BankReviewRuleFill | null, form: Transact
   const lines: RuleFillLines = { merchant: null, category: null, tags: null }
   if (!fill) return lines
 
-  if (fill.merchant && form.merchant_id === fill.merchant.id) {
+  // A value the imported file gave has no rule behind it, so no line says one filled it in
+  if (fill.merchant?.rule && form.merchant_id === fill.merchant.id) {
     lines.merchant = getFilledInLine([fill.merchant.rule.name])
   }
 
   if (fill.category && form.category_id === fill.category.id) {
-    lines.category = getFilledInLine([fill.category.rule.name])
+    if (fill.category.rule) lines.category = getFilledInLine([fill.category.rule.name])
   } else if (fill.category_left_out && form.category_id === '') {
     const { rule, name, reason } = fill.category_left_out
     lines.category = {
@@ -71,7 +72,8 @@ export function getRuleFillLines(fill: BankReviewRuleFill | null, form: Transact
 
   const filledTagIds = fill.tags.map((tag) => tag.id)
   if (filledTagIds.length > 0 && filledTagIds.every((id) => form.tag_ids.includes(id))) {
-    lines.tags = getFilledInLine([...new Set(fill.tags.map((tag) => tag.rule.name))])
+    const ruleNames = [...new Set(fill.tags.flatMap((tag) => (tag.rule ? [tag.rule.name] : [])))]
+    if (ruleNames.length > 0) lines.tags = getFilledInLine(ruleNames)
   } else if (fill.tags_left_out && form.tag_ids.length === 0) {
     const { rules, count, limit } = fill.tags_left_out
     const ruleList = formatList(rules.map((rule) => quoted(rule.name)))

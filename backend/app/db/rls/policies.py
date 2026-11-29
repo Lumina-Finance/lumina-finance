@@ -49,6 +49,11 @@ _SEES_LEDGER_ROW = "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = tra
 _SEES_NAMED_MERCHANT = "(merchant_id IS NULL OR EXISTS (SELECT 1 FROM public.merchants m WHERE m.id = merchant_id))"
 _SEES_NAMED_CATEGORY = "(category_id IS NULL OR EXISTS (SELECT 1 FROM public.categories c WHERE c.id = category_id))"
 
+# Whether the import run a bank transaction names, when it names one, is one the current user can see. That keeps
+# one user from pointing a waiting file row at another's run, found by id, whose undo would then delete it. A database
+# from before the column existed is secured without it (see _check_expression)
+_SEES_NAMED_IMPORT_RUN_CLAUSE = " AND (import_run_id IS NULL OR EXISTS (SELECT 1 FROM public.import_runs r WHERE r.id = import_run_id))"
+
 # (table, USING, WITH CHECK) for tables secured by a single policy. A read rule on a table
 # holding personal rows tests membership in a set worked out once per statement, so a read
 # narrows to the caller's rows by key. A write rule checks only the rows written, so it calls
@@ -102,7 +107,8 @@ SECURED_TABLES = (
     (
         "bank_transactions",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
-        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id) AND (transaction_id IS NULL OR {_SEES_LEDGER_ROW})",
+        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id) AND (transaction_id IS NULL OR {_SEES_LEDGER_ROW})"
+        + _SEES_NAMED_IMPORT_RUN_CLAUSE,
     ),
     (
         "bank_pending_transactions",
@@ -204,7 +210,7 @@ def apply_policies(connection: Connection) -> None:
         # The coverage guard test is what proves every registered table ends up secured
         if not _table_exists(connection, table):
             continue
-        _secure_table(connection, table, using_expr, check_expr)
+        _secure_table(connection, table, using_expr, _check_expression(connection, table, check_expr))
     _secure_categories(connection)
     _secure_merchants(connection)
     _secure_groups(connection)
@@ -247,6 +253,18 @@ def _column_exists(connection: Connection, table: str, column: str) -> bool:
     )
 
 
+def _check_expression(connection: Connection, table: str, check_expr: str) -> str:
+    """Return a table's write rule as the database can hold it now
+
+    The migration that creates the bank transactions table secures it with today's rule, before the
+    revision adding the import run column has run, so the clause naming that column stands out there.
+    The revision adding the column replaces the policy with the whole rule
+    """
+    if table == "bank_transactions" and not _column_exists(connection, table, "import_run_id"):
+        return check_expr.removesuffix(_SEES_NAMED_IMPORT_RUN_CLAUSE)
+    return check_expr
+
+
 def secure_registered_table(connection: Connection, table: str) -> None:
     """Enable row-level security on one already-created table using its registered policy
 
@@ -258,7 +276,7 @@ def secure_registered_table(connection: Connection, table: str) -> None:
     for name, using_expr, check_expr in SECURED_TABLES:
         if name == table:
             create_set_helpers(connection)
-            _secure_table(connection, name, using_expr, check_expr)
+            _secure_table(connection, name, using_expr, _check_expression(connection, name, check_expr))
             return
     raise KeyError(f"No registered row-level security policy for table {table!r}")
 

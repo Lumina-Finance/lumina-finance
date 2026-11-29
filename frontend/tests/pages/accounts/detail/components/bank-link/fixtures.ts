@@ -147,6 +147,7 @@ export function createProviders(overrides: Partial<BankProvidersResponse> = {}):
   return {
     may_link: true,
     sync_running: true,
+    has_waiting_items: false,
     providers: [
       {
         id: 'simplefin',

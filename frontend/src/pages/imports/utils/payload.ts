@@ -573,8 +573,14 @@ export function formatImportSummary(
   skippedCount: number,
   outsideRangeCount: number,
 ) {
+  const waiting = result.transactions_waiting ?? 0
   const parts = [
-    `${result.transactions_created} transaction${result.transactions_created === 1 ? '' : 's'} imported`,
+    // Rows held for review replace the imported count when nothing else was written, as a file the person
+    // applies their rules to themselves leaves them all waiting
+    ...(result.transactions_created > 0 || waiting === 0
+      ? [`${result.transactions_created} transaction${result.transactions_created === 1 ? '' : 's'} imported`]
+      : []),
+    ...(waiting > 0 ? [`${waiting} transaction${waiting === 1 ? '' : 's'} waiting for review`] : []),
     `${result.accounts_created} account${result.accounts_created === 1 ? '' : 's'} created`,
     `${result.categories_created} categor${result.categories_created === 1 ? 'y' : 'ies'} created`,
   ]

@@ -22,6 +22,7 @@ from tests.routes.support.bank_sync_helpers import (
     _build_bank_link,
     _build_external_account,
     _build_user,
+    _build_waiting_file_row,
     _sign_up,
 )
 from tests.services.bank_sync.fake_provider import FAKE_PROVIDER, FakeProviderAdapter, remove_provider, use_adapter
@@ -79,7 +80,24 @@ async def test_providers_offer_an_installed_provider_with_its_credential_steps_a
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"may_link": True, "sync_running": True, "providers": [_FAKE]}
+    assert response.json() == {"may_link": True, "sync_running": True, "has_waiting_items": False, "providers": [_FAKE]}
+
+
+async def test_providers_say_a_row_of_an_imported_file_waits_for_a_user_with_no_link_and_no_provider(client):
+    """A user the check refuses bank sync, with no link, still reads the review list while an imported row waits"""
+    install_check(refused={AllowanceKind.BANK_SYNC})
+    headers, user_id = await _sign_up(client)
+    async with TestSession() as session:
+        account = _build_account(user_id, "Everyday")
+        session.add(account)
+        await session.flush()
+        session.add(_build_waiting_file_row(account))
+        await session.commit()
+
+    response = await client.get("/bank-sync/providers", headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert (response.json()["may_link"], response.json()["providers"], response.json()["has_waiting_items"]) == (False, [], True)
 
 
 async def test_providers_mark_a_provider_that_signs_in_at_the_bank_and_clear_the_flag_on_the_others(client, authorizing_provider):
@@ -145,7 +163,7 @@ async def test_providers_leave_out_a_provider_turned_off_or_removed(client, fake
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"may_link": True, "sync_running": True, "providers": []}
+    assert response.json() == {"may_link": True, "sync_running": True, "has_waiting_items": False, "providers": []}
 
 
 async def test_providers_offer_nothing_to_a_user_who_may_not_link_bank_accounts(client):
@@ -157,7 +175,7 @@ async def test_providers_offer_nothing_to_a_user_who_may_not_link_bank_accounts(
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {"may_link": False, "sync_running": True, "providers": []}
+    assert response.json() == {"may_link": False, "sync_running": True, "has_waiting_items": False, "providers": []}
 
 
 async def test_providers_say_sync_isnt_running_before_the_worker_ever_scans(client):

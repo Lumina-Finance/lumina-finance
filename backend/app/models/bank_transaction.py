@@ -5,12 +5,26 @@ import uuid
 from datetime import date, datetime
 from typing import Any, ClassVar, Literal
 
-from sqlalchemy import VARCHAR, BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Integer, Text, UniqueConstraint, func
+from sqlalchemy import (
+    VARCHAR,
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.bank_connection import PROVIDER_ID_MAX_LENGTH, provider_id_check
 from app.models.base import Base, check_values
+from app.models.transaction import BANK_TRANSACTION_HASH_LENGTH
 
 
 class BankTransactionDisposition(enum.StrEnum):
@@ -19,6 +33,16 @@ class BankTransactionDisposition(enum.StrEnum):
     AWAITING_REVIEW = "awaiting_review"
     ACCEPTED = "accepted"
     DISMISSED = "dismissed"
+
+
+class ReviewItemSource(enum.StrEnum):
+    """Where a waiting item came from"""
+
+    # A booked record a provider reported for a linked account
+    BANK = "bank"
+
+    # A row of a file the user imported while their import rules were left for them to apply
+    FILE = "file"
 
 
 class OpenReviewKind(enum.StrEnum):
@@ -75,6 +99,33 @@ class BankTransaction(Base):
         # A ledger row comes from at most one bank transaction
         UniqueConstraint("transaction_id", name="uq_bank_transactions_transaction_id"),
         provider_id_check("bank_transactions"),
+        # A file row holds no bank identity and a bank item holds all of it. The identity constraint above
+        # keeps a bank item unique, and a file row's own repeat check is the index below
+        CheckConstraint(f"source IN ({check_values(ReviewItemSource)})", name="ck_bank_transactions_source"),
+        CheckConstraint(
+            "(source = 'bank' AND provider IS NOT NULL AND external_account_id IS NOT NULL AND external_transaction_hash IS NOT NULL) "
+            "OR (source = 'file' AND provider IS NULL AND external_account_id IS NULL AND external_transaction_hash IS NULL)",
+            name="ck_bank_transactions_identity",
+        ),
+        # A file row only waits for its first review, since adding or dismissing it deletes it, and only a file row
+        # holds the values, run and bank ID hash the file gave it
+        CheckConstraint(
+            "(source = 'file' AND disposition = 'awaiting_review' AND file_values IS NOT NULL) "
+            "OR (source = 'bank' AND file_values IS NULL AND import_run_id IS NULL AND bank_transaction_hash IS NULL)",
+            name="ck_bank_transactions_file_row",
+        ),
+        # Holds each bank ID once in an account among the rows still waiting from files, so two imports of
+        # overlapping statements saving at once can't both write it. The import leaves out what an account
+        # already holds before writing, so only such a race reaches this
+        Index(
+            "uq_bank_transactions_file_hash",
+            "account_id",
+            "bank_transaction_hash",
+            unique=True,
+            postgresql_where=text("source = 'file' AND bank_transaction_hash IS NOT NULL"),
+        ),
+        # Serves the delete that sets a waiting row's run empty when the run is cleaned up
+        Index("ix_bank_transactions_import_run_id", "import_run_id", postgresql_where=text("import_run_id IS NOT NULL")),
         CheckConstraint(
             f"disposition IN ({check_values(BankTransactionDisposition)})",
             name="ck_bank_transactions_disposition",
@@ -115,12 +166,25 @@ class BankTransaction(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
-    provider: Mapped[str] = mapped_column(VARCHAR(PROVIDER_ID_MAX_LENGTH), nullable=False)
-    external_account_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(VARCHAR(8), nullable=False, default=ReviewItemSource.BANK, server_default=ReviewItemSource.BANK.value)
+
+    # The bank identity, null on a file row
+    provider: Mapped[str | None] = mapped_column(VARCHAR(PROVIDER_ID_MAX_LENGTH))
+    external_account_id: Mapped[str | None] = mapped_column(Text)
 
     # The keyed hash of the provider's ID for the transaction. The server's key keeps anything of the ID
     # out of it. See app.services.bank_sync.transaction_hash
-    external_transaction_hash: Mapped[str] = mapped_column(VARCHAR(64), nullable=False)
+    external_transaction_hash: Mapped[str | None] = mapped_column(VARCHAR(64))
+
+    # What a file row came from. The import run that saved it is the key undoing that import deletes by.
+    # The column is emptied rather than deleting the row when the run is cleaned up after its undo window.
+    # The keyed hash of the bank account and the bank's ID the file gave the row lets a later import of an
+    # overlapping statement leave it out while it waits. The values the file gave it go by id, never a
+    # name: the import's kind, merchant, category, tags and the other account of a transfer
+    import_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("import_runs.id", ondelete="SET NULL"))
+    bank_transaction_hash: Mapped[str | None] = mapped_column(VARCHAR(BANK_TRANSACTION_HASH_LENGTH))
+    file_values: Mapped[dict[str, Any] | None] = mapped_column(_JSON)
+
     disposition: Mapped[str] = mapped_column(VARCHAR(16), nullable=False)
 
     # Deleting the ledger row deletes the record, leaving no marker of its bank identity

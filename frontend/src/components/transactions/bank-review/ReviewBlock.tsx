@@ -1,6 +1,6 @@
 import { useId, useRef, type Ref } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Landmark, ListOrdered, PauseCircle, TriangleAlert } from 'lucide-react'
+import { ChevronDown, FileText, Landmark, ListOrdered, PauseCircle, TriangleAlert } from 'lucide-react'
 import type { BankReviewItem, BankReviewRules } from '@/api/bank-sync'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { Checkbox } from '@/components/forms/Checkbox'
@@ -131,6 +131,12 @@ type BankReviewBlockProps = {
   ruleActions?: {
     rules: BankReviewRules | null
     busy: 'approve' | 'apply' | null
+
+    /**
+     * Whether the person applies their rules themselves, so the offer says some items haven't been through the
+     * current rules, true both of an item never filled and of one the rules filled before an edit to them
+     */
+    appliesRulesByHand?: boolean
     onApprove: () => void
 
     /** Puts the waiting items through the rules again, offered once the rules changed */
@@ -205,6 +211,9 @@ export function BankReviewBlock({
     />
   )
   const offersApplyRules = Boolean(ruleActions?.rules?.changed) && itemsFailure === null
+  // Once the rules apply and the offer collapses, focus on its link moves to the title rather than the page
+  const rulesOfferRef = useRef<HTMLDivElement>(null)
+  useFocusAfterRetry(offersApplyRules, rulesOfferRef, () => headingRef.current)
 
   // Each notice grows in and collapses out under the title, its room kept inside it
   const notice = {
@@ -214,6 +223,8 @@ export function BankReviewBlock({
     exit: leave,
     transition: enterTransition,
   }
+
+  const HeaderIcon = items.some((item) => item.source === 'file') ? FileText : Landmark
 
   return (
     <section
@@ -229,7 +240,8 @@ export function BankReviewBlock({
           below its line, so the caret itself sits 12px from the edge as Upcoming's chevron does */}
       <div className="flex h-10 items-center gap-3 pl-3 pr-1">
         <span className="flex shrink-0" style={{ width: ICON_SLOT_BESIDE_THE_CHECKBOX_RAIL }}>
-          <Landmark size={16} aria-hidden style={{ color: 'var(--app-warning-text)' }} />
+          {/* A bank for a list of bank items, and a file once any row of an imported file waits in it */}
+          <HeaderIcon size={16} aria-hidden style={{ color: 'var(--app-warning-text)' }} />
         </span>
         {/* Titled like the page's other cards. Focusable once a retry succeeds, but never a tab stop */}
         <h2 ref={headingRef} id={titleId} tabIndex={-1} className="app-label leading-6 focus:outline-none">
@@ -283,8 +295,9 @@ export function BankReviewBlock({
         </div>
       </div>
       <div className="flex items-center gap-3 px-3 pb-2" style={PAST_THE_RAIL}>
-        <p className="min-w-0 flex-1 text-xs" style={{ color: 'var(--app-text-muted)' }}>
-          Bank items stay out of every balance until you add them to your ledger.
+        {/* As large as the rows' detail lines under it, so it doesn't read as fine print beside them */}
+        <p className="min-w-0 flex-1 text-sm" style={{ color: 'var(--app-text-muted)' }}>
+          Imported items stay out of every balance until you add them to your ledger.
         </p>
         {/* Held as a flex item, so a spinner in place of the label can't shift the button off the line a
             label's baseline put it on */}
@@ -297,32 +310,35 @@ export function BankReviewBlock({
             <div className="px-3 pb-2" style={PAST_THE_RAIL}>
               {/* Padded as the backlog notice is, with the link that answers the sentence at the line's end,
                   its label 12px in from the right as the icon is from the left. The link's own 2px of room
-                  for its focus ring comes off the right padding. On a phone the link takes the line under
-                  the sentence, its label starting where the sentence starts */}
+                  for its focus ring comes off the right padding. On a phone the offer wraps to a line of its
+                  own under the icon and the sentence, a button across the tint's padded width, drawn as Approve
+                  all is and placed as InfoCallout's action is */}
               <div
-                className="flex items-start gap-1 rounded-lg py-2 pr-2.5 pl-3 text-xs"
+                ref={rulesOfferRef}
+                className="flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-lg py-2 px-3 text-sm sm:flex-nowrap sm:pr-2.5"
                 style={{ background: 'var(--app-warning-soft)', color: 'var(--app-text)' }}
               >
-                {/* The list's lines end 2 of the icon's 24 units short of its box, 1.17px at 14px, so pulling
-                    the box that far over the 4px gap puts the drawn glyph 4px from the sentence. A 0.8px drop
-                    centres the drawing on the capitals of the sentence's first line, where 1px sat 0.2px low */}
+                {/* Sized and spaced as InfoCallout's icon is, 16px and 8px from the sentence, so the block's tinted
+                    notices read beside the 14px detail lines of the rows under them and set their icons the same
+                    way. A 2px drop centres the icon on the sentence's 20px first line */}
                 <ListOrdered
-                  size={14}
+                  size={16}
                   aria-hidden
-                  className="mt-[0.8px] -mr-[1.17px] shrink-0"
+                  className="mt-0.5 shrink-0"
                   style={{ color: 'var(--app-warning-text)' }}
                 />
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
-                  {/* A polite status, so a screen reader hears it arrive */}
-                  <p role="status" className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-                    Your import rules changed after these items arrived.
-                  </p>
-                  <ApplyRulesButton
-                    isApplying={ruleActions.busy === 'apply'}
-                    isHeldOff={ruleActions.busy === 'approve'}
-                    onApply={ruleActions.onApplyRules}
-                  />
-                </div>
+                {/* A polite status, so a screen reader hears it arrive */}
+                <p role="status" className="min-w-0 flex-1">
+                  {ruleActions.appliesRulesByHand
+                    ? "Some items here haven't been through your current import rules."
+                    : 'Your import rules changed after these items arrived.'}
+                </p>
+                <ApplyRulesButton
+                  label={ruleActions.appliesRulesByHand ? 'Apply rules' : undefined}
+                  isApplying={ruleActions.busy === 'apply'}
+                  isHeldOff={ruleActions.busy === 'approve'}
+                  onApply={ruleActions.onApplyRules}
+                />
               </div>
             </div>
           </motion.div>
@@ -334,21 +350,21 @@ export function BankReviewBlock({
               <p
                 ref={backlogNoticeRef}
                 tabIndex={-1}
-                className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs focus:outline-none"
+                className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm focus:outline-none"
                 style={{ background: 'var(--app-warning-soft)', color: 'var(--app-text)' }}
               >
                 {backlogNotice.tone === 'paused' ? (
                   <PauseCircle
-                    size={14}
+                    size={16}
                     aria-hidden
-                    className="mt-px shrink-0"
+                    className="mt-0.5 shrink-0"
                     style={{ color: 'var(--app-warning-text)' }}
                   />
                 ) : (
                   <TriangleAlert
-                    size={14}
+                    size={16}
                     aria-hidden
-                    className="mt-px shrink-0"
+                    className="mt-0.5 shrink-0"
                     style={{ color: 'var(--app-warning-text)' }}
                   />
                 )}

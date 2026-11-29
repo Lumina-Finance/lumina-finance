@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.user import ImportRulesMode, User
 from app.services.bank_sync.rule_fills import fill_candidates, fill_to_saved, load_rule_fill_context
 from app.services.import_rules.matching import MatchCandidate
 
@@ -61,7 +62,8 @@ async def fill_arriving_items(db: AsyncSession, user_id: uuid.UUID, items: Seque
     """Put the items through the owner's rules and return what each is saved with, never raising
 
     A person with no rules still gets the digest of that empty set, so a rule they create later is
-    told apart from items never put through any
+    told apart from items never put through any. A person who applies their rules themselves gets
+    none for any item, which reads as never put through the rules
 
     Args:
         db: The sync's session, with its transaction open and the items not yet flushed
@@ -73,6 +75,11 @@ async def fill_arriving_items(db: AsyncSession, user_id: uuid.UUID, items: Seque
     """
     try:
         async with db.begin_nested():
+            # Someone who applies their rules themselves has them left to a press, so an arriving item
+            # waits with only what the bank sent and is offered the rules like one the rules couldn't be read for
+            mode = await db.scalar(select(User.import_rules_mode).where(User.id == user_id))
+            if mode == ImportRulesMode.MANUAL:
+                return [UNFILLED] * len(items)
             context = await load_rule_fill_context(db, user_id)
             if not context.has_rules:
                 return [SavedFill(None, context.version)] * len(items)

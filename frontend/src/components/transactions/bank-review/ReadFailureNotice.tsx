@@ -28,10 +28,11 @@ export function ReadFailureNotice({
   return (
     <div
       role="alert"
-      className="flex items-center gap-2 rounded-lg py-1 pl-3 pr-1.5 text-xs"
+      className="flex items-center gap-2 rounded-lg py-1 pl-3 pr-1.5 text-sm"
       style={{ background: 'var(--app-negative-soft)', color: 'var(--app-text)' }}
     >
-      <TriangleAlert size={14} aria-hidden className="shrink-0" style={{ color: 'var(--app-negative)' }} />
+      {/* Sized as InfoCallout is, so a notice reads beside the 14px detail lines of the rows it sits over */}
+      <TriangleAlert size={16} aria-hidden className="shrink-0" style={{ color: 'var(--app-negative)' }} />
       <span className="min-w-0 flex-1 text-pretty">{subject} could not load.</span>
       <button
         ref={retryRef}

@@ -32,7 +32,7 @@ from app.models.bank_connection import (
 from app.models.bank_hold import BankHold
 from app.models.bank_pending_transaction import BankPendingTransaction
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
-from app.models.bank_transaction import OBSERVATION_COLUMNS, BankTransaction, BankTransactionDisposition, OpenReviewKind
+from app.models.bank_transaction import OBSERVATION_COLUMNS, BankTransaction, BankTransactionDisposition, OpenReviewKind, ReviewItemSource
 from app.models.base import AccountKind, AccountType, CategoryKind
 from app.models.category import Category
 from app.models.currency import Currency
@@ -289,6 +289,24 @@ def _build_bank_transaction(
         aligned_date=BANK_DATE if accepted else None,
         aligned_amount=amount if accepted else None,
     )
+
+
+def _build_waiting_file_row(account: Account, import_run_id: uuid.UUID | None = None, **overrides: object) -> BankTransaction:
+    """Return an unsaved row of an imported file waiting for review, with the file's values the given ones over a CSV import's"""
+    values: dict[str, object] = {
+        "id": uuid.uuid4(),
+        "owner_id": account.owner_id,
+        "account_id": account.id,
+        "source": ReviewItemSource.FILE,
+        "disposition": BankTransactionDisposition.AWAITING_REVIEW,
+        "import_run_id": import_run_id,
+        "observed_date": BANK_DATE,
+        "observed_amount": -1250,
+        "description": BANK_DESCRIPTION,
+        "observed_at": datetime(2026, 10, 4, 9, 0, tzinfo=UTC),
+        "file_values": {"kind": "csv"},
+    }
+    return BankTransaction(**{**values, **overrides})
 
 
 async def _commit_waiting_items(link: BankAccountLink, count: int, *, external_account_id: str | None = None) -> list[uuid.UUID]:

@@ -61,6 +61,7 @@ export function createReviewItem(id: string, kind: BankReviewItemKind): BankRevi
     account_id: 'account-1',
     provider: 'simplefin',
     provider_name: 'SimpleFIN',
+    source: 'bank',
     received_at: '2026-09-30T12:00:00Z',
     version: 1,
     bank: {
@@ -76,6 +77,8 @@ export function createReviewItem(id: string, kind: BankReviewItemKind): BankRevi
     changed_fields: kind === 'correction' ? ['amount'] : [],
     protected_fields: [],
     rule_fill: null,
+    counterparty_account_id: null,
+    counterparty_account_scope: null,
   }
 }
 

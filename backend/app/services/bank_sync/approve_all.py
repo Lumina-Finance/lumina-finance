@@ -13,6 +13,7 @@ account by account, in the order the bulk add takes, and one failure of any writ
 import uuid
 from collections.abc import Sequence
 from contextlib import aclosing
+from datetime import date
 
 from sqlalchemy import ColumnElement
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,15 +24,17 @@ from app.schemas.bank_review import ApproveAllReviewItemsRequest, ApproveAllRevi
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
 from app.services.accounts.access import own_personal_accounts_scope
 from app.services.accounts.snapshots import sort_by_snapshot_lock
+from app.services.bank_sync.manual_entries import today_for
 from app.services.bank_sync.review_decisions import lock_bank_transactions, write_new_item
 from app.services.bank_sync.review_items import REVIEW_NOT_OWN_DETAIL
 from app.services.bank_sync.review_pause import lift_review_pauses
 from app.services.bank_sync.saved_fills import (
+    file_entry_values,
     is_addable,
     keep_addable,
     read_saved_fill,
+    read_saved_items,
     read_saved_targets,
-    saved_item_of,
     stream_candidates,
     writable_accounts_scope,
 )
@@ -46,10 +49,12 @@ def _nothing_added() -> ApproveAllReviewItemsResponse:
     return ApproveAllReviewItemsResponse(added_ids=[], account_ids=[], more_to_add=False)
 
 
-async def _pick_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]], limit: int) -> tuple[list[uuid.UUID], bool]:
+async def _pick_addable(
+    db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]], today: date, limit: int
+) -> tuple[list[uuid.UUID], bool]:
     """Pick the newest candidates that can be added, and say whether more than the limit can"""
     picked: list[uuid.UUID] = []
-    async with aclosing(stream_candidates(db, scope, newest_first=True)) as chunks:
+    async with aclosing(stream_candidates(db, scope, today, newest_first=True)) as chunks:
         async for items in chunks:
             picked.extend(item.id for item in await keep_addable(db, user_id, items))
 
@@ -83,13 +88,13 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
     scope = [*scope, *await writable_accounts_scope(db, user)]
 
     # Read with no lock, so a sync is never held up while thousands of items are read. Only the ids picked here are locked
-    picked, more_to_add = await _pick_addable(db, user.id, scope, MAX_ADDED_PER_PRESS)
+    picked, more_to_add = await _pick_addable(db, user.id, scope, today_for(user), MAX_ADDED_PER_PRESS)
     if not picked:
         return _nothing_added()
 
     rows, links = await lock_bank_transactions(db, user, BankTransaction.id.in_(picked))
     waiting = [(record, account) for record, account in rows if record.disposition == BankTransactionDisposition.AWAITING_REVIEW]
-    items = [saved_item_of(record, account.is_archived) for record, account in waiting]
+    items = await read_saved_items(db, user, [(record, account.is_archived) for record, account in waiting])
     targets = await read_saved_targets(db, user.id, items)
     chosen = []
     for (record, account), item in zip(waiting, items, strict=True):
@@ -107,6 +112,7 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
             merchant_id=fill.merchant.value,
             category_id=fill.category.value,
             tag_ids=[tag.value for tag in fill.tags],
+            **file_entry_values(record, fill),
         )
         await write_new_item(db, user, record, account, entry)
 

@@ -12,6 +12,7 @@ import { withPlainSpaces } from './fixtures'
 function createSummary(overrides: Partial<TransactionImportResponse> = {}): TransactionImportResponse {
   return {
     transactions_created: 0,
+    transactions_waiting: 0,
     transactions_already_imported: 0,
     accounts_created: 0,
     accounts_reused: 0,
@@ -32,11 +33,31 @@ function createSummary(overrides: Partial<TransactionImportResponse> = {}): Tran
   }
 }
 
+describe('summarizing an import that left its rows for review', () => {
+  it('says how many wait for review and leaves out an imported count of none', () => {
+    const summary = createSummary({ transactions_waiting: 12 })
+
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '12 transactions waiting for review · 0 accounts created · 0 categories created',
+    )
+  })
+
+  it('keeps both counts when some rows were written and some wait', () => {
+    const summary = createSummary({ transactions_created: 3, transactions_waiting: 1 })
+
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '3 transactions imported · 1 transaction waiting for review · 0 accounts created · 0 categories created',
+    )
+  })
+})
+
 describe('summarizing a completed import', () => {
   it('states one of each, singular, joined by the separator', () => {
     const summary = createSummary({ transactions_created: 1, accounts_created: 1, categories_created: 1 })
 
-    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe('1 transaction imported · 1 account created · 1 category created')
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '1 transaction imported · 1 account created · 1 category created',
+    )
   })
 
   // Zero takes the plural in all three, the same as any count above one
@@ -51,7 +72,9 @@ describe('summarizing a completed import', () => {
   it('writes a count past a thousand ungrouped', () => {
     const summary = createSummary({ transactions_created: 1234, accounts_created: 2, categories_created: 7 })
 
-    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe('1234 transactions imported · 2 accounts created · 7 categories created')
+    expect(withPlainSpaces(formatImportSummary(summary, 0, 0))).toBe(
+      '1234 transactions imported · 2 accounts created · 7 categories created',
+    )
   })
 
   // A file that imported whole reads as it always has, so the count joins only when rows were left out

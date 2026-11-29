@@ -245,7 +245,7 @@ test('shows each kind of item for the accounts the list shows, and only its own 
   const block = reviewBlock(page)
   const rows = block.getByRole('listitem')
   await expect(block.getByText('3', { exact: true })).toBeVisible()
-  await expect(block).toContainText('Bank items stay out of every balance until you add them to your ledger.')
+  await expect(block).toContainText('Imported items stay out of every balance until you add them to your ledger.')
   // Each row reads as a ledger row: the category, or what a change is about, over the description,
   // the date and the account
   const expectRow = async (row: Locator, name: string, heading: string, details: string) => {
@@ -781,7 +781,7 @@ test('sits above the list and keeps its text readable in the light and dark them
     const texts = [
       block.getByRole('heading', { name: 'Waiting for review' }),
       block.getByText('6', { exact: true }),
-      block.getByText('Bank items stay out of every balance until you add them to your ledger.'),
+      block.getByText('Imported items stay out of every balance until you add them to your ledger.'),
       block.getByText('Paused · 105 new to review in Everyday. Sync resumes at 50 or fewer.'),
       rows.nth(0).getByText('COUNTDOWN 123 WITH A LONGER BANK DESCRIPTION THAN MOST'),
       rows.nth(0).getByText('The bank changed the amount', { exact: true }),

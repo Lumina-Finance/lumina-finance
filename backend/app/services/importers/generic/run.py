@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank_transaction_key import seal_bank_transaction_hash
 from app.models.import_run import ImportRun, ImportRunSource, ImportStagedRow
-from app.models.user import User
+from app.models.user import ImportRulesMode, User
 from app.schemas.import_run import (
     TransactionImportAccountMapping,
     TransactionImportCategoryMapping,
@@ -25,6 +25,7 @@ from app.services.importers.shared.run_commit import commit_run
 from app.services.importers.shared.run_save import read_run_save, request_run_save
 from app.services.importers.shared.run_staging import stage_run_batch
 from app.services.importers.shared.sources import save_import_sources
+from app.services.importers.shared.waiting_writer import FILE_KIND_CSV, FILE_KIND_STATEMENT
 
 # The runs the CSV endpoints take. An OFX or QIF file is read in the browser into the same rows
 _GENERIC_RUN_SOURCES = frozenset({ImportRunSource.GENERIC, ImportRunSource.OFX, ImportRunSource.QIF})
@@ -117,7 +118,7 @@ async def commit_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> 
     """
 
     async def write_run(run: ImportRun, rows: list[ImportStagedRow]) -> TransactionImportResponse:
-        summary = await import_transactions(db, user, _build_import_request(run, rows), run.id)
+        summary = await import_transactions(db, user, _build_import_request(run, rows), run.id, _get_waiting_file_kind(run))
         await save_import_layout(db, user, run, summary.affected_account_ids)
         await save_import_sources(db, user, run, summary.affected_account_ids)
         return summary
@@ -181,3 +182,15 @@ def _build_import_request(run: ImportRun, rows: list[ImportStagedRow]) -> Transa
         tags=[TransactionImportTagMapping.model_validate(mapping) for mapping in run.tag_mappings.values()],
         rows=[TransactionImportRow.model_validate(row.payload) for row in rows],
     )
+
+
+def _get_waiting_file_kind(run: ImportRun) -> str | None:
+    """Return what the review items of a run say they came from, or None for a run that writes to the ledger
+
+    A run opened by someone who applies their rules themselves holds its rows for review, and every
+    other run writes them as it always did. The choice at the time the run was opened decides, not the
+    one now, so changing it while a file is staged changes nothing for that file
+    """
+    if run.rules_mode != ImportRulesMode.MANUAL:
+        return None
+    return FILE_KIND_CSV if run.source == ImportRunSource.GENERIC else FILE_KIND_STATEMENT

@@ -13,7 +13,7 @@ from app.services.cache_state import mark_user_cache_changed
 from app.services.users.profile import build_user_profile
 
 # Fields a request may leave out but never set to null
-NON_NULLABLE_FIELDS = {"first_name", "tz", "base_currency", "date_format"}
+NON_NULLABLE_FIELDS = {"first_name", "tz", "base_currency", "date_format", "import_rules_mode"}
 
 
 async def update_user_profile(db: AsyncSession, user: User, data: UpdateProfileRequest) -> UserProfile:

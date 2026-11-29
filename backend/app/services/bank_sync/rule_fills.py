@@ -20,7 +20,7 @@ from app.models.base import CategoryKind
 from app.schemas.bank_review import CategoryLeftOutReason
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
 from app.services.import_rules.changes import CHANGED_DETAIL
-from app.services.import_rules.file_rows import FileRow, FileRowFill, fill_rows, read_fill_targets
+from app.services.import_rules.file_rows import NO_KEYS, FileRow, FileRowFill, fill_rows, read_fill_targets
 from app.services.import_rules.loading import load_import_rules
 from app.services.import_rules.matching import ImportRuleMatcher, MatchCandidate, Supplied
 
@@ -149,7 +149,10 @@ def read_item_fill(amount: int | None, fill: FileRowFill, category_kinds: Mappin
 
 
 def fill_candidates(
-    matcher: ImportRuleMatcher, candidates: Sequence[MatchCandidate], category_kinds: Mapping[uuid.UUID, str]
+    matcher: ImportRuleMatcher,
+    candidates: Sequence[MatchCandidate],
+    category_kinds: Mapping[uuid.UUID, str],
+    tag_keys: Sequence[frozenset[str]] | None = None,
 ) -> list[ItemFill]:
     """Ask the rules about each candidate and hold the answer to what a transaction takes, through the shared `fill_rows`
 
@@ -159,21 +162,27 @@ def fill_candidates(
         matcher: The person's rules
         candidates: The facts the rules compare, one per item
         category_kinds: The kind of each category the rules name
+        tag_keys: The tags the item already carries by the key rules compare them with, one set per candidate, for an item
+            from a file, so a tag a rule adds that the file gave counts once. None for items that carry none
 
     Returns:
         One answer per candidate, in the same order
     """
-    fills = fill_rows(matcher, [FileRow(candidate) for candidate in candidates])
+    carried = tag_keys if tag_keys is not None else [NO_KEYS] * len(candidates)
+    fills = fill_rows(matcher, [FileRow(candidate, keys) for candidate, keys in zip(candidates, carried, strict=True)])
     return [read_item_fill(candidate.amount, fill, category_kinds) for candidate, fill in zip(candidates, fills, strict=True)]
 
 
-async def fill_items(context: RuleFillContext, candidates: Sequence[MatchCandidate]) -> list[ItemFill]:
+async def fill_items(
+    context: RuleFillContext, candidates: Sequence[MatchCandidate], tag_keys: Sequence[frozenset[str]] | None = None
+) -> list[ItemFill]:
     """Ask the rules about each candidate off the event loop, as a file import does"""
-    return await asyncio.to_thread(fill_candidates, context.matcher, candidates, context.category_kinds)
+    return await asyncio.to_thread(fill_candidates, context.matcher, candidates, context.category_kinds, tag_keys)
 
 
 def _saved_value(supplied: Supplied) -> dict[str, Any]:
     """Return a value a rule gives as it is saved: its id and the rule behind it, never a name of the record"""
+    # A value only a rule gives is saved, so a rule is always behind it
     return {"id": str(supplied.value), "rule": {"id": str(supplied.rule.id), "name": supplied.rule.name}}
 
 

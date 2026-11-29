@@ -18,7 +18,7 @@ import {
   type BridgeTransaction,
 } from '../support/bankSync'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
-import { ICON_ALIGNMENT_TOLERANCE_PX, ICON_GAP_PX, measureIconBesideText } from '../support/iconBesideText'
+import { ICON_ALIGNMENT_TOLERANCE_PX, measureIconBesideText } from '../support/iconBesideText'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only, apart from where the buttons sit and the offer's icon beside its sentence: what
@@ -230,8 +230,8 @@ test('the rules fill items as they arrive, and Reapply updated rules and Approve
   })
 })
 
-// The phone's narrow tint is where the offer's link moves under its sentence, so the places are read at every size
-test('ends Approve all and the tinted offer where the rows end, with Reapply updated rules as the tint\'s link', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({
+// The phone's narrow tint is where the offer turns into a button under its sentence, so the places are read at every size
+test('ends Approve all and the tinted offer where the rows end, with Reapply updated rules as the tint\'s link, or its button on a phone', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({
   page,
   request,
 }) => {
@@ -240,14 +240,16 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
   const sentence = page.getByText(OFFER, { exact: true })
   await expect(sentence).toBeVisible()
 
-  // The tinted box holds the icon and a box with the sentence and the link
-  const [header, approve, apply, words, tinted, amount] = await Promise.all(
+  // The tinted box holds the icon, the sentence and the offer
+  const tintedBox = sentence.locator('..')
+  const [header, approve, apply, words, tinted, icon, amount] = await Promise.all(
     [
       reviewBlock(page).getByRole('heading', { name: 'Waiting for review' }),
       page.getByRole('button', { name: 'Approve all', exact: true }),
       page.getByRole('button', { name: 'Reapply updated rules', exact: true }),
       sentence,
-      sentence.locator('../..'),
+      tintedBox,
+      tintedBox.locator('svg').first(),
       row(page, CAFE_01).getByTestId('review-item-amount'),
     ].map(async (part) => (await part.boundingBox())!),
   )
@@ -255,13 +257,15 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
   const bottom = (box: { y: number; height: number }) => box.y + box.height
   const INSET = 12
 
+  // A tinted notice's icon sits 8px from its text, measured from the icon's box, and centres on its capitals
+  const NOTICE_ICON_GAP = 8
+
   // An inline link keeps 2px either side of its label for its focus ring
   const LINK_FOCUS_ROOM = 2
 
-  // The icon sits 4px before the sentence's first letter and centres on its capitals, measured from the drawing
-  const beside = await measureIconBesideText(sentence.locator('../..').locator('svg'), sentence, 'before')
+  const beside = await measureIconBesideText(tintedBox.locator('svg').first(), sentence, 'before')
   expect(Math.abs(beside.offCentre)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
-  expect(Math.abs(beside.gap - ICON_GAP_PX)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+  expect(Math.abs(words.x - right(icon) - NOTICE_ICON_GAP)).toBeLessThanOrEqual(0.5)
 
   expect(approve.y).toBeGreaterThanOrEqual(header.y + header.height)
   expect(Math.abs(right(approve) - right(amount))).toBeLessThanOrEqual(1)
@@ -271,9 +275,10 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
   expect(bottom(apply)).toBeLessThanOrEqual(bottom(tinted))
 
   if (page.viewportSize()!.width < 640) {
-    // Under the sentence, its label starting where the sentence starts
+    // A button on its own line under the icon and the sentence, across the tint inside its padding
     expect(apply.y).toBeGreaterThanOrEqual(bottom(words))
-    expect(Math.abs(apply.x + LINK_FOCUS_ROOM - words.x)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(apply.x - tinted.x - INSET)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(right(tinted) - right(apply) - INSET)).toBeLessThanOrEqual(0.5)
   } else {
     // After the sentence on its line, its label as far in from the tint's right edge as the icon is from its left
     expect(apply.x).toBeGreaterThanOrEqual(right(words))

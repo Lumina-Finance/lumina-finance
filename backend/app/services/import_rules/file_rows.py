@@ -58,7 +58,7 @@ class FileRowFill:
     def rule_ids(self) -> set[uuid.UUID]:
         """Return the rules that gave this row a value it ends with"""
         supplied = [self.merchant, self.category, *self.new_tags]
-        return {value.rule.id for value in supplied if value is not None}
+        return {value.rule.id for value in supplied if value is not None and value.rule is not None}
 
 
 @dataclass(frozen=True)

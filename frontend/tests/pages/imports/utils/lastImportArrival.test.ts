@@ -21,6 +21,7 @@ function entry(id: string): LastImport {
     committed_at: '2026-10-04T12:00:00Z',
     undo_until: '2026-10-07T12:00:00Z',
     transaction_count: 3,
+    waiting_count: 0,
     account_count: 0,
     category_count: 0,
     merchant_count: 0,

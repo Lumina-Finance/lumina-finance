@@ -309,7 +309,7 @@ export function ImportProgressOverlay({
             <AnimatePresence mode="wait">
               <motion.div
                 key={phase}
-                className={`flex flex-col items-center ${failed && errorReason ? 'w-full max-w-sm' : ''}`}
+                className={`flex flex-col items-center ${failed && errorReason ? 'w-full max-w-sm' : ''} ${complete ? 'w-full max-w-sm sm:w-auto sm:max-w-none' : ''}`}
                 variants={contentVariants}
                 initial="hidden"
                 animate="visible"
@@ -318,9 +318,13 @@ export function ImportProgressOverlay({
                 <motion.p className="text-xl font-semibold" variants={itemVariants}>
                   {title}
                 </motion.p>
-                {/* Balanced, so a summary or message one word over a line doesn't leave it alone below */}
+                {/* Balanced, so a summary or message one word over a line doesn't leave it alone below.
+                    From the small breakpoint up, a completion summary runs on one line as wide as the screen
+                    allows, past the card's own width, since its centre dots already part its counts. Below it,
+                    each count takes a line of its own without its dot, so no line ends in a dot, and the column
+                    keeps the phone's width so Done stays as wide as before */}
                 <motion.p
-                  className={`mt-3 max-w-sm text-balance text-sm leading-6 ${failed && errorReason ? 'w-full' : ''}`}
+                  className={`mt-3 max-w-sm text-balance text-sm leading-6 ${failed && errorReason ? 'w-full' : ''} ${complete ? 'sm:w-max sm:max-w-[calc(100vw-4.5rem)]' : ''}`}
                   style={messageStyle}
                   variants={itemVariants}
                 >
@@ -329,7 +333,22 @@ export function ImportProgressOverlay({
                       {errorReason}
                     </span>
                   )}
-                  {renderEmphasis(message, failed ? errorEmphasis : undefined)}
+                  {complete && summary
+                    ? // One copy of the text at every size, so it reads and matches whole: each count is a line of its
+                      // own below the small breakpoint, where its dot hides, and inline from it up. The counts are joined
+                      // with a no-break space before each dot, so the split takes any space, and keeps each dot
+                      summary.split(/(\s·\s)/).map((piece, index) =>
+                        index % 2 === 0 ? (
+                          <span key={index} className="block sm:inline">
+                            {piece}
+                          </span>
+                        ) : (
+                          <span key={index} className="hidden sm:inline">
+                            {piece}
+                          </span>
+                        ),
+                      )
+                    : renderEmphasis(message, failed ? errorEmphasis : undefined)}
                 </motion.p>
 
                 {!complete && !ended && steps && steps.length > 0 && (

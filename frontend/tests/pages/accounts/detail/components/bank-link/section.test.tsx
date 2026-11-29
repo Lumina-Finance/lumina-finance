@@ -74,6 +74,7 @@ const AUTH: AuthContextValue = {
     tz: 'America/Toronto',
     base_currency: 'CAD',
     date_format: 'month-day-year',
+    import_rules_mode: 'automatic',
     created_at: '2026-09-01T12:00:00Z',
     second_factor_reenrollment_required: false,
     deletion_due_at: null,

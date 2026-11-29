@@ -1,7 +1,7 @@
 """A cell holds the word a screen shows for a stored value"""
 
 from app.models.bank_connection import BankLinkState
-from app.models.bank_transaction import BankTransactionDisposition
+from app.models.bank_transaction import BankTransactionDisposition, ReviewItemSource
 from app.models.base import AccountKind, AccountType, CategoryKind, RecurrenceFreq, TaxTreatment
 from app.models.import_run import ImportRunSource
 from app.models.saved_insights_range import SAVED_INSIGHTS_RANGE_QUALIFIERS
@@ -33,6 +33,7 @@ def test_every_stored_value_a_file_writes_has_a_word():
     assert set(SAVED_INSIGHTS_RANGE_QUALIFIERS) == set(labels.INSIGHTS_QUALIFIERS)
     assert {value.value for value in BankLinkState} == set(labels.BANK_LINK_STATES)
     assert {value.value for value in BankTransactionDisposition} == set(labels.BANK_REVIEW_STATUSES)
+    assert {value.value for value in ReviewItemSource} == set(labels.BANK_ITEM_SOURCES)
 
     # Taxable is a treatment an account can't be given here, so no screen offers it for a tax-advantaged category
     assert {value.value for value in TaxTreatment} - {"taxable"} == set(labels.TAX_TREATMENTS)

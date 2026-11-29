@@ -19,29 +19,36 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, exists, select
+from sqlalchemy import ColumnElement, Select, Uuid, and_, cast, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.account import Account
-from app.models.bank_transaction import BankTransaction
+from app.models.bank_connection import BankAccountLink
+from app.models.bank_transaction import BankTransaction, ReviewItemSource
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.bank_review import (
     BankReviewRulesResponse,
+    ReviewGivenValue,
     ReviewItemRuleFill,
     ReviewRuleCategory,
     ReviewRuleCategoryLeftOut,
     ReviewRuleTagsLeftOut,
 )
-from app.schemas.import_rule import ImportRuleGivenValue, ImportRuleReference
+from app.schemas.import_rule import ImportRuleReference
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
 from app.services.accounts.access import own_personal_account_condition
 from app.services.allowance.currency import find_session_foreign_currencies_reason
 from app.services.bank_sync import rule_fills
+from app.services.bank_sync.availability import LIVE_LINK
+from app.services.bank_sync.manual_entries import read_supplied_days
 from app.services.bank_sync.review_state import AWAITING_REVIEW
 from app.services.bank_sync.rule_fills import ItemFill, category_misfit
 from app.services.import_rules.file_rows import FillTargets, read_fill_targets
 from app.services.import_rules.loading import load_import_rules
 from app.services.import_rules.matching import RuleRef, Supplied
+from app.services.transactions.bank_transaction_ids import find_held_bank_transactions
 from app.utils.date_window import get_window_error
 
 
@@ -62,11 +69,75 @@ class SavedItem:
     date: date
     archived: bool
     saved: dict[str, Any] | None
+    file_values: dict[str, Any] | None = None
+    supplied: bool = False
+    unusable: bool = False
 
 
-def saved_item_of(record: BankTransaction, archived: bool) -> SavedItem:
+def saved_item_of(record: BankTransaction, archived: bool, supplied: bool = False, unusable: bool = False) -> SavedItem:
     """Return a new item's bank transaction as the list and the press read it"""
-    return SavedItem(record.id, record.observed_amount, record.observed_date, archived, record.rule_fill)
+    return SavedItem(
+        record.id, record.observed_amount, record.observed_date, archived, record.rule_fill, record.file_values, supplied, unusable
+    )
+
+
+async def _read_unusable_file_rows(db: AsyncSession, records: Sequence[BankTransaction]) -> set[uuid.UUID]:
+    """Return the ids of the file rows an add would refuse for what the file itself holds
+
+    A row is unusable once the other account of its transfer is gone, or once its account's ledger holds
+    the bank ID it carries, since another import or a move put that transaction there after the row waited
+
+    Args:
+        db: Active database session
+        records: The waiting rows of imported files
+    """
+    held = await find_held_bank_transactions(
+        db, {(record.account_id, record.bank_transaction_hash) for record in records if record.bank_transaction_hash is not None}
+    )
+    counterparties = {
+        uuid.UUID(record.file_values["counterparty_account_id"])
+        for record in records
+        if record.file_values and "counterparty_account_id" in record.file_values
+    }
+    existing = set(await db.scalars(select(Account.id).where(Account.id.in_(counterparties)))) if counterparties else set()
+    return {
+        record.id
+        for record in records
+        if (record.account_id, record.bank_transaction_hash) in held
+        or (
+            record.file_values is not None
+            and "counterparty_account_id" in record.file_values
+            and uuid.UUID(record.file_values["counterparty_account_id"]) not in existing
+        )
+    }
+
+
+async def read_saved_items(db: AsyncSession, user: User, rows: Sequence[tuple[BankTransaction, bool]]) -> list[SavedItem]:
+    """Return new items read from their bank transactions and whether each one's account is archived, in the order given
+
+    An item from a file on a day its account's bank supplies is marked, since adding it would be refused.
+    So is one that holds a bank ID its account's ledger already has, or a transfer to an account that is gone,
+    so one such row never stops the press that adds the others
+
+    Args:
+        db: Active database session
+        user: The user reviewing
+        rows: Each new item's bank transaction with whether its account is archived
+    """
+    file_rows = [record for record, _ in rows if record.source == ReviewItemSource.FILE]
+    supplied_days = await read_supplied_days(db, user, {record.account_id for record in file_rows})
+    unusable = await _read_unusable_file_rows(db, file_rows)
+    return [
+        saved_item_of(
+            record,
+            archived,
+            record.source == ReviewItemSource.FILE
+            and record.account_id in supplied_days
+            and supplied_days[record.account_id][0] <= record.observed_date <= supplied_days[record.account_id][1],
+            record.id in unusable,
+        )
+        for record, archived in rows
+    ]
 
 
 async def read_saved_targets(db: AsyncSession, user_id: uuid.UUID, items: Sequence[SavedItem]) -> FillTargets:
@@ -83,12 +154,16 @@ async def read_saved_targets(db: AsyncSession, user_id: uuid.UUID, items: Sequen
         The records found by id, leaving out each one that is gone
     """
     saved = [item.saved for item in items if item.saved]
+    files = [item.file_values for item in items if item.file_values]
     return await read_fill_targets(
         db,
         user_id,
-        merchant_ids={_id(entry["merchant"]) for entry in saved if "merchant" in entry},
-        category_ids={_id(entry[key]) for entry in saved for key in ("category", "category_left_out") if key in entry},
-        tag_ids={_id(tag) for entry in saved for tag in entry.get("tags", [])},
+        merchant_ids={_id(entry["merchant"]) for entry in saved if "merchant" in entry}
+        | {uuid.UUID(entry["merchant_id"]) for entry in files if "merchant_id" in entry},
+        category_ids={_id(entry[key]) for entry in saved for key in ("category", "category_left_out") if key in entry}
+        | {uuid.UUID(entry["category_id"]) for entry in files if "category_id" in entry},
+        tag_ids={_id(tag) for entry in saved for tag in entry.get("tags", [])}
+        | {uuid.UUID(tag_id) for entry in files for tag_id in entry.get("tag_ids", [])},
     )
 
 
@@ -102,26 +177,42 @@ def _supplied(value: Mapping[str, Any]) -> Supplied:
     return Supplied(_id(value), RuleRef(uuid.UUID(value["rule"]["id"]), value["rule"]["name"]))
 
 
+def _from_file(value: str) -> Supplied:
+    """Return an id the imported file gave an item as a value no rule is behind"""
+    return Supplied(uuid.UUID(value), None)
+
+
 def read_saved_fill(item: SavedItem, targets: FillTargets) -> ItemFill:
     """Rebuild what the rules gave an item from its saved values and the records as they are now
 
     A value whose record is gone is left out. A category is held to the item's direction again
+
+    An item from a file starts from what the file gave it, and the rules' values stand in for the
+    file's merchant and category and add their tags to the file's. The file's own category is never
+    held to the item's direction, since the file filed it there
 
     Args:
         item: The item with its saved values
         targets: The records the values name, as read now
     """
     saved = item.saved or {}
-    merchant = _supplied(saved["merchant"]) if "merchant" in saved and _id(saved["merchant"]) in targets.merchants else None
+    file = item.file_values or {}
+    file_merchant = _from_file(file["merchant_id"]) if "merchant_id" in file and uuid.UUID(file["merchant_id"]) in targets.merchants else None
+    file_category = _from_file(file["category_id"]) if "category_id" in file and uuid.UUID(file["category_id"]) in targets.categories else None
+    merchant = _supplied(saved["merchant"]) if "merchant" in saved and _id(saved["merchant"]) in targets.merchants else file_merchant
     category = _supplied(saved["category"]) if "category" in saved and _id(saved["category"]) in targets.categories else None
     category_left_out = None
     if category is not None:
         reason = category_misfit(targets.categories[category.value].kind, item.amount)
         if reason is not None:
-            category, category_left_out = None, (category, reason)
-    elif "category_left_out" in saved and _id(saved["category_left_out"]) in targets.categories:
-        category_left_out = (_supplied(saved["category_left_out"]), saved["category_left_out"]["reason"])
-    tags = tuple(_supplied(tag) for tag in saved.get("tags", []) if _id(tag) in targets.tags)
+            category, category_left_out = file_category, (category, reason)
+    else:
+        category = file_category
+        if "category_left_out" in saved and _id(saved["category_left_out"]) in targets.categories:
+            category_left_out = (_supplied(saved["category_left_out"]), saved["category_left_out"]["reason"])
+    file_tags = tuple(_from_file(tag_id) for tag_id in file.get("tag_ids", []) if uuid.UUID(tag_id) in targets.tags)
+    file_tag_ids = {tag.value for tag in file_tags}
+    tags = (*file_tags, *(_supplied(tag) for tag in saved.get("tags", []) if _id(tag) in targets.tags and _id(tag) not in file_tag_ids))
     tags_left_out = tuple(_supplied(tag) for tag in saved.get("tags_left_out", []))
     return ItemFill(
         merchant=merchant,
@@ -137,16 +228,41 @@ def is_addable(item: SavedItem, fill: ItemFill) -> bool:
     """Return whether an item holds all it needs to be added to the ledger, and nothing a write refuses for a known reason
 
     It needs a merchant and a category of the item's direction, an amount that can be read, an
-    account that isn't archived, a date a transaction accepts, and no more tags than a transaction carries
+    account that isn't archived, a date a transaction accepts, no more tags than a transaction carries, and for an item
+    from a file a day its account's bank doesn't supply, a bank ID its account's ledger doesn't already
+    hold and a transfer to an account that still exists
     """
     return (
         fill.merchant is not None
         and fill.category is not None
         and item.amount is not None
         and not item.archived
+        and not item.supplied
+        and not item.unusable
         and get_window_error(item.date) is None
         and not fill.tags_left_out
     )
+
+
+def file_entry_values(record: BankTransaction, fill: ItemFill) -> dict[str, Any]:
+    """Return what a row of an imported file adds to the entry its ledger transaction is written from, and nothing for a bank item
+
+    The file's own note is the transaction's notes. The other account of a transfer comes along only
+    when the category is the file's own, since no other category records one
+
+    Args:
+        record: The waiting item
+        fill: What the item reads as filled with now
+    """
+    if record.source != ReviewItemSource.FILE:
+        return {}
+    values: dict[str, Any] = {"notes": record.note}
+    file = record.file_values or {}
+    if fill.category is not None and fill.category.rule is None and "counterparty_account_scope" in file:
+        values["counterparty_account_scope"] = file["counterparty_account_scope"]
+        if "counterparty_account_id" in file:
+            values["counterparty_account_id"] = uuid.UUID(file["counterparty_account_id"])
+    return values
 
 
 async def keep_addable(db: AsyncSession, user_id: uuid.UUID, items: Sequence[SavedItem]) -> list[SavedItem]:
@@ -155,18 +271,56 @@ async def keep_addable(db: AsyncSession, user_id: uuid.UUID, items: Sequence[Sav
     return [item for item in items if is_addable(item, read_saved_fill(item, targets))]
 
 
-def candidates_query(scope: Sequence[ColumnElement[bool]]) -> Select:
-    """Return the one statement reading the waiting new items of a scope whose saved values hold a merchant and a category
+def candidates_query(scope: Sequence[ColumnElement[bool]], today: date) -> Select:
+    """Return the one statement reading the waiting new items of a scope whose saved values or file hold a merchant and a category
 
     Args:
         scope: The conditions limiting the items to the accounts in scope, which join Account
+        today: Today in the user's timezone, which ends the days a linked account's bank supplies
     """
+    supplied_day = (
+        select(BankAccountLink.id)
+        .where(
+            BankAccountLink.account_id == BankTransaction.account_id,
+            LIVE_LINK,
+            BankAccountLink.import_start <= BankTransaction.observed_date,
+            BankTransaction.observed_date <= today,
+        )
+        .exists()
+    )
+    # The same two reasons read_saved_items marks a file row unusable: its account's ledger holds its bank ID,
+    # or the other account of its transfer is gone
+    other_account = aliased(Account)
+    held_bank_id = (
+        select(Transaction.id)
+        .where(
+            Transaction.account_id == BankTransaction.account_id,
+            Transaction.bank_transaction_hash == BankTransaction.bank_transaction_hash,
+        )
+        .exists()
+    )
+    transfer_account_gone = and_(
+        BankTransaction.file_values.has_key("counterparty_account_id"),
+        ~select(other_account.id).where(other_account.id == cast(BankTransaction.file_values["counterparty_account_id"].astext, Uuid)).exists(),
+    )
     return (
         select(
-            BankTransaction.id, BankTransaction.observed_amount, BankTransaction.observed_date, Account.is_archived, BankTransaction.rule_fill
+            BankTransaction.id,
+            BankTransaction.observed_amount,
+            BankTransaction.observed_date,
+            Account.is_archived,
+            BankTransaction.rule_fill,
+            BankTransaction.file_values,
+            and_(BankTransaction.source == ReviewItemSource.FILE, supplied_day),
+            and_(BankTransaction.source == ReviewItemSource.FILE, or_(held_bank_id, transfer_account_gone)),
         )
         .join(Account, Account.id == BankTransaction.account_id)
-        .where(AWAITING_REVIEW, BankTransaction.rule_fill.has_key("merchant"), BankTransaction.rule_fill.has_key("category"), *scope)
+        .where(
+            AWAITING_REVIEW,
+            or_(BankTransaction.rule_fill.has_key("merchant"), BankTransaction.file_values.has_key("merchant_id")),
+            or_(BankTransaction.rule_fill.has_key("category"), BankTransaction.file_values.has_key("category_id")),
+            *scope,
+        )
     )
 
 
@@ -191,12 +345,14 @@ async def writable_accounts_scope(db: AsyncSession, user: User) -> list[ColumnEl
     return [Account.currency == user.base_currency]
 
 
-async def stream_candidates(db: AsyncSession, scope: Sequence[ColumnElement[bool]], *, newest_first: bool) -> AsyncIterator[list[SavedItem]]:
+async def stream_candidates(
+    db: AsyncSession, scope: Sequence[ColumnElement[bool]], today: date, *, newest_first: bool
+) -> AsyncIterator[list[SavedItem]]:
     """Yield the candidates of a scope a chunk at a time from one statement, so thousands never sit in memory at once
 
     A caller that stops early closes this, which closes the statement's cursor
     """
-    query = candidates_query(scope)
+    query = candidates_query(scope, today)
     if newest_first:
         query = query.order_by(BankTransaction.observed_date.desc(), BankTransaction.id.desc())
     result = await db.stream(query.execution_options(yield_per=rule_fills.SCAN_CHUNK_SIZE))
@@ -207,9 +363,9 @@ async def stream_candidates(db: AsyncSession, scope: Sequence[ColumnElement[bool
         await result.close()
 
 
-async def any_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]]) -> bool:
+async def any_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]], today: date) -> bool:
     """Say whether any waiting new item of the scope can be added, reading chunks of candidates until one counts"""
-    async with aclosing(stream_candidates(db, scope, newest_first=False)) as chunks:
+    async with aclosing(stream_candidates(db, scope, today, newest_first=False)) as chunks:
         async for items in chunks:
             if await keep_addable(db, user_id, items):
                 return True
@@ -234,14 +390,14 @@ async def rules_changed(db: AsyncSession, user_id: uuid.UUID) -> bool:
     return bool(await db.scalar(select(exists(waiting.where(stale)))))
 
 
-def _reference(supplied: Supplied) -> ImportRuleReference:
-    """Return the rule behind a value"""
-    return ImportRuleReference(id=supplied.rule.id, name=supplied.rule.name)
+def _reference(supplied: Supplied) -> ImportRuleReference | None:
+    """Return the rule behind a value, or None for a value the file gave"""
+    return None if supplied.rule is None else ImportRuleReference(id=supplied.rule.id, name=supplied.rule.name)
 
 
-def _given(supplied: Supplied, name: str) -> ImportRuleGivenValue:
-    """Return a value a rule gives, with its name and the rule behind it"""
-    return ImportRuleGivenValue(id=supplied.value, name=name, rule=_reference(supplied))
+def _given(supplied: Supplied, name: str) -> ReviewGivenValue:
+    """Return a value an item is filled with, with its name and the rule behind it if there is one"""
+    return ReviewGivenValue(id=supplied.value, name=name, rule=_reference(supplied))
 
 
 def build_rule_fill(fill: ItemFill, targets: FillTargets) -> ReviewItemRuleFill | None:
@@ -293,6 +449,7 @@ async def read_page_rules(
     user_id: uuid.UUID,
     scope: Sequence[ColumnElement[bool]],
     items: Sequence[SavedItem],
+    today: date,
     *,
     first_page: bool,
     any_waiting: bool,
@@ -305,13 +462,14 @@ async def read_page_rules(
         user_id: The user reviewing
         scope: The conditions limiting the list to the accounts shown
         items: The new items of the page
+        today: Today in the user's timezone, which ends the days a linked account's bank supplies
         first_page: Whether the page is the first, which answers the facts
         any_waiting: Whether any new item waits in the scope, since `any_addable` is false for none and costs nothing then.
             `changed` covers the person's own accounts whatever the scope, so it is always read
         writable: The condition keeping out read-only accounts, from `writable_accounts_scope`, for the first page
     """
     fills: dict[uuid.UUID, ReviewItemRuleFill] = {}
-    if any(item.saved for item in items):
+    if any(item.saved or item.file_values for item in items):
         targets = await read_saved_targets(db, user_id, items)
         for item in items:
             rule_fill = build_rule_fill(read_saved_fill(item, targets), targets)
@@ -319,12 +477,12 @@ async def read_page_rules(
                 fills[item.id] = rule_fill
     rules = None
     if first_page:
-        addable = any_waiting and await any_addable(db, user_id, [*scope, *writable])
+        addable = any_waiting and await any_addable(db, user_id, [*scope, *writable], today)
 
         # An item ready to add in a read-only account would otherwise leave Approve all saying no item holds
         # a merchant and a category, so the check's own sentence says why instead
         read_only_reason = None
-        if any_waiting and not addable and writable and await any_addable(db, user_id, scope):
+        if any_waiting and not addable and writable and await any_addable(db, user_id, scope, today):
             read_only_reason = await find_session_foreign_currencies_reason(db, user_id)
         rules = BankReviewRulesResponse(any_addable=addable, changed=await rules_changed(db, user_id), read_only_reason=read_only_reason)
     return PageRules(fills, rules)

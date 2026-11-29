@@ -28,6 +28,8 @@ class ImportLookups:
         currencies_by_code: Currency rows keyed by currency code
         merchants: Merchant lookup for this import, holding what each merchant name resolves to
         tags: Tag lookup for this import, holding what each tag name resolves to
+        left_for_review_sources: Trimmed category sources the user answered to choose in review, which
+            have no category in categories_by_source
     """
 
     accounts_by_source: dict[str, Account]
@@ -36,6 +38,7 @@ class ImportLookups:
     currencies_by_code: dict[str, Currency]
     merchants: ImportMerchants
     tags: ImportTags
+    left_for_review_sources: frozenset[str] = frozenset()
 
 
 async def load_import_lookups(
@@ -77,4 +80,5 @@ async def load_import_lookups(
         currencies_by_code=currencies_by_code,
         merchants=merchants,
         tags=tags,
+        left_for_review_sources=frozenset(mapping.source.strip() for mapping in categories if mapping.leave_for_review),
     )

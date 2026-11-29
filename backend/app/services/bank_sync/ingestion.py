@@ -27,27 +27,51 @@ ledger has its correction opened.
 An amount that can't be stored exactly in the account's currency is kept as the bank sent it, with
 no amount, so its item waits for the user to enter one rather than being rounded or dropped
 
+An owner who skips review has the new items their rules gave a merchant and a category added to the ledger
+as they arrive, in a savepoint each, so one the ledger refuses waits for review instead
+
 Every item the call writes as waiting, a new one, a dismissed one brought back and one still waiting
 whose bank values changed, is put through the owner's import rules, and what they give is saved on it
 with the digest of the rules (arrival_fills.py). One the bank resends unchanged is left as it is
 """
 
+import logging
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
+from app.models.user import ImportRulesMode, User
+from app.schemas.transaction import TransactionEntry
+from app.services.accounts.snapshots import recompute_account_snapshots, sort_by_snapshot_lock
+from app.services.bank_sync.approve_all import MAX_ADDED_PER_PRESS
 from app.services.bank_sync.arrival_fills import ArrivingItem, SavedFill, fill_arriving_items
 from app.services.bank_sync.corrections import store_accepted_observations
 from app.services.bank_sync.holds import is_hold
 from app.services.bank_sync.providers.contract import ProviderRecord
 from app.services.bank_sync.range_days import RangeImport, brings_in
+from app.services.bank_sync.review_decisions import write_new_item
+from app.services.bank_sync.saved_fills import is_addable, read_saved_fill, read_saved_targets, saved_item_of
 from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
+from app.services.cache_state import mark_user_cache_changed
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class AddBudget:
+    """How many more items an owner who skips review may have added to the ledger, shared by every call of one job"""
+
+    remaining: int
 
 
 async def store_booked_records(
@@ -56,6 +80,7 @@ async def store_booked_records(
     *,
     observed_at: datetime,
     running: RangeImport | None = None,
+    add_budget: AddBudget | None = None,
 ) -> bool:
     """Store the booked records each link's bank account came back with as review items, or as what the bank now says about ones in the ledger
 
@@ -70,6 +95,7 @@ async def store_booked_records(
         observed_at: When the request that brought the records was sent
         running: The date range import of the one link a range's window was fetched for, or None
             for a routine window
+        add_budget: What a job's calls share for the items added without review, or None for a call of its own
 
     Returns:
         Whether anything stored changed, so the caller tells the owner's open pages
@@ -145,7 +171,14 @@ async def store_booked_records(
             else:
                 waiting.append(_WaitingWrite(link, transaction_hash, observation, row=row))
                 changed = True
-    await _write_waiting_items(db, waiting, observed_at)
+    created = await _write_waiting_items(db, waiting, observed_at)
+
+    # Skip review applies to a scheduled sync and Sync now only. A link's first import, a reconnect's and a
+    # date range's all keep every item waiting, so the person sees what a new history brought
+    syncing_routinely = {link.account_id for link, _ in wanted if not link.importing} if running is None else set()
+    routine = [row for row in created if row.account_id in syncing_routinely]
+    if await _add_without_review(db, routine, add_budget or AddBudget(MAX_ADDED_PER_PRESS)):
+        changed = True
     if accepted or removed:
         await store_accepted_observations(db, accepted, removed, observed_at=observed_at)
     await db.flush()
@@ -169,11 +202,14 @@ class _WaitingWrite:
     row: BankTransaction | None
 
 
-async def _write_waiting_items(db: AsyncSession, waiting: Sequence[_WaitingWrite], observed_at: datetime) -> None:
+async def _write_waiting_items(db: AsyncSession, waiting: Sequence[_WaitingWrite], observed_at: datetime) -> list[BankTransaction]:
     """Put the waiting items through the owner's import rules and write each with its saved values, in one write apiece
 
     Nothing is written to the session before the rules are read, since reading them flushes it, and
     an item written and then updated again would cost two statements and move its version twice
+
+    Returns:
+        The new items written, which an owner who skips review may have added to the ledger
     """
     filled: list[tuple[_WaitingWrite, SavedFill]] = []
     for owner_id in dict.fromkeys(write.link.owner_id for write in waiting):
@@ -185,24 +221,90 @@ async def _write_waiting_items(db: AsyncSession, waiting: Sequence[_WaitingWrite
             for write in owned
         ]
         filled.extend(zip(owned, await fill_arriving_items(db, owner_id, arriving), strict=True))
+    created: list[BankTransaction] = []
     for write, fill in filled:
         values = {"rule_fill": fill.rule_fill, "rules_version": fill.rules_version, "observed_at": observed_at, **write.observation}
         if write.row is None:
-            db.add(
-                BankTransaction(
-                    owner_id=write.link.owner_id,
-                    account_id=write.link.account_id,
-                    provider=write.link.provider,
-                    external_account_id=write.link.external_account_id,
-                    external_transaction_hash=write.transaction_hash,
-                    disposition=BankTransactionDisposition.AWAITING_REVIEW,
-                    **values,
-                )
+            row = BankTransaction(
+                owner_id=write.link.owner_id,
+                account_id=write.link.account_id,
+                provider=write.link.provider,
+                external_account_id=write.link.external_account_id,
+                external_transaction_hash=write.transaction_hash,
+                disposition=BankTransactionDisposition.AWAITING_REVIEW,
+                **values,
             )
+            db.add(row)
+            created.append(row)
             continue
         write.row.disposition = BankTransactionDisposition.AWAITING_REVIEW
         for column, value in values.items():
             setattr(write.row, column, value)
+    return created
+
+
+async def _add_without_review(db: AsyncSession, created: Sequence[BankTransaction], budget: AddBudget) -> bool:
+    """Add to the ledger the new items of an owner who skips review that their rules gave a merchant and a category
+
+    Only a brand-new item is added, never one that waited before or a dismissed one a range brings
+    back. Each add is written in a savepoint, so one the ledger refuses stays waiting like any
+    other item and the sync carries on. At most a press's worth is added in one call, in the order
+    balances are rebuilt in, and each account's balances are rebuilt once after, from its earliest date
+
+    Args:
+        db: The link owner's session
+        created: The new items this call wrote
+        budget: How many more items the job may add, which each add takes one from
+
+    Returns:
+        Whether any item was added
+    """
+    owners = {row.owner_id for row in created if row.rule_fill and "merchant" in row.rule_fill and "category" in row.rule_fill}
+    if not owners:
+        return False
+    skipping = set(await db.scalars(select(User.id).where(User.id.in_(owners), User.import_rules_mode == ImportRulesMode.SKIP_REVIEW)))
+    if not skipping:
+        return False
+    await db.flush()
+    accounts = {
+        account.id: account
+        for account in await db.scalars(select(Account).where(Account.id.in_({row.account_id for row in created if row.owner_id in skipping})))
+    }
+    added = False
+    for owner_id in skipping:
+        owned = [row for row in created if row.owner_id == owner_id]
+        items = [saved_item_of(row, accounts[row.account_id].is_archived) for row in owned]
+        targets = await read_saved_targets(db, owner_id, items)
+        chosen = []
+        for row, item in zip(owned, items, strict=True):
+            fill = read_saved_fill(item, targets)
+            if is_addable(item, fill):
+                chosen.append((row, fill))
+        account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(row.account_id for row, _ in chosen))}
+        chosen.sort(key=lambda pair: (account_order[pair[0].account_id], pair[0].id))
+        user = await db.get_one(User, owner_id)
+        earliest: dict[uuid.UUID, date] = {}
+        for row, fill in chosen[: max(budget.remaining, 0)]:
+            entry = TransactionEntry(
+                dt=row.observed_date,
+                amount=row.observed_amount,
+                merchant_id=fill.merchant.value,
+                category_id=fill.category.value,
+                tag_ids=[tag.value for tag in fill.tags],
+            )
+            try:
+                async with db.begin_nested():
+                    await write_new_item(db, user, row, accounts[row.account_id], entry, rebuild_balances=False)
+            except HTTPException, SQLAlchemyError:
+                logger.exception("A new bank item couldn't be added without review, so it waits for review")
+                continue
+            budget.remaining -= 1
+            earliest[row.account_id] = min(earliest.get(row.account_id, row.observed_date), row.observed_date)
+        if earliest:
+            await recompute_account_snapshots(db, earliest)
+            await mark_user_cache_changed(db, owner_id)
+            added = True
+    return added
 
 
 def _differs(row: BankTransaction, observation: dict[str, Any]) -> bool:

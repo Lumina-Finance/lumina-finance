@@ -35,7 +35,7 @@ def get_import_row_counterparty_account(
     accounts_by_source: dict[str, Account],
     outside_sources: set[str],
     raw_counterparty_source: str | None,
-    category: Category,
+    category: Category | None,
     account: Account,
 ) -> tuple[uuid.UUID | None, TransferCounterpartyScope | None]:
     """Resolve a transfer row's counterparty into the columns the transaction records
@@ -45,7 +45,7 @@ def get_import_row_counterparty_account(
         outside_sources: Declared sources answered as money outside the tracked accounts
         raw_counterparty_source: Raw counterparty account source from an import row, absent when the
             file does not state one
-        category: Category the row uses
+        category: Category the row uses, or None for a row whose category is left for review
         account: Account the row is written to
 
     Returns:
@@ -58,12 +58,12 @@ def get_import_row_counterparty_account(
         # An import that states no counterparty records that the money left the tracked accounts.
         # Leaving it unanswered would count the same against a limit while also blocking every later
         # edit of the transaction until someone answers it by hand
-        if does_category_record_counterparty_account(category):
+        if category is not None and does_category_record_counterparty_account(category):
             return None, TransferCounterpartyScope.OUTSIDE
         return None, None
 
     counterparty_source = strip_import_text_or_raise(raw_counterparty_source, "Counterparty account source")
-    if not does_category_record_counterparty_account(category):
+    if category is not None and not does_category_record_counterparty_account(category):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{counterparty_source} is recorded as a counterparty account, but only a transfer records one",

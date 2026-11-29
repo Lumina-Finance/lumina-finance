@@ -358,7 +358,13 @@ export const BankReviewSection = memo(function BankReviewSection({
                 registerRow={registerRow}
                 onOpenItem={openItem}
                 selection={selection}
-                ruleActions={{ rules, busy, onApprove: pressApproveAll, onApplyRules: pressApplyRules }}
+                ruleActions={{
+                  rules,
+                  busy,
+                  appliesRulesByHand: user?.import_rules_mode === 'manual',
+                  onApprove: pressApproveAll,
+                  onApplyRules: pressApplyRules,
+                }}
                 prefersReducedMotion={prefersReducedMotion}
               />
             </div>

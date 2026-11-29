@@ -15,6 +15,7 @@ import { DELETE_SPINNER_MS } from '@/pages/settings/components/import-rules-sect
 import { useHeldFocus } from '@/pages/settings/components/import-rules-section/hooks/useHeldFocus'
 import { useImportRulesList } from '@/pages/settings/components/import-rules-section/hooks/useList'
 import ImportRulesList from '@/pages/settings/components/import-rules-section/list/List'
+import { ImportRulesModeChoice } from '@/pages/settings/components/import-rules-section/ModeChoice'
 import RuleModal from '@/pages/settings/components/import-rules-section/modal/Modal'
 import { getCreateRuleReason } from '@/pages/settings/components/import-rules-section/utils/budget'
 import { getDropPosition } from '@/pages/settings/components/import-rules-section/utils/moves'
@@ -131,6 +132,7 @@ export default function ImportRulesSettingsSection() {
 
       <SettingsCard>
         <div className="space-y-4">
+          <ImportRulesModeChoice />
           <div className="flex flex-col gap-3 sm:flex-row">
             <GlassSearchField
               value={ruleList.search}

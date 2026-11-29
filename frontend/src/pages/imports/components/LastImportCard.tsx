@@ -12,7 +12,7 @@ import { IMPORT_INSET_STYLE } from '@/pages/imports/constants'
 import { useFlashWhenVisible } from '@/pages/imports/hooks/useFlashWhenVisible'
 import { useUndoableEntry } from '@/pages/imports/hooks/useUndoableEntry'
 import { UndoImportConfirm } from '@/pages/imports/components/UndoImportConfirm'
-import { IMPORT_SOURCE_LABELS, UNNAMED_IMPORT_FILE, formatTransactionCount } from '@/pages/imports/utils/lastImport'
+import { IMPORT_SOURCE_LABELS, UNNAMED_IMPORT_FILE, formatImportedTransactions } from '@/pages/imports/utils/lastImport'
 import { joinImportSummaryParts } from '@/pages/imports/utils/common'
 import { DATE_FORMATS, formatDate } from '@/utils/date'
 
@@ -160,7 +160,7 @@ function LastImportRow({
   const details = [
     IMPORT_SOURCE_LABELS[entry.source],
     formatDate(new Date(entry.committed_at), DATE_FORMATS.monthDayYear, timeZone),
-    formatTransactionCount(entry.transaction_count),
+    formatImportedTransactions(entry),
   ]
 
   return (

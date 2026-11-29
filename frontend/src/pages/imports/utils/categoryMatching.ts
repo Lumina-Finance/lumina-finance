@@ -7,6 +7,7 @@ import {
   IMPORT_NO_CATEGORY_TRANSFER_SOURCE,
   IMPORT_OTHER_INCOME_CATEGORY_NAME,
   IMPORT_TRANSFER_CATEGORY_NAME,
+  LEAVE_FOR_REVIEW_VALUE,
   DEBT_PAYMENT_IMPORT_NOTE,
   getCategoryCreateClashError,
   getCategoryDirectionClashError,
@@ -44,7 +45,9 @@ const UNNAMED_CATEGORY_SOURCES = Object.keys(SYSTEM_CATEGORY_NAME_BY_UNNAMED_SOU
  */
 export function sortImportedCategorySources(sources: Iterable<string>) {
   const present = new Set(sources)
-  const named = [...present].filter((source) => !UNNAMED_CATEGORY_SOURCES.includes(source)).sort((a, b) => a.localeCompare(b))
+  const named = [...present]
+    .filter((source) => !UNNAMED_CATEGORY_SOURCES.includes(source))
+    .sort((a, b) => a.localeCompare(b))
   return [...named, ...UNNAMED_CATEGORY_SOURCES.filter((source) => present.has(source))]
 }
 
@@ -131,12 +134,14 @@ export function getImportedCategoryTypes(
     }
   }
 
-  return Object.fromEntries(importedCategories.map((category) => {
-    const signs = signsByCategory.get(category)
-    if (!signs || signs.size === 0) return [category, '']
-    if (signs.size > 1) return [category, 'Mixed']
-    return [category, signs.has('expense') ? 'Expense' : 'Income']
-  }))
+  return Object.fromEntries(
+    importedCategories.map((category) => {
+      const signs = signsByCategory.get(category)
+      if (!signs || signs.size === 0) return [category, '']
+      if (signs.size > 1) return [category, 'Mixed']
+      return [category, signs.has('expense') ? 'Expense' : 'Income']
+    }),
+  )
 }
 
 /**
@@ -148,15 +153,12 @@ export function getImportedCategoryTypes(
  * @param mappings - The matches as stored, before any guess is layered on
  * @param categoryById - Every category the user has
  */
-export function dropVanishedCategoryMappings(
-  mappings: Record<string, string>,
-  categoryById: Map<string, Category>,
-) {
+export function dropVanishedCategoryMappings(mappings: Record<string, string>, categoryById: Map<string, Category>) {
   const kept: Record<string, string> = {}
   const clearedSources = new Set<string>()
 
   for (const [source, choice] of Object.entries(mappings)) {
-    const isCategoryId = Boolean(choice) && choice !== CREATE_CATEGORY_VALUE
+    const isCategoryId = isExistingCategoryMatch(choice)
     if (isCategoryId && !categoryById.has(choice)) {
       clearedSources.add(source)
       continue
@@ -175,10 +177,7 @@ export function dropVanishedCategoryMappings(
  * The original map is returned untouched when nothing needed to change, so re-reading the same files
  * does not restart the work that depends on this map
  */
-export function keepCurrentMatchMap(
-  current: Record<string, string>,
-  sources: string[],
-) {
+export function keepCurrentMatchMap(current: Record<string, string>, sources: string[]) {
   let changed = Object.keys(current).length !== sources.length
   const next: Record<string, string> = {}
 
@@ -244,6 +243,9 @@ export function getCategoryMatchKind(
     return categoryById.get(selectedCategoryId)?.kind ?? ''
   }
 
+  // Rows left for review take their category there, so the answer has no type
+  if (selectedCategoryId === LEAVE_FOR_REVIEW_VALUE) return ''
+
   return createKind ?? getCategoryKindFromTypeLabel(inferredType)
 }
 
@@ -252,7 +254,7 @@ export function getCategoryMatchKind(
  * when nothing is selected and when the selection is the placeholder standing for a new category
  */
 export function isExistingCategoryMatch(value: string) {
-  return Boolean(value && value !== CREATE_CATEGORY_VALUE)
+  return Boolean(value && value !== CREATE_CATEGORY_VALUE && value !== LEAVE_FOR_REVIEW_VALUE)
 }
 
 /**
@@ -440,9 +442,7 @@ export function checkImportCategoryCreate({
 
 /** Returns repayment guidance only for the exact system Debt Payment category */
 export function getDebtPaymentImportNote(category: Category | undefined) {
-  return category?.is_system && category.name === DEBT_PAYMENT_CATEGORY_NAME
-    ? DEBT_PAYMENT_IMPORT_NOTE
-    : null
+  return category?.is_system && category.name === DEBT_PAYMENT_CATEGORY_NAME ? DEBT_PAYMENT_IMPORT_NOTE : null
 }
 
 function getCategoryKindFromTypeLabel(categoryType: string | undefined): ImportCategoryKind | '' {
@@ -507,7 +507,10 @@ function scoreCategoryNameMatch(source: string, categoryName: string) {
   if (compactSource === compactCategory) return 95
 
   const shorterLength = Math.min(normalizedSource.length, normalizedCategory.length)
-  if (shorterLength >= 4 && (normalizedSource.includes(normalizedCategory) || normalizedCategory.includes(normalizedSource))) {
+  if (
+    shorterLength >= 4 &&
+    (normalizedSource.includes(normalizedCategory) || normalizedCategory.includes(normalizedSource))
+  ) {
     return 85
   }
 

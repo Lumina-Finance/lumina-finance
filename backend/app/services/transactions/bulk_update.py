@@ -42,7 +42,7 @@ from app.services.cache_state import mark_cache_changed_for_scope
 from app.services.categories.transfer_rules import does_category_record_counterparty_account
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 from app.services.transactions.accounts import require_writable_account
-from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions
+from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions, find_waiting_file_rows
 from app.services.transactions.bulk_access import load_locked_transactions, load_writable_accounts
 from app.services.transactions.links import refuse_broken_links
 from app.services.transactions.tags import add_transaction_tag_assignments, clear_transaction_tag_assignments
@@ -759,7 +759,7 @@ async def _refuse_moves_into_held_bank_transactions(
         for transaction in transactions
         if transaction.bank_transaction_hash is not None and resolutions[transaction.id].account_id != transaction.account_id
     ]
-    held = await find_held_bank_transactions(db, moving_keys)
+    held = await find_held_bank_transactions(db, moving_keys) | await find_waiting_file_rows(db, moving_keys)
 
     clash_counts: dict[uuid.UUID, int] = {}
     seen: set[BankTransactionKey] = set()

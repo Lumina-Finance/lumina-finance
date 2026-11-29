@@ -6,7 +6,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { LastImport } from '@/api/import-runs'
-import { chooseImportUndoOutcome, describeUndoDeletion } from '@/pages/imports/utils/lastImport'
+import {
+  chooseImportUndoOutcome,
+  describeUndoDeletion,
+  formatImportedTransactions,
+} from '@/pages/imports/utils/lastImport'
 
 function entry(overrides: Partial<LastImport> = {}): LastImport {
   return {
@@ -16,6 +20,7 @@ function entry(overrides: Partial<LastImport> = {}): LastImport {
     committed_at: '2026-10-04T12:00:00Z',
     undo_until: '2026-10-07T12:00:00Z',
     transaction_count: 240,
+    waiting_count: 0,
     account_count: 0,
     category_count: 0,
     merchant_count: 0,
@@ -41,16 +46,37 @@ describe('what undoing an import does to an importer', () => {
 
 describe('what undoing an import deletes', () => {
   it.each([
-    [{}, 'This deletes everything everyday-test.csv added: 240\u00a0transactions.'],
+    [{}, 'This deletes everything everyday-test.csv added: 240 transactions.'],
     [
       { account_count: 1, category_count: 3, merchant_count: 2 },
-      'This deletes everything everyday-test.csv added: 240\u00a0transactions, 1\u00a0account, 3\u00a0categories and 2\u00a0merchants.',
+      'This deletes everything everyday-test.csv added: 240 transactions, 1 account, 3 categories and 2 merchants.',
     ],
     [
       { transaction_count: 1, file_name: null, tag_count: 1, budget_count: 2 },
-      'This deletes everything this import added: 1\u00a0transaction, 1\u00a0tag and 2\u00a0budgets.',
+      'This deletes everything this import added: 1 transaction, 1 tag and 2 budgets.',
     ],
   ])('lists every count for %o', (overrides, sentence) => {
     expect(describeUndoDeletion(entry(overrides))).toBe(sentence)
+  })
+})
+
+describe('counting what an import wrote and what of it waits for review', () => {
+  it('counts the transactions written when none wait', () => {
+    expect(formatImportedTransactions(entry({ transaction_count: 240, waiting_count: 0 }))).toBe('240 transactions')
+  })
+
+  it('says only that they wait when none were written, and both when some were', () => {
+    expect(formatImportedTransactions(entry({ transaction_count: 0, waiting_count: 1 }))).toBe(
+      '1 transaction waiting for review',
+    )
+    expect(formatImportedTransactions(entry({ transaction_count: 4, waiting_count: 2 }))).toBe(
+      '4 transactions, 2 transactions waiting for review',
+    )
+  })
+
+  it('names the waiting rows among what undoing the import deletes', () => {
+    expect(describeUndoDeletion(entry({ transaction_count: 0, waiting_count: 5 }))).toContain(
+      '5 transactions waiting for review',
+    )
   })
 })

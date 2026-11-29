@@ -292,11 +292,15 @@ class TransactionImportCreateCategory(BaseModel):
 
 
 class TransactionImportCategoryMapping(BaseModel):
-    """Resolve one imported category source to an existing or new category."""
+    """Resolve one imported category source to an existing or new category, or leave it to be chosen in review."""
 
     source: str = Field(min_length=1, max_length=256)
     category_id: uuid.UUID | None = None
     create: TransactionImportCreateCategory | None = None
+
+    # Answered for a source whose category the user chooses in review. Only a run opened on manual takes it,
+    # since any other row has to leave with a category
+    leave_for_review: bool = False
 
 
 class TransactionImportCreateMerchant(BaseModel):
@@ -445,6 +449,9 @@ class TransactionImportResponse(BaseModel):
     # Rows left out because their account already holds the bank's ID for them. Defaults to 0 so a
     # repeated commit of a run saved before this was counted still answers with its stored summary
     transactions_already_imported: int = 0
+
+    # Rows the save held for review instead of writing, for a user who applies their rules themselves
+    transactions_waiting: int = 0
     accounts_created: int
     accounts_reused: int
     categories_created: int
@@ -655,6 +662,9 @@ class LastImportResponse(BaseModel):
 
     # The transactions the import wrote and the records it created, all of which undoing it deletes
     transaction_count: int
+
+    # Rows of the import still waiting for review. Undoing the import deletes them with the rest
+    waiting_count: int = 0
     account_count: int
     category_count: int
     merchant_count: int

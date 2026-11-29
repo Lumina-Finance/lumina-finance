@@ -42,6 +42,9 @@ export type LastImport = {
 
   /** The transactions the import wrote and the records it created, all of which undoing it deletes */
   transaction_count: number
+
+  /** Rows of the import still waiting for review. Undoing the import deletes them with the rest */
+  waiting_count: number
   account_count: number
   category_count: number
   merchant_count: number

@@ -19,7 +19,13 @@ from sqlalchemy import case, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
-from app.models.bank_transaction import BankTransaction, BankTransactionDisposition, CorrectableBankField, OpenReviewKind
+from app.models.bank_transaction import (
+    BankTransaction,
+    BankTransactionDisposition,
+    CorrectableBankField,
+    OpenReviewKind,
+    ReviewItemSource,
+)
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.bank_review import (
@@ -31,10 +37,12 @@ from app.schemas.bank_review import (
 )
 from app.services.accounts.access import check_own_personal_accounts, own_personal_account_condition, own_personal_accounts_scope
 from app.services.bank_sync.availability import read_provider_labels
+from app.services.bank_sync.manual_entries import today_for
 from app.services.bank_sync.review_pause import read_review_backlogs
 from app.services.bank_sync.review_state import AWAITING_REVIEW, IS_REVIEW_ITEM, approved_description, edited_fields
-from app.services.bank_sync.saved_fills import read_page_rules, saved_item_of, writable_accounts_scope
+from app.services.bank_sync.saved_fills import read_page_rules, read_saved_items, writable_accounts_scope
 from app.services.bank_sync.sources import read_bank_values
+from app.services.importers.shared.waiting_writer import FILE_KIND_CSV, FILE_KIND_STATEMENT
 
 # The most items one page holds, so an import that leaves hundreds waiting loads a page at a time
 REVIEW_PAGE_SIZE = 50
@@ -45,6 +53,9 @@ MAX_REVIEW_CURSOR_LENGTH = 64
 
 # Why the reads of bank items refuse an account the user can see but doesn't own alone
 REVIEW_NOT_OWN_DETAIL = "Bank items aren't listed for accounts shared with a group"
+
+# What an item from a file says it came from, by the kind of file
+FILE_KIND_LABELS = {FILE_KIND_CSV: "CSV import", FILE_KIND_STATEMENT: "Statement import"}
 
 # Separates the bank date and the id of the last item a page returned. Its cursor carries them
 _CURSOR_SEPARATOR = "_"
@@ -108,21 +119,30 @@ async def list_review_items(
     )
 
     page = rows[:limit]
-    names = await read_provider_labels(db, (record.provider for record, *_ in page))
+    names = await read_provider_labels(db, (record.provider for record, *_ in page if record.provider is not None))
 
     # The values the rules saved on each item are read as the records stand now. The first page also
     # says whether approving all would add any waiting item and whether the rules changed since
-    waiting = [
-        saved_item_of(record, archived) for record, _, _, archived in page if record.disposition == BankTransactionDisposition.AWAITING_REVIEW
-    ]
+    waiting = await read_saved_items(
+        db,
+        user,
+        [(record, archived) for record, _, _, archived in page if record.disposition == BankTransactionDisposition.AWAITING_REVIEW],
+    )
     # Only the first page answers whether approving all would add anything, so only it asks which accounts are read-only
     writable = await writable_accounts_scope(db, user) if cursor is None else []
     page_rules = await read_page_rules(
-        db, user.id, scope, waiting, first_page=cursor is None, any_waiting=counts.get("new", 0) > 0, writable=writable
+        db,
+        user.id,
+        scope,
+        waiting,
+        today_for(user),
+        first_page=cursor is None,
+        any_waiting=counts.get("new", 0) > 0,
+        writable=writable,
     )
     return BankReviewPageResponse(
         items=[
-            build_review_item(record, ledger_date, ledger_amount, names[record.provider], page_rules.fills.get(record.id))
+            build_review_item(record, ledger_date, ledger_amount, label_of(record, names), page_rules.fills.get(record.id))
             for record, ledger_date, ledger_amount, _ in page
         ],
         counts=BankReviewCountsResponse(new=counts.get("new", 0), correction=counts.get("correction", 0), removal=counts.get("removal", 0)),
@@ -181,13 +201,17 @@ def build_review_item(
         "account_id": record.account_id,
         "provider": record.provider,
         "provider_name": provider_name,
+        "source": record.source,
         "received_at": record.received_at,
         "version": record.version,
         "bank": bank,
     }
     if record.disposition == BankTransactionDisposition.AWAITING_REVIEW:
+        file = record.file_values or {}
         return BankReviewItemResponse(
             **item,
+            counterparty_account_id=file.get("counterparty_account_id"),
+            counterparty_account_scope=file.get("counterparty_account_scope"),
             kind="new",
             transaction_id=None,
             current=None,
@@ -212,6 +236,13 @@ def build_review_item(
         changed_fields=changed,
         protected_fields=[field for field in edited_fields(record, ledger_date, ledger_amount) if field in changed],
     )
+
+
+def label_of(record: BankTransaction, provider_names: dict[str, str]) -> str:
+    """Return what an item says it came from: its provider's name, or the kind of file for an imported row"""
+    if record.source == ReviewItemSource.FILE:
+        return FILE_KIND_LABELS[record.file_values["kind"]]
+    return provider_names[record.provider]
 
 
 def _write_cursor(record: BankTransaction) -> str:

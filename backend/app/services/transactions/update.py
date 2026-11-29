@@ -26,7 +26,7 @@ from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
     require_writable_account,
 )
-from app.services.transactions.bank_transaction_ids import find_held_bank_transactions
+from app.services.transactions.bank_transaction_ids import find_held_bank_transactions, find_waiting_file_rows
 from app.services.transactions.links import refuse_broken_links
 from app.services.transactions.response_helpers import get_transaction_response
 from app.services.transactions.snapshots import recompute_snapshots_after_transaction_update
@@ -268,7 +268,8 @@ async def _refuse_move_into_held_bank_transaction(db: AsyncSession, txn: Transac
     """
     if txn.bank_transaction_hash is None or new_account.id == txn.account_id:
         return
-    if await find_held_bank_transactions(db, {(new_account.id, txn.bank_transaction_hash)}):
+    key = {(new_account.id, txn.bank_transaction_hash)}
+    if await find_held_bank_transactions(db, key) or await find_waiting_file_rows(db, key):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=_get_held_bank_transaction_detail(new_account.name),

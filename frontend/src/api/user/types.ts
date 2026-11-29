@@ -1,5 +1,5 @@
 import type { AuthenticationResponseJSON } from '@simplewebauthn/browser'
-import type { User } from '@/api/auth/types'
+import type { ImportRulesMode, User } from '@/api/auth/types'
 import type { FxStatus } from '@/api/shared/fx'
 import type { StepUpPayload } from '@/api/two-factor/types'
 import type { DateFormatSetting } from '@/utils/dateFormat'
@@ -12,6 +12,7 @@ export interface UpdateProfilePayload {
   last_name?: string | null
   tz?: string
   date_format?: DateFormatSetting
+  import_rules_mode?: ImportRulesMode
 }
 
 /**

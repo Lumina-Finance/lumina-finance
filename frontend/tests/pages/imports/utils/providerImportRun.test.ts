@@ -11,6 +11,7 @@ import { withPlainSpaces } from './fixtures'
 function createImportResult(overrides: Partial<JournalImportRunResponse> = {}): JournalImportRunResponse {
   return {
     transactions_created: 0,
+    transactions_waiting: 0,
     transactions_already_imported: 0,
     accounts_created: 0,
     accounts_reused: 0,
@@ -40,13 +41,17 @@ describe('the completed provider import summary', () => {
   it('counts the rows the browser left out as skipped', () => {
     const result = createImportResult({ rows_imported: 1, transactions_created: 1 })
 
-    expect(withPlainSpaces(formatProviderImportSummary(result, 2))).toBe('1 row imported · 1 transaction created · 2 skipped')
+    expect(withPlainSpaces(formatProviderImportSummary(result, 2))).toBe(
+      '1 row imported · 1 transaction created · 2 skipped',
+    )
   })
 
   it('preserves plural row, transaction and budget segments in their current order', () => {
     const result = createImportResult({ rows_imported: 2, transactions_created: 2, budgets_created: 2 })
 
-    expect(withPlainSpaces(formatProviderImportSummary(result, 1))).toBe('2 rows imported · 2 transactions created · 1 skipped · 2 budgets imported')
+    expect(withPlainSpaces(formatProviderImportSummary(result, 1))).toBe(
+      '2 rows imported · 2 transactions created · 1 skipped · 2 budgets imported',
+    )
   })
 
   // A narrow overlay wraps the summary, and a break inside a count strands its number from its word
