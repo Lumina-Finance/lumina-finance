@@ -12,6 +12,7 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
 SavingsRateMonthlyCategoryTotalsByKey = dict[tuple[date, uuid.UUID], int]
@@ -48,13 +49,14 @@ async def get_converted_savings_rate_monthly_category_totals(
 
     account_ids = [account.id for account in accounts]
     month_start_expr = func.date_trunc("month", Transaction.dt).label("month_start")
+    rate_date = conversion_date(base_currency)
 
-    # Load monthly category totals grouped by account currency and transaction date for FX conversion
+    # Load monthly category totals grouped by account currency and conversion date for FX conversion
     result = await db.execute(
         select(
             month_start_expr,
             Category.id.label("category_id"),
-            Transaction.dt.label("date"),
+            rate_date.label("date"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.sum(Transaction.amount).label("total"),
@@ -67,7 +69,7 @@ async def get_converted_savings_rate_monthly_category_totals(
             Transaction.dt >= start_month,
             Transaction.dt < window_end,
         )
-        .group_by(month_start_expr, Category.id, Transaction.dt, Account.currency, Account.group_id),
+        .group_by(month_start_expr, Category.id, rate_date, Account.currency, Account.group_id),
     )
     monthly_category_rows = result.all()
     converter = build_user_fx_converter(

@@ -12,6 +12,7 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import build_user_fx_converter
+from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 from app.services.insights.period_at_a_glance.conversion_helpers import prefetch_period_at_a_glance_rates
 
@@ -39,13 +40,14 @@ async def get_period_at_a_glance_income_expense_totals(
         return 0, 0, FxStatus()
 
     account_ids = [account.id for account in accounts]
+    rate_date = conversion_date(base_currency)
 
-    # Load transaction totals grouped by category, account, transaction date, and account currency
+    # Load transaction totals grouped by category, account, conversion date, and account currency
     result = await db.execute(
         select(
             Category.id,
             Transaction.account_id,
-            Transaction.dt.label("date"),
+            rate_date.label("date"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.sum(Transaction.amount).label("total"),
@@ -58,7 +60,7 @@ async def get_period_at_a_glance_income_expense_totals(
             Transaction.dt >= from_date,
             Transaction.dt <= to_date,
         )
-        .group_by(Category.id, Transaction.account_id, Transaction.dt, Account.currency, Account.group_id),
+        .group_by(Category.id, Transaction.account_id, rate_date, Account.currency, Account.group_id),
     )
     rows = result.all()
     converter = build_user_fx_converter(

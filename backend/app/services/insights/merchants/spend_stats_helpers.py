@@ -14,6 +14,7 @@ from app.models.merchant import Merchant
 from app.models.transaction import Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
 
@@ -65,12 +66,14 @@ async def get_merchant_spend_stats(
     # An empty list keeps nothing, so only None means no category filter
     category_filter = [] if category_ids is None else [Transaction.category_id.in_(category_ids)]
 
-    # Load merchant totals grouped by date and account currency so each amount can use the correct FX rate
+    rate_date = conversion_date(base_currency)
+
+    # Load merchant totals grouped by conversion date and account currency so each amount can use the correct FX rate
     result = await db.execute(
         select(
             Merchant.id,
             Merchant.name,
-            Transaction.dt.label("date"),
+            rate_date.label("date"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.sum(Transaction.amount).label("total"),
@@ -87,7 +90,7 @@ async def get_merchant_spend_stats(
             Transaction.dt <= to_date,
             *category_filter,
         )
-        .group_by(Merchant.id, Merchant.name, Transaction.dt, Account.currency, Account.group_id),
+        .group_by(Merchant.id, Merchant.name, rate_date, Account.currency, Account.group_id),
     )
     rows = result.all()
     converter = build_user_fx_converter(

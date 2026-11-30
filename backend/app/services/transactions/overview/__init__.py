@@ -85,8 +85,8 @@ async def get_transactions_overview(
         )
 
     # Each overview panel uses the same transaction scope but needs a different aggregate shape
-    cash_flow_rows = await get_overview_cash_flow_rows(db, transaction_filters)
-    category_total_rows = await get_overview_category_total_rows(db, transaction_filters)
+    cash_flow_rows = await get_overview_cash_flow_rows(db, transaction_filters, base_currency=user.base_currency)
+    category_total_rows = await get_overview_category_total_rows(db, transaction_filters, base_currency=user.base_currency)
     outlier_candidate_rows = await get_overview_outlier_candidate_rows(db, transaction_filters, limit=OVERVIEW_OUTLIER_LIMIT)
     currency_conversion_rows = [*cash_flow_rows, *category_total_rows, *outlier_candidate_rows]
     accounts_by_id = await get_overview_accounts_by_id(db, currency_conversion_rows)

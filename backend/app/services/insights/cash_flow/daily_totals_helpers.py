@@ -11,6 +11,7 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx.conversion_date_helpers import conversion_account
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
 DailyCashFlowTotalsByDate = dict[date, tuple[int, int]]
@@ -43,12 +44,13 @@ async def get_cash_flow_daily_totals(
         return daily_totals, fx_status
 
     account_ids = [account.id for account in accounts]
+    account_key = conversion_account(base_currency)
 
-    # Load daily inflow and outflow totals grouped by account currency for FX conversion
+    # Load daily inflow and outflow totals grouped by conversion account for FX conversion
     result = await db.execute(
         select(
             Transaction.dt.label("date"),
-            Transaction.account_id,
+            account_key.label("account_id"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.coalesce(
@@ -71,7 +73,7 @@ async def get_cash_flow_daily_totals(
                 ((Category.kind == CategoryKind.TRANSFER) & (Category.name != _BALANCE_ADJUSTMENT_CATEGORY_NAME)),
             ),
         )
-        .group_by(Transaction.dt, Transaction.account_id, Account.currency, Account.group_id)
+        .group_by(Transaction.dt, account_key, Account.currency, Account.group_id)
         .order_by(Transaction.dt),
     )
     rows = result.all()

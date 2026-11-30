@@ -32,8 +32,11 @@ def _writes(statements: list[str]) -> list[str]:
 
 
 async def _get_with_selects(client, path: str, headers, **params) -> tuple[list | dict, list[str]]:
-    """Read a path through the route, returning its body with the SELECT statements the request ran"""
+    """Read a path through the route, returning its body with the SELECT statements the request ran
+
+    A SELECT opening with a common table expression starts with WITH, so it counts too
+    """
     with _recorded_statements() as statements:
         response = await client.get(path, params=params, headers=headers)
     assert response.status_code == 200, response.text
-    return response.json(), [statement for statement in statements if statement.upper().startswith("SELECT")]
+    return response.json(), [statement for statement in statements if statement.upper().startswith(("SELECT", "WITH"))]

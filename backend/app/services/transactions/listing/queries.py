@@ -139,6 +139,8 @@ def build_transaction_listing_query(
         transaction_query = transaction_query.where(Transaction.notes.ilike(search_pattern) | Merchant.name.ilike(search_pattern))
 
     if sort_by == "dt":
+        if limit is not None and not leading_order and nearest_amount is None:
+            transaction_query = transaction_query.where(_within_date_page(transaction_query, sort_order, (offset or 0) + limit))
         transaction_query = transaction_query.order_by(
             *leading_order,
             *_nearest_amount_order(nearest_amount),
@@ -205,6 +207,49 @@ def _tag_names():
         .where(TransactionTag.transaction_id == Transaction.id)
         .scalar_subquery()
     )
+
+
+def _within_date_page(filtered_query, sort_order: SortOrder, rows_through_page: int) -> ColumnElement[bool]:
+    """Build the condition that keeps only the rows a date-sorted page can be drawn from
+
+    Date sorting orders by date and creation time before its costlier tie-breakers, such as the
+    tag names worked out for each row. The page's last row has the same date and creation time as
+    the row in that place when only those two are sorted, so every row of the page has that date
+    and creation time or comes before it, and the rows left out all come after the page. The page
+    is then sorted from those rows alone, rather than every row the filters match
+
+    Args:
+        filtered_query: The listing query with its filters and joins, before ordering and paging
+        sort_order: Sort direction, either ``asc`` or ``desc``
+        rows_through_page: How many rows come before the page ends, its offset and its limit
+
+    Returns:
+        A SQLAlchemy condition on the transaction, true for every row when fewer rows match
+    """
+    if sort_order == "desc":
+        key_order = (Transaction.dt.desc(), Transaction.created_at.desc())
+    else:
+        key_order = (Transaction.dt.asc(), Transaction.created_at.asc())
+    # A common table expression, so the key is found once however many times the condition reads it
+    last_key = (
+        filtered_query.with_only_columns(Transaction.dt, Transaction.created_at)
+        .order_by(*key_order)
+        .offset(rows_through_page - 1)
+        .limit(1)
+        .cte("page_last_key")
+    )
+    row_key = sa.tuple_(Transaction.dt, Transaction.created_at)
+    last_row_key = select(last_key.c.dt, last_key.c.created_at).scalar_subquery()
+    last_date = select(last_key.c.dt).scalar_subquery()
+
+    # The date alone repeats what the pair says, so the date index can find the rows
+    if sort_order == "desc":
+        within_page = (Transaction.dt >= last_date) & (row_key >= last_row_key)
+    else:
+        within_page = (Transaction.dt <= last_date) & (row_key <= last_row_key)
+
+    # Fewer matching rows than the page reaches leave no last key, so every row stays
+    return ~sa.exists(select(last_key.c.dt)) | within_page
 
 
 def _nearest_amount_order(nearest_amount: tuple[int, str] | None):
