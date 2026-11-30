@@ -26,6 +26,7 @@ from app.schemas.transaction import TransactionEntry
 from app.services.accounts.snapshots import sort_by_snapshot_lock
 from app.services.bank_sync.review_decisions import lock_bank_transactions, mark_dismissals, write_dismissal, write_new_item
 from app.services.bank_sync.review_pause import lift_review_pauses
+from app.services.bank_sync.saved_fills import file_row_notes
 from app.services.cache_state import mark_user_cache_changed
 
 
@@ -58,7 +59,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
             category_id=request.category_id,
             tag_ids=request.tag_ids,
             # A row of an imported file keeps its own note unless the add gives every item one
-            notes=request.notes if request.notes is not None or record.source != ReviewItemSource.FILE else record.note,
+            notes=request.notes if request.notes is not None or record.source != ReviewItemSource.FILE else file_row_notes(record),
         )
         await write_new_item(db, user, record, account, entry)
 

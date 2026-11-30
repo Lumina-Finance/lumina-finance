@@ -18,7 +18,7 @@ def _max_length(model: type[BaseModel], field: str) -> int | None:
 
 
 def test_the_limit_is_five_hundred_characters():
-    """The limit Daniel set, so a change to it is a decision rather than an edit"""
+    """The limit is a decision of the product, so a change to it is a decision rather than an edit"""
     assert MAX_TRANSACTION_NOTES_LENGTH == 500
 
 
