@@ -54,6 +54,7 @@ export function useExportAllData() {
     closeDialogue,
     exportRange,
     error,
+    clearError: () => setError(null),
     isExporting: dataExport.isPending,
   }
 }

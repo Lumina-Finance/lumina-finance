@@ -35,6 +35,9 @@ type ExportAllDataDialogueProps = {
   /** Why the last export was refused or failed, said beside the buttons */
   error: string | null
   onExport: (range: DataExportRange) => void
+
+  /** Told when the range is edited, so a reason given for the range before it stops showing */
+  onRangeChange: () => void
   onClose: () => void
 }
 
@@ -50,6 +53,7 @@ export function ExportAllDataDialogue({
   exporting,
   error,
   onExport,
+  onRangeChange,
   onClose,
 }: ExportAllDataDialogueProps) {
   const titleId = useId()
@@ -80,7 +84,9 @@ export function ExportAllDataDialogue({
   }
 
   function toggleRange() {
-    if (!exporting) setChoosesRange((chosen) => !chosen)
+    if (exporting) return
+    setChoosesRange((chosen) => !chosen)
+    onRangeChange()
   }
 
   return (
@@ -134,9 +140,10 @@ export function ExportAllDataDialogue({
                 ids={{ from: EXPORT_RANGE_FIELD_IDS.rangeFrom, to: EXPORT_RANGE_FIELD_IDS.rangeTo }}
                 errors={{ from: refusal.errors.rangeFrom, to: refusal.errors.rangeTo }}
                 onBlur={(end) => refusal.touch(end === 'from' ? 'rangeFrom' : 'rangeTo')}
-                onPartlyTyped={(end, isPartlyTyped) =>
+                onPartlyTyped={(end, isPartlyTyped) => {
                   setPartlyTyped((current) => ({ ...current, [end]: isPartlyTyped }))
-                }
+                  onRangeChange()
+                }}
                 disabled={exporting}
               />
             </Unfold>

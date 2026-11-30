@@ -108,7 +108,7 @@ test('holds the export while an end date is begun and not finished, and runs onc
   await to.getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
-  await expect(dialogue.getByText('Enter the whole date, or clear it', { exact: true })).toBeVisible()
+  await expect(dialogue.getByRole('alert').filter({ hasText: 'Enter the whole date, or clear it' })).toBeVisible()
   expect(requests).toBe(0)
 
   // Finishing the date lets the export run
@@ -144,6 +144,8 @@ test('keeps the dialogue open with the server\'s reason when the range is too la
   // The range can be shortened and tried again
   await page.unroute('**/me/export*')
   await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  // The reason belonged to the range before it was changed, so it goes
+  await expect(dialogue.getByText('Nothing was downloaded', { exact: false })).toHaveCount(0)
   await typeDate(page, 'From', '2014-01-01')
   await typeDate(page, 'To', '2014-06-14')
   const downloadStarted = page.waitForEvent('download')

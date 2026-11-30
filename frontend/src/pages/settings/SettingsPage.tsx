@@ -284,6 +284,7 @@ export default function SettingsPage() {
             exporting={dataExport.isExporting}
             error={dataExport.error}
             onExport={dataExport.exportRange}
+            onRangeChange={dataExport.clearError}
             onClose={dataExport.closeDialogue}
           />
           <StepUpModal
