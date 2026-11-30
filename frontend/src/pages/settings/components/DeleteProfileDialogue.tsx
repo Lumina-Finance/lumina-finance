@@ -90,11 +90,7 @@ export function DeleteProfileDialogue({
         )}
         <p>
           Want a copy first?{' '}
-          <button
-            type="button"
-            className="app-inline-link font-medium underline underline-offset-2"
-            onClick={onExport}
-          >
+          <button type="button" className="app-inline-link font-medium underline underline-offset-2" onClick={onExport}>
             Export all data
           </button>
         </p>
