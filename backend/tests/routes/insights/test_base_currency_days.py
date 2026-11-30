@@ -5,12 +5,14 @@ base currency was sent back to be converted as itself and added up one at a time
 """
 
 from datetime import date, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 
 from app.models.base import CategoryKind
 from app.models.category import Category
+from app.models.currency import Currency
 from app.models.merchant import Merchant
 from app.models.transaction import Transaction
 from app.services.fx import FxConverter
@@ -25,10 +27,11 @@ MAY = {"from_date": "2026-05-01", "to_date": "2026-05-31"}
 
 # Each route with the most conversions in the base currency it may make for two accounts each holding
 # one expense and one income category. Category totals convert once a category and account for every
-# query reading them, never once a day. The overview's daily cash flow converts each day's inflow and
-# outflow once for both accounts together, its largest outflows convert one candidate a day for each
+# query reading them, never once a day. Each daily cash flow converts each day's inflow and outflow
+# once for both accounts together, the overview's largest outflows convert one candidate a day for each
 # account, and its category totals add two more
 ROUTE_CONVERSION_LIMITS = (
+    ("/insights/cash-flow", MAY, 2 * SEEDED_DAYS),
     ("/insights/period-glance", MAY, 16),
     ("/insights/fund-flow", MAY, 4),
     ("/insights/income-expense-breakdown", MAY, 4),
@@ -87,3 +90,78 @@ async def test_base_currency_totals_convert_once_a_category_not_once_a_day(clien
 
     assert resp.status_code == 200
     assert len(base_currency_conversions) <= limit, f"{len(base_currency_conversions)} conversions in the base currency"
+
+
+async def test_base_currency_days_and_accounts_add_up_beside_a_foreign_account(client, freeze_now, monkeypatch):
+    """Two Canadian dollar accounts and a US dollar account over three days total exactly what each day adds to."""
+    from app.services.fx import FrankfurterProvider
+
+    async def fake_get_rates(self, base, quote, start_date, end_date):
+        return {date(2026, 5, 1): Decimal("1.4"), date(2026, 5, 2): Decimal("1.5"), date(2026, 5, 3): Decimal("1.6")}
+
+    monkeypatch.setattr(FrankfurterProvider, "get_rates", fake_get_rates)
+    freeze_profile_clock(freeze_now)
+    signup_resp = await _create_user(client)
+    user_id = UUID(signup_resp.json()["user"]["id"])
+    headers = _get_auth_header(signup_resp)
+    async with TestSession() as session:
+        session.add(Currency(id="USD", name="US Dollar", symbol="$", minor_unit_exponent=2))
+        await session.commit()
+    main_cash = UUID((await _create_account(client, headers, name="Main Cash")).json()["id"])
+    savings = UUID((await _create_account(client, headers, name="Savings")).json()["id"])
+    us_chequing = UUID((await _create_account(client, headers, name="US Chequing", currency="USD")).json()["id"])
+    groceries = Category(id=uuid4(), owner_id=user_id, name="Groceries", kind=CategoryKind.EXPENSE)
+    dining = Category(id=uuid4(), owner_id=user_id, name="Dining", kind=CategoryKind.EXPENSE)
+    salary = Category(id=uuid4(), owner_id=user_id, name="Salary", kind=CategoryKind.INCOME)
+
+    # A grocery refund on the third day nets against the first two days' groceries
+    ledger = (
+        (main_cash, groceries, date(2026, 5, 1), -1_000, "CAD"),
+        (main_cash, salary, date(2026, 5, 1), 5_000, "CAD"),
+        (savings, groceries, date(2026, 5, 1), -3_000, "CAD"),
+        (us_chequing, groceries, date(2026, 5, 1), -1_000, "USD"),
+        (main_cash, groceries, date(2026, 5, 2), -2_000, "CAD"),
+        (savings, salary, date(2026, 5, 2), 7_000, "CAD"),
+        (us_chequing, dining, date(2026, 5, 2), -2_000, "USD"),
+        (main_cash, groceries, date(2026, 5, 3), 500, "CAD"),
+        (savings, dining, date(2026, 5, 3), -400, "CAD"),
+    )
+    async with TestSession() as session:
+        session.add_all([groceries, dining, salary])
+        await session.flush()
+        for account_id, category, day, amount, currency in ledger:
+            session.add(
+                Transaction(
+                    created_by_user_id=user_id,
+                    account_id=account_id,
+                    dt=day,
+                    category_id=category.id,
+                    amount=amount,
+                    currency=currency,
+                )
+            )
+        await session.commit()
+
+    overview = (await client.get("/transactions/overview", params=MAY, headers=headers)).json()
+    fund_flow = (await client.get("/insights/fund-flow", params=MAY, headers=headers)).json()
+    cash_flow = (await client.get("/insights/cash-flow", params=MAY, headers=headers)).json()
+
+    # US dollars convert at 1.4 on the first day and 1.5 on the second
+    assert [(day["date"], day["inflow"], day["outflow"]) for day in overview["daily_cash_flow"] if day["inflow"] or day["outflow"]] == [
+        ("2026-05-01", 5_000, -5_400),
+        ("2026-05-02", 7_000, -5_000),
+        ("2026-05-03", 500, -400),
+    ]
+    assert (overview["total_inflow"], overview["total_outflow"]) == (12_500, -10_800)
+    assert cash_flow["points"][:4] == [
+        ["2026-05-01", "2026-05-01", 5_000, 5_400],
+        ["2026-05-02", "2026-05-02", 7_000, 5_000],
+        ["2026-05-03", "2026-05-03", 500, 400],
+        ["2026-05-04", "2026-05-04", 0, 0],
+    ]
+    assert [(category["category_name"], category["total"]) for category in overview["top_categories"]] == [
+        ("Groceries", -6_900),
+        ("Dining", -3_400),
+    ]
+    assert fund_flow["income_sources"] == [["Salary", 12_000]]
+    assert fund_flow["expense_categories"] == [["Groceries", 6_900], ["Dining", 3_400]]

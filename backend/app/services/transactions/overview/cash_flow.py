@@ -37,9 +37,9 @@ async def convert_overview_daily_cash_flow(
     # Convert account-level cash-flow rows into base-currency daily totals for later chart bucketing
     for row in cash_flow_rows:
         # A row with no account sums the accounts in the base currency. Their amounts convert as themselves
-        account = accounts_by_id.get(row.account_id)
-        currency = account.currency if account else base_currency
-        group_id = account.group_id if account else None
+        account = accounts_by_id[row.account_id] if row.account_id is not None else None
+        currency = account.currency if account is not None else base_currency
+        group_id = account.group_id if account is not None else None
         row_inflow = int(row.inflow or 0)
         row_outflow = int(row.outflow or 0)
         converted_inflow = await converter.convert_minor_units(
