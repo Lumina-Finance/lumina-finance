@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
 from app.services.merchants.defaults import SELF_MERCHANT_NAME
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
 from tests.routes.transactions._helpers import _create_account, _get_system_category_id, _seed_usd_currency
@@ -807,7 +808,7 @@ async def test_firefly_import_refuses_a_row_past_a_field_limit(client, field, va
 
 
 async def test_firefly_import_takes_a_row_at_its_field_limits(client):
-    """A value exactly at the limit the browser checks against is one the endpoint takes."""
+    """A value exactly at the limit the browser checks against is one the endpoint takes, with a long description cut to a note."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
@@ -824,7 +825,7 @@ async def test_firefly_import_takes_a_row_at_its_field_limits(client):
 
     assert resp.status_code == 200
     transactions = (await client.get("/transactions", headers=headers)).json()
-    assert [transaction["notes"] for transaction in transactions] == ["d" * 1024]
+    assert [transaction["notes"] for transaction in transactions] == ["d" * MAX_TRANSACTION_NOTES_LENGTH]
 
 
 async def test_firefly_import_refuses_two_new_categories_differing_only_in_capitals_and_type(client):
