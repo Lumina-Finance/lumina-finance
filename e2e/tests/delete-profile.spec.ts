@@ -103,16 +103,19 @@ test('holds the deletion until the export the dialogue started has finished', as
 
   await page.locator('#delete-profile').getByRole('button', { name: 'Delete profile', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete your profile and all your data?' })
-  await dialog.getByRole('button', { name: 'Export all data' }).click()
   await dialog.getByRole('textbox').fill('delete')
+  await dialog.getByRole('button', { name: 'Export all data' }).click()
+  // The export asks for its range in a dialogue over this one, and all time is already chosen
+  const exportDialog = page.getByRole('dialog', { name: 'Export all data', exact: true })
+  await exportDialog.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(exportDialog.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
+
   const confirm = dialog.getByRole('button', { name: 'Delete profile', exact: true })
   await expect(confirm).toHaveAttribute('aria-disabled', 'true')
   // Forced, since the button says it is unavailable and a plain click would wait for it to be enabled
   await confirm.click({ force: true })
   await confirm.focus()
   await page.keyboard.press('Enter')
-  // Enter in the field asks to confirm as the button would, and is held off the same way
-  await dialog.getByRole('textbox').press('Enter')
   const stepUp = page.getByRole('dialog', { name: 'Delete profile' })
   await expect(stepUp).toBeHidden()
   await expect(dialog).toBeVisible()
@@ -120,6 +123,8 @@ test('holds the deletion until the export the dialogue started has finished', as
   const downloaded = page.waitForEvent('download')
   release()
   await downloaded
+  await expect(exportDialog).toBeHidden()
+  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
   await confirm.click()
   await expect(stepUp).toBeVisible()
 })

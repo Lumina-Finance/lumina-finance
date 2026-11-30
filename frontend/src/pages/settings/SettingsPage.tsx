@@ -16,6 +16,7 @@ import RunwaySection from '@/pages/settings/components/runway-section/Section'
 import { StepUpModal } from '@/components/two-factor/StepUpModal'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
 import SecuritySection from '@/pages/settings/components/security-section/Section'
+import { ExportAllDataDialogue } from '@/pages/settings/components/ExportAllDataDialogue'
 import { SettingsDesktopSectionSidebar, SettingsMobileSectionMenu } from '@/pages/settings/components/SectionNavigation'
 import { SettingsPaneActions } from '@/pages/settings/components/PaneActions'
 import TaxAdvantagedCategoriesSection from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/Section'
@@ -96,7 +97,7 @@ export default function SettingsPage() {
   const sections = listSettingsSections(bankProviders, bankSyncCover.status)
   const sectionNavigation = useSettingsSectionNavigation(sections)
   const showBankConnections = sections.some((section) => section.id === 'bank-connections')
-  const { exportAllData, isExporting } = useExportAllData()
+  const dataExport = useExportAllData()
   // Until the identities arrive, or when reading them fails, the dialogue shows the deletion running at once
   const deleteProfile = useDeleteProfile(hasPassword, oidcIdentities.data?.profile_deletion_wait_seconds ?? 0)
   // Delete profile's dialogue warns about the bank sync provider's charges for anyone who still has a connection,
@@ -162,8 +163,8 @@ export default function SettingsPage() {
         onMenuToggle={sectionNavigation.toggleMobileSettingsMenu}
         onSectionSelect={sectionNavigation.navigateFromMobileMenu}
         onMigrateSelect={sectionNavigation.navigateToMigrate}
-        exporting={isExporting}
-        onExportSelect={exportAllData}
+        exporting={dataExport.isExporting}
+        onExportSelect={() => dataExport.openDialogue('page')}
       />
 
       <div className="min-[1200px]:grid min-[1200px]:grid-cols-[260px_minmax(0,1fr)] min-[1200px]:gap-10 min-[1200px]:items-start">
@@ -172,8 +173,8 @@ export default function SettingsPage() {
           activeSection={sectionNavigation.activeSection}
           onSectionSelect={sectionNavigation.navigateToSection}
           onMigrateSelect={sectionNavigation.navigateToMigrate}
-          exporting={isExporting}
-          onExportSelect={exportAllData}
+          exporting={dataExport.isExporting}
+          onExportSelect={() => dataExport.openDialogue('page')}
         />
 
         <div className="min-w-0 space-y-10">
@@ -264,15 +265,26 @@ export default function SettingsPage() {
             resuming={deleteProfile.resuming}
             error={deleteProfile.error}
           />
+          {/* Siblings share one key space, so each key names its dialogue. Two bare counts that matched would make
+              React rebuild one dialogue in place of the other and leave copies of it behind */}
           <DeleteProfileDialogue
-            key={deleteProfile.dialogueKey}
+            key={`delete-${deleteProfile.dialogueKey}`}
             open={deleteProfile.dialogueOpen}
             hasBankConnections={(bankConnections?.length ?? 0) > 0}
             scheduledFor={deleteProfile.scheduledFor}
-            exporting={isExporting}
-            onExport={exportAllData}
+            exporting={dataExport.isExporting}
+            onExport={() => dataExport.openDialogue('stacked')}
             onConfirm={deleteProfile.confirmTyped}
             onCancel={deleteProfile.cancel}
+          />
+          <ExportAllDataDialogue
+            key={`export-${dataExport.dialogueKey}`}
+            open={dataExport.dialogueOpen}
+            level={dataExport.dialogueLevel}
+            exporting={dataExport.isExporting}
+            error={dataExport.error}
+            onExport={dataExport.exportRange}
+            onClose={dataExport.closeDialogue}
           />
           <StepUpModal
             open={deleteProfile.stepUpOpen}

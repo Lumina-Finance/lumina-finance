@@ -2,6 +2,7 @@ export type {
   CacheScopeStatus,
   CacheStatus,
   ChangePasswordPayload,
+  DataExportRange,
   FeatureGrants,
   GrantableFeature,
   ProfileDeletionResult,

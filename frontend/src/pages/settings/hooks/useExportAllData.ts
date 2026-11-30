@@ -1,28 +1,59 @@
-import { useDataExport } from '@/api/user'
+import { useState } from 'react'
+import { useDataExport, type DataExportRange } from '@/api/user'
+import type { ModalLevel } from '@/components/modal/Shell'
 import { useTodayYmd } from '@/hooks/useTodayYmd'
-import { useToast } from '@/hooks/useToast'
 import { getDataExportFilename } from '@/pages/settings/utils/dataExport'
 import { getDownloadFailureMessage } from '@/utils/downloadFailure'
 import { saveBlobAsFile } from '@/utils/downloadFile'
 import { LOADING_ANIMATION_MIN_MS } from '@/utils/timing'
 
 /**
- * Downloads everything the user owns as one ZIP of CSV files, named for the user's today
+ * Downloads what the user owns in a date range as one ZIP of CSV files, named for the range
  *
- * The settings page owns the download, so it finishes after the compact menu holding its button
- * closes. A failure shows the shared download failure message
+ * The settings page owns the dialogue and the download, so the download finishes after the compact menu
+ * holding its button closes. The dialogue stays open on a failure, with the server's reason shown in it,
+ * and closes once the file is saved. `dialogueKey` changes on each opening, so the dialogue starts from
+ * all time every time
  */
-export function useExportAllData(): { exportAllData: () => void; isExporting: boolean } {
+export function useExportAllData() {
   const dataExport = useDataExport({ minimumPendingMs: LOADING_ANIMATION_MIN_MS })
-  const { showToast } = useToast()
   const today = useTodayYmd()
+  const [dialogue, setDialogue] = useState<{ key: number; level: ModalLevel; open: boolean }>({
+    key: 0,
+    level: 'page',
+    open: false,
+  })
+  const [error, setError] = useState<string | null>(null)
 
-  function exportAllData() {
-    dataExport.mutate(undefined, {
-      onSuccess: (file) => saveBlobAsFile(file, getDataExportFilename(today)),
-      onError: (exportError) => showToast({ status: 'error', text: getDownloadFailureMessage(exportError) }),
+  /** Opens the dialogue, above another dialogue when it is asked from inside one */
+  function openDialogue(level: ModalLevel) {
+    setError(null)
+    setDialogue((current) => ({ key: current.key + 1, level, open: true }))
+  }
+
+  function closeDialogue() {
+    setDialogue((current) => ({ ...current, open: false }))
+  }
+
+  function exportRange(range: DataExportRange) {
+    setError(null)
+    dataExport.mutate(range, {
+      onSuccess: (file) => {
+        saveBlobAsFile(file, getDataExportFilename(today, range))
+        closeDialogue()
+      },
+      onError: (exportError) => setError(getDownloadFailureMessage(exportError)),
     })
   }
 
-  return { exportAllData, isExporting: dataExport.isPending }
+  return {
+    dialogueKey: dialogue.key,
+    dialogueLevel: dialogue.level,
+    dialogueOpen: dialogue.open,
+    openDialogue,
+    closeDialogue,
+    exportRange,
+    error,
+    isExporting: dataExport.isPending,
+  }
 }

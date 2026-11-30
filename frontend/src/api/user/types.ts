@@ -138,6 +138,12 @@ export interface RunwayResultResponse {
 }
 
 /**
+ * The days a full data export keeps, as "YYYY-MM-DD" with both included. A day left out leaves that end open,
+ * so an empty range is all time
+ */
+export type DataExportRange = { from?: string; to?: string }
+
+/**
  * Frontend runway result with normalized threshold field names
  */
 export interface RunwayResult {

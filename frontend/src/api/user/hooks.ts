@@ -18,6 +18,7 @@ import {
   updateRunwayAccounts,
   updateRunwaySettings,
 } from '@/api/user/requests'
+import type { DataExportRange } from '@/api/user/types'
 import { userKeys } from '@/api/cache/queryKeys'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
 import { useAuth } from '@/hooks/useAuth'
@@ -102,11 +103,11 @@ export function useChangePassword() {
 }
 
 /**
- * Downloads everything the current user owns, leaving every cache alone since the export only reads
+ * Downloads what the current user owns in a date range, leaving every cache alone since the export only reads
  */
 export function useDataExport({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
   return useMutation({
-    mutationFn: () => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport()),
+    mutationFn: (range: DataExportRange) => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range)),
   })
 }
 

@@ -1,22 +1,45 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 import { signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { logInViaApi, openPage, typeDate } from '../support/app'
 
 // Runs on desktop only: it sets the 1280px and 390px widths it checks itself
 
 // The archive's contents are the backend's tests. These cover the Export all data item in the settings menus
+// and the dialogue it opens. The dialogue asks for a date range before anything downloads
 
 const EXPORT_BUTTON = { name: 'Export all data', exact: true } as const
+const DIALOGUE_NAME = { name: 'Export all data', exact: true } as const
+const RANGE_CHOICE = { name: 'Choose a date range', exact: true } as const
+
+/** Opens the dialogue from the settings sidebar, or from the compact menu on a phone */
+async function openExportDialogue(page: Page) {
+  const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
+  const menu = page.locator('#settings-mobile-section-menu')
+  if (await menuToggle.isVisible()) {
+    if (!(await menu.isVisible())) await menuToggle.click()
+    await menu.getByRole('button', EXPORT_BUTTON).click()
+  } else {
+    await page.getByRole('button', EXPORT_BUTTON).click()
+  }
+  const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
+  await expect(dialogue).toBeVisible()
+  return dialogue
+}
 
 test('saves the archive of everything the user owns, named for the day', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+
+  // All time is what the dialogue starts on, so the range fields are not there
+  await expect(dialogue.getByRole('checkbox', RANGE_CHOICE)).not.toBeChecked()
+  await expect(dialogue.getByRole('group', { name: 'From', exact: true })).toHaveCount(0)
 
   const downloadStarted = page.waitForEvent('download')
-  await page.getByRole('button', EXPORT_BUTTON).click()
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const download = await downloadStarted
 
   expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
@@ -24,25 +47,74 @@ test('saves the archive of everything the user owns, named for the day', async (
   // Every ZIP file opens with these two letters, so a saved error page or an empty file fails here
   const saved = await readFile((await download.path())!)
   expect(saved.subarray(0, 2).toString('latin1')).toBe('PK')
-  await expect(page.getByRole('button', EXPORT_BUTTON)).toHaveAttribute('aria-busy', 'false')
+  await expect(dialogue).toBeHidden()
 })
 
-test('says nothing was downloaded when the export fails, and the button works again', async ({ page, request }) => {
+test('exports only the range the user chose, and names the file for it', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await typeDate(page, 'From', '2024-01-01')
+  await typeDate(page, 'To', '2024-12-31')
+
+  const requested = page.waitForRequest((sent) => sent.url().includes('/me/export'))
+  const downloadStarted = page.waitForEvent('download')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  const url = new URL((await requested).url())
+  const download = await downloadStarted
+
+  expect(url.searchParams.get('from_date')).toBe('2024-01-01')
+  expect(url.searchParams.get('to_date')).toBe('2024-12-31')
+  expect(download.suggestedFilename()).toBe('lumina-finance-export-2024-01-01-to-2024-12-31.zip')
+  await expect(dialogue).toBeHidden()
+})
+
+test('keeps the dialogue open with the server\'s reason when the range is too large, and lets the range change', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
   let downloads = 0
   page.on('download', () => (downloads += 1))
 
-  await page.route('**/me/export', (route) => route.fulfill({ status: 500, body: 'boom' }))
-  await page.getByRole('button', EXPORT_BUTTON).click()
+  const reason = 'This export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range'
+  await page.route('**/me/export*', (route) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ detail: reason }) }))
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+
+  await expect(dialogue.getByText(`Nothing was downloaded: ${reason[0].toLowerCase()}${reason.slice(1)}`, { exact: true })).toBeVisible()
+  expect(downloads).toBe(0)
+  await expect(dialogue.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
+
+  // The range can be shortened and tried again
+  await page.unroute('**/me/export*')
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await typeDate(page, 'From', '2014-01-01')
+  await typeDate(page, 'To', '2014-06-14')
+  const downloadStarted = page.waitForEvent('download')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  expect((await downloadStarted).suggestedFilename()).toBe('lumina-finance-export-2014-01-01-to-2014-06-14.zip')
+})
+
+test('says nothing was downloaded when the export fails, and Export works again', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  let downloads = 0
+  page.on('download', () => (downloads += 1))
+
+  await page.route('**/me/export*', (route) => route.fulfill({ status: 500, body: 'boom' }))
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
   await expect(
-    page.getByText('Oops, something went wrong and nothing was downloaded. Please try again.', { exact: true }),
+    dialogue.getByText('Oops, something went wrong and nothing was downloaded. Please try again.', { exact: true }),
   ).toBeVisible()
   expect(downloads).toBe(0)
+  await expect(dialogue.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', EXPORT_BUTTON)).toHaveAttribute('aria-busy', 'false')
-  await expect(page.getByRole('button', EXPORT_BUTTON)).toBeEnabled()
 })
 
 test('sits under Migrate in the settings sidebar, at its width', async ({ page, request }) => {
@@ -59,19 +131,12 @@ test('sits under Migrate in the settings sidebar, at its width', async ({ page, 
   expect(exportBox.width).toBe(migrateBox.width)
 })
 
-// The compact menu unmounts its items when it closes, so the page has to own a download already started
-test('finishes the download after the compact settings menu closes', async ({ page, request }) => {
+// The compact menu unmounts its items when it closes, so the page has to own the dialogue and the download
+test('opens the dialogue from the compact settings menu and finishes the download', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
-
-  let releaseExport = () => {}
-  const held = new Promise<void>((resolve) => (releaseExport = resolve))
-  await page.route('**/me/export', async (route) => {
-    await held
-    await route.continue()
-  })
 
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
   await menuToggle.click()
@@ -81,14 +146,14 @@ test('finishes the download after the compact settings menu closes', async ({ pa
   expect((await exportButton.boundingBox())!.y).toBeGreaterThan(migrateBox.y + migrateBox.height - 1)
 
   await exportButton.click()
-  await expect(exportButton).toHaveAttribute('aria-busy', 'true')
-  await menuToggle.click()
-  await expect(menu).toBeHidden()
+  const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
+  await expect(dialogue).toBeVisible()
 
   const downloadStarted = page.waitForEvent('download')
-  releaseExport()
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const download = await downloadStarted
   expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  await expect(dialogue).toBeHidden()
 })
 
 // A refusal the server gave no words for says what the shared wording says, not what the transactions export says
@@ -96,11 +161,12 @@ test('names a refused export in the shared words', async ({ page, request }) => 
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
 
-  await page.route('**/me/export', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }))
-  await page.getByRole('button', EXPORT_BUTTON).click()
+  await page.route('**/me/export*', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }))
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
   await expect(
-    page.getByText('Nothing was downloaded: the request was refused. Please refresh the page and try again.', { exact: true }),
+    dialogue.getByText('Nothing was downloaded: the request was refused. Please refresh the page and try again.', { exact: true }),
   ).toBeVisible()
 })
