@@ -1,4 +1,25 @@
-import type { Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
+
+/**
+ * Waits until an element has kept the same place and size on enough reads in a row, so no spring or
+ * transition is still moving or resizing it. A single read can land mid-animation, since an opening
+ * list is already fully in the window while it is still widening
+ */
+export async function untilBoxStill(target: Locator) {
+  let last = ''
+  let reads = 0
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await target.boundingBox())
+        reads = now === last ? reads + 1 : 0
+        last = now
+        return reads
+      },
+      { intervals: [100] },
+    )
+    .toBeGreaterThanOrEqual(5)
+}
 
 /**
  * For a table meant to scroll sideways inside the box right around it: whether that box holds more than

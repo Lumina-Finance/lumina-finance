@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { createAccount, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
-import { measureFit, measureOwnScroll, measureRows } from '../support/layout'
+import { measureFit, measureOwnScroll, measureRows, untilBoxStill } from '../support/layout'
 
 // Runs on desktop only: it sets the window sizes it checks itself
 
@@ -83,10 +83,14 @@ test('fits each import table to a desktop window, with every row\'s controls on 
     // field moves with the open list, so its place is read before it opens
     const field = page.getByRole('combobox', { name: 'Existing category Groceries', exact: true })
     await field.scrollIntoViewIfNeeded()
+    // The window has just been resized, and the table's columns are still settling into it
+    await untilBoxStill(field)
     const fieldBox = await field.boundingBox()
     await field.click()
     const list = page.getByRole('listbox')
     await expect(list).toBeInViewport({ ratio: 1 })
+    // The list is wholly in the window while it is still widening, so its place is read once it has stopped
+    await untilBoxStill(list)
     const listBox = await list.boundingBox()
     const gap = Math.min(Math.abs(listBox!.y - (fieldBox!.y + fieldBox!.height)), Math.abs(fieldBox!.y - (listBox!.y + listBox!.height)))
     // The open box grows away from whichever side it is pinned by, so one of its edges stays with the field
