@@ -7,7 +7,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser } from '../support/api'
-import { logInViaApi, openPage, waitForPageReady } from '../support/app'
+import { logInViaApi, openPage, waitForPageReady, waitPastExit } from '../support/app'
 import { checkSubmitTransition } from '../support/buttonFrames'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
@@ -90,7 +90,7 @@ test('asks for the word again after the password step is closed', async ({ page,
   await expect(dialog.getByRole('textbox')).toHaveValue('')
 })
 
-test('holds the deletion until the export the dialogue started has finished', async ({ page, request }) => {
+test('keeps the export dialogue over the deletion until the export has finished', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
@@ -110,22 +110,19 @@ test('holds the deletion until the export the dialogue started has finished', as
   await exportDialog.getByRole('button', { name: 'Export', exact: true }).click()
   await expect(exportDialog.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
 
-  const confirm = dialog.getByRole('button', { name: 'Delete profile', exact: true })
-  await expect(confirm).toHaveAttribute('aria-disabled', 'true')
-  // Forced, since the button says it is unavailable and a plain click would wait for it to be enabled
-  await confirm.click({ force: true })
-  await confirm.focus()
-  await page.keyboard.press('Enter')
+  // The export dialogue covers the deletion's and cannot be left while the file is made
+  await page.keyboard.press('Escape')
+  // A dialogue that began to close would still be visible at the first look, so it is read once a close would have ended
+  await waitPastExit(page)
+  await expect(exportDialog).toBeVisible()
   const stepUp = page.getByRole('dialog', { name: 'Delete profile' })
   await expect(stepUp).toBeHidden()
-  await expect(dialog).toBeVisible()
 
   const downloaded = page.waitForEvent('download')
   release()
   await downloaded
   await expect(exportDialog).toBeHidden()
-  await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
-  await confirm.click()
+  await dialog.getByRole('button', { name: 'Delete profile', exact: true }).click()
   await expect(stepUp).toBeVisible()
 })
 

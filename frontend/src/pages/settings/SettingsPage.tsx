@@ -272,7 +272,6 @@ export default function SettingsPage() {
             open={deleteProfile.dialogueOpen}
             hasBankConnections={(bankConnections?.length ?? 0) > 0}
             scheduledFor={deleteProfile.scheduledFor}
-            exporting={dataExport.isExporting}
             onExport={() => dataExport.openDialogue('stacked')}
             onConfirm={deleteProfile.confirmTyped}
             onCancel={deleteProfile.cancel}
