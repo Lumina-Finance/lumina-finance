@@ -2,8 +2,9 @@
  * Guards changing the account email from the Security card: Save asks for the password, the new address
  * is emailed a link, opening it in the signed-in browser and clicking Confirm email changes the address
  * and signs the browser out, and from then on only the new address logs in. It also guards a wrong password
- * keeping the dialogue open, the notice clearing on the next edit, a spent link's invalid view, a browser
- * holding another account staying signed in, and a passwordless account sending the request on its return
+ * keeping the dialogue open, the notice clearing on the next edit, a request past the daily cap refused on
+ * the field, a spent link's invalid view, a browser holding another account staying signed in, and a
+ * passwordless account sending the request on its return
  */
 import { expect, test } from '@playwright/test'
 
@@ -110,6 +111,35 @@ test('refuses the own address typed with its domain in capitals, on the field, a
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(card.getByText('This is already your email address. Please enter a different one')).toBeVisible()
   expect(await countEmailsTo(user.email)).toBe(mailBefore)
+})
+
+test('refuses a request past the daily cap on the field, and sends no email', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  // The default cap allows three requests a day
+  for (let index = 0; index < 3; index++) {
+    const asked = await request.post(`${API_BASE_URL}/auth/email/change`, {
+      headers: asUser(user),
+      data: { new_email: `e2e-${crypto.randomUUID()}@example.com`, step_up: { password: user.password } },
+    })
+    expect(asked.status()).toBe(204)
+  }
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  const field = card.getByLabel('Email', { exact: true })
+  await field.fill(newEmail)
+  await card.getByRole('button', { name: 'Save', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
+  await dialog.getByLabel('Current password').fill(user.password)
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+
+  // Another password would not change the answer, so the refusal lands on the field, not in the dialogue
+  await expect(dialog).toHaveCount(0)
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(card.getByText(/^You can change your email address again on \w{3} \d{1,2}, \d{4}$/)).toBeVisible()
+  expect(await countEmailsTo(newEmail)).toBe(0)
 })
 
 test('shows the invalid view for a link that is no longer valid', async ({ page, request }) => {
