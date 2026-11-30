@@ -13,6 +13,7 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
 
@@ -59,15 +60,16 @@ async def get_income_expense_breakdown_period_stats(
         return {}, FxStatus()
 
     account_ids = [account.id for account in accounts]
+    rate_date = conversion_date(base_currency)
 
-    # Load category totals grouped by account currency and date so each amount can use the correct FX rate
+    # Load category totals grouped by account currency and conversion date so each amount can use the correct FX rate
     result = await db.execute(
         select(
             Category.id,
             Category.name,
             Category.kind,
             Transaction.account_id,
-            Transaction.dt.label("date"),
+            rate_date.label("date"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.sum(Transaction.amount).label("total"),
@@ -86,7 +88,7 @@ async def get_income_expense_breakdown_period_stats(
             Category.name,
             Category.kind,
             Transaction.account_id,
-            Transaction.dt,
+            rate_date,
             Account.currency,
             Account.group_id,
         ),

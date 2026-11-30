@@ -12,6 +12,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.merchant import Merchant
 from app.models.transaction import Transaction
+from app.services.fx.conversion_date_helpers import conversion_account, conversion_date
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 
 _BALANCE_ADJUSTMENT_CATEGORY_NAME = "Balance Adjustment"
@@ -47,30 +48,35 @@ def build_overview_transaction_filters(
     return transaction_query.whereclause
 
 
-async def get_overview_cash_flow_rows(db: AsyncSession, transaction_filters):
+async def get_overview_cash_flow_rows(db: AsyncSession, transaction_filters, *, base_currency: str):
     """Return per-day inflow and outflow aggregate rows for an overview
 
     The query groups eligible income, expense, and real transfer activity by
     transaction date and account so later conversion can use each account's
-    persisted currency
+    persisted currency. Accounts in the base currency convert as themselves, so
+    they share one row a day with no account
 
     Args:
         db: Active database session
         transaction_filters: SQLAlchemy filters shared by overview queries
+        base_currency: User base currency the totals convert into
 
     Returns:
         SQLAlchemy rows containing date, account, inflow, and outflow values
     """
-    # Aggregate cash-flow totals by date and account for transactions in the overview scope
+    account_key = conversion_account(base_currency)
+
+    # Aggregate cash-flow totals by date and conversion account for transactions in the overview scope
     return (
         await db.execute(
             select(
                 Transaction.dt.label("date"),
-                Transaction.account_id,
+                account_key.label("account_id"),
                 sa.func.coalesce(sa.func.sum(sa.case((Transaction.amount > 0, Transaction.amount))), 0).label("inflow"),
                 sa.func.coalesce(sa.func.sum(sa.case((Transaction.amount < 0, Transaction.amount))), 0).label("outflow"),
             )
             .join(Category, Transaction.category_id == Category.id)
+            .join(Account, Transaction.account_id == Account.id)
             .where(transaction_filters)
             # Real transfers affect cash flow, but synthetic balance adjustments should not
             .where(
@@ -79,40 +85,44 @@ async def get_overview_cash_flow_rows(db: AsyncSession, transaction_filters):
                     ((Category.kind == CategoryKind.TRANSFER) & (Category.name != _BALANCE_ADJUSTMENT_CATEGORY_NAME)),
                 ),
             )
-            .group_by(Transaction.dt, Transaction.account_id),
+            .group_by(Transaction.dt, account_key),
         )
     ).all()
 
 
-async def get_overview_category_total_rows(db: AsyncSession, transaction_filters):
+async def get_overview_category_total_rows(db: AsyncSession, transaction_filters, *, base_currency: str):
     """Return per-category transaction total rows for an overview
 
-    The query preserves account and date on each aggregate row so totals can be
+    The query preserves account and conversion date on each aggregate row so totals can be
     converted accurately before being merged into top category results
 
     Args:
         db: Active database session
         transaction_filters: SQLAlchemy filters shared by overview queries
+        base_currency: User base currency the totals convert into
 
     Returns:
-        SQLAlchemy rows containing category, account, date, and total values
+        SQLAlchemy rows containing category, account, conversion date, and total values
     """
-    # Aggregate expense totals by category, account, and date for conversion
+    rate_date = conversion_date(base_currency)
+
+    # Aggregate expense totals by category, account, and conversion date for conversion
     return (
         await db.execute(
             select(
                 Transaction.category_id,
                 Category.name.label("category_name"),
                 Transaction.account_id,
-                Transaction.dt.label("date"),
+                rate_date.label("date"),
                 sa.func.sum(Transaction.amount).label("total"),
             )
             .join(Category, Transaction.category_id == Category.id)
+            .join(Account, Transaction.account_id == Account.id)
             .where(transaction_filters)
             # Spending is what an expense category nets once its refunds are taken off, so an
             # income category stays out even when a reversal leaves it negative for the period
             .where(Category.kind == CategoryKind.EXPENSE)
-            .group_by(Transaction.category_id, Category.name, Transaction.account_id, Transaction.dt),
+            .group_by(Transaction.category_id, Category.name, Transaction.account_id, rate_date),
         )
     ).all()
 
@@ -159,7 +169,9 @@ async def get_overview_outlier_candidate_rows(db: AsyncSession, transaction_filt
         SQLAlchemy rows holding id, account, currency, amount and date, and each row's
         position and group size within its currency and date, largest outflow first
     """
-    group = (Account.currency, Transaction.dt, Account.group_id.is_(None))
+    # Byte order only changes the order groups are numbered in, not which rows share one, and
+    # sorts every candidate row faster than the database's language-aware order
+    group = (Account.currency.collate("C"), Transaction.dt, Account.group_id.is_(None))
 
     # Number each currency and date group's rows by amount, with the identifier breaking
     # ties the way the panel's ranking does

@@ -23,7 +23,8 @@ async def get_overview_accounts_by_id(db: AsyncSession, conversion_rows) -> dict
     Returns:
         Account rows keyed by account ID
     """
-    account_ids = {row.account_id for row in conversion_rows}
+    # A daily cash flow row in the base currency carries no account
+    account_ids = {row.account_id for row in conversion_rows if row.account_id is not None}
 
     # Fetch accounts referenced by aggregate rows so conversion uses the account currency
     accounts = (await db.execute(select(Account).where(Account.id.in_(account_ids)))).scalars().all() if account_ids else []
@@ -48,16 +49,18 @@ async def prefetch_overview_rates(
     Returns:
         None
     """
-    if not conversion_rows:
+    # A category total in the base currency carries no date, since it converts as itself. Every
+    # category total's transactions also count in the daily cash flow, whose rows all carry one,
+    # so the range is the same with or without them
+    dates = [row.date for row in conversion_rows if row.date is not None]
+    if not dates:
         return
 
-    start_date = min(row.date for row in conversion_rows)
-    end_date = max(row.date for row in conversion_rows)
+    start_date = min(dates)
+    end_date = max(dates)
 
     # Prefetch each distinct account-currency to base-currency range once for the overview
-    for currency in sorted(
-        {accounts_by_id[row.account_id].currency for row in conversion_rows if accounts_by_id[row.account_id].currency != base_currency}
-    ):
+    for currency in sorted({accounts_by_id[account_id].currency for account_id in accounts_by_id} - {base_currency}):
         await converter.prefetch_rates(
             base=currency,
             quote=base_currency,

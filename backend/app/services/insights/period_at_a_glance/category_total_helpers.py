@@ -11,6 +11,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.services.fx import FxConverter
+from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.insights.period_at_a_glance.conversion_helpers import prefetch_period_at_a_glance_rates
 
 CategoryNetTotals = dict[uuid.UUID, tuple[str, CategoryKind, int]]
@@ -41,15 +42,16 @@ async def get_period_at_a_glance_category_net_totals(
         return {}
 
     account_ids = [account.id for account in accounts]
+    rate_date = conversion_date(base_currency)
 
-    # Load signed transaction totals grouped by category, account, transaction date, and account currency
+    # Load signed transaction totals grouped by category, account, conversion date, and account currency
     result = await db.execute(
         select(
             Category.id,
             Category.name,
             Category.kind,
             Transaction.account_id,
-            Transaction.dt.label("date"),
+            rate_date.label("date"),
             Account.currency.label("account_currency"),
             Account.group_id,
             func.sum(Transaction.amount).label("total"),
@@ -67,7 +69,7 @@ async def get_period_at_a_glance_category_net_totals(
             Category.name,
             Category.kind,
             Transaction.account_id,
-            Transaction.dt,
+            rate_date,
             Account.currency,
             Account.group_id,
         ),
