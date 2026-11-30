@@ -189,6 +189,20 @@ async def test_a_ceiling_counts_only_the_rows_the_range_keeps(client):
     assert served.status_code == 200
 
 
+async def test_the_end_date_named_is_counted_from_the_chosen_start_and_never_falls_before_it(client):
+    """Starting in mid-history, the rows run out of room after the start, so the end named is on or after the start."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=3)
+
+    resp = await client.get("/me/export", params={"from_date": "2012-07-01"}, headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["export_too_large"] == {"latest_end": "2016-06-14"}, (
+        "rows of 2013, 2014 and 2015 fit from the start, and the row of June 15, 2016 is the fourth"
+    )
+
+
 async def test_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
     """When even the start day holds too much, no end date helps, so the message only asks for a shorter range."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
