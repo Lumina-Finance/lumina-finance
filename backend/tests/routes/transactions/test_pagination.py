@@ -1,5 +1,3 @@
-
-
 from tests.routes.support import _create_user, _get_auth_header
 from tests.routes.transactions._helpers import (
     _create_tag,
@@ -16,8 +14,12 @@ async def test_list_transactions_pagination_limit(client):
 
     for i in range(5):
         await _create_transaction(
-            client, headers, account_id, category_id,
-            amount=-(i + 1) * 1000, dt=f"2026-03-{i + 1:02d}",
+            client,
+            headers,
+            account_id,
+            category_id,
+            amount=-(i + 1) * 1000,
+            dt=f"2026-03-{i + 1:02d}",
         )
 
     # Default sort is dt desc, so we expect the 3 most recent (Mar 5, 4, 3)
@@ -34,8 +36,12 @@ async def test_list_transactions_pagination_offset(client):
 
     for i in range(5):
         await _create_transaction(
-            client, headers, account_id, category_id,
-            amount=-(i + 1) * 1000, dt=f"2026-03-{i + 1:02d}",
+            client,
+            headers,
+            account_id,
+            category_id,
+            amount=-(i + 1) * 1000,
+            dt=f"2026-03-{i + 1:02d}",
         )
 
     # Default sort is dt desc: [Mar 5, 4, 3, 2, 1]. Offset 3 skips first 3, leaving Mar 2 and 1
