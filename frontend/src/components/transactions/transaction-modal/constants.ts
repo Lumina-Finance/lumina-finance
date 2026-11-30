@@ -35,6 +35,7 @@ export const TRANSACTION_MODAL_FIELD_IDS = {
   currency: 'txn-currency',
   date: 'txn-date',
   amount: 'txn-amount',
+  notes: 'txn-notes',
 } as const
 
 // The control that takes focus when a refused press lands on each validated field that stays in place.
@@ -48,6 +49,7 @@ export const TRANSACTION_MODAL_FIXED_CONTROL_IDS: Omit<
   currency: TRANSACTION_MODAL_FIELD_IDS.currency,
   date: TRANSACTION_MODAL_FIELD_IDS.date,
   amount: TRANSACTION_MODAL_FIELD_IDS.amount,
+  notes: TRANSACTION_MODAL_FIELD_IDS.notes,
 }
 
 // The id of the message a failed save shows at the foot of the form. A bank item's form scrolls it into view
@@ -62,6 +64,7 @@ export const TRANSACTION_MODAL_ERROR_IDS: Record<keyof TransactionFormFieldError
   currency: 'txn-currency-error',
   date: 'txn-date-error',
   amount: 'txn-amount-error',
+  notes: 'txn-notes-error',
 }
 
 export const KIND_OPTIONS: { value: TransactionModalKind; label: string }[] = [
@@ -86,11 +89,6 @@ export const DEFAULT_DIRECTION_BY_KIND: Record<TransactionModalKind, Transaction
   income: 'credit',
   transfer: 'debit',
 }
-
-// The most Notes takes for a bank item and for a transaction added from one, the server's limit for a
-// note. Their notes start as the bank's whole description, so main's 500 would refuse any typing in a
-// longer one without a word
-export const BANK_ITEM_NOTES_MAX_LENGTH = 10_000
 
 export const INITIAL_TRANSACTION_FORM: TransactionFormValues = {
   kind: 'expense',

@@ -1,4 +1,5 @@
 import type { AccountsOverview } from '@/api/accounts'
+import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from '@/api/transactions'
 import { doesTransferRecordCounterpartyAccount } from '@/utils/transfers'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { amountInputToMinorUnits } from '@/components/transactions/transaction-modal/utils/money'
@@ -58,6 +59,10 @@ export function validateTransactionForm(
     }
   }
   if (!form.currency) errors.currency = 'Select a currency'
+
+  // Counted as the server counts, on the text it is sent. A transaction already holding a longer note
+  // is refused here too until the note is shortened, since the form sends every field it shows
+  if ([...form.notes.trim()].length > TRANSACTION_NOTES_MAX_LENGTH) errors.notes = TRANSACTION_NOTES_TOO_LONG_MESSAGE
   if (!form.date) errors.date = 'Select a date'
   else if (today) {
     const windowError = getDateWindowError(form.date, today)

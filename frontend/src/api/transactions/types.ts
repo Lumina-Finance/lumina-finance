@@ -13,6 +13,17 @@ export type TransferCounterpartyScope = 'tracked' | 'outside'
  */
 export type TransactionDirection = 'debit' | 'credit'
 
+/**
+ * The most characters a transaction's notes hold when they are set by hand or by an import, matching
+ * the server's limit. A note saved before the limit stays whole until someone shortens it
+ */
+export const TRANSACTION_NOTES_MAX_LENGTH = 500
+
+/**
+ * The refusal shown on the Notes field past the limit
+ */
+export const TRANSACTION_NOTES_TOO_LONG_MESSAGE = `Notes must be ${TRANSACTION_NOTES_MAX_LENGTH} characters or less`
+
 export interface Transaction {
   id: string
   created_by_user_id: string

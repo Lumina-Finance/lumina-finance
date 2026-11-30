@@ -36,6 +36,7 @@ export interface TransactionFormFieldErrors {
   currency?: string
   date?: string
   counterparty_account_id?: string
+  notes?: string
 }
 
 export interface CreateTransactionModalProps {

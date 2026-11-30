@@ -47,7 +47,7 @@ import {
   REVIEW_ITEMS_NEED_MERCHANT_AND_CATEGORY,
 } from '@/components/transactions/bulk-edit/reviewSelection'
 import { describeBulkEdit, type BulkEditSummaryLabels } from '@/components/transactions/bulk-edit/summary'
-import type { BulkDirectionChange } from '@/api/transactions'
+import { TRANSACTION_NOTES_MAX_LENGTH, type BulkDirectionChange } from '@/api/transactions'
 import type { TransactionListAccount } from '@/components/transactions/types/transactionList'
 import { useDebouncedReferenceSearch } from '@/components/transactions/transaction-modal/hooks/useDebouncedReferenceSearch'
 import { buildCategoryOptions } from '@/components/transactions/transaction-modal/utils/categories'
@@ -78,10 +78,6 @@ const CHANGES_ERROR_ID = 'bulk-changes-error'
 
 const REFERENCE_SEARCH_DEBOUNCE_MS = 250
 const REFERENCE_PAGE_SIZE = 20
-
-// The cap the single-transaction form puts on the same field, so one edit cannot write a note the
-// other screen would refuse
-const MAX_NOTE_LENGTH = 500
 
 // Leaving it alone is an option of its own here, unlike on the single-transaction form, where every
 // transaction points one way or the other and none of them can abstain. Debit and Credit come from
@@ -739,7 +735,7 @@ export function BulkEditModal({
                 value={note}
                 disabled={clearsNote}
                 onChange={(event) => setNote(event.target.value)}
-                maxLength={MAX_NOTE_LENGTH}
+                maxLength={TRANSACTION_NOTES_MAX_LENGTH}
               />
             </div>
           </div>
