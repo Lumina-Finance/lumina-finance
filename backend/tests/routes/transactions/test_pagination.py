@@ -93,9 +93,9 @@ async def test_list_transactions_pages_follow_on_through_tied_rows(client):
         assert paged == whole, f"pages follow on from one another, {sort_order} {filters}"
 
 
-async def test_list_transactions_page_reads_the_tags_of_the_rows_near_it(client):
-    """A page of a long ledger works out tag names for its own rows rather than every transaction."""
-    headers, account_id, category_id = await _setup_user_with_deps(client)
+async def _seed_tagged_days(client, email="test@example.com") -> uuid.UUID:
+    """Sign up a user with 40 tagged transactions on the 40 days up to 1 March 2026, returning the user's id"""
+    headers, account_id, category_id = await _setup_user_with_deps(client, email=email, name_prefix=email.split("@")[0])
     user_id = await _user_id(client, headers)
     tag_id = uuid.UUID((await _create_tag(client, headers, name="tagged")).json()["id"])
     tag_links = []
@@ -116,6 +116,14 @@ async def test_list_transactions_page_reads_the_tags_of_the_rows_near_it(client)
         await session.flush()
         session.add_all(tag_links)
         await session.commit()
+    return user_id
+
+
+async def test_list_transactions_page_reads_the_tags_of_the_rows_near_it(client):
+    """A page of a long ledger works out tag names for its own rows rather than every transaction."""
+    user_id = await _seed_tagged_days(client)
+    # Another user's tagged ledger sits beside it
+    await _seed_tagged_days(client, email="other@example.com")
 
     identity_token = current_user_id_ctx.set(user_id)
     try:
