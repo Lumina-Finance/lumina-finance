@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { useActionClosedReason } from '@/api/action-status'
 import { useSyncBankAccount, type BankConnection, type BankLink, type BankProvidersResponse } from '@/api/bank-sync'
 import { useActionFeedback } from '@/hooks/useActionFeedback'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
@@ -19,6 +20,9 @@ import { callWhenPassed } from '@/utils/timing'
  * more requests are available stays current. A press the server refuses says why in a toast. An
  * account whose currency keeps it read-only holds the sync back with that reason, and so does a user
  * who may only read their data
+ *
+ * A limit on bank sync follows those with the server's own sentence, asked when the control shows,
+ * ahead of the link's own reasons
  */
 export function useSyncNow(
   link: BankLink,
@@ -36,7 +40,10 @@ export function useSyncNow(
   useEffect(() => callWhenPassed(budgetFreesAt, renderAgain), [budgetFreesAt])
   useRelativeTimeRefresh(() => describeSyncNowBlock(link, connection, providers) ?? '')
 
-  const { status, block } = describeSyncNow(feedback.status, link, connection, providers)
+  const closedReason = useActionClosedReason('sync_now')
+  const { status, block: linkBlock } = describeSyncNow(feedback.status, link, connection, providers)
+  // A sync under way keeps its own spinner, so a pause that comes in meanwhile waits for it to end
+  const block = status === 'idle' ? (closedReason ?? linkBlock) : linkBlock
   const syncNow = () => {
     void feedback
       .run(() => sync.mutateAsync(link.account_id))

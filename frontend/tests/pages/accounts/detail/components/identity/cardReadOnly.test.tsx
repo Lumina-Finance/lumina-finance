@@ -31,6 +31,8 @@ vi.mock('@/pages/accounts/detail/components/bank-link/useAccountBankLink', () =>
     ownPersonal: true,
   }),
 }))
+// The Sync now icon asks whether a limit has paused it. That read needs only the sign-in's token
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ accessToken: 'token' }) }))
 vi.mock('@/api/bank-sync', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/bank-sync')>()),
   useBankConnections: () => ({ data: [createConnection()] }),

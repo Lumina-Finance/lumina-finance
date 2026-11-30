@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { bankSyncKeys } from '@/api/cache/queryKeys'
+import { actionStatusKeys, bankSyncKeys } from '@/api/cache/queryKeys'
 import { invalidateTargets, type InvalidationTarget } from '@/api/cache/invalidation/types'
 
 // The review inbox with its backlogs
@@ -34,6 +34,9 @@ export function invalidateBankSyncStatus(queryClient: QueryClient) {
     { queryKey: bankSyncKeys.accountAll },
     connectionsTarget,
     { queryKey: bankSyncKeys.providers(), exact: true },
+
+    // A sync pressed or refused may have used the last of what a limit allowed
+    { queryKey: actionStatusKeys.all },
   ])
 }
 
