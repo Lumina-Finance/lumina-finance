@@ -86,6 +86,8 @@ export function ExportAllDataDialogue({
   function toggleRange() {
     if (exporting) return
     setChoosesRange((chosen) => !chosen)
+    // The fields mount empty each time the range is chosen, so a date begun before they went is gone with them
+    setPartlyTyped({ from: false, to: false })
     onRangeChange()
   }
 

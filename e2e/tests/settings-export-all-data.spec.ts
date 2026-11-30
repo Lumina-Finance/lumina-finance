@@ -119,6 +119,23 @@ test('holds the export while an end date is begun and not finished, and runs onc
   expect((await downloadStarted).suggestedFilename()).toBe('lumina-finance-export-2024-01-01-to-2024-12-31.zip')
 })
 
+test('forgets a date begun and not finished when the range is switched off and on again', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).uncheck()
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+
+  // The fields came back empty, so nothing is left begun and Export runs with no limit
+  const downloadStarted = page.waitForEvent('download')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+})
+
 test('keeps the dialogue open with the server\'s reason when the range is too large, and lets the range change', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
