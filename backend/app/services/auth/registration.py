@@ -3,7 +3,7 @@
 from fastapi import HTTPException, status
 
 from app.config.registration import REGISTRATION_ENABLED
-from app.signup_check_hook import is_signup_allowed
+from app.signup_check_hook import SignupKind, is_signup_allowed
 
 # Shown for closed registration and for a provider sign-in the sign-up check refuses, so the second
 # never says why it was refused
@@ -25,13 +25,17 @@ def reject_closed_registration() -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=REGISTRATION_CLOSED_DETAIL)
 
 
-async def reject_refused_provider_signup(email: str) -> None:
+async def reject_refused_provider_signup(email: str, provider_slug: str) -> None:
     """Refuse a first provider sign-in for an address the installed sign-up check refuses
 
     A provider sign-in has no email to withhold, so it answers as closed registration does
 
+    Args:
+        email: Address the provider reported
+        provider_slug: Slug of the sign-in provider, which the check is told
+
     Raises:
         HTTPException: The sign-up check refused the address
     """
-    if not await is_signup_allowed(email):
+    if not await is_signup_allowed(email, SignupKind.PROVIDER, provider_slug):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=REGISTRATION_CLOSED_DETAIL)
