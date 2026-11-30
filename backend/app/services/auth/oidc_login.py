@@ -77,6 +77,10 @@ _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 # The width of the organisation column on an identity row
 _ORGANISATION_ID_MAX_LENGTH = 255
 
+# Whether a linked identity was made under the issuer its provider has now, the only kind that can sign in.
+# The query using it must join the identity's provider
+_IS_UNDER_CURRENT_ISSUER = OidcIdentity.issuer == OidcProvider.issuer
+
 
 @dataclass(frozen=True)
 class OidcOnboardingClaims:
@@ -263,16 +267,16 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     if not secrets.compare_digest(expected_binding_hash, hash_token(browser_binding_token)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, issuer, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
 
-    identity = await _find_identity(db, provider.id, subject)
+    identity = await _find_identity(db, provider.id, issuer, subject)
     if identity is not None:
         return await _sign_in_identity(db, identity)
 
     # A roundtrip begun from an emailed sign-up link creates that link's account, and nothing else
     if request_row.signup_token is not None:
-        return await _create_account_from_link(db, decrypt(request_row.signup_token), provider, claims, organisation_id)
+        return await _create_account_from_link(db, decrypt(request_row.signup_token), provider, issuer, claims, organisation_id)
 
     email = _require_provider_email(claims)
     email_verified = _is_email_verified(claims)
@@ -380,7 +384,7 @@ async def request_oidc_signup(
 
 
 async def _create_account_from_link(
-    db: AsyncSession, signup_token: str, provider: OidcProvider, claims: dict, organisation_id: str | None
+    db: AsyncSession, signup_token: str, provider: OidcProvider, issuer: str, claims: dict, organisation_id: str | None
 ) -> User:
     """Create the account an emailed provider sign-up link was sent for, once its provider identity has signed in
 
@@ -388,6 +392,7 @@ async def _create_account_from_link(
         db: Active database session
         signup_token: Confirmation token stored on the roundtrip
         provider: Provider the roundtrip went to
+        issuer: Issuer the returning identity's token was verified against
         claims: Verified claims of the returning identity
         organisation_id: Organisation the verified token placed the identity in
 
@@ -457,6 +462,7 @@ async def _create_account_from_link(
             OidcIdentity(
                 user_id=user.id,
                 provider_id=provider.id,
+                issuer=issuer,
                 subject=link.subject,
                 email=email,
                 organisation_id=organisation_id,
@@ -494,7 +500,7 @@ async def begin_oidc_link(db: AsyncSession, user: User, provider: OidcProvider) 
 
 async def _exchange_and_verify_roundtrip(
     db: AsyncSession, request_row: OidcAuthorizationRequest, code: str, max_age: int | None = None
-) -> tuple[OidcProvider, dict, str | None]:
+) -> tuple[OidcProvider, str, dict, str | None]:
     """Exchange the code for a token and return the roundtrip's provider with the verified claims
 
     A provider that keeps the email out of the ID token supplies it at the userinfo endpoint, so
@@ -507,8 +513,9 @@ async def _exchange_and_verify_roundtrip(
         max_age: Freshness window enforced on the token, set only for a reauth roundtrip
 
     Returns:
-        The enabled provider, the verified ID token claims with the email backfilled from userinfo when
-        the token omitted it, and the organisation the token itself placed the user in
+        The enabled provider, the issuer the token was verified against, the verified ID token claims with the
+        email backfilled from userinfo when the token omitted it, and the organisation the token itself placed
+        the user in
 
     Raises:
         HTTPException: The provider is gone, disabled or no longer registered in this process, or the
@@ -537,7 +544,7 @@ async def _exchange_and_verify_roundtrip(
     if not claims.get("email") and access_token:
         userinfo_claims = await fetch_userinfo(metadata, access_token, claims["sub"])
         claims = {**userinfo_claims, **claims}
-    return provider, claims, organisation_id
+    return provider, definition.issuer, claims, organisation_id
 
 
 def organisation_id_from(claims: dict, definition: SignInProvider) -> str | None:
@@ -561,7 +568,7 @@ def organisation_id_from(claims: dict, definition: SignInProvider) -> str | None
 
 
 async def is_oidc_provider_linked(db: AsyncSession, user: User, provider_id: uuid.UUID) -> bool:
-    """Return whether the user has a linked identity at the given provider
+    """Return whether the user has a linked identity at the given provider under its current issuer
 
     Args:
         db: Active database session
@@ -571,7 +578,11 @@ async def is_oidc_provider_linked(db: AsyncSession, user: User, provider_id: uui
     Returns:
         Whether the account can re-authenticate through this provider
     """
-    linked_query = select(OidcIdentity.id).where(OidcIdentity.user_id == user.id, OidcIdentity.provider_id == provider_id)
+    linked_query = (
+        select(OidcIdentity.id)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == user.id, OidcIdentity.provider_id == provider_id, _IS_UNDER_CURRENT_ISSUER)
+    )
     return (await db.execute(linked_query)).first() is not None
 
 
@@ -618,11 +629,11 @@ async def complete_oidc_reauth(db: AsyncSession, user: User, code: str, state: s
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims, _ = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
+    provider, issuer, claims, _ = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
 
     # The step-up only holds if the account re-authenticated as an identity it already owns, so a
     # different subject at the same provider cannot stand in for the account
-    identity = await _find_identity(db, provider.id, claims["sub"])
+    identity = await _find_identity(db, provider.id, issuer, claims["sub"])
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
@@ -651,7 +662,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, issuer, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
 
     email = _require_provider_email(claims)
@@ -667,7 +678,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
             detail="The identity provider's email address must match your account's email address",
         )
 
-    existing_identity = await _find_identity(db, provider.id, subject)
+    existing_identity = await _find_identity(db, provider.id, issuer, subject)
     if existing_identity is not None:
         detail = (
             "Provider already linked to this account" if existing_identity.user_id == user.id else "Sign-in already linked to another account"
@@ -683,6 +694,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
     identity = OidcIdentity(
         user_id=user.id,
         provider_id=provider.id,
+        issuer=issuer,
         subject=subject,
         email=email,
         organisation_id=organisation_id,
@@ -704,7 +716,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
 
 
 async def list_oidc_identities(db: AsyncSession, user: User) -> list[tuple[OidcIdentity, OidcProvider]]:
-    """Return the account's linked identities with their providers, oldest link first
+    """Return the account's linked identities under their providers' current issuers, with the providers, oldest link first
 
     Args:
         db: Active database session
@@ -716,7 +728,7 @@ async def list_oidc_identities(db: AsyncSession, user: User) -> list[tuple[OidcI
     identities_query = (
         select(OidcIdentity, OidcProvider)
         .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id)
+        .where(OidcIdentity.user_id == user.id, _IS_UNDER_CURRENT_ISSUER)
         .order_by(OidcIdentity.created_at)
     )
 
@@ -745,12 +757,18 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
-    other_identities_query = select(sa_func.count()).where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
-    other_identity_count = (await db.execute(other_identities_query)).scalar_one()
+    other_identities_query = (
+        select(sa_func.count(), sa_func.count().filter(_IS_UNDER_CURRENT_ISSUER))
+        .select_from(OidcIdentity)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
+    )
+    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
 
-    # The account must keep at least one way to sign in, otherwise this unlink is a lockout
+    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link under an
+    # issuer its provider no longer has can't sign in, so it doesn't count
     has_password = await get_password_credential(db, user.id) is not None
-    if not has_password and not await is_passkey_registered(db, user.id) and other_identity_count == 0:
+    if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Set a password before removing the only way to sign in",
@@ -758,7 +776,8 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
 
     await db.delete(identity)
 
-    # The auth identity records OIDC as a sign-in method, so it goes when the last link does
+    # The auth identity records OIDC as a sign-in method, so it goes when the last link does. A link under an
+    # old issuer still counts here, since changing the issuer back makes it sign in again
     if other_identity_count == 0:
         auth_identity_query = select(AuthIdentity).where(AuthIdentity.user_id == user.id, AuthIdentity.auth_provider == AuthProvider.OIDC)
         auth_identity = (await db.execute(auth_identity_query)).scalar_one_or_none()
@@ -805,20 +824,26 @@ async def _consume_authorization_request(db: AsyncSession, state: str, purpose: 
     return request_row
 
 
-async def _find_identity(db: AsyncSession, provider_id: uuid.UUID, subject: str) -> OidcIdentity | None:
-    """Return the identity a provider subject is linked to, when one exists
+async def _find_identity(db: AsyncSession, provider_id: uuid.UUID, issuer: str, subject: str) -> OidcIdentity | None:
+    """Return the identity a provider subject is linked to under the issuer, when one exists
+
+    The issuer is the one the token was verified against, never the stored provider row's, so the match
+    always agrees with the verification
 
     Args:
         db: Active database session
         provider_id: Provider the subject belongs to
+        issuer: Issuer the ID token was verified against
         subject: Subject claim from the verified ID token
 
     Returns:
-        The matching identity row when the subject has signed in before
+        The matching identity row when the subject has signed in before under this issuer
     """
-    identity_query = select(OidcIdentity).where(OidcIdentity.provider_id == provider_id, OidcIdentity.subject == subject)
+    identity_query = select(OidcIdentity).where(
+        OidcIdentity.provider_id == provider_id, OidcIdentity.issuer == issuer, OidcIdentity.subject == subject
+    )
 
-    # Look up the returning sign-in by the provider's permanent subject identifier
+    # Look up the returning sign-in by issuer and subject, since a provider keeps a subject unique only within its issuer
     result = await db.execute(identity_query)
     return result.scalar_one_or_none()
 

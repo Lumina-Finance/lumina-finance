@@ -99,14 +99,16 @@ async def test_sync_reenables_redeclared_provider():
     assert provider.enabled is True
 
 
-async def _link_identity(provider_id) -> None:
-    """Give a provider row a user linked through it"""
+async def _link_identity(provider: OidcProvider) -> None:
+    """Give a provider row a user linked through it under its issuer"""
     await _seed_currency()
     async with TestSession() as session:
         user = User(email="linked@example.com", first_name="Linked", tz="America/Toronto", base_currency="CAD")
         session.add(user)
         await session.flush()
-        session.add(OidcIdentity(user_id=user.id, provider_id=provider_id, subject="subject-1", email="linked@example.com"))
+        session.add(
+            OidcIdentity(user_id=user.id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="linked@example.com")
+        )
         await session.commit()
 
 
@@ -114,7 +116,7 @@ async def test_sync_gives_a_provider_the_row_nothing_registered_names_that_has_i
     """A provider under a new slug takes over the stored row of its issuer, so identities linked through it stay"""
     await _sync(_config("old-slug"))
     old = await _get_provider("old-slug")
-    await _link_identity(old.id)
+    await _link_identity(old)
 
     await _sync(_config("new-slug", display_name="Renamed"))
 
