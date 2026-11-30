@@ -6,7 +6,7 @@ import { useBankDateRange } from '@/components/bank-link-flow/dateRange'
 import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import { BankDateRangeFields } from '@/components/bank-link-flow/DateRangeFields'
 import { Unfold } from '@/components/display/Unfold'
-import { Checkbox } from '@/components/forms/Checkbox'
+import { CheckboxOption } from '@/components/forms/CheckboxOption'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
 import type { ModalLevel } from '@/components/modal/Shell'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
@@ -86,7 +86,7 @@ export function ExportAllDataDialogue({
   function toggleRange() {
     if (exporting) return
     setChoosesRange((chosen) => !chosen)
-    // The fields mount empty each time the range is chosen, so a date begun before they went is gone with them
+    // A date begun and not finished is lost when the fields go, though a whole date is kept for when they return
     setPartlyTyped({ from: false, to: false })
     onRangeChange()
   }
@@ -122,18 +122,13 @@ export function ExportAllDataDialogue({
           Everything you own downloads as one ZIP of CSV files. A date range keeps only the transactions, budget periods
           and bank items in it, and a date left empty has no limit.
         </p>
-        <div className="flex items-start gap-3">
-          <Checkbox checked={choosesRange} disabled={exporting} label={RANGE_CHOICE_LABEL} onChange={toggleRange} />
-          {/* The checkbox is the keyboard and assistive target, so its text only has to take a click */}
-          <div className="min-w-0 cursor-pointer" onClick={toggleRange}>
-            <p className="text-sm font-medium leading-5" style={{ color: 'var(--app-text)' }}>
-              {RANGE_CHOICE_LABEL}
-            </p>
-            <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
-              Off exports all time
-            </p>
-          </div>
-        </div>
+        <CheckboxOption
+          checked={choosesRange}
+          disabled={exporting}
+          label={RANGE_CHOICE_LABEL}
+          description="Off exports all time"
+          onToggle={toggleRange}
+        />
         <AnimatePresence initial={false}>
           {choosesRange && (
             <Unfold key="range-fields" clipsOnlyWhileChanging>

@@ -19,7 +19,7 @@ import { useBankDateRange } from '@/components/bank-link-flow/dateRange'
 import { BankDateRangeFields } from '@/components/bank-link-flow/DateRangeFields'
 import { Unfold } from '@/components/display/Unfold'
 import LoadFailure from '@/components/errors/LoadFailure'
-import { Checkbox } from '@/components/forms/Checkbox'
+import { CheckboxOption } from '@/components/forms/CheckboxOption'
 import { InfoCallout } from '@/components/InfoCallout'
 import LoadingRegion from '@/components/loading/Region'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
@@ -62,18 +62,13 @@ export function RestoreDismissedOption({
 }) {
   return (
     <div>
-      <div className="flex items-start gap-3">
-        <Checkbox checked={checked} disabled={disabled} label={RESTORE_LABEL} onChange={onToggle} />
-        {/* The checkbox is the keyboard and assistive target, so its text only has to take a click */}
-        <div className="min-w-0 cursor-pointer" onClick={onToggle}>
-          <p className="text-sm font-medium leading-5" style={{ color: 'var(--app-text)' }}>
-            {RESTORE_LABEL}
-          </p>
-          <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
-            Dismissed items in these dates wait for review again
-          </p>
-        </div>
-      </div>
+      <CheckboxOption
+        checked={checked}
+        disabled={disabled}
+        label={RESTORE_LABEL}
+        description="Dismissed items in these dates wait for review again"
+        onToggle={onToggle}
+      />
       <div role="status">
         <AnimatePresence initial={false}>
           {checked && (
