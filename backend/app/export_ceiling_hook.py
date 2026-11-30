@@ -14,7 +14,7 @@ def set_export_ceilings(*, full_export_rows: int | None = None, csv_export_rows:
 
     Args:
         full_export_rows: The most dated rows one full data export may carry, counting the transactions,
-            budget periods and bank items its date range keeps. None for no ceiling
+            budget periods and dated bank items its date range keeps. None for no ceiling
         csv_export_rows: The most rows one transactions CSV export may carry. None for no ceiling
 
     Raises:
