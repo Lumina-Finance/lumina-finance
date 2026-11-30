@@ -149,6 +149,7 @@ describe('Actual Budget import preview', () => {
     const long = { ...entry, notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 5) }
     const rows = buildActualPreviewRows({ ...journal, entries: [long] }, createOptions(journal, 'CAD'), 5)
 
+    expect(rows.length).toBeGreaterThan(0)
     expect(rows.map((row) => row.transaction.notes)).toEqual(rows.map(() => 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH)))
   })
 })

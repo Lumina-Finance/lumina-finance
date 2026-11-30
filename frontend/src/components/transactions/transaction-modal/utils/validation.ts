@@ -67,8 +67,11 @@ export function validateTransactionForm(
   if (!form.currency) errors.currency = 'Select a currency'
 
   // Counted as the server counts, on the text the form sends. An edit sends the notes only when they
-  // changed once trimmed, so a transaction already holding a longer note saves with it untouched
-  const areNotesUnchanged = savedNotes !== undefined && (form.notes.trim() || null) === (savedNotes || null)
+  // differ from the saved ones as typed and once trimmed, so a transaction already holding a longer
+  // note saves with it untouched, even one with spaces or a line break at an end
+  const areNotesUnchanged =
+    savedNotes !== undefined &&
+    (form.notes === (savedNotes ?? '') || (form.notes.trim() || null) === (savedNotes || null))
   if (!areNotesUnchanged && [...form.notes.trim()].length > TRANSACTION_NOTES_MAX_LENGTH) {
     errors.notes = TRANSACTION_NOTES_TOO_LONG_MESSAGE
   }

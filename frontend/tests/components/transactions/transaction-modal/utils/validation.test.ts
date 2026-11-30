@@ -149,6 +149,12 @@ describe('transaction form validation', () => {
     )
     // A space typed at the end sends no notes either, since the save trims them before comparing
     expect(validateTransactionForm({ ...form, notes: `${saved} ` }, { savedNotes: saved }).notes).toBeUndefined()
+
+    // A saved note with a line break at its end is the text the form opens with, so it is not a change either
+    const savedWithBreak = `${saved}\n`
+    expect(
+      validateTransactionForm({ ...form, notes: savedWithBreak }, { savedNotes: savedWithBreak }).notes,
+    ).toBeUndefined()
   })
 
   it('requires a counterparty-account answer on every transfer that is not Balance Adjustment', () => {
