@@ -72,6 +72,26 @@ test('exports only the range the user chose, and names the file for it', async (
   await expect(dialogue).toBeHidden()
 })
 
+test('exports from a start with no end when the end is left empty', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await typeDate(page, 'From', '2024-01-01')
+
+  const requested = page.waitForRequest((sent) => sent.url().includes('/me/export'))
+  const downloadStarted = page.waitForEvent('download')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  const url = new URL((await requested).url())
+  const download = await downloadStarted
+
+  expect(url.searchParams.get('from_date')).toBe('2024-01-01')
+  expect(url.searchParams.has('to_date')).toBe(false)
+  expect(download.suggestedFilename()).toBe('lumina-finance-export-from-2024-01-01.zip')
+})
+
 test('keeps the dialogue open with the server\'s reason when the range is too large, and lets the range change', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)

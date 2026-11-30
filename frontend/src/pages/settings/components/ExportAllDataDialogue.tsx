@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import { Download } from 'lucide-react'
 import type { DataExportRange } from '@/api/user'
 import { useBankDateRange } from '@/components/bank-link-flow/dateRange'
+import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import { BankDateRangeFields } from '@/components/bank-link-flow/DateRangeFields'
 import { Unfold } from '@/components/display/Unfold'
 import { Checkbox } from '@/components/forms/Checkbox'
@@ -54,8 +55,9 @@ export function ExportAllDataDialogue({
   const dateRange = useBankDateRange(undefined)
   const refusal = useRefusedSubmit(
     {
-      rangeFrom: choosesRange ? dateRange.fromProblem : undefined,
-      rangeTo: choosesRange ? dateRange.toProblem : undefined,
+      // Either end may stay empty to run without that limit, so only a start after the end is a problem
+      rangeFrom: choosesRange && dateRange.from && dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined,
+      rangeTo: undefined,
     },
     EXPORT_RANGE_FIELDS,
     EXPORT_RANGE_FIELD_IDS,
@@ -88,6 +90,7 @@ export function ExportAllDataDialogue({
           submitDisabled={exporting}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName="w-full sm:w-auto"
+          holdsButtonWidth
           error={error}
           level={level}
           onCancel={onClose}
@@ -98,7 +101,7 @@ export function ExportAllDataDialogue({
       <div className="space-y-4 pb-2">
         <p id={descriptionId} className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
           Everything you own downloads as one ZIP of CSV files. A date range keeps only the transactions, budget periods
-          and bank items in it.
+          and bank items in it. Leave a date empty to run without that limit.
         </p>
         <div className="flex items-start gap-3">
           <Checkbox checked={choosesRange} disabled={exporting} label={RANGE_CHOICE_LABEL} onChange={toggleRange} />
