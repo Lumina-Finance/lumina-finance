@@ -124,29 +124,33 @@ def resolve_journal_row(row: JournalTransactionRow, context: JournalResolutionCo
         if source_account is None:
             raise JournalRowRefusedError("Withdrawal source is not an imported account")
         category = _resolve_row_category(row, source_account, context)
-        return [JournalLeg(
-            account=source_account,
-            dt=row.dt,
-            amount=-_get_amount_in_account_currency(row, source_account, context),
-            category=category,
-            merchant_name=row.destination_name,
-            notes=notes,
-            tag_names=row.tag_names,
-        )]
+        return [
+            JournalLeg(
+                account=source_account,
+                dt=row.dt,
+                amount=-_get_amount_in_account_currency(row, source_account, context),
+                category=category,
+                merchant_name=row.destination_name,
+                notes=notes,
+                tag_names=row.tag_names,
+            )
+        ]
 
     if row.type == JOURNAL_TYPE_DEPOSIT:
         if destination_account is None:
             raise JournalRowRefusedError("Deposit destination is not an imported account")
         category = _resolve_row_category(row, destination_account, context)
-        return [JournalLeg(
-            account=destination_account,
-            dt=row.dt,
-            amount=_get_amount_in_account_currency(row, destination_account, context),
-            category=category,
-            merchant_name=row.source_name,
-            notes=notes,
-            tag_names=row.tag_names,
-        )]
+        return [
+            JournalLeg(
+                account=destination_account,
+                dt=row.dt,
+                amount=_get_amount_in_account_currency(row, destination_account, context),
+                category=category,
+                merchant_name=row.source_name,
+                notes=notes,
+                tag_names=row.tag_names,
+            )
+        ]
 
     # The type is one of the five the row schema takes, so only a transfer is left
     raise JournalRowRefusedError("Transfer endpoint is not an imported account")
@@ -251,8 +255,7 @@ def _resolve_transfer_leg_category(
     category = _resolve_row_category(row, account, context)
     if row.category_leg == "both" and category.kind != CategoryKind.TRANSFER:
         raise JournalRowRefusedError(
-            f"Both legs of a transfer can only share a transfer category, and category source {row.category} "
-            f"maps to {category.name}",
+            f"Both legs of a transfer can only share a transfer category, and category source {row.category} maps to {category.name}",
         )
     if category.kind == CategoryKind.TRANSFER and not does_category_record_counterparty_account(category):
         raise JournalRowRefusedError(
@@ -293,15 +296,17 @@ def _resolve_balance_row(
         raise JournalRowRefusedError("Opening balance or reconciliation row is not attached to an imported account")
 
     amount = _get_amount_in_account_currency(row, account, context)
-    return [JournalLeg(
-        account=account,
-        dt=row.dt,
-        amount=amount if destination_account is not None else -amount,
-        category=context.balance_adjustment_category,
-        merchant_name=None,
-        notes=notes,
-        tag_names=row.tag_names,
-    )]
+    return [
+        JournalLeg(
+            account=account,
+            dt=row.dt,
+            amount=amount if destination_account is not None else -amount,
+            category=context.balance_adjustment_category,
+            merchant_name=None,
+            notes=notes,
+            tag_names=row.tag_names,
+        )
+    ]
 
 
 def _get_tracked_account(account_source: str | None, context: JournalResolutionContext) -> Account | None:
