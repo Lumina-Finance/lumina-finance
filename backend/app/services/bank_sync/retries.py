@@ -40,7 +40,7 @@ RETRY_SERIES_REST = timedelta(hours=12)
 # The failures retrying can't fix. None starts a retry series
 _NOT_RETRIED = frozenset({ProviderErrorKind.CREDENTIAL_REJECTED, ProviderErrorKind.BANK_LOGIN_NEEDED, ProviderErrorKind.PAYMENT_REQUIRED})
 
-# The failures among them that wait for the link's next daily sync, since the user may have fixed
+# The failures among them that wait for the link's next scheduled sync, since the user may have fixed
 # the cause by then. A rejected credential waits for nothing
 _WAITS_FOR_DAILY_SYNC = frozenset({ProviderErrorKind.BANK_LOGIN_NEEDED, ProviderErrorKind.PAYMENT_REQUIRED})
 
@@ -56,8 +56,9 @@ def record_successful_attempt(link: BankAccountLink, *, at: datetime, next_sync:
     Args:
         link: The link, locked by the caller
         at: When the attempt's request was sent
-        next_sync: The link's next daily sync once the attempt brought it up to date through today,
-            or None while it has days still to catch up, so it stays due
+        next_sync: The link's next scheduled sync once the attempt brought it up to date through today,
+            a day on unless the owner's sync interval says otherwise, or None while it has days still
+            to catch up, so it stays due
     """
     link.last_attempt_at = at
     link.last_failure_reason = None
@@ -66,7 +67,7 @@ def record_successful_attempt(link: BankAccountLink, *, at: datetime, next_sync:
 
 
 def record_held_back_attempt(link: BankAccountLink, reason: str, *, at: datetime, next_sync: datetime) -> None:
-    """Record an attempt the allowance check stopped before it stored anything, which waits for the link's next daily sync
+    """Record an attempt the allowance check stopped before it stored anything, which waits for the link's next scheduled sync
 
     The checkpoint stays where it was, so the days the attempt covered are read again, and no retry
     series starts, since retrying within the day meets the same answer
@@ -75,7 +76,8 @@ def record_held_back_attempt(link: BankAccountLink, reason: str, *, at: datetime
         link: The link, locked by the caller
         reason: The check's sentence, which the account's sync status shows
         at: When the attempt's request was sent
-        next_sync: When the link's next daily sync falls
+        next_sync: When the link's next scheduled sync falls, a day on unless the owner's sync interval
+            says otherwise, and at once under a pause
     """
     link.last_attempt_at = at
     link.last_failure_reason = reason
@@ -95,7 +97,8 @@ def record_failed_attempt(link: BankAccountLink, error: ProviderError, *, at: da
         link: The link, locked by the caller
         error: Why the attempt failed. The account's sync status shows its reason
         at: When the attempt's request was sent, or the job stopped when it sent none
-        next_sync: When the link's next daily sync falls
+        next_sync: When the link's next scheduled sync falls, a day on unless the owner's sync interval
+            says otherwise
     """
     link.last_attempt_at = at
     link.last_failure_reason = error.reason

@@ -80,7 +80,7 @@ from app.database import async_session
 from app.encryption import decrypt
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection, BankExternalAccount, BankLinkState, ProviderRequestPurpose
-from app.models.bank_sync_job import BankSyncJob, ProviderErrorKind
+from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, ProviderErrorKind
 from app.models.user import User
 from app.services.allowance.currency import find_foreign_currencies_reason, is_other_currency
 from app.services.allowance.require import find_feature_refusal
@@ -132,10 +132,11 @@ from app.services.bank_sync.retries import (
     record_successful_attempt,
 )
 from app.services.bank_sync.review_pause import apply_review_pauses
-from app.services.bank_sync.schedule import next_daily_sync, schedule_next_sync
+from app.services.bank_sync.schedule import next_scheduled_sync, schedule_next_sync
 from app.services.bank_sync.windows import LinkNeed, SyncWindow, find_due_links, first_missing_day, is_caught_up, plan_window
 from app.services.cache_state.updates import mark_user_status_changed
 from app.services.fx.currency_exponent_helpers import get_all_currency_exponents
+from app.sync_interval_hook import SyncPause, find_sync_interval, find_sync_interval_or_daily
 from app.utils.dates import get_shifted_month_start_date, resolve_timezone
 
 logger = logging.getLogger(__name__)
@@ -163,16 +164,45 @@ class _CredentialReplaced(Exception):
     """The connection's credential was replaced while a request sent with the old one was out, so its answer is dropped"""
 
 
+async def _is_held_by_a_pause(job: ClaimedJob) -> bool:
+    """Return whether a pause of the owner's syncing stops this job
+
+    A scheduled job is held. So is a retry, which the app queues on its own after a failed attempt,
+    unless it carries on work the user began: the listing a link flow asked for, or a first import
+    that is still running. Sync now, a first import and a date range import are never held
+
+    Args:
+        job: The job as claimed
+    """
+    if job.kind == BankSyncJobKind.SCHEDULED:
+        return True
+    if job.kind != BankSyncJobKind.RETRY or job.discover:
+        return False
+    async with async_session() as db:
+        importing = await db.scalar(
+            select(BankAccountLink.id)
+            .where(
+                BankAccountLink.connection_id == job.connection_id,
+                BankAccountLink.state == BankLinkState.ACTIVE,
+                BankAccountLink.importing.is_(True),
+            )
+            .limit(1)
+        )
+    return importing is None
+
+
 async def run_sync_job(job: ClaimedJob) -> None:
     """Run a claimed job as its owner, and record it as finished or failed, queueing what comes next
 
     The worker has already set the owner's identity, so every session opened here works under
     row-level security as that user. A rejected credential can't work until the user reconnects, so
     nothing is sent with it, and nothing is sent for an owner the allowance check refuses bank sync,
-    whose job ends as finished. A job that met an answer to a credential since replaced ends there,
-    neither failed nor queued again, so whatever replaces a connection's credential has to queue the
-    connection's next sync itself. The action-needed emails a save recorded are sent right after it
-    commits, within the job's time limit. One a cancelled job hadn't sent is logged as unsent
+    whose job ends as finished. A scheduled job of an owner whose syncing is paused ends the same way,
+    and so does a retry the app queued after a failed attempt, while work the user began runs. A job
+    that met an answer to a credential since replaced ends there, neither failed nor queued again, so
+    whatever replaces a connection's credential has to queue the connection's next sync itself. The
+    action-needed emails a save recorded are sent right after it commits, within the job's time
+    limit. One a cancelled job hadn't sent is logged as unsent
 
     Args:
         job: The job as claimed
@@ -198,9 +228,19 @@ async def run_sync_job(job: ClaimedJob) -> None:
     outbox: list[ActionEmail] = []
     try:
         adapter = enabled_adapters().get(connection.provider)
-        if await find_feature_refusal(job.owner_id, AllowanceKind.BANK_SYNC) is not None:
+        # A scheduled job fails when the check does, as a scan does. Any other kind never depends on the
+        # answer to run, so a check that is down reads as the daily schedule for it
+        ask = find_sync_interval if job.kind == BankSyncJobKind.SCHEDULED else find_sync_interval_or_daily
+        # The allowance is asked first, as a scan asks it, so a refused owner's job never depends on the interval check
+        refused = await find_feature_refusal(job.owner_id, AllowanceKind.BANK_SYNC) is not None
+        interval = None if refused else await ask(job.owner_id)
+        if refused:
             # Asked of every job, so a retry, a continuation and a job queued before the refusal stop
             # too. It ends without an error, so no link records a failed attempt and nobody is emailed
+            await _end_job(job, started_at=now, outbox=outbox)
+        elif isinstance(interval, SyncPause) and await _is_held_by_a_pause(job):
+            # A scheduled job or an automatic retry queued before the pause ends the same way. Work the
+            # user began runs, since a pause never blocks a sync by hand
             await _end_job(job, started_at=now, outbox=outbox)
         elif adapter_for(connection.provider) is None:
             await _end_job(job, ProviderError(ProviderErrorKind.UNKNOWN, PROVIDER_GONE_DETAIL), started_at=now, outbox=outbox)
@@ -220,6 +260,7 @@ async def run_sync_job(job: ClaimedJob) -> None:
                 timezone=timezone,
                 base_currency=base_currency,
                 currency_exponents=currency_exponents,
+                interval=interval,
                 now=now,
             )
             try:
@@ -279,9 +320,13 @@ class _JobRun:
         timezone: ZoneInfo,
         base_currency: str,
         currency_exponents: Mapping[str, int],
+        interval: timedelta | SyncPause | None,
         now: datetime,
     ) -> None:
-        """Hold the job, its connection as read, its provider, its emails' outbox, the links it plans last or syncs now, and when it started"""
+        """Hold the job, its connection as read, its provider, its emails' outbox, the links it plans last or syncs now, and when it started
+
+        The owner's sync interval answer sets when the links it brings up to date next sync
+        """
         self.job = job
         self.connection = connection
         self.adapter = adapter
@@ -308,7 +353,7 @@ class _JobRun:
         self.today: date = now.astimezone(timezone).date()
 
         # When the links this job brings up to date through today next sync
-        self.next_sync = next_daily_sync(now)
+        self.next_sync = next_scheduled_sync(now, interval)
 
         # The first day the provider's history reaches today. A date range import fetches nothing before it
         self.provider_limit = get_shifted_month_start_date(self.today, -adapter.history_limit_months)
@@ -732,13 +777,14 @@ class _JobRun:
         successful sync is stamped when the checkpoint moves, or when the part brought the link back
         whole through today, with the job's start, the moment today was read, so the day it falls on
         is never before the checkpoint. The attempt succeeded when it is stamped, and failed for each
-        link given a failure. A link the part brought through today next syncs a day on, while one
-        with days still to catch up stays due for the job's next window
+        link given a failure. A link the part brought through today next syncs when the owner's sync
+        interval says, a day on when none is set, while one with days still to catch up stays due
+        for the job's next window
 
         When the installed allowance check refuses the new items the part brought, the part stores
         nothing for the connection's links and moves no checkpoint. Each records the check's sentence
-        as its failed attempt and next syncs a day on, so the same days are read again once the owner
-        has room
+        as its failed attempt and next syncs when the owner's sync interval says, a day on when none is
+        set and at once under a pause, so the same days are read again once the owner has room
 
         A part ending today also replaces the pending items of those links' accounts with what it
         found pending, whatever their checkpoints, since what is pending now doesn't depend on the
@@ -1120,7 +1166,7 @@ async def _end_job(
         attempted_at: When the failed attempt's request was sent, or now when not given
         retry_overdue: Whether the job left a link whose retry was due
         skipped: The links to read-only accounts the job left out, scheduled no sooner than the
-            next daily sync
+            next scheduled sync
         started_at: When the job's attempt started. It found the links due at that time
         outbox: Where the emails the step recorded wait to be sent
 
@@ -1129,10 +1175,13 @@ async def _end_job(
         _CredentialReplaced: The connection no longer holds the credential the request went out
             with, so nothing was written
     """
+    # Asked before the connection is locked, so a slow check never holds the lock. One that fails
+    # leaves the daily schedule, since recording how the job ended can't wait for the check
+    interval = await find_sync_interval_or_daily(job.owner_id)
     async with async_session() as db:
         connection, held = await _hold_for_finish(db, job, failed if error is not None else (), sent_with=sent_with)
         now = datetime.now(UTC)
-        next_sync = next_daily_sync(started_at)
+        next_sync = next_scheduled_sync(started_at, interval)
         for link in held:
             record_failed_attempt(link, error, at=attempted_at or now, next_sync=next_sync)
         emails = []
@@ -1152,7 +1201,7 @@ async def _end_job(
                 requested_link_ids=requested,
             )
         await queue_next_retry(db, connection, ended_by=error, overdue=retry_overdue, started_at=started_at, now=now)
-        await schedule_next_sync(db, connection, now=now, skipped=skipped)
+        await schedule_next_sync(db, connection, now=now, interval=interval, skipped=skipped)
         await finish_job(db, job, error)
         await mark_user_status_changed(db, job.owner_id)
         await db.commit()

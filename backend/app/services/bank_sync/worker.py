@@ -12,6 +12,7 @@ import contextlib
 import functools
 import logging
 import signal
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from app.services.bank_sync.providers.registry import run_startup_checks
 from app.services.bank_sync.schedule import queue_scheduled_sync
 from app.services.bank_sync.sync import fail_sync_job, run_sync_job
 from app.services.email import build_email_sender, get_email_sender, is_email_sender_installed, set_email_sender
+from app.sync_interval_hook import SyncPause, find_sync_interval
 
 logger = logging.getLogger(__name__)
 
@@ -102,18 +104,24 @@ async def enqueue_due_work() -> None:
     each sync is queued as its connection's owner, for once a request is free, merging into any job
     already queued for it, as the schedule module describes. A connection that fails to queue is
     logged and skipped, so the rest are still queued and the heartbeat still stamped. A connection
-    whose owner the allowance check refuses bank sync is skipped quietly
+    whose owner the allowance check refuses bank sync, or whose syncing the sync interval check
+    pauses, is skipped quietly. The interval check is asked once for each owner in a scan
     """
     now = datetime.now(UTC)
     async with async_session() as db:
         due = (await db.execute(text(f"SELECT connection_id, owner_id FROM {LIST_DUE_BANK_CONNECTIONS}(:now)"), {"now": now})).all()  # noqa: S608
 
+    is_paused: dict[uuid.UUID, bool] = {}
     for connection_id, owner_id in due:
         try:
             with acting_as(owner_id):
                 # Left unqueued, and asked again at the next scan. A check that raises falls to the
                 # handler below as any other failure of this connection does
                 if await find_feature_refusal(owner_id, AllowanceKind.BANK_SYNC) is not None:
+                    continue
+                if owner_id not in is_paused:
+                    is_paused[owner_id] = isinstance(await find_sync_interval(owner_id), SyncPause)
+                if is_paused[owner_id]:
                     continue
                 async with async_session() as db:
                     await queue_scheduled_sync(db, connection_id, now=now)

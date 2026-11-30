@@ -76,6 +76,11 @@ EXPECTED_SHAPES: dict[str, str] = {
     "set_allowance_check": "set_allowance_check(check: Callable[[AllowanceRequest], Awaitable[Refusal | None]]) -> None",
     "AllowanceRequest": "AllowanceRequest(user_id: UUID, kind: AllowanceKind, held: int | None, adding: int)",
     "Refusal": "Refusal(reason: str)",
+    "set_sync_interval_check": (
+        "set_sync_interval_check(check: Callable[[SyncIntervalRequest], Awaitable[timedelta | SyncPause | None]]) -> None"
+    ),
+    "SyncIntervalRequest": "SyncIntervalRequest(user_id: UUID)",
+    "SyncPause": "SyncPause()",
     "verify_ready_to_sync": "async verify_ready_to_sync() -> None",
     "enqueue_due_work": "async enqueue_due_work() -> None",
     "run_jobs": "async run_jobs(max_jobs: int, deadline: datetime | None = ...) -> int",

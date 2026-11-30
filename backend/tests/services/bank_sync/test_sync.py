@@ -83,7 +83,7 @@ from app.services.bank_sync.jobs import enqueue_bank_sync_job
 from app.services.bank_sync.provider_requests import read_request_budget, reserve_provider_request
 from app.services.bank_sync.providers.contract import FetchResult, ProviderError, ProviderRecord
 from app.services.bank_sync.review_pause import lift_review_pauses, lock_account_links
-from app.services.bank_sync.schedule import next_daily_sync, queue_scheduled_sync, schedule_next_sync
+from app.services.bank_sync.schedule import next_scheduled_sync, queue_scheduled_sync, schedule_next_sync
 from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
 from app.services.bank_sync.worker import enqueue_due_work, run_jobs
 from app.services.cache_state import get_visible_cache_status, mark_user_cache_changed
@@ -282,7 +282,7 @@ async def _next_sync(connection: BankConnection) -> datetime | None:
 async def _schedule_next_sync(connection: BankConnection, now: datetime) -> None:
     """Work out and commit the connection's next scheduled sync as its owner, as a job ending does"""
     async with _owner_session(connection.owner_id) as session:
-        await schedule_next_sync(session, await session.get(BankConnection, connection.id), now=now)
+        await schedule_next_sync(session, await session.get(BankConnection, connection.id), now=now, interval=None)
         await session.commit()
 
 
@@ -4822,11 +4822,11 @@ async def test_job_withdrawing_an_item_the_user_is_adding_waits_and_opens_a_remo
 
 
 @pytest.mark.parametrize(("draw", "after"), [("shortest", timedelta(hours=24)), ("longest", timedelta(hours=24, minutes=30))])
-def test_next_daily_sync_falls_24_hours_on_plus_a_random_0_to_30_minutes(monkeypatch, draw, after):
+def test_next_scheduled_sync_falls_24_hours_on_plus_a_random_0_to_30_minutes(monkeypatch, draw, after):
     """A sync at 9 am on 3 October next runs between 9 and 9:30 am on 4 October, both ends included"""
     monkeypatch.setattr(schedule, "randbelow", lambda limit: 0 if draw == "shortest" else limit - 1)
 
-    assert next_daily_sync(_YESTERDAYS_SYNC) == _YESTERDAYS_SYNC + after
+    assert next_scheduled_sync(_YESTERDAYS_SYNC, None) == _YESTERDAYS_SYNC + after
 
 
 @pytest.mark.parametrize(
