@@ -20,6 +20,12 @@ interface ApiErrorOptions {
   fieldErrors?: ApiFieldError[]
   isMaintenance?: boolean
   refusedFields?: string[]
+  exportTooLarge?: ExportTooLarge
+}
+
+/** What an export refused for its size says beside the sentence: the latest end date that would fit from the chosen start, as "YYYY-MM-DD", or null when none does */
+export type ExportTooLarge = {
+  latestEnd: string | null
 }
 
 export class ApiError extends Error {
@@ -43,6 +49,9 @@ export class ApiError extends Error {
   /** Whether the server answered that it is in maintenance, so the request was not carried out */
   isMaintenance: boolean
 
+  /** Set where the server refused an export for being over its size ceiling, so the page can write the advice in the user's own date format */
+  exportTooLarge?: ExportTooLarge
+
   constructor(message: string, status: number, options: ApiErrorOptions = {}) {
     super(message)
     // Without this the class inherits the plain Error name, so a copied bug report cannot tell a
@@ -53,6 +62,7 @@ export class ApiError extends Error {
     this.detail = options.detail
     this.fieldErrors = options.fieldErrors
     this.refusedFields = options.refusedFields
+    this.exportTooLarge = options.exportTooLarge
     this.isMaintenance = options.isMaintenance ?? false
   }
 }
@@ -176,6 +186,15 @@ function readDetail(body: unknown): unknown {
   return typeof body === 'object' && body !== null ? (body as { detail?: unknown }).detail : undefined
 }
 
+/** Reads the size refusal an export's 422 carries beside its sentence, or undefined for any other body */
+function readExportTooLarge(body: unknown): ExportTooLarge | undefined {
+  const marker =
+    typeof body === 'object' && body !== null ? (body as { export_too_large?: unknown }).export_too_large : undefined
+  if (typeof marker !== 'object' || marker === null) return undefined
+  const latestEnd = (marker as { latest_end?: unknown }).latest_end
+  return { latestEnd: typeof latestEnd === 'string' ? latestEnd : null }
+}
+
 /**
  * The sentence a response body's `detail` gives, or undefined when it gives none, as a blank one or a
  * validation refusal's list. The app sends one with every failure it explains, so a gateway status
@@ -204,7 +223,9 @@ export function buildApiError(
   }
 
   const sentence = readSentenceDetail(body)
-  if (sentence !== undefined) return new ApiError(sentence, status, { ...options, detail: sentence })
+  if (sentence !== undefined) {
+    return new ApiError(sentence, status, { ...options, detail: sentence, exportTooLarge: readExportTooLarge(body) })
+  }
 
   const fieldErrors = readFieldErrors(readDetail(body))
   if (fieldErrors) {
