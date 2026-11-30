@@ -459,6 +459,7 @@ async def test_export_over_the_ceiling_is_refused_naming_the_latest_end_that_fit
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == f"This export is too large, so please choose an end date of {latest_end} or earlier, or a shorter range"
+    assert resp.json()["export_too_large"] == {"latest_end": {"Jun 14, 2014": "2014-06-14", "Jun 14, 2018": "2018-06-14"}[latest_end]}
 
 
 async def test_export_with_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
@@ -472,6 +473,7 @@ async def test_export_with_a_first_day_over_the_ceiling_by_itself_names_no_end_d
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "This export is too large, so please choose a shorter range"
+    assert resp.json()["export_too_large"] == {"latest_end": None}
 
 
 async def test_export_of_exactly_the_ceiling_is_served(client):

@@ -131,6 +131,9 @@ async def test_a_range_over_the_ceiling_is_refused_naming_the_latest_end_that_fi
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "This export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range"
+    assert resp.json()["export_too_large"] == {"latest_end": "2014-06-14"}, (
+        "the date also comes as data, for a page to write in the user's own format"
+    )
 
 
 async def test_a_split_export_is_served_in_two_files_that_together_hold_everything(client):
@@ -196,6 +199,7 @@ async def test_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "This export is too large, so please choose a shorter range"
+    assert resp.json()["export_too_large"] == {"latest_end": None}
 
 
 @pytest.mark.parametrize("ceiling", [0, -5])
