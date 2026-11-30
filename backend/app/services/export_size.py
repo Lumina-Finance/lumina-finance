@@ -56,15 +56,6 @@ class ExportTooLarge(HTTPException):
         self.latest_fitting_end = latest_fitting_end
 
 
-def refuse_oversized_export(latest_fitting_end: date | None) -> ExportTooLarge:
-    """Return the 422 that tells the user an export is too large and how to shorten it
-
-    Args:
-        latest_fitting_end: The latest end date that fits from the chosen start, or None when none does
-    """
-    return ExportTooLarge(latest_fitting_end)
-
-
 async def handle_export_too_large(request: Request, exc: ExportTooLarge) -> JSONResponse:
     """Answer 422 with the sentence and the latest end date that fits, as `export_too_large.latest_end` in ISO form or null
 

@@ -17,7 +17,7 @@ from app.models.bank_transaction import BankTransaction
 from app.models.budget import BaseBudget, Budget
 from app.models.transaction import Transaction
 from app.services.data_export.scope import is_personal_budget, personal_account_ids
-from app.services.export_size import find_latest_fitting_end, refuse_oversized_export
+from app.services.export_size import ExportTooLarge, find_latest_fitting_end
 
 
 @dataclass(frozen=True)
@@ -87,4 +87,4 @@ async def refuse_range_over_ceiling(db: AsyncSession, user_id: uuid.UUID, date_r
         .order_by(days.c.day)
     )
     result = await db.execute(per_day)
-    raise refuse_oversized_export(find_latest_fitting_end(((row.day, row.rows) for row in result), ceiling))
+    raise ExportTooLarge(find_latest_fitting_end(((row.day, row.rows) for row in result), ceiling))

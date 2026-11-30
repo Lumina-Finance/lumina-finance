@@ -21,7 +21,7 @@ from app.services.csv_export import (
     neutralize_spreadsheet_formula,
     write_csv_rows,
 )
-from app.services.export_size import find_latest_fitting_end, refuse_oversized_export
+from app.services.export_size import ExportTooLarge, find_latest_fitting_end
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 from app.services.transactions.listing.queries import TagMatch, build_transaction_listing_query
@@ -127,7 +127,7 @@ async def _refuse_over_ceiling(db: AsyncSession, matching_query, from_start_quer
     Args:
         db: Active database session
         matching_query: The query of the rows the export would hold
-        from_start_query: The same query with no end date, which says where the rows run out of room
+        from_start_query: The same query with no end date, so the rows can be counted from the start to where they run out of room
         ceiling: The most rows one CSV export may carry
 
     Raises:
@@ -140,7 +140,7 @@ async def _refuse_over_ceiling(db: AsyncSession, matching_query, from_start_quer
     from_start = from_start_query.order_by(None).subquery()
     per_day = select(from_start.c.dt, func.count().label("rows")).group_by(from_start.c.dt).order_by(from_start.c.dt)
     result = await db.execute(per_day)
-    raise refuse_oversized_export(find_latest_fitting_end(((row.dt, row.rows) for row in result), ceiling))
+    raise ExportTooLarge(find_latest_fitting_end(((row.dt, row.rows) for row in result), ceiling))
 
 
 async def export_selected_transactions_csv(
