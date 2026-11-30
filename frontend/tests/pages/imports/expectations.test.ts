@@ -49,8 +49,12 @@ describe('the card saying what an import does with its data', () => {
     const expectations = getImportExpectations('ofx', null)
 
     expect(expectations).toBe(OFX_EXPECTATIONS)
-    expect(expectations.intro).toBe('Each transaction in your statements becomes one transaction in the account you match them to, so one file can fill several accounts and several files can fill one.')
-    expect(expectations.deviation).toBe("The balance your bank states isn't imported. A new account starts at zero, so it only counts the transactions you import.")
+    expect(expectations.intro).toBe(
+      'Each transaction in your statements becomes one transaction in the account you match them to, so one file can fill several accounts and several files can fill one.',
+    )
+    expect(expectations.deviation).toBe(
+      "The balance your bank states isn't imported. A new account starts at zero, so it only counts the transactions you import.",
+    )
     expect(expectations.changes.map((change) => change.source)).toEqual([
       'A payee',
       'A memo',
@@ -60,11 +64,15 @@ describe('the card saying what an import does with its data', () => {
       'A loan statement',
       'A new account',
     ])
-    expect(expectations.changes.find((change) => change.source.startsWith('A transaction an earlier'))?.lumina).toMatch(/^Skipped/)
+    expect(expectations.changes.find((change) => change.source.startsWith('A transaction an earlier'))?.lumina).toMatch(
+      /^Skipped/,
+    )
     expect(expectations.changes.find((change) => change.source === 'A transaction')?.lumina).toBe(
       'Filed under Miscellaneous when money goes out and Other Income when it comes in, since statements carry no categories',
     )
-    expect(expectations.changes.find((change) => change.source.startsWith('A statement in another'))?.lumina).toMatch(/^Refused/)
+    expect(expectations.changes.find((change) => change.source.startsWith('A statement in another'))?.lumina).toMatch(
+      /^Refused/,
+    )
     expect(expectations.leftBehind).toEqual([
       { group: 'Statements', items: ['Investment'] },
       {
@@ -74,8 +82,8 @@ describe('the card saying what an import does with its data', () => {
           'With an amount in another currency than their statement',
           'With more decimal places than their currency allows',
           'With a merchant name or memo over the limits this app takes',
-          'Already in an earlier file of the same import, by the bank\'s transaction ID',
-          'Already in the account from an earlier import, by the bank\'s transaction ID',
+          "Already in an earlier file of the same import, by the bank's transaction ID",
+          "Already in the account from an earlier import, by the bank's transaction ID",
           'Listed twice in the same file',
         ],
       },
