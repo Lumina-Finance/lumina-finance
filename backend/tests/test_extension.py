@@ -70,7 +70,7 @@ EXPECTED_SHAPES: dict[str, str] = {
     "RenderedEmail": "RenderedEmail(subject: str, text_body: str, html_body: str | None = ...)",
     "set_service_name": "set_service_name(name: str) -> None",
     "set_signup_check": "set_signup_check(check: Callable[[SignupAttempt], Awaitable[bool]]) -> None",
-    "SignupAttempt": "SignupAttempt(email: str)",
+    "SignupAttempt": "SignupAttempt(email: str, kind: SignupKind = ..., provider: str | None = ...)",
     "set_allowance_check": "set_allowance_check(check: Callable[[AllowanceRequest], Awaitable[Refusal | None]]) -> None",
     "AllowanceRequest": "AllowanceRequest(user_id: UUID, kind: AllowanceKind, held: int | None, adding: int)",
     "Refusal": "Refusal(reason: str)",
@@ -102,6 +102,7 @@ EXPECTED_SHAPES: dict[str, str] = {
 # What a supported enumeration promises: each member's name and value
 # Code built on the app matches on them, so a member is added here with its entry in the design page and never renamed
 EXPECTED_MEMBERS: dict[str, dict[str, str]] = {
+    "SignupKind": {"PASSWORD": "password", "PROVIDER": "provider", "EMAIL_CHANGE": "email_change"},
     "AllowanceKind": {
         "ACCOUNT": "account",
         "BUDGET": "budget",

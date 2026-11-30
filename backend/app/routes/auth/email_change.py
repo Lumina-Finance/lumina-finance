@@ -30,8 +30,9 @@ async def request_email_change_route(
 
     An account with a password steps up with it and any current second factor. A passwordless account
     instead presents the proof from a fresh provider reauth. The response is always 204 once the
-    step-up passes, so the endpoint never reveals whether another account uses the address, and the
-    email goes out after it. The address on the account changes only when the link is confirmed
+    step-up passes, so the endpoint never reveals whether another account uses the address or the
+    sign-up check refuses it, and the email goes out after it. The address on the account changes
+    only when the link is confirmed
 
     Args:
         data: The new address, and the step-up for an account that has a password

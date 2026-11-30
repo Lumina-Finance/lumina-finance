@@ -18,6 +18,7 @@ from app.routes.auth.cookie_helpers import KNOWN_BROWSER_COOKIE_KEY
 from app.services.auth import email_change
 from app.services.auth.known_browser import SHARED_BUCKET, sign_in_bucket
 from app.services.auth.mfa_challenge import issue_reauth_stepup_proof
+from app.signup_check_hook import SignupAttempt, SignupKind
 from tests.conftest import TestSession, scoped_engine
 from tests.routes.support import (
     SIGNUP_PAYLOAD,
@@ -38,6 +39,7 @@ from tests.routes.support import (
 from tests.routes.support.auth_helpers import _refresh_session
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.support.mailbox import mailbox
+from tests.routes.support.signup_check_helpers import allow_every_address, install_signup_check
 
 _CHANGE = "/auth/email/change"
 _CONFIRM = "/auth/email/change/confirm"
@@ -266,12 +268,54 @@ async def test_request_address_another_account_uses_runs_the_same_statements_bef
     assert taken == free
 
 
-async def test_request_only_the_capitals_changed_confirms_the_new_spelling(client):
-    """The address belongs to the account itself in other capitals, so it is free and the link is sent"""
+_REFUSED_EMAIL = "refused@example.com"
+
+
+async def _refuse_one_address(email: str) -> bool:
+    """Answer for a check that refuses only _REFUSED_EMAIL"""
+    return email != _REFUSED_EMAIL
+
+
+async def test_request_the_sign_up_check_refuses_answers_alike_and_sends_nothing(client, monkeypatch):
+    """The check is told each email change, and a refused address answers and stores as an allowed one does but is sent nothing"""
+    auth = _get_auth_header(await _create_user(client))
+    asked = install_signup_check(monkeypatch, _refuse_one_address)
+    allowed = await _request_change(client, auth, "free@example.com")
+    assert len(mailbox.sent_to("free@example.com")) == 1
+    mailbox.sent.clear()
+
+    refused = await _request_change(client, auth, _REFUSED_EMAIL)
+
+    assert asked == [
+        SignupAttempt(email="free@example.com", kind=SignupKind.EMAIL_CHANGE, provider=None),
+        SignupAttempt(email=_REFUSED_EMAIL, kind=SignupKind.EMAIL_CHANGE, provider=None),
+    ]
+    assert (refused.status_code, refused.content) == (allowed.status_code, allowed.content)
+    assert set(refused.headers) == set(allowed.headers)
+    assert mailbox.sent == [], "nothing is sent to an address the check refuses"
+    assert [row.new_email for row in await _stored_requests()] == [_REFUSED_EMAIL], "the request stores the same row either way"
+
+
+async def test_request_the_sign_up_check_refuses_runs_the_same_statements_before_answering(client, monkeypatch):
+    """Timing can't tell a refused address from an allowed one when both run identical statements and the same commit"""
+    auth = _get_auth_header(await _create_user(client))
+    install_signup_check(monkeypatch, _refuse_one_address)
+
+    allowed = await _statements_before_response(auth, "free@example.com")
+    refused = await _statements_before_response(auth, _REFUSED_EMAIL)
+
+    assert any("INSERT INTO email_change_requests" in statement for statement in allowed)
+    assert refused == allowed
+
+
+async def test_request_only_the_capitals_changed_confirms_the_new_spelling(client, monkeypatch):
+    """The address belongs to the account itself in other capitals, so it is free, the check is asked, and the link is sent"""
     auth = _get_auth_header(await _create_user(client))
     shouted = "TEST@example.com"
+    asked = install_signup_check(monkeypatch, allow_every_address)
 
     assert (await _request_change(client, auth, shouted)).status_code == 204
+    assert [attempt.email for attempt in asked] == [shouted]
     confirmed = await _confirm(client, mailbox.confirmation_token(shouted))
 
     assert confirmed.json() == {"email": shouted}
@@ -296,9 +340,10 @@ async def test_request_current_spelling_refused_before_the_step_up_is_spent(clie
     [(None, "Reauthentication required"), ({"password": _WRONG_PASSWORD}, "Invalid credentials")],
     ids=["missing", "wrong password"],
 )
-async def test_request_without_a_valid_step_up_stores_and_sends_nothing(client, step_up, detail):
-    """A signed-in session alone cannot redirect the account's recovery mail"""
+async def test_request_without_a_valid_step_up_stores_and_sends_nothing(client, monkeypatch, step_up, detail):
+    """A signed-in session alone cannot redirect the account's recovery mail, nor learn what the sign-up check answers"""
     auth = _get_auth_header(await _create_user(client))
+    asked = install_signup_check(monkeypatch, allow_every_address)
 
     resp = await client.post(_CHANGE, headers=auth, json={"new_email": _NEW_EMAIL, "step_up": step_up})
 
@@ -306,6 +351,7 @@ async def test_request_without_a_valid_step_up_stores_and_sends_nothing(client, 
     assert resp.json()["detail"] == detail
     assert mailbox.sent == []
     assert await _stored_requests() == []
+    assert asked == [], "the check is asked only after the step-up passes"
 
 
 async def test_request_with_a_second_factor_on_needs_its_code(client):

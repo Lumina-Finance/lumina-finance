@@ -31,7 +31,7 @@ from app.services.auth.tokens import (
 )
 from app.services.auth.user_lookup import find_user_id_by_email
 from app.services.email import get_email_sender, render_signup_confirmation_email
-from app.signup_check_hook import is_signup_allowed
+from app.signup_check_hook import SignupKind, is_signup_allowed
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ async def request_signup(
     reject_closed_registration()
 
     # Asked before any query, so a slow check holds no database connection while it waits
-    allowed = await is_signup_allowed(data.email)
+    allowed = await is_signup_allowed(data.email, SignupKind.PASSWORD)
     await reject_missing_base_currency(db, data.base_currency)
 
     claims = SignupConfirmationClaims(data.email, data.first_name, data.last_name, data.tz, data.base_currency)

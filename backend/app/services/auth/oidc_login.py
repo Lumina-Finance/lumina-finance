@@ -46,7 +46,7 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
-from app.signup_check_hook import is_signup_allowed
+from app.signup_check_hook import SignupKind, is_signup_allowed
 
 # The one callback path every provider registers, appended to the public app origin
 OIDC_REDIRECT_PATH = "/auth/oidc/callback"
@@ -312,7 +312,7 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
         )
 
     # Asked after the email conflict above, so a registered address keeps its own answer
-    await reject_refused_provider_signup(email)
+    await reject_refused_provider_signup(email, provider.slug)
 
     # An address's local part isn't a name, so a provider that posts its answer, and so sends a name when it has
     # one, leaves the first name empty for the person to type when neither the post nor the token had one
@@ -369,7 +369,7 @@ async def request_oidc_signup(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
     # Asked before any further query, so a slow check holds no database connection while it waits
-    allowed = await is_signup_allowed(onboarding.email)
+    allowed = await is_signup_allowed(onboarding.email, SignupKind.PROVIDER, provider.slug)
     await reject_missing_base_currency(db, base_currency)
 
     claims = SignupConfirmationClaims(
@@ -428,7 +428,7 @@ async def _create_account_from_link(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Identity provider did not verify the email address",
         )
-    await reject_refused_provider_signup(email)
+    await reject_refused_provider_signup(email, provider.slug)
     await reject_missing_base_currency(db, link_claims.base_currency)
 
     user_id = uuid.uuid4()

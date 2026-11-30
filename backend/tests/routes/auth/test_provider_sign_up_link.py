@@ -13,6 +13,7 @@ from app.models.user import User
 from app.services.auth import oidc_login, registration, sign_in_providers, tokens
 from app.services.auth.signup import INVALID_LINK_DETAIL
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, create_signup_confirmation_token
+from app.signup_check_hook import SignupAttempt, SignupKind
 from tests.conftest import TestSession
 from tests.routes.support import SIGNUP_PAYLOAD, _get_auth_header, _seed_currency, sign_up_confirmed
 from tests.routes.support.mailbox import mailbox
@@ -27,6 +28,7 @@ from tests.routes.support.oidc_helpers import (
     _sign_up_through_provider,
     _start_sign_in,
 )
+from tests.routes.support.signup_check_helpers import allow_every_address, install_signup_check
 
 ADDRESS = "sso-user@example.com"
 
@@ -388,6 +390,17 @@ async def test_the_sign_up_check_refusing_when_the_link_is_used_creates_no_accou
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
     assert await _users() == []
+
+
+async def test_the_sign_up_check_is_told_the_provider_kind_and_slug_at_each_step(client, example, monkeypatch):
+    """The first sign-in, the profile form and the link's sign-in each tell the check the provider kind and its slug"""
+    asked = install_signup_check(monkeypatch, allow_every_address)
+
+    token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
+    resp = await _confirm_with_provider(client, token, EXAMPLE_SLUG)
+
+    assert resp.status_code == 200
+    assert asked == [SignupAttempt(email=ADDRESS, kind=SignupKind.PROVIDER, provider=EXAMPLE_SLUG)] * 3
 
 
 async def test_a_password_link_never_sets_a_password_for_a_provider_account(client, example):
