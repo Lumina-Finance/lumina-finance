@@ -25,6 +25,7 @@ from app.services.auth.signup import INVALID_LINK_DETAIL
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.user_lookup import find_user_id_by_email
 from app.services.email import get_email_sender, render_email_change_email, render_email_change_notice_email
+from app.signup_check_hook import SignupKind, is_signup_allowed
 
 logger = logging.getLogger(__name__)
 
@@ -58,10 +59,12 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
     """Store the account's request for a new address and email its confirmation link once the response is out
 
     The account has one pending request, so a new one replaces the old one and its link stops working.
-    Every request runs the same statements and stores a row, whether or not another account uses the
-    address, and only the send differs. It runs after the response. An address another account uses
-    is sent nothing, so the endpoint never reveals which addresses are registered. The same address in
-    other capitals as the account's own is free, since it is the account that holds it
+    Every request asks the installed sign-up check, runs the same statements and stores a row, whether
+    or not another account uses the address and whatever the check answers, and only the send differs.
+    It runs after the response. An address another account uses, or one the check refuses, is sent
+    nothing, so the endpoint never reveals which addresses are registered or refused. The same address
+    in other capitals as the account's own is free, since it is the account that holds it, and the
+    check is asked about it too
 
     Args:
         db: Active database session
@@ -70,6 +73,10 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
         background_tasks: Runs the send once the response is out
     """
     user_id = user.id
+    # Asked before any query, as sign-up does. Every step-up commits before this action runs, so a
+    # slow check holds no database connection while it waits. A refused request still runs and stores
+    # everything an allowed one does, so it must never skip a record a cap on requests keeps
+    allowed = await is_signup_allowed(new_email, SignupKind.EMAIL_CHANGE)
     raw_token = secrets.token_urlsafe(_TOKEN_BYTES)
     holder_id = await find_user_id_by_email(db, new_email)
 
@@ -93,7 +100,7 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
     )
     await db.commit()
 
-    if holder_id is None or holder_id == user_id:
+    if allowed and (holder_id is None or holder_id == user_id):
         background_tasks.add_task(_send_confirmation_email, new_email, raw_token)
 
 
