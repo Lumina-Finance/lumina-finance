@@ -188,6 +188,7 @@ AUTH_TABLES = (
     "auth_tokens",
     "password_reset_tokens",
     "email_change_requests",
+    "email_change_request_records",
     "login_lockouts",
     "signup_email_sends",
     "mfa_challenges",

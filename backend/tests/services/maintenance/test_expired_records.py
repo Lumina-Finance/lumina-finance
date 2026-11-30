@@ -13,6 +13,7 @@ from app.config.two_factor import TWO_FACTOR_STAGING_EXPIRE_SECONDS
 from app.encryption import encrypt
 from app.models.auth import (
     EmailChangeRequest,
+    EmailChangeRequestRecord,
     LoginLockout,
     MfaChallenge,
     PasswordResetToken,
@@ -133,6 +134,8 @@ async def test_prunes_expired_records_of_every_kind_across_users_and_keeps_live_
         )
         expired_email_change = EmailChangeRequest(user_id=first.id, new_email="old@example.org", token_hash="old", expires_at=past)
         live_email_change = EmailChangeRequest(user_id=second.id, new_email="new@example.org", token_hash="new", expires_at=future)
+        stale_email_change_record = EmailChangeRequestRecord(user_id=first.id, created_at=now - timedelta(days=30, minutes=1))
+        recent_email_change_record = EmailChangeRequestRecord(user_id=second.id, created_at=now - timedelta(days=29, hours=23))
         stale_passkey = WebauthnCredential(
             user_id=first.id,
             credential_id=b"stale",
@@ -171,6 +174,8 @@ async def test_prunes_expired_records_of_every_kind_across_users_and_keeps_live_
                 recent_reset,
                 expired_email_change,
                 live_email_change,
+                stale_email_change_record,
+                recent_email_change_record,
                 stale_passkey,
                 confirmed_passkey,
                 stale_totp,
@@ -190,6 +195,7 @@ async def test_prunes_expired_records_of_every_kind_across_users_and_keeps_live_
     assert await _remaining_ids(OidcAuthorizationRequest) == {live_oidc.id}
     assert await _remaining_ids(PasswordResetToken) == {recent_reset.id}
     assert await _remaining_ids(EmailChangeRequest) == {live_email_change.id}
+    assert await _remaining_ids(EmailChangeRequestRecord) == {recent_email_change_record.id}
     assert await _remaining_ids(WebauthnCredential) == {confirmed_passkey.id}
     assert await _remaining_ids(TotpCredential, "user_id") == {second.id}
     assert await _remaining_ids(RecoveryCode) == {active_code.id}
@@ -500,6 +506,12 @@ async def _seed_email_change_requests() -> None:
     await _save(live, [request(owners[LIVE_ROWS], "expired", now - timedelta(minutes=1))])
 
 
+async def _seed_email_change_request_records() -> None:
+    owners, now = await _seed_crowd(), datetime.now(UTC)
+    live = [EmailChangeRequestRecord(user_id=owner, created_at=now - timedelta(days=29)) for owner in owners[:LIVE_ROWS]]
+    await _save(live, [EmailChangeRequestRecord(user_id=owners[LIVE_ROWS], created_at=now - timedelta(days=31))])
+
+
 async def _seed_login_lockouts() -> None:
     now = datetime.now(UTC)
     live = [LoginLockout(email_hash=f"live{index}", bucket_hash="", failed_attempt_count=1, last_failed_at=now) for index in range(LIVE_ROWS)]
@@ -579,6 +591,7 @@ _ROWS_READ_CASES = {
     "OIDC authorization requests": _RowsReadCase(_seed_oidc_authorization_requests, {"oidc_authorization_requests": 1}),
     "password reset tokens": _RowsReadCase(_seed_password_reset_tokens, {"password_reset_tokens": 1}),
     "email change requests": _RowsReadCase(_seed_email_change_requests, {"email_change_requests": 1}),
+    "email change request records": _RowsReadCase(_seed_email_change_request_records, {"email_change_request_records": 1}),
     "idle sign-in lockouts": _RowsReadCase(_seed_login_lockouts, {"login_lockouts": 1}),
     "sign-up email records": _RowsReadCase(_seed_signup_email_sends, {"signup_email_sends": 1}),
     "two-factor staging": _RowsReadCase(_seed_factor_staging, {"webauthn_credentials": 1, "totp_credentials": 1, "recovery_codes": 1}),

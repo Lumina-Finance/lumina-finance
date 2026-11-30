@@ -1,9 +1,11 @@
 """Email change service: a signed-in user asks for a new address, and the link emailed to it confirms the change"""
 
+import hashlib
 import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import delete, select, update
@@ -12,11 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func as sa_func
 
-from app.config.email_change import EMAIL_CHANGE_TOKEN_EXPIRE_SECONDS
+from app.config.email_change import EMAIL_CHANGE_DAILY_LIMIT, EMAIL_CHANGE_MONTHLY_LIMIT, EMAIL_CHANGE_TOKEN_EXPIRE_SECONDS
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
 from app.email_change_hook import EmailChange, notify_email_change
-from app.models.auth import EmailChangeRequest, PasswordResetToken
+from app.models.auth import EmailChangeRequest, EmailChangeRequestRecord, PasswordResetToken
 from app.models.user import User
 from app.services.auth.account_lockout import reset_all_failed_attempts
 from app.services.auth.password_reset import hold_reset_issuance
@@ -26,6 +28,7 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.user_lookup import find_user_id_by_email
 from app.services.email import get_email_sender, render_email_change_email, render_email_change_notice_email
 from app.signup_check_hook import SignupKind, is_signup_allowed
+from app.utils.dates import format_day, resolve_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,16 @@ _CONFIRM_PATH = "/confirm-new-email"
 
 # Shown under the Email field as the server sends it
 _UNCHANGED_EMAIL_DETAIL = "This is already your email address. Please enter a different one"
+
+# The rolling windows the daily and 30-day caps count requests over
+_DAILY_WINDOW = timedelta(days=1)
+_MONTHLY_WINDOW = timedelta(days=30)
+
+# Shown wherever a capped request is refused, naming the day in the account's own timezone
+_CAPPED_DETAIL = "You can change your email address again on {day}"
+
+# The namespace separates this protocol's lock inputs from other advisory lock protocols
+_REQUEST_LOCK_NAMESPACE = b"lumina:email-change-request:"
 
 
 def reject_unchanged_email(user: User, new_email: str) -> None:
@@ -55,12 +68,70 @@ def reject_unchanged_email(user: User, new_email: str) -> None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_UNCHANGED_EMAIL_DETAIL)
 
 
+class EmailChangePause(NamedTuple):
+    """Why an account cannot ask for an email change now, and when it can again"""
+
+    # The sentence a refusal shows, naming the day in the account's own timezone
+    reason: str
+    reopens_at: datetime
+
+
+async def find_email_change_pause(db: AsyncSession, user: User) -> EmailChangePause | None:
+    """Return the pause on an account that has used its daily or 30-day allowance of email change requests
+
+    The same whatever address the account would ask for. A full window opens again when the oldest
+    request it still has to drop leaves it, and the account waits for the later of the two windows
+
+    Args:
+        db: Active database session
+        user: Account that would ask for the change
+
+    Returns:
+        The pause, or None when the account may ask now
+    """
+    now = datetime.now(UTC)
+    caps = ((EMAIL_CHANGE_DAILY_LIMIT, _DAILY_WINDOW), (EMAIL_CHANGE_MONTHLY_LIMIT, _MONTHLY_WINDOW))
+    records_query = (
+        select(EmailChangeRequestRecord.created_at)
+        .where(EmailChangeRequestRecord.user_id == user.id, EmailChangeRequestRecord.created_at > now - _MONTHLY_WINDOW)
+        .order_by(EmailChangeRequestRecord.created_at.desc())
+    )
+    newest_first = (await db.scalars(records_query)).all()
+    reopenings = []
+    for limit, window in caps:
+        counted = [made_at for made_at in newest_first if made_at > now - window]
+        if len(counted) >= limit:
+            reopenings.append(counted[limit - 1] + window)
+    if not reopenings:
+        return None
+    reopens_at = max(reopenings)
+    day = reopens_at.astimezone(resolve_timezone(user.tz)).date()
+    return EmailChangePause(reason=_CAPPED_DETAIL.format(day=format_day(day)), reopens_at=reopens_at)
+
+
+async def reject_capped_email_change(db: AsyncSession, user: User) -> None:
+    """Refuse an account that has used its daily or 30-day allowance of email change requests
+
+    Runs before the step-up, so a refused request spends neither a proof nor a password attempt
+
+    Args:
+        db: Active database session
+        user: Account asking for the change
+
+    Raises:
+        HTTPException 429: A cap is reached, saying the day the account can ask again
+    """
+    pause = await find_email_change_pause(db, user)
+    if pause is not None:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=pause.reason)
+
+
 async def request_email_change(db: AsyncSession, user: User, new_email: str, background_tasks: BackgroundTasks) -> None:
     """Store the account's request for a new address and email its confirmation link once the response is out
 
     The account has one pending request, so a new one replaces the old one and its link stops working.
-    Every request asks the installed sign-up check, runs the same statements and stores a row, whether
-    or not another account uses the address and whatever the check answers, and only the send differs.
+    Every request under the caps asks the installed sign-up check, runs the same statements and stores a
+    row, whether or not another account uses the address and whatever the check answers, and only the send differs.
     It runs after the response. An address another account uses, or one the check refuses, is sent
     nothing, so the endpoint never reveals which addresses are registered or refused. The same address
     in other capitals as the account's own is free, since it is the account that holds it, and the
@@ -77,9 +148,21 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
     # slow check holds no database connection while it waits. A refused request still runs and stores
     # everything an allowed one does, so it must never skip a record a cap on requests keeps
     allowed = await is_signup_allowed(new_email, SignupKind.EMAIL_CHANGE)
+
+    # The account's requests queue on a lock of their own until the commit, so two at the cap cannot
+    # both pass. A confirmation never takes it, so it adds no lock order a confirmation could cross.
+    # The check is repeated here because the one before the step-up held nothing. Only a request racing
+    # another of the same account's is refused here, after its step-up was spent
+    lock_digest = hashlib.blake2b(_REQUEST_LOCK_NAMESPACE + user_id.bytes, digest_size=8).digest()
+    await db.execute(select(sa_func.pg_advisory_xact_lock(int.from_bytes(lock_digest, byteorder="big", signed=True))))
+    await reject_capped_email_change(db, user)
+
     raw_token = secrets.token_urlsafe(_TOKEN_BYTES)
     holder_id = await find_user_id_by_email(db, new_email)
 
+    # Every request is recorded, an address another account uses or the check refuses included, so the
+    # caps count the same whatever was asked for
+    db.add(EmailChangeRequestRecord(user_id=user_id, created_at=datetime.now(UTC)))
     stored = insert(EmailChangeRequest).values(
         id=uuid.uuid4(),
         user_id=user_id,
@@ -225,3 +308,12 @@ async def delete_expired_email_change_requests(db: AsyncSession) -> None:
         db: Active database session
     """
     await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.expires_at < datetime.now(UTC)))
+
+
+async def delete_stale_email_change_request_records(db: AsyncSession) -> None:
+    """Delete email change request records older than the 30 days the longest cap counts over
+
+    Args:
+        db: Active database session
+    """
+    await db.execute(delete(EmailChangeRequestRecord).where(EmailChangeRequestRecord.created_at < datetime.now(UTC) - _MONTHLY_WINDOW))

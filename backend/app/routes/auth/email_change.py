@@ -11,7 +11,7 @@ from app.models.user import User
 from app.routes.auth.cookie_helpers import read_oidc_reauth_stepup_cookie
 from app.routes.auth.token_helpers import authorize_sensitive_action
 from app.schemas.auth import ConfirmEmailChangeRequest, ConfirmEmailChangeResponse, RequestEmailChangeRequest
-from app.services.auth import confirm_email_change, reject_unchanged_email, request_email_change
+from app.services.auth import confirm_email_change, reject_capped_email_change, reject_unchanged_email, request_email_change
 
 router = APIRouter(prefix="/email/change", tags=["auth"])
 
@@ -29,9 +29,9 @@ async def request_email_change_route(
     """Email a confirmation link to a new address for the authenticated user's account, after step-up
 
     An account with a password steps up with it and any current second factor. A passwordless account
-    instead presents the proof from a fresh provider reauth. The response is always 204 once the
-    step-up passes, so the endpoint never reveals whether another account uses the address or the
-    sign-up check refuses it, and the email goes out after it. The address on the account changes
+    instead presents the proof from a fresh provider reauth. An account under its caps always gets 204
+    once the step-up passes, so the endpoint never reveals whether another account uses the address or
+    the sign-up check refuses it, and the email goes out after it. The address on the account changes
     only when the link is confirmed
 
     Args:
@@ -44,10 +44,12 @@ async def request_email_change_route(
         oidc_reauth_stepup: Reauth proof cookie, for a passwordless account
 
     Raises:
-        HTTPException: The address is the account's current one, or the step-up is missing or fails
+        HTTPException: The address is the account's current one, the account has reached a cap on
+            requests, or the step-up is missing or fails
     """
     # Checked before the step-up, since the step-up spends the proof or counts a password attempt
     reject_unchanged_email(user, data.new_email)
+    await reject_capped_email_change(db, user)
     await authorize_sensitive_action(
         db,
         user,

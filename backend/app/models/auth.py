@@ -162,6 +162,26 @@ class EmailChangeRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class EmailChangeRequestRecord(Base):
+    """Records when an account asked for an email change, so the daily and 30-day caps can count its requests
+
+    The pending request is overwritten by the next one, so each request also leaves a record here. Only
+    the account and the time are kept, never the address asked for. A record lasts 30 days, the longest
+    window a cap counts over, then the scheduled cleanup removes it
+    """
+
+    __tablename__ = "email_change_request_records"
+
+    # Leads with the account, since every cap reads one account's records within a window
+    __table_args__ = (Index("ix_email_change_request_records_user_id_created_at", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    # Indexed so the scheduled cleanup finds records past 30 days without reading every account's
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+
 class SignupEmailSend(Base):
     """Records one sign-up request for an address, so a rolling-day cap on its emails can count them
 
