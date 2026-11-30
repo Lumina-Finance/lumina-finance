@@ -3,10 +3,12 @@
 import csv
 import io
 import zipfile
+from datetime import date
 
 import pytest
 
 from app.export_ceiling_hook import set_export_ceilings
+from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_review_item
 from tests.routes.support.transaction_helpers import _create_transaction
 from tests.routes.transactions._helpers import _setup_user_with_deps
 
@@ -203,3 +205,43 @@ def test_a_ceiling_below_one_is_refused(ceiling):
         set_export_ceilings(full_export_rows=ceiling)
     with pytest.raises(ValueError, match="at least 1"):
         set_export_ceilings(csv_export_rows=ceiling)
+
+
+async def test_bank_items_follow_the_range_by_observed_date_and_an_undated_item_stays_in_every_range(client):
+    """An item the bank dated sits in the range of its day, and one the bank gave no day is in every file."""
+    headers, account_id, _ = await _setup_user_with_deps(client)
+    await _commit_review_item(account_id, "TRN-before", observed_date=date(2025, 12, 31))
+    await _commit_review_item(account_id, "TRN-inside", observed_date=date(2026, 1, 15))
+    await _commit_review_item(account_id, "TRN-undated", **_DISMISSED)
+
+    ranged = await client.get("/me/export", params={"from_date": "2026-01-01"}, headers=headers)
+
+    assert sorted(row[2] for row in _read_file(ranged, "bank_items.csv")[1:]) == ["", "2026-01-15"]
+
+
+async def test_the_ceiling_counts_budget_periods_and_bank_items_with_transactions(client):
+    """One row of each kind makes three, so a ceiling of two refuses and names the day before the last one's day."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    assert (await _create_transaction(client, headers, account_id, category_id, dt="2025-06-15")).status_code == 201
+    budget = await client.post(
+        "/base-budgets",
+        json={
+            "name": "Once",
+            "currency": "CAD",
+            "recurrence_freq": "monthly",
+            "recurrence_dom": 1,
+            "recurs": False,
+            "category_ids": [category_id],
+            "period_start": "2026-01-01",
+            "overall_limit": 100_000,
+        },
+        headers=headers,
+    )
+    assert budget.status_code in (200, 201), budget.text
+    await _commit_review_item(account_id, "TRN-late", observed_date=date(2026, 3, 1))
+    set_export_ceilings(full_export_rows=2)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "This export is too large, so please choose an end date of Feb 28, 2026 or earlier, or a shorter range"

@@ -461,6 +461,30 @@ async def test_export_over_the_ceiling_is_refused_naming_the_latest_end_that_fit
     assert resp.json()["detail"] == f"This export is too large, so please choose an end date of {latest_end} or earlier, or a shorter range"
 
 
+async def test_export_with_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
+    """When even the start day holds too much, no end date helps, so the message only asks for a shorter range."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    for _ in range(3):
+        assert (await _create_transaction(client, headers, account_id, category_id, dt="2025-06-15")).status_code == 201
+    set_export_ceilings(csv_export_rows=2)
+
+    resp = await client.get("/transactions/export", headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "This export is too large, so please choose a shorter range"
+
+
+async def test_export_of_exactly_the_ceiling_is_served(client):
+    """A list holding exactly the ceiling's rows is not over it."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2024, 2027))
+    set_export_ceilings(csv_export_rows=3)
+
+    resp = await client.get("/transactions/export", headers=headers)
+
+    assert resp.status_code == 200
+
+
 async def test_two_ranges_under_the_ceiling_hold_every_transaction_between_them(client):
     """Exporting up to the date the refusal named, then from the day after, covers the whole list once."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
