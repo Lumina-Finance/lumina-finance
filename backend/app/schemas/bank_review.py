@@ -10,8 +10,8 @@ from app.models.bank_transaction import CorrectableBankField, EditableBankField
 from app.models.base import CategoryKind, TransferCounterpartyScope
 from app.schemas.bank_sync import BankValues
 from app.schemas.import_rule import ImportRuleReference
-from app.schemas.import_run import MAX_IMPORT_NOTES_LENGTH, MAX_IMPORT_TAGS_PER_ROW
-from app.schemas.limits import Counter
+from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH, Counter
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
 from app.utils.date_window import WindowDate
 
@@ -192,7 +192,7 @@ class BulkAddReviewItemsRequest(BulkDismissReviewItemsRequest):
     merchant_id: uuid.UUID
     category_id: uuid.UUID
     tag_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_IMPORT_TAGS_PER_ROW)
-    notes: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
     dt: WindowDate | None = None
 
 

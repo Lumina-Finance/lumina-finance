@@ -21,7 +21,7 @@ from tests.routes.transactions._helpers import (
 # --- PATCH /transactions/{id} ---
 
 
-@pytest.mark.parametrize(("note_length", "expected_status"), [(10_000, 200), (10_001, 422)])
+@pytest.mark.parametrize(("note_length", "expected_status"), [(500, 200), (501, 422)])
 async def test_patch_transaction_limits_note_length(client, note_length, expected_status):
     """Reject an over-limit note without applying any part of the update"""
     headers, account_id, category_id = await _setup_user_with_deps(client)
@@ -108,7 +108,7 @@ async def test_patch_transaction_preserves_and_clears_legacy_long_notes(client):
     headers, account_id, category_id = await _setup_user_with_deps(client)
     created = await _create_transaction(client, headers, account_id, category_id)
     transaction_id = created.json()["id"]
-    legacy_notes = f" {'n' * 10_001} "
+    legacy_notes = f" {'n' * 4_000} "
     async with TestSession() as session:
         transaction = await session.get(Transaction, uuid.UUID(transaction_id))
         transaction.notes = legacy_notes

@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_va
 from app.models.base import TransferCounterpartyScope
 from app.schemas.bank_sync import TransactionBankSource
 from app.schemas.fx import FxStatus
-from app.schemas.import_run import MAX_IMPORT_NOTES_LENGTH, MAX_IMPORT_TAGS_PER_ROW
-from app.schemas.limits import MAX_FX_RATE, EnteredAmount
+from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
+from app.schemas.limits import MAX_FX_RATE, MAX_TRANSACTION_NOTES_LENGTH, EnteredAmount
 from app.utils.date_window import WindowDate
 
 # Transactions one bulk edit or bulk delete may carry, matching the import mapping cap, since each
@@ -145,7 +145,7 @@ class TransactionEntry(BaseModel):
     # Required, unlike the stored column, which stays nullable for the transactions written before
     # this rule and for the ones an import brings in without a merchant
     merchant_id: uuid.UUID
-    notes: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
     tag_ids: list[uuid.UUID] = []
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
@@ -171,7 +171,7 @@ class UpdateTransactionRequest(BaseModel):
     category_id: uuid.UUID | None = None
     amount: EnteredAmount | None = None
     fx_rate: float | None = Field(None, gt=0, le=MAX_FX_RATE)
-    notes: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
     tag_ids: list[uuid.UUID] | None = None
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
@@ -244,7 +244,7 @@ class BulkUpdateTransactionsRequest(BaseModel):
     category_id: uuid.UUID | None = None
     merchant_id: uuid.UUID | None = None
 
-    notes: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
 
     # Override replaces the full set, including clearing it when no tags are supplied
     # The bound limits assignment statements while the selected rows are locked

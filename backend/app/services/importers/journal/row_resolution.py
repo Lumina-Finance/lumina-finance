@@ -10,6 +10,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.currency import Currency
 from app.schemas.import_run import JournalTransactionRow
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
 from app.services.categories.transfer_rules import does_category_record_counterparty_account
 from app.services.importers.journal.constants import (
     JOURNAL_NO_CATEGORY_SOURCE,
@@ -407,6 +408,8 @@ def _build_leg_notes(row: JournalTransactionRow) -> str | None:
         row: Journal row from the import payload
 
     Returns:
-        Description and notes joined on separate lines, or None when both are null
+        Description and notes joined on separate lines, cut to the most a transaction's notes hold
+        so a long description cannot carry the stored note past it, or None when both are null
     """
-    return "\n".join(part for part in (row.description, row.notes) if part is not None) or None
+    combined = "\n".join(part for part in (row.description, row.notes) if part is not None)
+    return combined[:MAX_TRANSACTION_NOTES_LENGTH] or None

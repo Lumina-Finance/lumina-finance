@@ -211,6 +211,21 @@ async def test_a_firefly_run_commits_more_rows_than_one_batch_carries(client):
     assert (resp.json()["rows_imported"], resp.json()["transactions_created"]) == (5001, 5001)
 
 
+async def test_a_firefly_row_whose_description_and_notes_pass_the_note_limit_is_kept_with_the_start_of_them(client):
+    """The description is written ahead of the notes, so together they are cut to what a note holds."""
+    headers = _get_auth_header(await _create_user(client))
+    description = "d" * 400
+    run_id = await _open_run(client, headers, 1, "firefly")
+    await _stage(client, headers, run_id, 0, [_firefly_row(description=description, notes="n" * 100 + "x" * 200)])
+
+    resp = await _commit_run(client, headers, run_id, "firefly")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["transactions_created"] == 1
+
+    notes = [transaction["notes"] for transaction in (await client.get("/transactions", headers=headers)).json()]
+    assert notes == [description + "\n" + "n" * 99]
+
+
 async def _put_budgets(client, headers, run_id, start_index, names):
     """Send one part of a run's budgets, starting at the given index, and return the response"""
     return await client.put(
