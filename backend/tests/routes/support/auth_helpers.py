@@ -206,7 +206,11 @@ async def _link_sign_in_providers(user_id, count: int, *, first_index: int = 0) 
 
             # Without a mapped relationship the unit of work cannot order the inserts, so the provider lands first
             await session.flush()
-            session.add(OidcIdentity(user_id=user_id, provider_id=provider.id, subject=f"subject-{index}", email=SIGNUP_PAYLOAD["email"]))
+            session.add(
+                OidcIdentity(
+                    user_id=user_id, provider_id=provider.id, issuer=provider.issuer, subject=f"subject-{index}", email=SIGNUP_PAYLOAD["email"]
+                )
+            )
         session.add(AuthIdentity(user_id=user_id, auth_provider=AuthProvider.OIDC, email_verified=True))
         await session.commit()
 
@@ -389,6 +393,13 @@ def _assert_bare_cookie(resp, key: str) -> str:
     attributes = [part.strip() for part in headers[0].split(";")[1:]]
     assert "secure" not in attributes, "a browser on plain HTTP refuses a Secure cookie"
     return headers[0]
+
+
+async def _start_link(client, auth, slug: str = "test-idp") -> str:
+    """Begin a link roundtrip with the account password and return the state"""
+    resp = await client.post(f"/auth/oidc/{slug}/link", headers=auth, json={"password": SIGNUP_PAYLOAD["password"]})
+    assert resp.status_code == 200
+    return parse_qs(urlsplit(resp.json()["authorization_url"]).query)["state"][0]
 
 
 def _resend_cookie(client, name: str, *, send_as: str | None = None, resp=None) -> None:

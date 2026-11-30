@@ -8,6 +8,7 @@ from app.config.oidc import SignInProvider
 from app.encryption import encrypt
 from app.models.oidc import OidcProvider
 from app.services.auth import oidc_login, sign_in_providers
+from app.services.auth.oidc_providers import sync_oidc_providers
 from app.services.auth.sign_in_providers import add_sign_in_provider
 from tests.conftest import TestSession
 
@@ -63,12 +64,15 @@ def register_example_provider(**overrides) -> SignInProvider:
 def provider_protocol(monkeypatch):
     """Mock the protocol client at the sign-in service seam and expose the claims to return
 
-    The exchanges the service made are recorded in order, so a test can check what each token request was sent
+    The exchanges the service made are recorded in order, so a test can check what each token request was sent,
+    and so are the issuers whose discovery documents were read, so a test can check which issuer a token was
+    verified against
     """
-    stub = {"claims": {}, "token_response": {"id_token": "signed", "access_token": "at"}, "exchanges": []}
+    stub = {"claims": {}, "token_response": {"id_token": "signed", "access_token": "at"}, "exchanges": [], "discovered": []}
 
     async def fake_metadata(issuer):
-        """Serve the static discovery document"""
+        """Record the issuer and serve the static discovery document"""
+        stub["discovered"].append(issuer)
         return _METADATA
 
     async def fake_exchange(metadata, client_id, client_secret, code, code_verifier, redirect_uri):
@@ -123,6 +127,18 @@ async def _seed_example_provider(**overrides) -> OidcProvider:
         enabled=True,
     )
     return await _store(provider)
+
+
+async def _restart_with_provider(monkeypatch, issuer: str, **overrides) -> None:
+    """Stand in for a restart whose settings give the default provider the issuer and fields, seeding its row as startup does
+
+    The registry is emptied first, so the process holds only the new definition, as a restarted one would
+    """
+    monkeypatch.setattr(sign_in_providers, "_added", {})
+    monkeypatch.setattr(sign_in_providers, "_is_sealed", False)
+    register_provider("test-idp", issuer, **overrides)
+    async with TestSession() as session:
+        await sync_oidc_providers(session, sign_in_providers.seal_sign_in_providers())
 
 
 async def _store(provider: OidcProvider) -> OidcProvider:

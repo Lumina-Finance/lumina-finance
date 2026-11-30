@@ -38,14 +38,18 @@ class OidcProvider(Base):
 
 
 class OidcIdentity(Base):
-    """Links a user to one subject at an OIDC provider, the pair that identifies a returning sign-in"""
+    """Links a user to one subject at an OIDC provider's issuer, the three that identify a returning sign-in"""
 
     __tablename__ = "oidc_identities"
-    __table_args__ = (UniqueConstraint("provider_id", "subject", name="uq_oidc_identity_provider_subject"),)
+    __table_args__ = (UniqueConstraint("provider_id", "issuer", "subject", name="uq_oidc_identity_provider_issuer_subject"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     provider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("oidc_providers.id", ondelete="CASCADE"), nullable=False)
+
+    # The issuer the provider had when the identity was linked. A subject is unique only within its issuer, so
+    # an identity matches only while its provider keeps that issuer
+    issuer: Mapped[str] = mapped_column(Text, nullable=False)
 
     # The subject claim is the provider's permanent identifier for the user, matched before any email fallback
     subject: Mapped[str] = mapped_column(Text, nullable=False)

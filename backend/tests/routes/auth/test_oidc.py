@@ -32,6 +32,7 @@ from tests.routes.support import (
     _saved_copy_key,
     _seed_currency,
     _sign_in_again,
+    _start_link,
     sign_up_confirmed,
 )
 from tests.routes.support.mailbox import mailbox
@@ -94,7 +95,9 @@ async def test_callback_signs_in_linked_identity(client, provider_protocol):
     user_id = uuid.UUID(signup.json()["user"]["id"])
     provider = await _seed_provider()
     async with TestSession() as session:
-        session.add(OidcIdentity(user_id=user_id, provider_id=provider.id, subject="subject-1", email="sso-user@example.com"))
+        session.add(
+            OidcIdentity(user_id=user_id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="sso-user@example.com")
+        )
         await session.commit()
     provider_protocol["claims"] = _claims()
 
@@ -232,7 +235,9 @@ async def test_callback_signs_in_linked_identity_with_unverified_email(client, p
     user_id = uuid.UUID(signup.json()["user"]["id"])
     provider = await _seed_provider()
     async with TestSession() as session:
-        session.add(OidcIdentity(user_id=user_id, provider_id=provider.id, subject="subject-1", email=SIGNUP_PAYLOAD["email"]))
+        session.add(
+            OidcIdentity(user_id=user_id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email=SIGNUP_PAYLOAD["email"])
+        )
         await session.commit()
 
     resp = await _callback_with_unverified_email(client, provider_protocol, email_verified)
@@ -281,7 +286,9 @@ async def test_callback_closed_registration_signs_in_linked_identity(client, pro
     user_id = uuid.UUID(signup.json()["user"]["id"])
     provider = await _seed_provider()
     async with TestSession() as session:
-        session.add(OidcIdentity(user_id=user_id, provider_id=provider.id, subject="subject-1", email="sso-user@example.com"))
+        session.add(
+            OidcIdentity(user_id=user_id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="sso-user@example.com")
+        )
         await session.commit()
     provider_protocol["claims"] = _claims()
     monkeypatch.setattr(registration, "REGISTRATION_ENABLED", False)
@@ -531,7 +538,9 @@ async def test_callback_signup_check_signs_in_linked_identity(client, provider_p
     user_id = uuid.UUID(signup.json()["user"]["id"])
     provider = await _seed_provider()
     async with TestSession() as session:
-        session.add(OidcIdentity(user_id=user_id, provider_id=provider.id, subject="subject-1", email="sso-user@example.com"))
+        session.add(
+            OidcIdentity(user_id=user_id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="sso-user@example.com")
+        )
         await session.commit()
     provider_protocol["claims"] = _claims()
 
@@ -753,14 +762,6 @@ async def _create_password_user(client, email: str | None = None):
     return _get_auth_header(signup), signup.json()["user"]["id"]
 
 
-async def _start_link(client, auth, slug: str = "test-idp") -> str:
-    """Begin a link roundtrip with the account password and return the state"""
-    resp = await client.post(f"/auth/oidc/{slug}/link", headers=auth, json={"password": SIGNUP_PAYLOAD["password"]})
-    assert resp.status_code == 200
-    params = parse_qs(urlparse(resp.json()["authorization_url"]).query)
-    return params["state"][0]
-
-
 async def test_link_attaches_provider_to_account(client, provider_protocol):
     """A step-up authorized link roundtrip attaches the provider subject to the account and signs nobody out"""
     auth, user_id = await _create_password_user(client)
@@ -920,7 +921,9 @@ async def test_link_mismatch_is_refused_before_the_subject_lookup(client, provid
         other_user = User(id=uuid.uuid4(), email="other@example.com", first_name="Other", tz="America/Toronto", base_currency="CAD")
         session.add(other_user)
         await session.flush()
-        session.add(OidcIdentity(user_id=other_user.id, provider_id=provider.id, subject="subject-1", email="other@example.com"))
+        session.add(
+            OidcIdentity(user_id=other_user.id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="other@example.com")
+        )
         await session.commit()
 
     state = await _start_link(client, auth)
@@ -1036,7 +1039,9 @@ async def test_link_rejects_subject_owned_by_another_account(client, provider_pr
         )
         session.add(other_user)
         await session.flush()
-        session.add(OidcIdentity(user_id=other_user.id, provider_id=provider.id, subject="subject-1", email="other@example.com"))
+        session.add(
+            OidcIdentity(user_id=other_user.id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="other@example.com")
+        )
         await session.commit()
 
     state = await _start_link(client, auth)
@@ -1061,12 +1066,14 @@ async def test_link_races_to_conflict_not_crash(client, provider_protocol, monke
         )
         session.add(other_user)
         await session.flush()
-        session.add(OidcIdentity(user_id=other_user.id, provider_id=provider.id, subject="subject-1", email="other@example.com"))
+        session.add(
+            OidcIdentity(user_id=other_user.id, provider_id=provider.id, issuer=provider.issuer, subject="subject-1", email="other@example.com")
+        )
         await session.commit()
 
     # Hide the conflicting row from the pre-check so the insert is what trips the unique constraint,
     # standing in for a parallel link that commits between the check and this commit
-    async def blind_find_identity(db, provider_id, subject):
+    async def blind_find_identity(db, provider_id, issuer, subject):
         """Let the link proceed as if the subject were still unlinked"""
         return None
 
@@ -1369,6 +1376,7 @@ async def test_passwordless_account_unlinks_provider_after_reauth(client, provid
                 id=other_identity_id,
                 user_id=uuid.UUID(user_id),
                 provider_id=other.id,
+                issuer=other.issuer,
                 subject="subject-2",
                 email="sso-user@example.com",
             )
@@ -1410,6 +1418,7 @@ async def test_passwordless_unlink_signs_out_other_sessions(client, provider_pro
                 id=other_identity_id,
                 user_id=uuid.UUID(user_id),
                 provider_id=other_provider.id,
+                issuer=other_provider.issuer,
                 subject="subject-2",
                 email="sso-user@example.com",
             )

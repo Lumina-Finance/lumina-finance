@@ -29,6 +29,7 @@ from tests.routes.support.auth_helpers import (
     _seed_reset_token,
     _sign_in_again,
     _signed_in_code,
+    _start_link,
     sign_up_confirmed,
     sign_up_through_email,
 )
@@ -98,6 +99,7 @@ __all__ = [
     "_seed_reset_token",
     "_sign_in_again",
     "_signed_in_code",
+    "_start_link",
     "_system_category_id",
     "_wait_until_blocked",
     "finish_burst",
