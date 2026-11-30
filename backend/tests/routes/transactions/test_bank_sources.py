@@ -204,7 +204,8 @@ async def test_listing_loads_a_pages_bank_sources_in_its_own_query(client):
     assert all(row["bank_source"] == _bank_source() for row in full_page)
     assert len(full_selects) == len(one_selects)
     assert [_reads_bank_transactions(statement) for statement in full_selects].count(True) == 1
-    assert next(statement for statement in full_selects if _reads_bank_transactions(statement)).startswith("SELECT transactions.")
+    # The page's own query opens by finding where the page ends
+    assert next(statement for statement in full_selects if _reads_bank_transactions(statement)).startswith("WITH page_last_key AS")
 
 
 def _reads_bank_transactions(statement: str) -> bool:
