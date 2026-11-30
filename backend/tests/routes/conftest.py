@@ -5,7 +5,7 @@ from typing import Annotated
 import pytest
 from fastapi import Depends
 
-from app.database import current_user_id_ctx, get_db, get_session_factory
+from app.database import current_user_id_ctx, get_db, get_session_factory, request_session_options
 from app.dependencies import get_current_user
 from app.main import app
 from app.models.user import User
@@ -31,7 +31,7 @@ async def _override_get_db():
     # Clear any inherited identity so a request can only ever stamp its own user,
     # matching the production dependency
     current_user_id_ctx.set(None)
-    async with ScopedSession() as session:
+    async with ScopedSession(**request_session_options()) as session:
         yield session
 
 

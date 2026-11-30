@@ -6,7 +6,14 @@ import sys
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
-from app.config.database import APP_DB_USER, DB_NAME, MIGRATOR_DB_USER, admin_database_url, migration_database_url
+from app.config.database import (
+    APP_DB_USER,
+    APP_STATEMENT_TIMEOUT_SECONDS,
+    DB_NAME,
+    MIGRATOR_DB_USER,
+    admin_database_url,
+    migration_database_url,
+)
 from app.db.credentials import resolve_role_password
 from app.db.rls import apply_rls, revoke_rls
 
@@ -46,12 +53,6 @@ _MANAGED_ROLES = (("migrator", MIGRATOR_DB_USER), ("app", APP_DB_USER))
 # Session setting that carries a password to the statement that applies it. A custom setting name
 # needs a dot, and this one is read only in this connection
 _CREDENTIAL_SETTING = "lumina.role_credential"
-
-# Longest one statement of the app role may run before the database cancels it and releases its
-# locks. The slowest statement of a maximum-size import, export or account deletion takes a few
-# seconds, so this leaves room for much slower hardware. The migrator and the admin login get no
-# limit, since a migration or a backup may run far longer
-APP_STATEMENT_TIMEOUT_SECONDS = 60
 
 # Longest the app role may hold a transaction open with no statement running before the database
 # ends its connection. As long as the longest the app's own screens wait for an answer, an import,

@@ -7,12 +7,15 @@ from contextvars import ContextVar
 
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.config.database import (
     APP_DB_USER,
+    APP_STATEMENT_TIMEOUT_SECONDS,
     DB_POOL_MAX_OVERFLOW,
     DB_POOL_SIZE,
     DB_POOL_TIMEOUT_SECONDS,
+    REQUEST_STATEMENT_TIMEOUT_SECONDS,
     app_database_url,
     migration_database_url,
 )
@@ -84,6 +87,34 @@ def stamp_request_identity(connection) -> None:
 event.listen(engine.sync_engine, "begin", stamp_request_identity)
 
 
+# Key of a session's info naming the longest its statements may run, in seconds. Only the sessions
+# of API requests carry it, so work with no request attached, such as saving an import or syncing a
+# bank connection, keeps the role's limit
+_STATEMENT_CAP_KEY = "statement_timeout_seconds"
+
+# Written with the asyncpg placeholder style, for the same reason as _SET_IDENTITY_SQL
+_SET_STATEMENT_CAP_SQL = "SELECT set_config('statement_timeout', $1, true)"
+
+
+def request_session_options() -> dict:
+    """Return the keyword arguments a session opened for an API request takes
+
+    A cap at the role's own limit changes nothing, so it adds no statement to each transaction
+    """
+    if REQUEST_STATEMENT_TIMEOUT_SECONDS >= APP_STATEMENT_TIMEOUT_SECONDS:
+        return {}
+    return {"info": {_STATEMENT_CAP_KEY: REQUEST_STATEMENT_TIMEOUT_SECONDS}}
+
+
+@event.listens_for(Session, "after_begin")
+def _cap_request_statements(session: Session, _transaction: SessionTransaction, connection) -> None:
+    """Cap the statements of a request session's new transaction, so the database stops any that runs past it"""
+    seconds = session.info.get(_STATEMENT_CAP_KEY)
+    if seconds is not None:
+        # Transaction-local, like the identity, so the cap never stays on the pooled connection
+        connection.exec_driver_sql(_SET_STATEMENT_CAP_SQL, (f"{seconds}s",))
+
+
 @contextmanager
 def acting_as(user_id: uuid.UUID) -> Iterator[None]:
     """Work as a user, so every session opened inside stamps their identity for row-level security"""
@@ -103,7 +134,7 @@ async def get_db():
     # Clear any inherited identity so a request can only ever stamp its own user,
     # independent of how the server reuses execution contexts between requests
     current_user_id_ctx.set(None)
-    async with async_session() as session:
+    async with async_session(**request_session_options()) as session:
         yield session
 
 
