@@ -48,8 +48,8 @@ describe('getPasskeyRegistrationMessage', () => {
 describe('isPasskeyCeremonyCancelled', () => {
   it('treats only an aborted ceremony as a silent cancel', () => {
     expect(isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_CEREMONY_ABORTED', 'AbortError'))).toBe(true)
-    expect(isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'NotAllowedError'))).toBe(
-      false,
-    )
+    expect(
+      isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'NotAllowedError')),
+    ).toBe(false)
   })
 })
