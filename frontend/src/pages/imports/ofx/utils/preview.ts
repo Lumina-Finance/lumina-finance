@@ -4,6 +4,7 @@ import type { Currency } from '@/api/currency'
 import type { Institution } from '@/api/institutions'
 import { getOfxSkippedRowId, getOfxCategorySource, getOfxStatementsToImport } from '@/pages/imports/ofx/utils/payload'
 import type { OfxFile } from '@/pages/imports/ofx/types'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import type { ImportAccountCreateDetails, ImportRuleMatchLookup, PreviewTransactionRow } from '@/pages/imports/types'
 import {
   buildPreviewTransactionRow,
@@ -80,7 +81,7 @@ export function buildOfxPreviewRows(file: OfxFile, options: OfxPreviewOptions, l
           dt: transaction.date!,
           amount,
           merchantName: rule.merchantName ?? transaction.payee,
-          notes: transaction.memo,
+          notes: cutNotes(transaction.memo).notes,
           counterpartyAccount: null,
           counterpartyScope: getPreviewCounterpartyScope(category, null),
           tagNames: rule.tagNames,

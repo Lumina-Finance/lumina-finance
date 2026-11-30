@@ -29,6 +29,17 @@ describe('cutNotes', () => {
     expect(result.notes).toBe('😀'.repeat(TRANSACTION_NOTES_MAX_LENGTH))
   })
 
+  // The journal import refuses notes that end in whitespace, so a cut landing on a space or a line break
+  // must not leave one behind
+  it('leaves no whitespace at the end of a cut', () => {
+    const afterWord = `${'a'.repeat(TRANSACTION_NOTES_MAX_LENGTH - 1)} tail`
+    const afterLine = `${'a'.repeat(TRANSACTION_NOTES_MAX_LENGTH - 1)}\ntail`
+
+    expect(cutNotes(afterWord)).toEqual({ notes: 'a'.repeat(TRANSACTION_NOTES_MAX_LENGTH - 1), isCut: true })
+    expect(cutNotes(afterLine)).toEqual({ notes: 'a'.repeat(TRANSACTION_NOTES_MAX_LENGTH - 1), isCut: true })
+    expect(cutNotes('b\n\n', 'd'.repeat(TRANSACTION_NOTES_MAX_LENGTH - 3))).toEqual({ notes: 'b', isCut: true })
+  })
+
   it('passes missing notes through', () => {
     expect(cutNotes(null)).toEqual({ notes: null, isCut: false })
   })

@@ -819,6 +819,17 @@ describe('a real Firefly III export with splits, transfers and balance rows', ()
     expect(sentNotes(withNotes(tooLong))).toBe(tooLong)
   })
 
+  it('leaves the title off a split whose description leaves no room for it, keeping its own notes whole', async () => {
+    const draft = await readExport()
+    const rows = draft.rows.map((row) =>
+      row.journal_id === '9' ? { ...row, description: 'd'.repeat(400), notes: 'n'.repeat(90) } : row,
+    )
+    const build = stage(draft, rows)
+
+    expect(build.payload.rows.find((row) => row.journal_id === '9')?.notes).toBe('n'.repeat(90))
+    expect(build.cutNoteCount).toBe(0)
+  })
+
   it('cuts notes over the limit, keeps the row and counts the cut', async () => {
     const draft = await readExport()
     const rows = draft.rows.map((row) =>

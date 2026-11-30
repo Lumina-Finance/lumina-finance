@@ -24,6 +24,8 @@ export function cutNotes(notes: string | null, lead: string | null = null): CutN
   const characters = [...notes]
   if (leadLength + characters.length <= TRANSACTION_NOTES_MAX_LENGTH) return { notes, isCut: false }
 
+  // Trimmed after the cut, since the API refuses journal notes that end in a space or a line break
   const room = TRANSACTION_NOTES_MAX_LENGTH - leadLength
-  return { notes: room > 0 ? characters.slice(0, room).join('') : null, isCut: true }
+  const cut = room > 0 ? characters.slice(0, room).join('').trimEnd() : ''
+  return { notes: cut || null, isCut: true }
 }

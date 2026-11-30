@@ -2,6 +2,7 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { Institution } from '@/api/institutions'
+import { cutNotes } from './cutNotes'
 import {
   CREATE_ACCOUNT_VALUE,
   CREATE_CATEGORY_VALUE,
@@ -241,7 +242,7 @@ export function buildImportPreviewRows({
           // Keep the exact minor units through presentation, just as the commit keeps the cell's digits
           amount: minorUnits,
           merchantName: rule.merchantName ?? resolved.merchantName ?? getStampedPreviewMerchantName(category),
-          notes: resolved.notes,
+          notes: cutNotes(resolved.notes).notes,
           counterpartyAccount,
           counterpartyScope: isCounterpartyAnswered ? getPreviewCounterpartyScope(category, counterpartyAccount) : null,
           tagNames: addRuleTagNames(

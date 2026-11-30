@@ -226,7 +226,10 @@ export function getFireflyRowSentNotes(row: CsvRow, groupSizes: FireflySplitGrou
 
   if (groupId && groupTitle && (groupSizes.get(groupId) ?? 0) > 1) {
     const titledNotes = [getFireflySplitTitleLine(groupTitle), notes].filter(Boolean).join('\n')
-    if (countCharacters(titledNotes) <= TRANSACTION_NOTES_MAX_LENGTH) return titledNotes
+
+    // The commit writes the row's description ahead of the notes in the one stored note
+    const stored = [row.description?.trim(), titledNotes].filter(Boolean).join('\n')
+    if (countCharacters(stored) <= TRANSACTION_NOTES_MAX_LENGTH) return titledNotes
   }
   return notes || null
 }
