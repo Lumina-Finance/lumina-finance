@@ -92,6 +92,33 @@ test('exports from a start with no end when the end is left empty', async ({ pag
   expect(download.suggestedFilename()).toBe('lumina-finance-export-from-2024-01-01.zip')
 })
 
+test('holds the export while an end date is begun and not finished, and runs once it is whole or cleared', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  let requests = 0
+  page.on('request', (sent) => {
+    if (sent.url().includes('/me/export')) requests += 1
+  })
+
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await typeDate(page, 'From', '2024-01-01')
+  const to = page.getByRole('group', { name: 'To', exact: true })
+  await to.getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+
+  await expect(dialogue.getByText('Enter the whole date, or clear it', { exact: true })).toBeVisible()
+  expect(requests).toBe(0)
+
+  // Finishing the date lets the export run
+  await to.getByRole('textbox', { name: 'Month', exact: true }).fill('12')
+  await to.getByRole('textbox', { name: 'Day', exact: true }).fill('31')
+  const downloadStarted = page.waitForEvent('download')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  expect((await downloadStarted).suggestedFilename()).toBe('lumina-finance-export-2024-01-01-to-2024-12-31.zip')
+})
+
 test('keeps the dialogue open with the server\'s reason when the range is too large, and lets the range change', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
@@ -101,7 +128,13 @@ test('keeps the dialogue open with the server\'s reason when the range is too la
   page.on('download', () => (downloads += 1))
 
   const reason = 'This export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range'
-  await page.route('**/me/export*', (route) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ detail: reason }) }))
+  await page.route('**/me/export*', (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({ detail: reason, export_too_large: { latest_end: '2014-06-14' } }),
+    }),
+  )
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
   await expect(dialogue.getByText(`Nothing was downloaded: ${reason[0].toLowerCase()}${reason.slice(1)}`, { exact: true })).toBeVisible()

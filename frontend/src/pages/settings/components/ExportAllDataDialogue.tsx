@@ -14,6 +14,9 @@ import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 
 const RANGE_CHOICE_LABEL = 'Choose a date range'
 
+// The words the import's date range uses for a date begun and not finished
+const INCOMPLETE_DATE_MESSAGE = 'Enter the whole date, or clear it'
+
 // The fields a press of Export can find a problem with, in the order the dialogue draws them
 const EXPORT_RANGE_FIELDS = ['rangeFrom', 'rangeTo'] as const
 
@@ -53,11 +56,19 @@ export function ExportAllDataDialogue({
   const descriptionId = useId()
   const [choosesRange, setChoosesRange] = useState(false)
   const dateRange = useBankDateRange(undefined)
+  // A date begun but not finished reads as empty, so the date field's flag tells it from a cleared field
+  const [partlyTyped, setPartlyTyped] = useState({ from: false, to: false })
   const refusal = useRefusedSubmit(
     {
-      // Either end may stay empty to run without that limit, so only a start after the end is a problem
-      rangeFrom: choosesRange && dateRange.from && dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined,
-      rangeTo: undefined,
+      // Either end may stay empty to run without that limit, but one begun and left unfinished is a mistake
+      rangeFrom: !choosesRange
+        ? undefined
+        : partlyTyped.from
+          ? INCOMPLETE_DATE_MESSAGE
+          : dateRange.from && dateRange.crossed
+            ? RANGE_CROSSED_MESSAGE
+            : undefined,
+      rangeTo: choosesRange && partlyTyped.to ? INCOMPLETE_DATE_MESSAGE : undefined,
     },
     EXPORT_RANGE_FIELDS,
     EXPORT_RANGE_FIELD_IDS,
@@ -101,7 +112,7 @@ export function ExportAllDataDialogue({
       <div className="space-y-4 pb-2">
         <p id={descriptionId} className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
           Everything you own downloads as one ZIP of CSV files. A date range keeps only the transactions, budget periods
-          and bank items in it. Leave a date empty to run without that limit.
+          and bank items in it, and a date left empty has no limit.
         </p>
         <div className="flex items-start gap-3">
           <Checkbox checked={choosesRange} disabled={exporting} label={RANGE_CHOICE_LABEL} onChange={toggleRange} />
@@ -123,6 +134,9 @@ export function ExportAllDataDialogue({
                 ids={{ from: EXPORT_RANGE_FIELD_IDS.rangeFrom, to: EXPORT_RANGE_FIELD_IDS.rangeTo }}
                 errors={{ from: refusal.errors.rangeFrom, to: refusal.errors.rangeTo }}
                 onBlur={(end) => refusal.touch(end === 'from' ? 'rangeFrom' : 'rangeTo')}
+                onPartlyTyped={(end, isPartlyTyped) =>
+                  setPartlyTyped((current) => ({ ...current, [end]: isPartlyTyped }))
+                }
                 disabled={exporting}
               />
             </Unfold>
