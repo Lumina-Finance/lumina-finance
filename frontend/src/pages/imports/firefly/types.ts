@@ -1,9 +1,5 @@
 import type { AccountType } from '@/api/accounts'
-import type {
-  ImportBudgetLimit,
-  ImportBudgetRecurrence,
-  JournalImportPayload,
-} from '@/api/provider-imports'
+import type { ImportBudgetLimit, ImportBudgetRecurrence, JournalImportPayload } from '@/api/provider-imports'
 
 export type FireflyFileKind = 'transactions' | 'budgets' | 'accounts'
 

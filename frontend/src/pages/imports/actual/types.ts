@@ -90,9 +90,7 @@ export interface ActualBudgetFile {
   budgetFigures: ActualBudgetFigure[]
 }
 
-export type ActualFileRead =
-  | { status: 'read'; budget: ActualBudgetFile }
-  | { status: 'refused'; reason: string }
+export type ActualFileRead = { status: 'read'; budget: ActualBudgetFile } | { status: 'refused'; reason: string }
 
 /** What an Actual category source files rows under, which decides its label and default */
 export type ActualCategoryRole =
