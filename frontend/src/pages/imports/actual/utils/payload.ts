@@ -3,6 +3,7 @@ import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { JournalImportPayload, JournalImportRow } from '@/api/provider-imports'
 import type { TransactionImportCategoryMapping } from '@/api/transaction-imports'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import {
   ACTUAL_TRANSACTION_DECIMALS,
   getActualAccountNameTooLongError,
@@ -78,6 +79,9 @@ export interface ActualImportBuild {
 
   /** Mappings for the category sources the selected budgets track, some of which no row uses */
   budgetCategoryMappings: TransactionImportCategoryMapping[]
+
+  /** How many rows the import sends with their notes cut to the most a transaction holds */
+  cutNoteCount: number
 }
 
 /**
@@ -121,7 +125,11 @@ export function buildActualImportPayload(journal: ActualJournal, answers: Actual
       )
   }
 
-  const { rows, skippedRows, writtenCategorySources } = buildRows(journal, accountCurrencies, answers.currencies)
+  const { rows, skippedRows, writtenCategorySources, cutNoteCount } = buildRows(
+    journal,
+    accountCurrencies,
+    answers.currencies,
+  )
   // A budget can track a category no row uses, which still needs an answer the commit can take
   const mappedCategories = journal.categories.filter(
     (source) => writtenCategorySources.has(source.id) || answers.budgetCategorySources.has(source.id),
@@ -140,7 +148,16 @@ export function buildActualImportPayload(journal: ActualJournal, answers: Actual
     categories: writtenCategorySources,
   }
   const payload = errors.length === 0 ? { accounts, categories, tags, rows } : null
-  return { errors, payload, currency, skippedRows, writtenSources, archiveAccountSources, budgetCategoryMappings }
+  return {
+    errors,
+    payload,
+    currency,
+    skippedRows,
+    writtenSources,
+    archiveAccountSources,
+    budgetCategoryMappings,
+    cutNoteCount: payload ? cutNoteCount : 0,
+  }
 }
 
 /**
@@ -276,6 +293,7 @@ function buildRows(journal: ActualJournal, accountCurrencies: Map<string, string
   const rows: JournalImportRow[] = []
   const skippedRows: ActualSkippedRow[] = []
   const writtenCategorySources = new Set<string>()
+  let cutNoteCount = 0
   const accountName = new Map(journal.accounts.map((account) => [account.id, account.name]))
 
   for (const entry of journal.entries) {
@@ -294,6 +312,10 @@ function buildRows(journal: ActualJournal, accountCurrencies: Map<string, string
 
     if (entry.categorySourceId) writtenCategorySources.add(entry.categorySourceId)
     const isDeposit = entry.type === 'deposit'
+
+    // Notes over the limit are cut and the row kept, so the import says how many were cut
+    const sentNotes = cutNotes(entry.notes)
+    if (sentNotes.isCut) cutNoteCount += 1
     rows.push({
       // The row id only names a row in an error, and the end of a long one is the part's own id. Actual ids
       // are 36 characters, but a split part written by an early Actual version keeps the id
@@ -313,11 +335,11 @@ function buildRows(journal: ActualJournal, accountCurrencies: Map<string, string
       category: entry.categorySourceId,
       category_leg: entry.categoryLeg,
       tag_names: entry.tags,
-      notes: entry.notes,
+      notes: sentNotes.notes,
     })
   }
 
-  return { rows, skippedRows, writtenCategorySources }
+  return { rows, skippedRows, writtenCategorySources, cutNoteCount }
 }
 
 function describeEntry(entry: ActualJournalEntry, accountName: Map<string, string>, reason: string): ActualSkippedRow {

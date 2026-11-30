@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   CREATE_ACCOUNT_VALUE,
   getImportAccountNameTooLongError,
@@ -16,7 +17,6 @@ import {
   IMPORT_ACCOUNT_NAME_MAX_LENGTH,
   getImportNoRowsError,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
-  MAX_IMPORT_NOTES_LENGTH,
   ROW_AMOUNT_TOO_LARGE_REASON,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
 } from '@/pages/imports/constants'
@@ -313,19 +313,27 @@ describe('transactions the import leaves out', () => {
     expect(build.payload?.rows.map((row) => row.merchant_name)).toEqual(['Whole'])
   })
 
-  it('leaves out a memo over the notes limit but keeps one at the limit', async () => {
+  it('keeps a transaction whose memo is over the notes limit, cutting the memo and counting the cut', async () => {
     const file = await readStatements([
       {
         transactions: [
-          { name: 'At limit', memo: 'm'.repeat(MAX_IMPORT_NOTES_LENGTH) },
-          { name: 'Over limit', memo: 'm'.repeat(MAX_IMPORT_NOTES_LENGTH + 1) },
+          { name: 'At limit', memo: 'm'.repeat(TRANSACTION_NOTES_MAX_LENGTH) },
+          { name: 'Over limit', memo: 'm'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1) },
         ],
       },
     ])
     const build = buildOfxImportPayload(file, createAnswers(file, CHEQUING.id))
 
-    expect(build.skippedRows.map((row) => row.payee)).toEqual(['Over limit'])
-    expect(build.payload?.rows.map((row) => row.merchant_name)).toEqual(['At limit'])
+    expect(build.skippedRows).toEqual([])
+    expect(build.payload?.rows.map((row) => [row.merchant_name, row.notes?.length])).toEqual([
+      ['At limit', TRANSACTION_NOTES_MAX_LENGTH],
+      ['Over limit', TRANSACTION_NOTES_MAX_LENGTH],
+    ])
+    expect(build.cutNoteCount).toBe(1)
+    expect(build.ruleRows.map((row) => row.request.note?.length)).toEqual([
+      TRANSACTION_NOTES_MAX_LENGTH,
+      TRANSACTION_NOTES_MAX_LENGTH,
+    ])
   })
 
   it('leaves out a payee name over the merchant limit with the wording the other imports use, but keeps one at the limit', async () => {

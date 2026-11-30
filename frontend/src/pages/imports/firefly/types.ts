@@ -77,6 +77,9 @@ export interface FireflyImportBuildResult {
 
   /** Accounts the import creates that the accounts export marks inactive, archived once written */
   archiveAccountSources: string[]
+
+  /** How many rows the import sends with their notes cut to the most a transaction holds */
+  cutNoteCount: number
 }
 
 /**

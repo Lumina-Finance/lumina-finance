@@ -30,7 +30,8 @@ export function useProviderImportRun<TSkipped>({
     uploadLabel: PROVIDER_IMPORT_UPLOAD_LABEL,
     mutations: [importJournal, commitStagedJournal],
     wording: MIGRATE_WORDING,
-    formatSummary: ({ result, skippedRowsAtCommit }) => formatProviderImportSummary(result, skippedRowsAtCommit.length),
+    formatSummary: ({ result, skippedRowsAtCommit, cutNoteCountAtCommit }) =>
+      formatProviderImportSummary(result, skippedRowsAtCommit.length, cutNoteCountAtCommit),
   })
 
   const importResult = run.workflow.importResult
@@ -58,14 +59,20 @@ export function useProviderImportRun<TSkipped>({
    */
   const startImport = async ({
     skippedRows,
+    cutNoteCount,
     ...request
-  }: Omit<JournalImportRequest, 'source'> & { skippedRows: TSkipped[] }) => {
+  }: Omit<JournalImportRequest, 'source'> & { skippedRows: TSkipped[]; cutNoteCount: number }) => {
     const journalRequest: JournalImportRequest = { source, ...request }
     // An import from another app takes no date range, so no row is left out for its date
-    await run.startImport(skippedRows, 0, {
-      upload: (signal, onStaged) => importJournal.mutateAsync({ request: journalRequest, signal, onStaged }),
-      commit: (runId, signal) => commitStagedJournal.mutateAsync({ runId, signal }),
-    })
+    await run.startImport(
+      skippedRows,
+      0,
+      {
+        upload: (signal, onStaged) => importJournal.mutateAsync({ request: journalRequest, signal, onStaged }),
+        commit: (runId, signal) => commitStagedJournal.mutateAsync({ runId, signal }),
+      },
+      cutNoteCount,
+    )
   }
 
   return {

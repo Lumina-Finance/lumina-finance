@@ -7,9 +7,7 @@ import {
   getImportAccountNameTooLongError,
   getImportMerchantTooLongReason,
   getImportNoRowsError,
-  getRowNotesTooLongReason,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
-  MAX_IMPORT_NOTES_LENGTH,
   ROW_AMOUNT_TOO_LARGE_REASON,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
 } from '@/pages/imports/constants'
@@ -33,6 +31,7 @@ import {
   getPreviewDateLabel,
   toImportMinorUnits,
 } from '@/pages/imports/utils'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import { getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { findCurrencyExponent } from '@/utils/moneyInput'
@@ -77,6 +76,9 @@ export interface OfxImportBuild {
 
   /** The rows the save would send, as the import rules are asked about them. Empty until the payload is built */
   ruleRows: ImportRuleRow[]
+
+  /** How many rows the save would send with their memo cut to the most a transaction's notes hold */
+  cutNoteCount: number
 }
 
 /** The statements the account step lists: those holding at least one transaction */
@@ -123,6 +125,7 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
   const rows: TransactionImportPayload['rows'] = []
   const skippedRows: OfxSkippedRow[] = []
   const ruleRows: ImportRuleRow[] = []
+  let cutNoteCount = 0
   const writtenSources = new Set<string>()
   const currencyMismatches: string[] = []
 
@@ -208,13 +211,17 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
       }
 
       hasRows = true
+
+      // A memo over the limit is cut and the transaction kept, so the import says how many were cut
+      const sentMemo = cutNotes(transaction.memo)
+      if (sentMemo.isCut) cutNoteCount += 1
       rows.push({
         account_source: source,
         category_source: getOfxCategorySource(transaction),
         dt: transaction.date!,
         amount: transaction.amount!,
         merchant_name: transaction.payee,
-        notes: transaction.memo,
+        notes: sentMemo.notes,
         tag_names: [],
         bank_account: transaction.bankTransactionId === null ? null : transaction.bankAccountKey,
         bank_transaction: transaction.bankTransactionId,
@@ -226,7 +233,7 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
         id: getOfxSkippedRowId(statement, transaction),
         request: {
           description: transaction.payee,
-          note: transaction.memo,
+          note: sentMemo.notes,
           amount: transaction.amount!,
           currency,
           account_id: built?.account?.id ?? null,
@@ -246,7 +253,15 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
   if (errors.length === 0 && rows.length === 0) addError(getImportNoRowsError('file'))
 
   const payload = errors.length === 0 ? { accounts, categories, merchants: [], tags: [], rows } : null
-  return { errors, currencyMismatches, payload, skippedRows, writtenSources, ruleRows: payload ? ruleRows : [] }
+  return {
+    errors,
+    currencyMismatches,
+    payload,
+    skippedRows,
+    writtenSources,
+    ruleRows: payload ? ruleRows : [],
+    cutNoteCount: payload ? cutNoteCount : 0,
+  }
 }
 
 /**
@@ -314,9 +329,6 @@ export function getOfxTransactionProblem(
   }
 
   // Counted in characters, as the API counts them, rather than in UTF-16 units
-  if (transaction.memo && [...transaction.memo].length > MAX_IMPORT_NOTES_LENGTH) {
-    return getRowNotesTooLongReason([...transaction.memo].length)
-  }
   if (transaction.payee && [...transaction.payee].length > JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName) {
     return getImportMerchantTooLongReason([...transaction.payee].length)
   }

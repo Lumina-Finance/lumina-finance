@@ -58,6 +58,7 @@ describe('the card saying what an import does with its data', () => {
     expect(expectations.changes.map((change) => change.source)).toEqual([
       'A payee',
       'A memo',
+      'A note over 500 characters',
       'A transaction',
       'A transaction an earlier OFX import brought into the account',
       'A statement in another currency than its account',
@@ -81,7 +82,7 @@ describe('the card saying what an import does with its data', () => {
           'With no readable date or amount',
           'With an amount in another currency than their statement',
           'With more decimal places than their currency allows',
-          'With a merchant name or memo over the limits this app takes',
+          'With a merchant name over the limits this app takes',
           "Already in an earlier file of the same import, by the bank's transaction ID",
           "Already in the account from an earlier import, by the bank's transaction ID",
           'Listed twice in the same file',

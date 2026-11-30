@@ -1,3 +1,4 @@
+import { NOTES_CUT_EXPECTATION } from '@/pages/imports/constants'
 import type { ImportExpectations } from '@/pages/imports/types'
 
 const CONVERTED_MAPPINGS: ImportExpectations['changes'] = [
@@ -25,6 +26,7 @@ const CONVERTED_MAPPINGS: ImportExpectations['changes'] = [
     source: 'A transaction paid in another currency',
     lumina: "Its amount in the account's currency only, since every transaction here is in its account's currency",
   },
+  NOTES_CUT_EXPECTATION,
   {
     source: 'A split transaction group',
     lumina: 'Separate entries that are no longer linked',

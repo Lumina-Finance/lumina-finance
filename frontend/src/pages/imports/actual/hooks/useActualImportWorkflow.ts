@@ -90,6 +90,7 @@ const EMPTY_BUILD: ActualImportBuild = {
   writtenSources: { accounts: new Set(), categories: new Set() },
   archiveAccountSources: [],
   budgetCategoryMappings: [],
+  cutNoteCount: 0,
 }
 
 /**
@@ -625,6 +626,7 @@ export function useActualImportWorkflow() {
       archiveAccountSources: importBuild.archiveAccountSources,
       fileName: stagedFile?.name,
       skippedRows: predictedSkippedRows,
+      cutNoteCount: importBuild.cutNoteCount,
     })
   }
 

@@ -1,3 +1,4 @@
+import { NOTES_CUT_EXPECTATION } from '@/pages/imports/constants'
 import type { ImportExpectations } from '@/pages/imports/types'
 
 /**
@@ -26,6 +27,7 @@ export const QIF_EXPECTATIONS: ImportExpectations = {
       source: 'A memo',
       lumina: "The transaction's note",
     },
+    NOTES_CUT_EXPECTATION,
     {
       source: 'A transaction',
       lumina:
@@ -62,7 +64,7 @@ export const QIF_EXPECTATIONS: ImportExpectations = {
         'With two amount lines that disagree',
         'With splits that do not add up to the total',
         'With more decimal places than their currency allows',
-        'With a merchant name or memo over the limits this app takes',
+        'With a merchant name over the limits this app takes',
       ],
     },
     {

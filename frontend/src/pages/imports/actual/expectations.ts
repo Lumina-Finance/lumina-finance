@@ -1,3 +1,4 @@
+import { NOTES_CUT_EXPECTATION } from '@/pages/imports/constants'
 import type { ImportExpectations } from '@/pages/imports/types'
 
 /**
@@ -41,6 +42,7 @@ export const ACTUAL_EXPECTATIONS: ImportExpectations = {
       source: 'A #hashtag in the notes',
       lumina: 'A tag, with the notes kept as written',
     },
+    NOTES_CUT_EXPECTATION,
     {
       source: 'A transfer to an account you have since deleted',
       lumina: 'A payment filed under a merchant that ships with the app, since Actual now shows it with no payee',
@@ -81,7 +83,7 @@ export const ACTUAL_EXPECTATIONS: ImportExpectations = {
       items: [
         'Split into parts that no longer add up to the total',
         'With more decimal places than their currency allows',
-        'With notes, tags or a merchant name over the limits this app takes',
+        'With tags or a merchant name over the limits this app takes',
       ],
     },
     {

@@ -70,6 +70,7 @@ const EMPTY_BUILD: OfxImportBuild = {
   skippedRows: [],
   writtenSources: new Set(),
   ruleRows: [],
+  cutNoteCount: 0,
 }
 
 /**
@@ -157,8 +158,8 @@ export function useOfxImportWorkflow(fixedAccount: AccountsOverview | null = nul
     answers: importAnswers,
     uploadLabel: format.uploadLabel,
     mutations: [importTransactions, commitStagedImport],
-    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit }) =>
-      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit),
+    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit, cutNoteCountAtCommit }) =>
+      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit, cutNoteCountAtCommit),
     formatSavedEarlier: ({ answers }) =>
       describeOfxSavedEarlier((answers as OfxImportAnswersSnapshot).stagedFiles, stagedFiles),
   })
@@ -463,17 +464,22 @@ export function useOfxImportWorkflow(fixedAccount: AccountsOverview | null = nul
     const payload = importBuild.payload
     if (!payload || !canCommitImport) return
 
-    await run.startImport(importBuild.skippedRows, 0, {
-      upload: (signal, onStaged) =>
-        importTransactions.mutateAsync({
-          payload,
-          signal,
-          onStaged,
-          fileName: getImportFileName(labelStagedFiles(stagedFiles)),
-          source: format.source,
-        }),
-      commit: (runId, signal) => commitStagedImport.mutateAsync({ runId, signal }),
-    })
+    await run.startImport(
+      importBuild.skippedRows,
+      0,
+      {
+        upload: (signal, onStaged) =>
+          importTransactions.mutateAsync({
+            payload,
+            signal,
+            onStaged,
+            fileName: getImportFileName(labelStagedFiles(stagedFiles)),
+            source: format.source,
+          }),
+        commit: (runId, signal) => commitStagedImport.mutateAsync({ runId, signal }),
+      },
+      importBuild.cutNoteCount,
+    )
   }
 
   const resetOfxWorkflow = () => {

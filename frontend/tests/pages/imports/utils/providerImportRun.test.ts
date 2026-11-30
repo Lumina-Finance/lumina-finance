@@ -54,6 +54,15 @@ describe('the completed provider import summary', () => {
     )
   })
 
+  it('says how many notes were cut, only when some were', () => {
+    const result = createImportResult({ rows_imported: 1, transactions_created: 1 })
+
+    expect(withPlainSpaces(formatProviderImportSummary(result, 0, 2))).toBe(
+      '1 row migrated · 1 transaction created · 0 skipped · 2 notes cut to 500 characters',
+    )
+    expect(withPlainSpaces(formatProviderImportSummary(result, 0))).not.toContain('cut')
+  })
+
   // A narrow overlay wraps the summary, and a break inside a count strands its number from its word
   it('lets a line break only after a separator', () => {
     const result = createImportResult({ rows_imported: 10, transactions_created: 11 })

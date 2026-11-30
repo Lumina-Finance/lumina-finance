@@ -8,6 +8,7 @@ import {
   getDirectionValuesAgreeError,
   getImportAccountNameTooLongError,
   getImportNoRowsError,
+  getNotesCutSummaryPart,
   getRowTooManyTagsReason,
   getTooManyMappingsError,
   getRowSignDisagreesWithCategoryReason,
@@ -42,6 +43,7 @@ import type {
 } from '@/pages/imports/types'
 import type { Currency } from '@/api/currency'
 import { getFileAccountSourceId } from './accountMapping'
+import { cutNotes } from './cutNotes'
 import {
   DEFAULT_IMPORT_AMOUNT_FORMAT,
   type ImportAmountFormat,
@@ -345,6 +347,7 @@ export function buildTransactionImportPayload({
       rowWarnings: [],
       payload: null,
       ruleRows: [],
+      cutNoteCount: 0,
     }
   }
 
@@ -369,6 +372,7 @@ export function buildTransactionImportPayload({
   const rowWarnings: ImportRowProblem[] = []
   const ruleRows: ImportRuleRow[] = []
   let outsideRangeRowCount = 0
+  let cutNoteCount = 0
   const fileAccountSourceId = getFileAccountSourceId(files)
   const fileLabels = labelStagedFiles(files)
   for (const [fileIndex, file] of files.entries()) {
@@ -424,7 +428,10 @@ export function buildTransactionImportPayload({
         })
       }
 
-      const payloadRow = toPayloadRow(resolved)
+      // A note over the limit is cut and the row kept, so the import says how many were cut
+      const sentNotes = cutNotes(resolved.notes)
+      if (sentNotes.isCut) cutNoteCount += 1
+      const payloadRow = toPayloadRow(resolved, sentNotes.notes)
       rows.push(payloadRow)
 
       // Asked about the very row sent. A new account has no id yet, so a rule's account condition
@@ -456,7 +463,7 @@ export function buildTransactionImportPayload({
   const warnings = getImportWarnings(rows, columnMap)
   const allErrors = [...columnErrors, ...errors]
   if (allErrors.length > 0) {
-    return { errors: allErrors, rowProblems, warnings, rowWarnings, payload: null, ruleRows: [] }
+    return { errors: allErrors, rowProblems, warnings, rowWarnings, payload: null, ruleRows: [], cutNoteCount: 0 }
   }
   return {
     errors: [],
@@ -465,20 +472,24 @@ export function buildTransactionImportPayload({
     rowWarnings,
     payload: { accounts, categories, merchants, tags, rows },
     ruleRows,
+    cutNoteCount,
   }
 }
 
 /**
- * Shapes one resolved row as the payload carries it
+ * Shapes one resolved row as the payload carries it, with the notes it is sent with
  */
-function toPayloadRow(resolved: ReturnType<typeof resolveImportRow>): TransactionImportPayload['rows'][number] {
+function toPayloadRow(
+  resolved: ReturnType<typeof resolveImportRow>,
+  notes: string | null,
+): TransactionImportPayload['rows'][number] {
   return {
     account_source: resolved.accountSource,
     category_source: resolved.categorySource,
     dt: resolved.dt,
     amount: resolved.amount,
     merchant_name: resolved.merchantName,
-    notes: resolved.notes,
+    notes,
     tag_names: resolved.tagNames,
     counterparty_account_source: resolved.counterpartySource,
   }
@@ -567,11 +578,13 @@ function getImportWarnings(rows: TransactionImportPayload['rows'], columnMap: Co
  * @param skippedCount - Rows the import was started without, because they can't be converted
  * @param outsideRangeCount - Rows the import was started without, because they are dated outside
  *   the chosen dates
+ * @param cutNoteCount - Rows imported with their notes cut to the most a transaction holds
  */
 export function formatImportSummary(
   result: TransactionImportResponse,
   skippedCount: number,
   outsideRangeCount: number,
+  cutNoteCount = 0,
 ) {
   const waiting = result.transactions_waiting ?? 0
   const parts = [
@@ -593,6 +606,7 @@ export function formatImportSummary(
   }
   if (skippedCount > 0) parts.push(`${skippedCount} skipped`)
   if (outsideRangeCount > 0) parts.push(getRowsOutsideDateRangeSummaryPart(outsideRangeCount))
+  if (cutNoteCount > 0) parts.push(getNotesCutSummaryPart(cutNoteCount))
 
   return joinImportSummaryParts(parts)
 }

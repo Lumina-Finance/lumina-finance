@@ -133,9 +133,15 @@ export function useImportRun<TResult, TSkipped>({
    * @param outsideRangeCount - How many rows the import leaves out for being dated outside its
    *   chosen dates, captured now for the same reason
    * @param requests - How the import reaches the server
+   * @param cutNoteCount - How many rows the import sends with their notes cut to the most a
+   *   transaction holds, captured now for the same reason
    */
-  const startImport = (skippedRows: TSkipped[], outsideRangeCount: number, requests: ImportRunRequests<TResult>) =>
-    controller.start(skippedRows, outsideRangeCount, answers, requests)
+  const startImport = (
+    skippedRows: TSkipped[],
+    outsideRangeCount: number,
+    requests: ImportRunRequests<TResult>,
+    cutNoteCount = 0,
+  ) => controller.start(skippedRows, outsideRangeCount, answers, requests, cutNoteCount)
 
   const retryImportCommit = async () => {
     if (isImportInFlight) return

@@ -6,14 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   EMPTY_COLUMN_MAP,
-  getRowNotesTooLongReason,
   getRowTooManyTagsReason,
   getTooManyMappingsError,
   IMPORT_TAG_NAME_MAX_LENGTH,
   MAX_IMPORT_MAPPINGS,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportFileDraft } from '@/pages/imports/types'
@@ -102,19 +101,35 @@ function tagCell(count: number) {
   return Array.from({ length: count }, (_, index) => `Tag ${index + 1}`).join(',')
 }
 
-describe('refusing a row whose notes are too long', () => {
-  it('lists the row with its length and the limit', () => {
-    const notes = 'n'.repeat(MAX_IMPORT_NOTES_LENGTH + 1)
-    const result = build(notes, '')
+describe('cutting a row whose notes are too long', () => {
+  it('keeps the row, sends the first characters of its notes and counts the cut', () => {
+    const result = build('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH) + 'extra', '')
 
-    expect(result.payload).toBeNull()
-    expect(result.rowProblems).toHaveLength(1)
-    expect(result.rowProblems[0].rowNumber).toBe(1)
-    expect(result.rowProblems[0].reason).toBe(getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1))
+    expect(result.rowProblems).toEqual([])
+    expect(result.payload?.rows).toHaveLength(1)
+    expect(result.payload?.rows[0].notes).toBe('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH))
+    expect(result.cutNoteCount).toBe(1)
   })
 
-  it('accepts notes sitting exactly on the limit', () => {
-    expect(build('n'.repeat(MAX_IMPORT_NOTES_LENGTH), '').rowProblems).toEqual([])
+  it('asks the import rules about the notes it sends', () => {
+    const result = build('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1), '')
+
+    expect(result.ruleRows[0].request.note).toBe('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH))
+  })
+
+  it('sends notes sitting exactly on the limit whole and counts none cut', () => {
+    const notes = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH)
+    const result = build(notes, '')
+
+    expect(result.payload?.rows[0].notes).toBe(notes)
+    expect(result.cutNoteCount).toBe(0)
+  })
+
+  it('counts only the rows whose notes were cut', () => {
+    const result = build('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1), '', '')
+
+    expect(result.payload?.rows).toHaveLength(2)
+    expect(result.cutNoteCount).toBe(1)
   })
 })
 

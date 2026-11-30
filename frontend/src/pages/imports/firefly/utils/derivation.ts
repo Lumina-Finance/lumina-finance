@@ -1,18 +1,16 @@
 import type { AccountType } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import { JOURNAL_NO_CATEGORY_MONEY_IN_SOURCE, JOURNAL_NO_CATEGORY_SOURCE } from '@/api/provider-imports'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   CREATE_CATEGORY_VALUE,
-  getRowNotesTooLongReason,
   getRowTooManyTagsReason,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
   IMPORT_TAG_NAME_MAX_LENGTH,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportCategoryKind } from '@/pages/imports/types'
 import { findUnnamedSourceCategory, sortImportedCategorySources } from '@/pages/imports/utils/categoryMatching'
-import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { isGroupResource } from '@/pages/imports/utils/resourceScope'
 import {
   FIREFLY_BALANCE_ROW_UNATTACHED_REASON,
@@ -192,8 +190,8 @@ export function getFireflyRowShapeSkipReason(row: CsvRow): string | null {
  * Whether the import writes a row with the category it carries, which only an uploaded row with a
  * merchant is. Only these rows need their category matched, and only their categories are created
  */
-export function isFireflyCategoryUseRow(row: CsvRow, groupSizes: FireflySplitGroupSizes) {
-  return isFireflyMerchantRow(row) && isFireflyRowUploadable(row, groupSizes)
+export function isFireflyCategoryUseRow(row: CsvRow) {
+  return isFireflyMerchantRow(row) && isFireflyRowUploadable(row)
 }
 
 /** Rows each Firefly III transaction group holds in the export, keyed by group id */
@@ -219,7 +217,7 @@ export function getFireflySplitGroupSizes(rows: CsvRow[]): FireflySplitGroupSize
  *
  * Firefly III keeps a split's shared title on the group, not on the split, so without it every
  * split would import with only its own description. A title that would take the notes past what
- * the endpoint takes is left off rather than dropping the split over it
+ * a transaction holds is left off, so the title never costs the split any of its own notes
  */
 export function getFireflyRowSentNotes(row: CsvRow, groupSizes: FireflySplitGroupSizes): string | null {
   const notes = row.notes?.trim() ?? ''
@@ -228,7 +226,7 @@ export function getFireflyRowSentNotes(row: CsvRow, groupSizes: FireflySplitGrou
 
   if (groupId && groupTitle && (groupSizes.get(groupId) ?? 0) > 1) {
     const titledNotes = [getFireflySplitTitleLine(groupTitle), notes].filter(Boolean).join('\n')
-    if (countCharacters(titledNotes) <= MAX_IMPORT_NOTES_LENGTH) return titledNotes
+    if (countCharacters(titledNotes) <= TRANSACTION_NOTES_MAX_LENGTH) return titledNotes
   }
   return notes || null
 }
@@ -268,12 +266,9 @@ export function countCharacters(value: string): number {
  * The server refuses the whole import for any of them, so the row is dropped
  * before upload, as the overlong tag above already is
  */
-export function getFireflyRowOverLimitReason(row: CsvRow, groupSizes: FireflySplitGroupSizes): string | null {
+export function getFireflyRowOverLimitReason(row: CsvRow): string | null {
   const tagCount = splitFireflyTags(row.tags ?? '').length
   if (tagCount > MAX_IMPORT_TAGS_PER_ROW) return getRowTooManyTagsReason(tagCount)
-
-  const notesLength = countCharacters(getFireflyRowSentNotes(row, groupSizes) ?? '')
-  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength, MIGRATE_WORDING)
 
   // Only the amounts the row is sent with are checked, since an amount in a code Lumina cannot
   // hold is left out of the upload
@@ -317,15 +312,13 @@ function getFireflyFieldTooLongReason(field: string, length: number, maxLength: 
  *
  * Anything deriving import sources, such as the budget category inference, must gate on this,
  * because a row left out here never needs an account or a category
- *
- * @param groupSizes - Group sizes across the whole export, which decide the notes a split is sent with
  */
-export function isFireflyRowUploadable(row: CsvRow, groupSizes: FireflySplitGroupSizes): boolean {
+export function isFireflyRowUploadable(row: CsvRow): boolean {
   return (
     isFireflyRowImportable(row) &&
     getFireflyRowShapeSkipReason(row) === null &&
     getFireflyOverlongTag(row) === null &&
-    getFireflyRowOverLimitReason(row, groupSizes) === null
+    getFireflyRowOverLimitReason(row) === null
   )
 }
 
@@ -333,8 +326,7 @@ export function isFireflyRowUploadable(row: CsvRow, groupSizes: FireflySplitGrou
  * Keeps the rows the upload sends, the only ones that can create an account or a category
  */
 function getFireflyUploadableRows(rows: CsvRow[]) {
-  const groupSizes = getFireflySplitGroupSizes(rows)
-  return rows.filter((row) => isFireflyRowUploadable(row, groupSizes))
+  return rows.filter(isFireflyRowUploadable)
 }
 
 /**
@@ -550,8 +542,7 @@ export function getFireflyImportedCategories(rows: CsvRow[]): string[] {
  * Keeps the rows the import writes with their own category
  */
 function getFireflyCategoryUseRows(rows: CsvRow[]) {
-  const groupSizes = getFireflySplitGroupSizes(rows)
-  return rows.filter((row) => isFireflyCategoryUseRow(row, groupSizes))
+  return rows.filter(isFireflyCategoryUseRow)
 }
 
 /**

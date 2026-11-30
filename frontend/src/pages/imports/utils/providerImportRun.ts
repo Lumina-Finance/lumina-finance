@@ -1,4 +1,5 @@
 import type { ImportRunBudgets, JournalImportRunResponse } from '@/api/provider-imports'
+import { getNotesCutSummaryPart } from '@/pages/imports/constants'
 import { MAX_BASE_BUDGETS, MAX_BUDGET_CATEGORIES } from '@/utils/budgetLimits'
 import { joinImportSummaryParts } from '@/pages/imports/utils/common'
 
@@ -84,8 +85,9 @@ export function getProviderBudgetSelectionError(
  *
  * @param result - What the commit wrote
  * @param skippedCount - Rows the browser left out because they cannot be written
+ * @param cutNoteCount - Rows migrated with their notes cut to the most a transaction holds
  */
-export function formatProviderImportSummary(result: JournalImportRunResponse, skippedCount: number) {
+export function formatProviderImportSummary(result: JournalImportRunResponse, skippedCount: number, cutNoteCount = 0) {
   const parts = [
     `${result.rows_imported} row${result.rows_imported === 1 ? '' : 's'} migrated`,
     `${result.transactions_created} transaction${result.transactions_created === 1 ? '' : 's'} created`,
@@ -97,6 +99,7 @@ export function formatProviderImportSummary(result: JournalImportRunResponse, sk
   if (result.accounts_archived > 0) {
     parts.push(`${result.accounts_archived} account${result.accounts_archived === 1 ? '' : 's'} archived`)
   }
+  if (cutNoteCount > 0) parts.push(getNotesCutSummaryPart(cutNoteCount))
 
   return joinImportSummaryParts(parts)
 }

@@ -88,6 +88,9 @@ export interface CompletedImport<TResult, TSkipped> {
   /** How many rows the import left out for being dated outside its chosen dates */
   outsideRangeCountAtCommit: number
 
+  /** How many rows the import saved with their notes cut to the most a transaction holds */
+  cutNoteCountAtCommit: number
+
   // Set when a save thought interrupted had landed, so what the screen shows is that earlier
   // import rather than the one just asked for, which was never sent
   savedEarlier: boolean
@@ -156,6 +159,7 @@ export interface ImportRunRequests<TResult> {
 interface ImportRunStart<TResult, TSkipped> {
   skippedRowsAtCommit: TSkipped[]
   outsideRangeCountAtCommit: number
+  cutNoteCountAtCommit: number
   answers: object
   requests: ImportRunRequests<TResult>
 }
@@ -191,6 +195,7 @@ export function createImportRunController<TResult, TSkipped>({
   let stagedAnswers: object | null = null
   let stagedSkippedRows: TSkipped[] = []
   let stagedOutsideRangeCount = 0
+  let stagedCutNoteCount = 0
   let lastStart: ImportRunStart<TResult, TSkipped> | null = null
 
   const update = (patch: Partial<ImportRunState<TResult, TSkipped>>) => {
@@ -217,6 +222,7 @@ export function createImportRunController<TResult, TSkipped>({
   const runAttempt = async ({
     skippedRowsAtCommit,
     outsideRangeCountAtCommit,
+    cutNoteCountAtCommit,
     answers,
     requests,
   }: ImportRunStart<TResult, TSkipped>) => {
@@ -228,6 +234,7 @@ export function createImportRunController<TResult, TSkipped>({
     const keptAnswers = stagedAnswers
     const keptSkippedRows = stagedSkippedRows
     const keptOutsideRangeCount = stagedOutsideRangeCount
+    const keptCutNoteCount = stagedCutNoteCount
     const savingKeptUpload = keptRunId !== null && keptAnswers === answers
     const firstStage: ImportRunStage = savingKeptUpload ? 'saving' : 'uploading'
 
@@ -258,6 +265,7 @@ export function createImportRunController<TResult, TSkipped>({
     let runAnswers = keptAnswers ?? answers
     let runSkippedRows = keptRunId ? keptSkippedRows : skippedRowsAtCommit
     let runOutsideRangeCount = keptRunId ? keptOutsideRangeCount : outsideRangeCountAtCommit
+    let runCutNoteCount = keptRunId ? keptCutNoteCount : cutNoteCountAtCommit
 
     try {
       let result: TResult
@@ -278,6 +286,7 @@ export function createImportRunController<TResult, TSkipped>({
           runAnswers = answers
           runSkippedRows = skippedRowsAtCommit
           runOutsideRangeCount = outsideRangeCountAtCommit
+          runCutNoteCount = cutNoteCountAtCommit
           result = await requests.upload(controller.signal, handOverToSaving)
           committedRunId = uploadedRunId
         }
@@ -286,6 +295,7 @@ export function createImportRunController<TResult, TSkipped>({
       stagedAnswers = null
       stagedSkippedRows = []
       stagedOutsideRangeCount = 0
+      stagedCutNoteCount = 0
       update({
         canStop: false,
         stagedRunId: null,
@@ -294,6 +304,7 @@ export function createImportRunController<TResult, TSkipped>({
           runId: committedRunId,
           skippedRowsAtCommit: runSkippedRows,
           outsideRangeCountAtCommit: runOutsideRangeCount,
+          cutNoteCountAtCommit: runCutNoteCount,
           savedEarlier,
           answers: runAnswers,
         },
@@ -316,6 +327,7 @@ export function createImportRunController<TResult, TSkipped>({
       stagedAnswers = failure.retryableRunId ? runAnswers : null
       stagedSkippedRows = failure.retryableRunId ? runSkippedRows : []
       stagedOutsideRangeCount = failure.retryableRunId ? runOutsideRangeCount : 0
+      stagedCutNoteCount = failure.retryableRunId ? runCutNoteCount : 0
       update({
         canStop: false,
         stagedRunId: failure.retryableRunId,
@@ -345,14 +357,17 @@ export function createImportRunController<TResult, TSkipped>({
      *   to choose
      * @param answers - The answers the import is sent with, which a failure is reported against
      * @param requests - How the import reaches the server
+     * @param cutNoteCountAtCommit - How many rows the import sends with their notes cut to the most a
+     *   transaction holds, captured with the rest for the same reason. Zero where none are
      */
     start: (
       skippedRowsAtCommit: TSkipped[],
       outsideRangeCountAtCommit: number,
       answers: object,
       requests: ImportRunRequests<TResult>,
+      cutNoteCountAtCommit = 0,
     ) => {
-      lastStart = { skippedRowsAtCommit, outsideRangeCountAtCommit, answers, requests }
+      lastStart = { skippedRowsAtCommit, outsideRangeCountAtCommit, cutNoteCountAtCommit, answers, requests }
       return runAttempt(lastStart)
     },
 

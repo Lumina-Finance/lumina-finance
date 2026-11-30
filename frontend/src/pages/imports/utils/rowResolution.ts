@@ -5,11 +5,9 @@ import {
   getRowAmountTooPreciseReason,
   getRowCurrencyMismatchReason,
   getRowCurrencyUnsupportedReason,
-  getRowNotesTooLongReason,
   getRowTagTooLongReason,
   getRowTooManyTagsReason,
   IMPORT_TAG_NAME_MAX_LENGTH,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
   ROW_ACCOUNT_BLANK_REASON,
   ROW_AMOUNT_BLANK_REASON,
@@ -226,7 +224,6 @@ export function getImportRowProblem(row: ResolvedImportRow, judgement: ImportRow
 
   // Asked here so a row the API would refuse is named against its row number before the upload
   // begins, rather than failing part-way through it with a position nobody can find in the file
-  if (row.notes && row.notes.length > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(row.notes.length)
   if (row.tagNames.length > MAX_IMPORT_TAGS_PER_ROW) return getRowTooManyTagsReason(row.tagNames.length)
   const longTag = row.tagNames.find((name) => [...name].length > IMPORT_TAG_NAME_MAX_LENGTH)
   if (longTag !== undefined) return getRowTagTooLongReason(longTag)

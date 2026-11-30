@@ -36,13 +36,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
 } from '@/pages/imports/constants'
 import { findReusedImportCategory, getCategoryNameKey } from '@/pages/imports/utils/categoryMatching'
-import {
-  countCharacters,
-  getFireflySplitGroupSizes,
-  isFireflyCategoryUseRow,
-  isFireflyRowUploadable,
-  toFireflyUnsignedAmount,
-} from './derivation'
+import { countCharacters, isFireflyCategoryUseRow, isFireflyRowUploadable, toFireflyUnsignedAmount } from './derivation'
 import { resolveFireflyRowLegs, type FireflyRowResolutionOptions } from './rowResolution'
 
 const DAYS_PER_WEEK = 7
@@ -138,21 +132,20 @@ export function buildFireflyBudgetDrafts({
   }
 
   const usageByName = new Map<string, FireflyBudgetUsage>()
-  const groupSizes = getFireflySplitGroupSizes(transactionRows)
   for (const row of transactionRows) {
     const budgetName = row.budget?.trim()
     if (!budgetName) continue
 
     // Rows left out whatever the mappings never write a category, so they
     // cannot vote on a budget's tracked categories
-    if (!isFireflyRowUploadable(row, groupSizes)) continue
+    if (!isFireflyRowUploadable(row)) continue
 
     const usage = usageByName.get(budgetName) ?? { categoryNames: new Set<string>() }
 
     // Only a row written with its category is counted in that category, so a transfer or balance
     // row carrying the budget adds none, and a budget with only those tracks nothing
     const category = row.category?.trim()
-    if (category && isFireflyCategoryUseRow(row, groupSizes)) usage.categoryNames.add(category)
+    if (category && isFireflyCategoryUseRow(row)) usage.categoryNames.add(category)
     usageByName.set(budgetName, usage)
   }
 
@@ -277,11 +270,10 @@ export function buildFireflyBudgetCountingNotes({
 
   const uncategorizedTarget = getFireflyCategoryTarget(JOURNAL_NO_CATEGORY_SOURCE, options)
   const uncategorizedByBudget = new Map<string, Map<string, number>>()
-  const groupSizes = getFireflySplitGroupSizes(rows)
   for (const row of rows) {
     const budgetName = row.budget?.trim() ?? ''
     const targets = targetsByBudget.get(budgetName)
-    if (!targets || row.category?.trim() || !isFireflyCategoryUseRow(row, groupSizes)) continue
+    if (!targets || row.category?.trim() || !isFireflyCategoryUseRow(row)) continue
     if (row.type?.trim().toLowerCase() !== FIREFLY_TYPE_WITHDRAWAL) continue
 
     // Rows with no category matched to a category the budget tracks are counted after all

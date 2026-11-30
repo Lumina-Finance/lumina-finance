@@ -265,10 +265,13 @@ function compareRows(
     const tags = match.tags.map((tag) => tag.name).sort()
     if (tags.join('|') !== row.tags.join('|')) differences.add('row-tags', subject, row.tags.join(' | '), tags.join(' | '))
 
-    const notes = [row.description, row.groupTitle ? `Split transaction: ${row.groupTitle}` : '', row.notes]
+    // A note over the most a transaction holds is imported cut to its first characters
+    const notes = [...[row.description, row.groupTitle ? `Split transaction: ${row.groupTitle}` : '', row.notes]
       .map((part) => part.trim())
       .filter(Boolean)
-      .join('\n')
+      .join('\n')]
+      .slice(0, 500)
+      .join('')
     if ((match.notes ?? '') !== notes) differences.add('row-notes', subject, describeText(notes), describeText(match.notes ?? ''))
   }
 

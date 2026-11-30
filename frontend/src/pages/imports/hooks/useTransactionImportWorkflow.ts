@@ -390,8 +390,8 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     answers: importAnswers,
     uploadLabel: CSV_UPLOAD_LABEL,
     mutations: [importTransactions, commitStagedImport],
-    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit }) =>
-      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit),
+    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit, cutNoteCountAtCommit }) =>
+      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit, cutNoteCountAtCommit),
   })
 
   const categoryMappings = useMemo(
@@ -1565,17 +1565,22 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
         ? buildCsvImportLayout(files[0], columnMap, dateFormat, amountFormat)
         : null
 
-    await run.startImport(importBuild.rowProblems, outsideRangeRowCount, {
-      upload: (signal, onStaged) =>
-        importTransactions.mutateAsync({
-          payload,
-          signal,
-          onStaged,
-          fileName: getImportFileName(labelStagedFiles(files)),
-          csvLayout: csvLayout ?? undefined,
-        }),
-      commit: (runId, signal) => commitStagedImport.mutateAsync({ runId, signal }),
-    })
+    await run.startImport(
+      importBuild.rowProblems,
+      outsideRangeRowCount,
+      {
+        upload: (signal, onStaged) =>
+          importTransactions.mutateAsync({
+            payload,
+            signal,
+            onStaged,
+            fileName: getImportFileName(labelStagedFiles(files)),
+            csvLayout: csvLayout ?? undefined,
+          }),
+        commit: (runId, signal) => commitStagedImport.mutateAsync({ runId, signal }),
+      },
+      importBuild.cutNoteCount,
+    )
   }
 
   // Runs after the render that took the dates, so the commit reads the build made from them

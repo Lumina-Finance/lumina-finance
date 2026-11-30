@@ -15,7 +15,6 @@ import {
   getFireflyAccountSources,
   getFireflyImportedCategories,
   getFireflyOverlongTag,
-  getFireflySplitGroupSizes,
   inferFireflyCategoryMappings,
   isFireflyRowUploadable,
   readFireflyAccountDetails,
@@ -145,9 +144,8 @@ describe('the Firefly tags too long for a Lumina tag', () => {
       createWithdrawal('Chequing', 'CAD', { journal_id: '1', tags: 'a'.repeat(limit) }),
       createWithdrawal('Chequing', 'CAD', { journal_id: '2', tags: 'a'.repeat(limit + 1) }),
     ]
-    const groupSizes = getFireflySplitGroupSizes(rows)
 
-    expect(rows.map((row) => isFireflyRowUploadable(row, groupSizes))).toEqual([true, false])
+    expect(rows.map((row) => isFireflyRowUploadable(row))).toEqual([true, false])
   })
 })
 

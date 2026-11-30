@@ -1,3 +1,4 @@
+import { NOTES_CUT_EXPECTATION } from '@/pages/imports/constants'
 import type { ImportExpectations } from '@/pages/imports/types'
 
 // What the save does with a transaction whose bank ID the account already holds, which a deleted
@@ -34,6 +35,7 @@ export const OFX_EXPECTATIONS: ImportExpectations = {
       source: 'A memo',
       lumina: "The transaction's note",
     },
+    NOTES_CUT_EXPECTATION,
     {
       source: 'A transaction',
       lumina:
@@ -68,7 +70,7 @@ export const OFX_EXPECTATIONS: ImportExpectations = {
         'With no readable date or amount',
         'With an amount in another currency than their statement',
         'With more decimal places than their currency allows',
-        'With a merchant name or memo over the limits this app takes',
+        'With a merchant name over the limits this app takes',
         "Already in an earlier file of the same import, by the bank's transaction ID",
         "Already in the account from an earlier import, by the bank's transaction ID",
         'Listed twice in the same file',

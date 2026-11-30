@@ -78,7 +78,7 @@ export function stageFireflyImportAsNew(
   const skippedRows = new Set(
     forecastFireflyImport(rows, { fileId: transactionsFile.id, ...options }).skippedRows.map((row) => row.cells),
   )
-  const { payload, errors, archiveAccountSources } = buildFireflyImportPayload({
+  const { payload, errors, archiveAccountSources, cutNoteCount } = buildFireflyImportPayload({
     transactionsFile,
     rows,
     skippedRows,
@@ -86,7 +86,7 @@ export function stageFireflyImportAsNew(
     ...options,
   })
   if (!payload) throw new Error(`The staged import builds no payload: ${errors.join('; ')}`)
-  return { options, importedCategories, payload, archiveAccountSources }
+  return { options, importedCategories, payload, archiveAccountSources, cutNoteCount }
 }
 
 /**

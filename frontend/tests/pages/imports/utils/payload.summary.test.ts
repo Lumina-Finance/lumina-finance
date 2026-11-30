@@ -132,6 +132,16 @@ describe('summarizing a completed import', () => {
     )
   })
 
+  it('says how many notes were cut, only when some were', () => {
+    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0, 1))).toBe(
+      '2 transactions imported · 0 accounts created · 0 categories created · 1 note cut to 500 characters',
+    )
+    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0, 3))).toContain(
+      '3 notes cut to 500 characters',
+    )
+    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0))).not.toContain('cut')
+  })
+
   // A narrow overlay wraps the summary, and a break inside a count strands its number from its word
   it('lets a line break only after a separator', () => {
     expect(formatImportSummary(createSummary(), 0, 0).split(' ')).toEqual([
