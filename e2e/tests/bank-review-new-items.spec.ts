@@ -311,7 +311,8 @@ test('opens a new item beside its filing card, and dismisses it only on a second
   })
 })
 
-test('opens a bank description over 500 characters whole in Notes, and takes typing after it in review and once in the ledger', NEEDS_BANK_SYNC, async ({ page, request }) => {
+test('opens a bank description over 500 characters whole in Notes, refuses it until it is cut to 500, and takes typing once in the ledger', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const tooLong = 'Notes must be 500 characters or less'
   const long = { ...HARBOUR, description: `HARBOUR COFFEE ${'REF '.repeat(130)}`.trim() }
   await start(page, request, [long])
   await openPage(page, '/transactions')
@@ -323,6 +324,13 @@ test('opens a bank description over 500 characters whole in Notes, and takes typ
   await notes.pressSequentially(' paid')
   await expect(notes).toHaveValue(`${long.description} paid`)
 
+  // The form says the note is too long until it is cut to the 500 characters a transaction holds
+  await notes.press('Tab')
+  await expect(review.getByText(tooLong, { exact: true })).toBeVisible()
+  const kept = `${long.description} paid`.slice(0, 500).trimEnd()
+  await notes.fill(kept)
+  await expect(review.getByText(tooLong, { exact: true })).toBeHidden()
+
   // Added to the ledger, the transaction keeps its bank source, and its Notes still take typing when edited
   await chooseFromDropdown(review, 'Merchant', 'Unknown')
   await chooseFromDropdown(review, 'Category', 'Groceries')
@@ -331,19 +339,21 @@ test('opens a bank description over 500 characters whole in Notes, and takes typ
   await getTransactionRowButton(page.getByTestId(`transaction-row-${id}`)).click()
   const edit = page.getByRole('dialog', { name: 'Edit transaction', exact: true })
   const editNotes = edit.getByRole('textbox', { name: 'Notes', exact: true })
-  await expect(editNotes).toHaveValue(`${long.description} paid`)
+  await expect(editNotes).toHaveValue(kept)
   await editNotes.press('End')
   await editNotes.pressSequentially(' twice')
-  await expect(editNotes).toHaveValue(`${long.description} paid twice`)
+  await expect(editNotes).toHaveValue(`${kept} twice`)
 
-  // A transaction the user adds keeps Notes at 500 characters, as every manual entry does
+  // A transaction the user adds is told the same at 501 characters, as every manual entry is
   await openPage(page, '/transactions')
   const add = await openModal(page, ['Add transaction'], 'Add transaction')
   const addNotes = add.getByRole('textbox', { name: 'Notes', exact: true })
   await addNotes.fill('x'.repeat(500))
   await addNotes.press('End')
   await addNotes.pressSequentially('y')
-  await expect(addNotes).toHaveValue('x'.repeat(500))
+  await expect(addNotes).toHaveValue(`${'x'.repeat(500)}y`)
+  await addNotes.press('Tab')
+  await expect(add.getByText(tooLong, { exact: true })).toBeVisible()
 })
 
 test('adds an item with its date and amount changed, and with the window kept open goes on through the new items until none are left', NEEDS_BANK_SYNC, async ({ page, request }) => {
