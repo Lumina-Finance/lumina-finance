@@ -147,6 +147,8 @@ describe('transaction form validation', () => {
     expect(validateTransactionForm({ ...form, notes: saved }, { savedNotes: null }).notes).toBe(
       TRANSACTION_NOTES_TOO_LONG_MESSAGE,
     )
+    // A space typed at the end sends no notes either, since the save trims them before comparing
+    expect(validateTransactionForm({ ...form, notes: `${saved} ` }, { savedNotes: saved }).notes).toBeUndefined()
   })
 
   it('requires a counterparty-account answer on every transfer that is not Balance Adjustment', () => {
