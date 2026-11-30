@@ -442,7 +442,8 @@ async def remove_oidc_identity_route(
     """Remove a linked provider after step-up and sign out every other session
 
     An account with a password steps up with it. A passwordless account instead presents the proof
-    from a fresh provider reauth. Removal is refused when it would leave no way to sign in
+    from a fresh provider reauth. Removal is refused when it would leave no way to sign in, or when
+    the installed unlink check refuses it
 
     Args:
         identity_id: Identity row being removed
@@ -454,8 +455,8 @@ async def remove_oidc_identity_route(
         oidc_reauth_stepup: Reauth proof cookie, for a passwordless account
 
     Raises:
-        HTTPException: The step-up fails, the identity is not the user's, or removing it
-            would leave the account with no way to sign in
+        HTTPException: The step-up fails, the identity is not the user's, removing it
+            would leave the account with no way to sign in, or the unlink check refuses
     """
     # get_current_user has already resolved, so the session id is set for this request
     current_session_id = current_session_id_ctx.get()

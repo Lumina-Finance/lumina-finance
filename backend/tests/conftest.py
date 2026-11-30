@@ -231,6 +231,12 @@ def no_read_only_check(monkeypatch):
     monkeypatch.setattr(read_only_hook, "_check", None)
 
 
+@pytest.fixture(autouse=True)
+def no_unlink_check(monkeypatch):
+    """Start each test with no unlink check installed, and put back whatever a test installs"""
+    monkeypatch.setattr("app.unlink_check_hook._check", None)
+
+
 @pytest.fixture
 def environment_naming_another_service(monkeypatch):
     """Fill the environment with variables that name another service, which no code may read as the service's name"""

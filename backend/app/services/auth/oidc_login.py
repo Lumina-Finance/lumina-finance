@@ -40,7 +40,7 @@ from app.services.auth.oidc_client import (
 )
 from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc_provider_by_id
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
-from app.services.auth.sessions import delete_other_user_auth_sessions
+from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.sign_in_providers import definition_for
 from app.services.auth.signup import INVALID_LINK_DETAIL, reject_missing_base_currency, send_signup_confirmation
 from app.services.auth.token_hashing import hash_token
@@ -48,6 +48,7 @@ from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, dec
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
 from app.signup_check_hook import SignupKind, is_signup_allowed
+from app.unlink_check_hook import ProviderUnlink, find_unlink_refusal
 
 # The one callback path every provider registers, appended to the public app origin
 OIDC_REDIRECT_PATH = "/auth/oidc/callback"
@@ -739,23 +740,24 @@ async def list_oidc_identities(db: AsyncSession, user: User) -> list[tuple[OidcI
     return list(result.tuples().all())
 
 
-async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id: uuid.UUID, identity_id: uuid.UUID) -> None:
-    """Remove a linked provider and sign out every other session, refusing to strand the account
+async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uuid.UUID) -> tuple[OidcIdentity, int]:
+    """Return the user's linked identity and how many other links the account has, refusing to strand the account
 
-    The caller authorizes the removal first. It is refused when no way to sign in would remain:
-    no password, no passkey, and no other linked provider
+    The query always reads the row, since a recheck after the unlink check was asked must see a link removed
+    meanwhile
 
     Args:
         db: Active database session
         user: Authenticated user removing the link
-        current_session_id: Session that made the request and stays signed in
         identity_id: Identity row being removed
 
+    Returns:
+        The identity row and the number of the account's other links, those that can't sign in included
+
     Raises:
-        HTTPException: The identity is not the user's, or removing it would leave the account with no
-            way to sign in
+        HTTPException: The identity is not the user's, or removing it would leave the account with no way to sign in
     """
-    identity = await db.get(OidcIdentity, identity_id)
+    identity = (await db.execute(select(OidcIdentity).where(OidcIdentity.id == identity_id))).scalar_one_or_none()
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
@@ -767,14 +769,50 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     )
     other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
 
-    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link under an
-    # issuer its provider no longer has can't sign in, so it doesn't count
+    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link that can't
+    # sign in doesn't count
     has_password = await get_password_credential(db, user.id) is not None
     if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Set a password before removing the only way to sign in",
         )
+    return identity, other_identity_count
+
+
+async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id: uuid.UUID, identity_id: uuid.UUID) -> None:
+    """Remove a linked provider and sign out every other session, refusing to strand the account
+
+    The caller authorizes the removal first. It is refused when no way to sign in would remain:
+    no password, no passkey, and no other linked provider. Otherwise the installed unlink check is
+    asked, and its refusal stops the removal
+
+    Args:
+        db: Active database session
+        user: Authenticated user removing the link
+        current_session_id: Session that made the request and stays signed in
+        identity_id: Identity row being removed
+
+    Raises:
+        HTTPException: The identity is not the user's, removing it would leave the account with no
+            way to sign in, or the unlink check refuses
+        UnlinkCheckFailedError: The unlink check raised, timed out or answered wrongly
+    """
+    identity, _ = await _find_removable_identity(db, user, identity_id)
+    provider_slug = (await db.get(OidcProvider, identity.provider_id)).slug
+
+    # The check may ask an outside service, so it is asked with the transaction ended and nothing held, as the
+    # sign-in check is. Only once the app's own rule allows the unlink, so the check's refusal adds to that
+    # rule and never replaces it. A check that fails ends the request as a server fault, removing nothing
+    await db.commit()
+    refusal = await find_unlink_refusal(ProviderUnlink(user_id=user.id, provider=provider_slug))
+    if refusal is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal.reason)
+
+    # Links may have changed while the check was asked, so the rule is applied again under the user's row,
+    # which every flow ending sessions takes first
+    await lock_user_for_session_changes(db, user.id)
+    identity, other_identity_count = await _find_removable_identity(db, user, identity_id)
 
     await db.delete(identity)
 
