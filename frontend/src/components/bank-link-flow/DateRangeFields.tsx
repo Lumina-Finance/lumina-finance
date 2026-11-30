@@ -62,8 +62,9 @@ export function BankDateRangeFields({
         const errorId = `${id}-error`
         return (
           <div key={field.end} className="flex min-w-0 flex-col gap-1">
+            {/* The label takes the line height of a message beside it, so both labels and dates stay level whether or not either end shows one */}
             <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor={id} className="shrink-0 text-xs" style={{ color: 'var(--app-text-muted)' }}>
+              <label htmlFor={id} className="shrink-0 text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
                 {field.label}
               </label>
               <FieldError message={field.error} id={errorId} sequential />
