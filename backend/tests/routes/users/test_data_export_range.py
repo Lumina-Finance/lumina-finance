@@ -1,0 +1,205 @@
+"""The full data export follows a date range for dated rows, and an install's ceiling refuses a range too large to serve"""
+
+import csv
+import io
+import zipfile
+
+import pytest
+
+from app.export_ceiling_hook import set_export_ceilings
+from tests.routes.support.transaction_helpers import _create_transaction
+from tests.routes.transactions._helpers import _setup_user_with_deps
+
+BYTE_ORDER_MARK = "﻿"
+
+
+def _read_file(response, name: str) -> list[list[str]]:
+    """Return one CSV file of the archive as rows, header first"""
+    text = zipfile.ZipFile(io.BytesIO(response.content)).read(name).decode("utf-8")
+    return list(csv.reader(io.StringIO(text.removeprefix(BYTE_ORDER_MARK))))
+
+
+async def _seed_years(client, headers, account_id, category_id, years: range, per_year: int = 1) -> None:
+    """Give the user `per_year` transactions in each of the years, all on the 15th of June"""
+    for year in years:
+        for _ in range(per_year):
+            resp = await _create_transaction(client, headers, account_id, category_id, dt=f"{year}-06-15")
+            assert resp.status_code == 201, resp.text
+
+
+async def test_range_keeps_dated_rows_inside_it_and_every_other_row_whole(client):
+    """Transactions and budget periods follow the range, while accounts, categories and the profile stay whole."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    for day in ("2025-12-31", "2026-01-15", "2026-01-31", "2026-02-01"):
+        assert (await _create_transaction(client, headers, account_id, category_id, dt=day)).status_code == 201
+    budget = await client.post(
+        "/base-budgets",
+        json={
+            "name": "Monthly",
+            "currency": "CAD",
+            "recurrence_freq": "monthly",
+            "recurrence_dom": 1,
+            "recurs": True,
+            "category_ids": [category_id],
+            "period_start": "2026-01-01",
+            "overall_limit": 100_000,
+        },
+        headers=headers,
+    )
+    assert budget.status_code in (200, 201), budget.text
+    whole = await client.get("/me/export", headers=headers)
+
+    ranged = await client.get("/me/export", params={"from_date": "2026-01-01", "to_date": "2026-01-31"}, headers=headers)
+
+    assert ranged.status_code == 200
+    assert [row[1] for row in _read_file(ranged, "transactions.csv")[1:]] == ["2026-01-31", "2026-01-15"], (
+        "only January's transactions, newest first"
+    )
+    assert [row[2] for row in _read_file(ranged, "budget_periods.csv")[1:]] == ["2026-01-01"], "only the period that starts in January"
+    for name in ("profile.csv", "accounts.csv", "categories.csv", "merchants.csv", "budgets.csv"):
+        assert _read_file(ranged, name) == _read_file(whole, name), f"{name} holds every row whatever the range"
+
+
+async def test_open_ended_ranges_keep_everything_from_a_start_or_up_to_an_end(client):
+    """A range with only a start runs to the latest day, and one with only an end starts at the earliest."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2024, 2027))
+
+    from_start = await client.get("/me/export", params={"from_date": "2025-01-01"}, headers=headers)
+    to_end = await client.get("/me/export", params={"to_date": "2025-12-31"}, headers=headers)
+
+    assert [row[1] for row in _read_file(from_start, "transactions.csv")[1:]] == ["2026-06-15", "2025-06-15"]
+    assert [row[1] for row in _read_file(to_end, "transactions.csv")[1:]] == ["2025-06-15", "2024-06-15"]
+
+
+async def test_a_refund_whose_expense_is_outside_the_range_names_no_expense(client):
+    """Every file stands on its own, so a refund can't point at a transaction number the file doesn't hold."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    expense = await _create_transaction(client, headers, account_id, category_id, dt="2025-12-31", amount=-1250)
+    refund = await _create_transaction(
+        client, headers, account_id, category_id, dt="2026-01-15", amount=500, refund_of_transaction_id=expense.json()["id"]
+    )
+    assert refund.status_code == 201, refund.text
+
+    whole = await client.get("/me/export", headers=headers)
+    ranged = await client.get("/me/export", params={"from_date": "2026-01-01"}, headers=headers)
+
+    assert [row[0] for row in _read_file(whole, "transactions.csv")[1:]] == ["1", "2"]
+    assert _read_file(whole, "transactions.csv")[1][-1] == "2", "the refund names its expense in the whole export"
+    assert [(row[0], row[-1]) for row in _read_file(ranged, "transactions.csv")[1:]] == [("1", "")], (
+        "and names none when the expense is left out"
+    )
+
+
+async def test_a_start_after_the_end_is_refused(client):
+    """A reversed range is refused before anything is read."""
+    headers, _, _ = await _setup_user_with_deps(client)
+
+    resp = await client.get("/me/export", params={"from_date": "2026-02-01", "to_date": "2026-01-01"}, headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Start date must be before end date"
+
+
+@pytest.mark.parametrize(
+    ("params", "filename"),
+    [
+        ({"from_date": "2005-01-01", "to_date": "2013-12-31"}, "lumina-finance-export-2005-01-01-to-2013-12-31.zip"),
+        ({"from_date": "2014-01-01"}, "lumina-finance-export-from-2014-01-01.zip"),
+        ({"to_date": "2013-12-31"}, "lumina-finance-export-until-2013-12-31.zip"),
+    ],
+    ids=["both", "start only", "end only"],
+)
+async def test_the_file_name_carries_the_range(client, params, filename):
+    """Files of a split export can be told apart by name."""
+    headers, _, _ = await _setup_user_with_deps(client)
+
+    resp = await client.get("/me/export", params=params, headers=headers)
+
+    assert resp.headers["content-disposition"] == f'attachment; filename="{filename}"'
+
+
+async def test_a_range_over_the_ceiling_is_refused_naming_the_latest_end_that_fits(client):
+    """With a ceiling of 8 rows and one a year, 20 years from the start fits only 8, so the message names where the 9th begins."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=8)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "This export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range"
+
+
+async def test_a_split_export_is_served_in_two_files_that_together_hold_everything(client):
+    """The user exports the early years, then the rest, and gets two files covering the whole history."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=12)
+
+    refused = await client.get("/me/export", headers=headers)
+    first = await client.get("/me/export", params={"to_date": "2014-06-14"}, headers=headers)
+    second = await client.get("/me/export", params={"from_date": "2014-06-15"}, headers=headers)
+
+    assert refused.status_code == 422
+    assert (first.status_code, second.status_code) == (200, 200)
+    first_days = [row[1] for row in _read_file(first, "transactions.csv")[1:]]
+    second_days = [row[1] for row in _read_file(second, "transactions.csv")[1:]]
+    assert len(first_days) + len(second_days) == 20
+    assert max(first_days) < min(second_days), "no transaction is in both files"
+
+
+async def test_a_range_at_the_ceiling_is_served(client):
+    """A range holding exactly the ceiling's rows is not over it."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2024, 2027))
+    set_export_ceilings(full_export_rows=3)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 200
+
+
+async def test_with_no_ceiling_every_range_is_served(client):
+    """A server nobody set a ceiling on serves a long history whole, as it always did."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 200
+    assert len(_read_file(resp, "transactions.csv")) == 21
+
+
+async def test_a_ceiling_counts_only_the_rows_the_range_keeps(client):
+    """The same history is refused whole and served once the range leaves enough of it out."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=5)
+
+    refused = await client.get("/me/export", params={"from_date": "2010-01-01"}, headers=headers)
+    served = await client.get("/me/export", params={"from_date": "2021-01-01"}, headers=headers)
+
+    assert refused.status_code == 422
+    assert served.status_code == 200
+
+
+async def test_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
+    """When even the start day holds too much, no end date helps, so the message only asks for a shorter range."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2025, 2026), per_year=3)
+    set_export_ceilings(full_export_rows=2)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "This export is too large, so please choose a shorter range"
+
+
+@pytest.mark.parametrize("ceiling", [0, -5])
+def test_a_ceiling_below_one_is_refused(ceiling):
+    """A ceiling that no export could meet is a mistake in the code setting it."""
+    with pytest.raises(ValueError, match="at least 1"):
+        set_export_ceilings(full_export_rows=ceiling)
+    with pytest.raises(ValueError, match="at least 1"):
+        set_export_ceilings(csv_export_rows=ceiling)

@@ -43,6 +43,7 @@ SUPPORTED_POINTS: dict[str, str] = {
     "set_sync_interval_check": "app.sync_interval_hook:set_sync_interval_check",
     "SyncIntervalRequest": "app.sync_interval_hook:SyncIntervalRequest",
     "SyncPause": "app.sync_interval_hook:SyncPause",
+    "set_export_ceilings": "app.export_ceiling_hook:set_export_ceilings",
     "verify_ready_to_sync": "app.services.bank_sync.worker:verify_ready_to_sync",
     "enqueue_due_work": "app.services.bank_sync.worker:enqueue_due_work",
     "run_jobs": "app.services.bank_sync.worker:run_jobs",

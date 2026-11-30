@@ -5,12 +5,14 @@ import uuid
 import zipfile
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.export_ceiling_hook import get_full_export_ceiling
 from app.models.user import User
 from app.services.csv_export import UTF8_BYTE_ORDER_MARK, write_csv_rows
+from app.services.data_export.date_range import ExportDateRange, refuse_range_over_ceiling, validate_date_range
 from app.services.data_export.files import DATA_EXPORT_FILES, DataExportFile
 from app.services.data_export.references import ExportReferences, load_references
 from app.utils.dates import resolve_timezone
@@ -50,8 +52,8 @@ class _OutputBuffer(io.RawIOBase):
         return pending
 
 
-async def start_data_export(db: AsyncSession, user: User) -> DataExport:
-    """Begin an archive of everything the user owns, every file read at the same moment
+async def start_data_export(db: AsyncSession, user: User, date_range: ExportDateRange) -> DataExport:
+    """Begin an archive of what the user owns in a date range, every file read at the same moment
 
     The transaction authentication opened is ended, and the export opens its own as a read-only
     snapshot. The bank sync worker keeps writing while the files are produced, so without one file
@@ -61,23 +63,48 @@ async def start_data_export(db: AsyncSession, user: User) -> DataExport:
     Args:
         db: Active database session. It must stay open and untouched while the chunks are read
         user: Authenticated user exporting their data
+        date_range: The days the files of dated rows keep. Every other row is exported whole
 
     Returns:
         The download's filename and the archive in chunks
+
+    Raises:
+        HTTPException: Raised with 422 for a start after the end, or for a range holding more dated
+            rows than the install's ceiling, before any row is read
     """
+    validate_date_range(date_range)
+
     # Read before the rollback, since it expires every loaded object
     user_id = user.id
     moment = datetime.now(resolve_timezone(user.tz))
 
     await db.rollback()
     await db.connection(execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True})
+    ceiling = get_full_export_ceiling()
+    if ceiling is not None:
+        await refuse_range_over_ceiling(db, user_id, date_range, ceiling)
     return DataExport(
-        filename=f"lumina-finance-export-{moment.date().isoformat()}.zip",
-        chunks=_stream_archive(db, user_id, DATA_EXPORT_FILES, moment),
+        filename=_get_filename(date_range, moment.date()),
+        chunks=_stream_archive(db, user_id, DATA_EXPORT_FILES, moment, date_range),
     )
 
 
-async def _stream_archive(db: AsyncSession, user_id: uuid.UUID, files: Sequence[DataExportFile], moment: datetime) -> AsyncIterator[bytes]:
+def _get_filename(date_range: ExportDateRange, today: date) -> str:
+    """Name the download after its range, or after the user's today when it holds all time"""
+    if date_range.start is not None and date_range.end is not None:
+        days = f"{date_range.start.isoformat()}-to-{date_range.end.isoformat()}"
+    elif date_range.start is not None:
+        days = f"from-{date_range.start.isoformat()}"
+    elif date_range.end is not None:
+        days = f"until-{date_range.end.isoformat()}"
+    else:
+        days = today.isoformat()
+    return f"lumina-finance-export-{days}.zip"
+
+
+async def _stream_archive(
+    db: AsyncSession, user_id: uuid.UUID, files: Sequence[DataExportFile], moment: datetime, date_range: ExportDateRange
+) -> AsyncIterator[bytes]:
     """Yield the archive piece by piece, a CSV chunk after it has been compressed
 
     Each entry carries the moment of the export on the user's own clock, the one a file manager shows
@@ -85,7 +112,7 @@ async def _stream_archive(db: AsyncSession, user_id: uuid.UUID, files: Sequence[
     The generator only reads. A failure part way propagates before the archive's directory is sent, so the
     connection is cut and the download fails instead of ending as an archive that looks complete
     """
-    references = await load_references(db, user_id)
+    references = await load_references(db, user_id, date_range)
     buffer = _OutputBuffer()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for file in files:

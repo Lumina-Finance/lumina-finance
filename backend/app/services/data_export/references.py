@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account, TaxAdvantagedCategory
 from app.models.budget import BaseBudget
 from app.models.category import Category
+from app.services.data_export.date_range import ExportDateRange
 from app.services.data_export.scope import (
     is_personal_account,
     is_personal_budget,
@@ -59,13 +60,17 @@ class ExportReferences:
     # Minor-unit exponent of every currency, since each money cell is written at its currency's
     exponents: dict[str, int]
 
+    # The days the files of dated rows keep. Every dated file reads them from here
+    date_range: ExportDateRange
 
-async def load_references(db: AsyncSession, user_id: uuid.UUID) -> ExportReferences:
+
+async def load_references(db: AsyncSession, user_id: uuid.UUID, date_range: ExportDateRange) -> ExportReferences:
     """Number the user's own accounts, budgets, categories and tax-advantaged categories
 
     Args:
         db: Session inside the export's snapshot
         user_id: User exporting their data
+        date_range: The days the files of dated rows keep
 
     Returns:
         The references, each numbered in the order its file lists its rows
@@ -97,4 +102,5 @@ async def load_references(db: AsyncSession, user_id: uuid.UUID) -> ExportReferen
         tax_advantaged_categories={row.id: Reference(number, row.name) for number, row in enumerate(tax_advantaged_result, start=1)},
         category_names=category_names,
         exponents=await get_all_currency_exponents(db),
+        date_range=date_range,
     )

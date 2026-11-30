@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Row, Select, func, select
+from sqlalchemy import Row, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account, TaxAdvantagedCategory, TaxAdvantagedCategoryLimit
@@ -210,7 +210,7 @@ async def _transactions_rows(db: AsyncSession, user_id: uuid.UUID, references: E
             Transaction.id.label("id"),
             func.row_number().over(order_by=(Transaction.dt.desc(), Transaction.created_at.desc(), Transaction.id.desc())).label("number"),
         )
-        .where(Transaction.account_id.in_(personal_account_ids(user_id)))
+        .where(Transaction.account_id.in_(personal_account_ids(user_id)), references.date_range.keeps(Transaction.dt))
         .cte("numbered")
     )
     original = numbered.alias("original")
@@ -348,7 +348,7 @@ async def _budget_periods_rows(db: AsyncSession, user_id: uuid.UUID, references:
     query = (
         select(Budget.base_budget_id, Budget.period_start, Budget.period_end, Budget.overall_limit, BaseBudget.currency)
         .join(BaseBudget, BaseBudget.id == Budget.base_budget_id)
-        .where(is_personal_budget(user_id))
+        .where(is_personal_budget(user_id), references.date_range.keeps(Budget.period_start))
         .order_by(*BUDGET_ORDER, Budget.period_start)
     )
     async for rows in _stream(db, query):
@@ -497,7 +497,12 @@ async def _bank_items_rows(db: AsyncSession, user_id: uuid.UUID, references: Exp
             BankTransaction.removed_at,
             BankTransaction.source,
         )
-        .where(BankTransaction.owner_id == user_id, BankTransaction.account_id.in_(personal_account_ids(user_id)))
+        .where(
+            BankTransaction.owner_id == user_id,
+            BankTransaction.account_id.in_(personal_account_ids(user_id)),
+            # An item the bank gave no date carries none, so every export holds it whole
+            or_(BankTransaction.observed_date.is_(None), references.date_range.keeps(BankTransaction.observed_date)),
+        )
         .order_by(BankTransaction.received_at, BankTransaction.id)
     )
     async for rows in _stream(db, query):

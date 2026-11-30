@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.export_ceiling_hook import set_export_ceilings
 from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula
 from app.services.transactions import export as export_service
 from tests.routes.support.clock_helpers import PROFILE_LATE_EVENING, PROFILE_TODAY
@@ -431,3 +432,80 @@ def test_neutralize_spreadsheet_formula_leaves_other_text_alone():
     assert neutralize_spreadsheet_formula("Costco") == "Costco"
     assert neutralize_spreadsheet_formula("") == ""
     assert neutralize_spreadsheet_formula("a=b") == "a=b"
+
+
+async def _seed_one_a_year(client, headers, account_id, category_id, years: range) -> None:
+    """Give the user one transaction on the 15th of June of each year"""
+    for year in years:
+        created = await _create_transaction(client, headers, account_id, category_id, dt=f"{year}-06-15")
+        assert created.status_code == 201, created.text
+
+
+@pytest.mark.parametrize(
+    ("params", "latest_end"),
+    [
+        ({}, "Jun 14, 2014"),
+        ({"from_date": "2010-01-01"}, "Jun 14, 2018"),
+    ],
+    ids=["no start date counts from the earliest transaction", "a start date counts from it"],
+)
+async def test_export_over_the_ceiling_is_refused_naming_the_latest_end_that_fits(client, params, latest_end):
+    """A list matching more rows than the ceiling refuses before any row is read, so the user can export it in two ranges."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(csv_export_rows=8)
+
+    resp = await client.get("/transactions/export", params=params, headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == f"This export is too large, so please choose an end date of {latest_end} or earlier, or a shorter range"
+
+
+async def test_two_ranges_under_the_ceiling_hold_every_transaction_between_them(client):
+    """Exporting up to the date the refusal named, then from the day after, covers the whole list once."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(csv_export_rows=12)
+
+    first = await client.get("/transactions/export", params={"to_date": "2014-06-14"}, headers=headers)
+    second = await client.get("/transactions/export", params={"from_date": "2014-06-15"}, headers=headers)
+
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert len(_parse_csv(first)) - 1 + len(_parse_csv(second)) - 1 == 20
+
+
+async def test_export_with_no_ceiling_serves_every_row(client):
+    """A server nobody set a ceiling on exports a long history whole."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+
+    resp = await client.get("/transactions/export", headers=headers)
+
+    assert resp.status_code == 200
+    assert len(_parse_csv(resp)) == 21
+
+
+async def test_export_counts_only_the_rows_the_filters_keep_against_the_ceiling(client):
+    """The ceiling is compared with what the list's filters match, so a narrower list is served."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(csv_export_rows=5)
+
+    refused = await client.get("/transactions/export", params={"from_date": "2010-01-01"}, headers=headers)
+    served = await client.get("/transactions/export", params={"from_date": "2021-01-01"}, headers=headers)
+
+    assert refused.status_code == 422
+    assert served.status_code == 200
+
+
+async def test_export_of_chosen_transactions_ignores_the_ceiling(client):
+    """A selection is as long as the rows the user ticked, so the ceiling for a whole list doesn't apply to it."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    ids = []
+    for year in range(2023, 2026):
+        ids.append((await _create_transaction(client, headers, account_id, category_id, dt=f"{year}-06-15")).json()["id"])
+    set_export_ceilings(csv_export_rows=1)
+
+    resp = await _export_selected(client, headers, ids)
+
+    assert resp.status_code == 200
