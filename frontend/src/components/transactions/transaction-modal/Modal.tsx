@@ -336,6 +336,7 @@ export default function CreateTransactionModal({
     editing,
     refundLimit,
     isAmountLocked,
+    savedNotes: storedTransaction ? (storedTransaction.notes ?? null) : undefined,
     today: getTodayYmd(user?.tz),
     isBalanceAdjustmentCategory: categoryField.isBalanceAdjustmentCategory,
     selectedAccount,

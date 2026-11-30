@@ -118,8 +118,35 @@ describe('transaction form validation', () => {
     // An emoji is one character to the server, though two UTF-16 units to the browser
     expect(notesError('😀'.repeat(TRANSACTION_NOTES_MAX_LENGTH))).toBeUndefined()
 
-    // The server trims what it is sent, so spaces around a note at the limit do not count
+    // The form sends its notes trimmed, so spaces around a note at the limit do not count
     expect(notesError(` ${'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH)} `)).toBeUndefined()
+  })
+
+  // An edit sends the notes only when they changed, so a note saved before the limit stays as it is
+  it('lets an edit keep a saved note over the limit and refuses one changed to another over it', () => {
+    const form = {
+      kind: 'expense' as const,
+      direction: 'debit' as const,
+      account_id: 'checking',
+      category_id: 'groceries',
+      merchant_id: 'store',
+      amount: '12.00',
+      currency: 'CAD',
+      notes: '',
+      date: '2026-03-15',
+      tag_ids: [],
+      symmetric_transfer: false,
+      counterparty_account_id: '',
+    }
+    const saved = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 200)
+
+    expect(validateTransactionForm({ ...form, notes: saved }, { savedNotes: saved }).notes).toBeUndefined()
+    expect(validateTransactionForm({ ...form, notes: `${saved}!` }, { savedNotes: saved }).notes).toBe(
+      TRANSACTION_NOTES_TOO_LONG_MESSAGE,
+    )
+    expect(validateTransactionForm({ ...form, notes: saved }, { savedNotes: null }).notes).toBe(
+      TRANSACTION_NOTES_TOO_LONG_MESSAGE,
+    )
   })
 
   it('requires a counterparty-account answer on every transfer that is not Balance Adjustment', () => {
