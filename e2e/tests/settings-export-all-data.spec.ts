@@ -119,6 +119,29 @@ test('holds the export while an end date is begun and not finished, and runs onc
   expect((await downloadStarted).suggestedFilename()).toBe('lumina-finance-export-2024-01-01-to-2024-12-31.zip')
 })
 
+test('holds the export while a start date is begun and not finished, and when the start falls after the end', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  let requests = 0
+  page.on('request', (sent) => {
+    if (sent.url().includes('/me/export')) requests += 1
+  })
+
+  await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
+  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(dialogue.getByRole('alert').filter({ hasText: 'Enter the whole date, or clear it' })).toBeVisible()
+
+  // Whole dates in the wrong order are held too
+  await typeDate(page, 'From', '2024-12-31')
+  await typeDate(page, 'To', '2024-01-01')
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(dialogue.getByRole('alert')).toBeVisible()
+  expect(requests).toBe(0)
+})
+
 test('forgets a date begun and not finished when the range is switched off and on again', async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
@@ -130,7 +153,7 @@ test('forgets a date begun and not finished when the range is switched off and o
   await dialogue.getByRole('checkbox', RANGE_CHOICE).uncheck()
   await dialogue.getByRole('checkbox', RANGE_CHOICE).check()
 
-  // The fields came back empty, so nothing is left begun and Export runs with no limit
+  // The date begun was forgotten, so nothing is left unfinished and Export runs with no limit
   const downloadStarted = page.waitForEvent('download')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
