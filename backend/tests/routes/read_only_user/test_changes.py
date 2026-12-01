@@ -210,6 +210,19 @@ async def test_reading_never_asks_the_check(client):
     assert check.asked == []
 
 
+async def test_reading_never_looks_up_the_route(client, monkeypatch):
+    """A read is answered before the route's path is looked up, so a lookup that fails never stops reading"""
+    headers, user_id = await _sign_up(client)
+    install_read_only_check(user_id)
+
+    def failing_lookup(*_args) -> str:
+        raise LookupError("The route is not in the table")
+
+    monkeypatch.setattr("app.services.read_only.changes.full_path_template", failing_lookup)
+
+    assert (await client.get("/accounts", headers=headers)).status_code == 200
+
+
 async def test_a_check_that_raises_fails_the_change_as_a_server_fault(client):
     """A failing check lets no change through"""
     headers, _ = await _sign_up(client)
