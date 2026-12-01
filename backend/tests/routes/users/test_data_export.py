@@ -9,6 +9,7 @@ from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.models.account import Account
 from app.models.import_run import ImportRun
 from app.models.saved_insights_range import SavedInsightsRange
+from app.services import export_parts
 from app.services.data_export import archive
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header
@@ -140,6 +141,24 @@ async def test_data_export_asks_the_check_once_before_reading_a_row(client):
 
     assert resp.status_code == 200
     assert asked == [AllowanceRequest(user_id=user_id, kind=AllowanceKind.FULL_EXPORT, held=None, adding=1)]
+
+
+async def test_data_export_in_parts_answers_each_with_its_index_and_only_the_last_with_the_last_mark(client, monkeypatch):
+    """The browser saves the file only when it has seen every index in order and the mark of the last part."""
+    headers, _ = await _sign_up(client)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 200)
+    parts = []
+    token = None
+    while True:
+        part_headers = {**headers, **({"Export-Part": token} if token else {})}
+        parts.append(await client.get("/me/export", headers=part_headers))
+        token = parts[-1].headers.get("export-next-part")
+        if token is None:
+            break
+
+    assert len(parts) > 2
+    assert [part.headers["export-part-index"] for part in parts] == [str(index) for index in range(len(parts))]
+    assert [part.headers.get("export-last-part") for part in parts] == [None] * (len(parts) - 1) + ["true"]
 
 
 async def test_data_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch):

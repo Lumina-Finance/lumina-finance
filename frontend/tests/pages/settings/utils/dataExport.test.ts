@@ -4,8 +4,19 @@
  * rule. A refused password stays in the dialogue to be retried. A file that could not be made closes it
  * and a message follows
  */
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { authenticatedRequestMock } = vi.hoisted(() => ({
+  authenticatedRequestMock: vi.fn(),
+}))
+
+vi.mock('@/api/client', () => ({
+  authenticatedFetch: vi.fn(),
+  authenticatedRequest: authenticatedRequestMock,
+}))
+
 import { ApiError } from '@/api/auth'
+import { fetchExportInParts } from '@/api/shared/exportParts'
 import { getDataExportFilename, isStepUpRefusal } from '@/pages/settings/utils/dataExport'
 
 describe('getDataExportFilename', () => {
@@ -21,9 +32,15 @@ describe('getDataExportFilename', () => {
   })
 
   it('names a range with only one end after that end', () => {
-    expect(getDataExportFilename('2026-11-30', { from: '2014-01-01' })).toBe('lumina-finance-export-from-2014-01-01.zip')
+    expect(getDataExportFilename('2026-11-30', { from: '2014-01-01' })).toBe(
+      'lumina-finance-export-from-2014-01-01.zip',
+    )
     expect(getDataExportFilename('2026-11-30', { to: '2013-12-31' })).toBe('lumina-finance-export-until-2013-12-31.zip')
   })
+})
+
+beforeEach(() => {
+  authenticatedRequestMock.mockReset()
 })
 
 describe('isStepUpRefusal', () => {
@@ -33,6 +50,25 @@ describe('isStepUpRefusal', () => {
 
   it.each([404, 409, 410, 500, 503])('lets a %i close the dialogue, since the file could not be made', (status) => {
     expect(isStepUpRefusal(new ApiError('Failed', status))).toBe(false)
+  })
+
+  it('lets a later part close the dialogue whatever its status, since only the first part asks for the identity check', async () => {
+    authenticatedRequestMock
+      .mockResolvedValueOnce(new Response('a', { headers: { 'Export-Part-Index': '0', 'Export-Next-Part': 'token' } }))
+      .mockRejectedValueOnce(new ApiError('Session expired', 401))
+
+    const failure = await fetchExportInParts('/me/export').catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ status: 401 })
+    expect(isStepUpRefusal(failure)).toBe(false)
+  })
+
+  it('keeps the first part refused for the password in the dialogue', async () => {
+    authenticatedRequestMock.mockRejectedValueOnce(new ApiError('Invalid credentials', 401))
+
+    const failure = await fetchExportInParts('/me/export').catch((error: unknown) => error)
+
+    expect(isStepUpRefusal(failure)).toBe(true)
   })
 
   it('lets a lost connection close the dialogue', () => {

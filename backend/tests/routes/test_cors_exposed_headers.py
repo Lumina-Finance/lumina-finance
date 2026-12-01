@@ -15,4 +15,25 @@ async def test_cross_origin_response_exposes_the_headers_the_client_reads(client
     response = await client.get("/health", headers={"Origin": origin})
 
     exposed = {name.strip().lower() for name in response.headers["access-control-expose-headers"].split(",")}
-    assert exposed == {"www-authenticate", "x-auth-attempts-remaining", "x-refused-fields"}
+    assert exposed == {
+        "www-authenticate",
+        "x-auth-attempts-remaining",
+        "x-refused-fields",
+        "export-next-part",
+        "export-part-index",
+        "export-last-part",
+    }
+
+
+async def test_cross_origin_preflight_allows_the_header_that_carries_an_export_part(client):
+    """A browser on another origin may send the token of the part it asks for, or the export stops after its first part"""
+    origin = ALLOWED_ORIGINS[0]
+
+    response = await client.options(
+        "/transactions/export",
+        headers={"Origin": origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "export-part"},
+    )
+
+    assert response.status_code == 200
+    allowed = {name.strip().lower() for name in response.headers["access-control-allow-headers"].split(",")}
+    assert "export-part" in allowed

@@ -1,12 +1,15 @@
-"""The CSV files of the data export, each built from one query streamed in chunks
+"""The CSV files of the data export, each built from one query
 
 Every cell is text: names and notes pass through the spreadsheet formula guard, amounts are written
 in major units at their currency's exponent, dates are ``YYYY-MM-DD`` and instants ISO 8601 in UTC.
 No id, hash, token or credential is selected, so none can reach a file
+
+Each file's query lists its rows in a total order, ending in a key no two rows share, so the export can
+carry on from the rows an earlier part sent by skipping that many
 """
 
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -29,7 +32,8 @@ from app.models.tag import Tag
 from app.models.transaction import Transaction
 from app.models.transaction_link import TransactionLink
 from app.models.user import User, UserCreditExcludedAccount, UserRunwayAccount
-from app.services.csv_export import EXPORT_CHUNK_SIZE, format_minor_units, neutralize_spreadsheet_formula
+from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula
+from app.services.data_export.date_range import ExportDateRange
 from app.services.data_export.labels import (
     ACCOUNT_KINDS,
     ACCOUNT_TYPES,
@@ -67,17 +71,18 @@ from app.services.data_export.scope import (
 from app.services.transactions.export import EXPORT_COLUMNS
 from app.services.transactions.response_helpers import get_merchant_names_batch, get_tags_batch
 
-type RowChunks = AsyncIterator[list[list[str]]]
-type RowBuilder = Callable[[AsyncSession, uuid.UUID, ExportReferences], RowChunks]
+type FileQuery = Callable[[uuid.UUID, ExportDateRange], Select[Any]]
+type RowCells = Callable[[AsyncSession, Sequence[Row[Any]], ExportReferences], Awaitable[list[list[str]]]]
 
 
 @dataclass(frozen=True)
 class DataExportFile:
-    """One CSV file of the export, with the header it opens with and how its rows are produced"""
+    """One CSV file of the export, with the header it opens with, the query of its rows and how a row is written"""
 
     name: str
     header: tuple[str, ...]
-    rows: RowBuilder
+    query: FileQuery
+    cells: RowCells
 
 
 def _cell(value: Any) -> str:
@@ -118,18 +123,8 @@ def _category_cells(category_id: uuid.UUID | None, references: ExportReferences)
     return [_cell(name), str(reference.number) if reference else ""]
 
 
-async def _stream(db: AsyncSession, query: Select[Any]) -> AsyncIterator[list[Row[Any]]]:
-    """Read a query through one server-side cursor, a chunk of rows at a time
-
-    The session only reads: a commit or rollback would end the snapshot and close the cursor
-    """
-    result = await db.stream(query.execution_options(yield_per=EXPORT_CHUNK_SIZE))
-    async for rows in result.partitions():
-        yield rows
-
-
-async def _profile_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = select(
+def _profile_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return select(
         User.email,
         User.first_name,
         User.last_name,
@@ -139,24 +134,26 @@ async def _profile_rows(db: AsyncSession, user_id: uuid.UUID, references: Export
         User.runway_risky_below_months,
         User.runway_healthy_at_months,
     ).where(User.id == user_id)
-    async for rows in _stream(db, query):
-        yield [
-            [
-                _cell(row.email),
-                _cell(row.first_name),
-                _cell(row.last_name),
-                _cell(row.tz),
-                _cell(row.base_currency),
-                _cell(label(DATE_FORMATS, row.date_format)),
-                _cell(row.runway_risky_below_months),
-                _cell(row.runway_healthy_at_months),
-            ]
-            for row in rows
+
+
+async def _profile_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            _cell(row.email),
+            _cell(row.first_name),
+            _cell(row.last_name),
+            _cell(row.tz),
+            _cell(row.base_currency),
+            _cell(label(DATE_FORMATS, row.date_format)),
+            _cell(row.runway_risky_below_months),
+            _cell(row.runway_healthy_at_months),
         ]
+        for row in rows
+    ]
 
 
-async def _accounts_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _accounts_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             Account.id,
             Account.name,
@@ -181,28 +178,30 @@ async def _accounts_rows(db: AsyncSession, user_id: uuid.UUID, references: Expor
         .where(is_personal_account(user_id))
         .order_by(*ACCOUNT_ORDER)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                str(references.accounts[row.id].number),
-                _cell(row.name),
-                _cell(label(ACCOUNT_KINDS, row.account_kind)),
-                _cell(label(ACCOUNT_TYPES, row.account_type)),
-                row.currency,
-                _cell(row.institution),
-                *_reference_cells(references.tax_advantaged_categories.get(row.tax_advantaged_category_id)),
-                _money(row.credit_limit, row.currency, references),
-                _cell(row.is_archived),
-                _cell(row.notes),
-                _cell(row.created_at),
-                _cell(row.counts_toward_runway),
-                _cell(row.left_out_of_credit_utilization),
-            ]
-            for row in rows
+
+
+async def _accounts_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            str(references.accounts[row.id].number),
+            _cell(row.name),
+            _cell(label(ACCOUNT_KINDS, row.account_kind)),
+            _cell(label(ACCOUNT_TYPES, row.account_type)),
+            row.currency,
+            _cell(row.institution),
+            *_reference_cells(references.tax_advantaged_categories.get(row.tax_advantaged_category_id)),
+            _money(row.credit_limit, row.currency, references),
+            _cell(row.is_archived),
+            _cell(row.notes),
+            _cell(row.created_at),
+            _cell(row.counts_toward_runway),
+            _cell(row.left_out_of_credit_utilization),
         ]
+        for row in rows
+    ]
 
 
-async def _transactions_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
+def _transactions_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
     # Numbered newest first inside the database, so a refund can name the number of the expense it
     # refunds without the export holding every transaction's number in memory
     numbered = (
@@ -210,11 +209,11 @@ async def _transactions_rows(db: AsyncSession, user_id: uuid.UUID, references: E
             Transaction.id.label("id"),
             func.row_number().over(order_by=(Transaction.dt.desc(), Transaction.created_at.desc(), Transaction.id.desc())).label("number"),
         )
-        .where(Transaction.account_id.in_(personal_account_ids(user_id)), references.date_range.keeps(Transaction.dt))
+        .where(Transaction.account_id.in_(personal_account_ids(user_id)), date_range.keeps(Transaction.dt))
         .cte("numbered")
     )
     original = numbered.alias("original")
-    query = (
+    return (
         select(
             Transaction.id,
             numbered.c.number,
@@ -234,58 +233,65 @@ async def _transactions_rows(db: AsyncSession, user_id: uuid.UUID, references: E
         .outerjoin(original, original.c.id == TransactionLink.original_transaction_id)
         .order_by(numbered.c.number)
     )
-    async for rows in _stream(db, query):
-        merchant_names = await get_merchant_names_batch(db, [row.merchant_id for row in rows])
-        tags = await get_tags_batch(db, [row.id for row in rows])
-        yield [
-            [
-                str(row.number),
-                row.dt.isoformat(),
-                _cell(merchant_names.get(row.merchant_id)),
-                _cell(references.category_names[row.category_id]),
-                _cell(references.accounts[row.account_id].name),
-                _cell(", ".join(tag.name for tag in tags[row.id])),
-                _money(row.amount, row.currency, references),
-                row.currency,
-                _cell(row.notes),
-                str(references.accounts[row.account_id].number),
-                # A transfer into an account outside the export, such as a group's, leaves these empty.
-                # A transfer recorded as leaving the app names it in the screen's words, with no number
-                # since no account holds it
-                *(
-                    [OUTSIDE_ACCOUNT, ""]
-                    if row.counterparty_account_scope == TransferCounterpartyScope.OUTSIDE
-                    else _reference_cells(references.accounts.get(row.counterparty_account_id))
-                ),
-                _cell(row.refund_of_number),
-            ]
-            for row in rows
+
+
+async def _transactions_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    merchant_names = await get_merchant_names_batch(db, [row.merchant_id for row in rows])
+    tags = await get_tags_batch(db, [row.id for row in rows])
+    return [
+        [
+            str(row.number),
+            row.dt.isoformat(),
+            _cell(merchant_names.get(row.merchant_id)),
+            _cell(references.category_names[row.category_id]),
+            _cell(references.accounts[row.account_id].name),
+            _cell(", ".join(tag.name for tag in tags[row.id])),
+            _money(row.amount, row.currency, references),
+            row.currency,
+            _cell(row.notes),
+            str(references.accounts[row.account_id].number),
+            # A transfer into an account outside the export, such as a group's, leaves these empty.
+            # A transfer recorded as leaving the app names it in the screen's words, with no number
+            # since no account holds it
+            *(
+                [OUTSIDE_ACCOUNT, ""]
+                if row.counterparty_account_scope == TransferCounterpartyScope.OUTSIDE
+                else _reference_cells(references.accounts.get(row.counterparty_account_id))
+            ),
+            _cell(row.refund_of_number),
         ]
+        for row in rows
+    ]
 
 
-async def _categories_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = select(Category.id, Category.name, Category.kind, Category.icon).where(is_personal_category(user_id)).order_by(*CATEGORY_ORDER)
-    async for rows in _stream(db, query):
-        yield [
-            [str(references.categories[row.id].number), _cell(row.name), _cell(label(CATEGORY_KINDS, row.kind)), _cell(row.icon)]
-            for row in rows
-        ]
+def _categories_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return select(Category.id, Category.name, Category.kind, Category.icon).where(is_personal_category(user_id)).order_by(*CATEGORY_ORDER)
 
 
-async def _merchants_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = select(Merchant.name, Merchant.default_category_id).where(is_personal_merchant(user_id)).order_by(Merchant.created_at, Merchant.id)
-    async for rows in _stream(db, query):
-        yield [[_cell(row.name), *_category_cells(row.default_category_id, references)] for row in rows]
+async def _categories_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [str(references.categories[row.id].number), _cell(row.name), _cell(label(CATEGORY_KINDS, row.kind)), _cell(row.icon)] for row in rows
+    ]
 
 
-async def _tags_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = select(Tag.name).where(is_personal_tag(user_id)).order_by(Tag.created_at, Tag.id)
-    async for rows in _stream(db, query):
-        yield [[_cell(row.name)] for row in rows]
+def _merchants_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return select(Merchant.name, Merchant.default_category_id).where(is_personal_merchant(user_id)).order_by(Merchant.created_at, Merchant.id)
 
 
-async def _budgets_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+async def _merchants_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [[_cell(row.name), *_category_cells(row.default_category_id, references)] for row in rows]
+
+
+def _tags_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return select(Tag.name).where(is_personal_tag(user_id)).order_by(Tag.created_at, Tag.id)
+
+
+async def _tags_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [[_cell(row.name)] for row in rows]
+
+
+def _budgets_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             BaseBudget.id,
             BaseBudget.name,
@@ -301,26 +307,28 @@ async def _budgets_rows(db: AsyncSession, user_id: uuid.UUID, references: Export
         .where(is_personal_budget(user_id))
         .order_by(*BUDGET_ORDER)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                str(references.budgets[row.id].number),
-                _cell(row.name),
-                row.currency,
-                _cell(row.recurs),
-                _cell(label(RECURRENCE_FREQUENCIES, row.recurrence_freq)),
-                _cell(row.instance_length),
-                _cell(label(WEEKDAYS, row.recurrence_weekday)),
-                _cell(row.recurrence_dom),
-                _cell(label(MONTHS, row.recurrence_month)),
-                _cell(row.is_archived),
-            ]
-            for row in rows
+
+
+async def _budgets_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            str(references.budgets[row.id].number),
+            _cell(row.name),
+            row.currency,
+            _cell(row.recurs),
+            _cell(label(RECURRENCE_FREQUENCIES, row.recurrence_freq)),
+            _cell(row.instance_length),
+            _cell(label(WEEKDAYS, row.recurrence_weekday)),
+            _cell(row.recurrence_dom),
+            _cell(label(MONTHS, row.recurrence_month)),
+            _cell(row.is_archived),
         ]
+        for row in rows
+    ]
 
 
-async def _budget_categories_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _budget_categories_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             BudgetTrackedCategory.base_budget_id,
             BudgetTrackedCategory.category_id,
@@ -332,39 +340,43 @@ async def _budget_categories_rows(db: AsyncSession, user_id: uuid.UUID, referenc
         .where(is_personal_budget(user_id))
         .order_by(*BUDGET_ORDER, BudgetTrackedCategory.added_at, *CATEGORY_ORDER, BudgetTrackedCategory.id)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                *_reference_cells(references.budgets[row.base_budget_id]),
-                *_category_cells(row.category_id, references),
-                _cell(row.added_at),
-                _cell(row.removed_at),
-            ]
-            for row in rows
+
+
+async def _budget_categories_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            *_reference_cells(references.budgets[row.base_budget_id]),
+            *_category_cells(row.category_id, references),
+            _cell(row.added_at),
+            _cell(row.removed_at),
         ]
+        for row in rows
+    ]
 
 
-async def _budget_periods_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _budget_periods_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(Budget.base_budget_id, Budget.period_start, Budget.period_end, Budget.overall_limit, BaseBudget.currency)
         .join(BaseBudget, BaseBudget.id == Budget.base_budget_id)
-        .where(is_personal_budget(user_id), references.date_range.keeps(Budget.period_start))
-        .order_by(*BUDGET_ORDER, Budget.period_start)
+        .where(is_personal_budget(user_id), date_range.keeps(Budget.period_start))
+        .order_by(*BUDGET_ORDER, Budget.period_start, Budget.id)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                *_reference_cells(references.budgets[row.base_budget_id]),
-                _cell(row.period_start),
-                _cell(row.period_end),
-                _money(row.overall_limit, row.currency, references),
-            ]
-            for row in rows
+
+
+async def _budget_periods_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            *_reference_cells(references.budgets[row.base_budget_id]),
+            _cell(row.period_start),
+            _cell(row.period_end),
+            _money(row.overall_limit, row.currency, references),
         ]
+        for row in rows
+    ]
 
 
-async def _tax_advantaged_categories_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _tax_advantaged_categories_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             TaxAdvantagedCategory.id,
             TaxAdvantagedCategory.name,
@@ -377,23 +389,25 @@ async def _tax_advantaged_categories_rows(db: AsyncSession, user_id: uuid.UUID, 
         .where(is_personal_tax_advantaged_category(user_id))
         .order_by(*TAX_ADVANTAGED_CATEGORY_ORDER)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                str(references.tax_advantaged_categories[row.id].number),
-                _cell(row.name),
-                _cell(label(TAX_TREATMENTS, row.tax_treatment)),
-                row.currency,
-                _money(row.lifetime_contribution_limit, row.currency, references),
-                _money(row.accrued_contributions, row.currency, references),
-                _cell(row.counts_internal_transfers),
-            ]
-            for row in rows
+
+
+async def _tax_advantaged_categories_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            str(references.tax_advantaged_categories[row.id].number),
+            _cell(row.name),
+            _cell(label(TAX_TREATMENTS, row.tax_treatment)),
+            row.currency,
+            _money(row.lifetime_contribution_limit, row.currency, references),
+            _money(row.accrued_contributions, row.currency, references),
+            _cell(row.counts_internal_transfers),
         ]
+        for row in rows
+    ]
 
 
-async def _tax_advantaged_category_limits_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _tax_advantaged_category_limits_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             TaxAdvantagedCategoryLimit.tax_advantaged_category_id,
             TaxAdvantagedCategoryLimit.year,
@@ -407,43 +421,49 @@ async def _tax_advantaged_category_limits_rows(db: AsyncSession, user_id: uuid.U
         .where(is_personal_tax_advantaged_category(user_id))
         .order_by(*TAX_ADVANTAGED_CATEGORY_ORDER, TaxAdvantagedCategoryLimit.year)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                *_reference_cells(references.tax_advantaged_categories[row.tax_advantaged_category_id]),
-                _cell(row.year),
-                _money(row.contribution_limit, row.currency, references),
-                _money(row.withdrawal_limit, row.currency, references),
-                _money(row.accrued_contributions, row.currency, references),
-                _money(row.accrued_withdrawals, row.currency, references),
-            ]
-            for row in rows
+
+
+async def _tax_advantaged_category_limits_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            *_reference_cells(references.tax_advantaged_categories[row.tax_advantaged_category_id]),
+            _cell(row.year),
+            _money(row.contribution_limit, row.currency, references),
+            _money(row.withdrawal_limit, row.currency, references),
+            _money(row.accrued_contributions, row.currency, references),
+            _money(row.accrued_withdrawals, row.currency, references),
         ]
+        for row in rows
+    ]
 
 
-async def _saved_insights_ranges_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _saved_insights_ranges_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(SavedInsightsRange.name, SavedInsightsRange.amount, SavedInsightsRange.unit, SavedInsightsRange.qualifier)
         .where(SavedInsightsRange.user_id == user_id)
         .order_by(SavedInsightsRange.created_at, SavedInsightsRange.id)
     )
-    async for rows in _stream(db, query):
-        yield [[_cell(row.name), _cell(row.amount), _cell(row.unit), _cell(label(INSIGHTS_QUALIFIERS, row.qualifier))] for row in rows]
 
 
-async def _bank_connections_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
+async def _saved_insights_ranges_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [[_cell(row.name), _cell(row.amount), _cell(row.unit), _cell(label(INSIGHTS_QUALIFIERS, row.qualifier))] for row in rows]
+
+
+def _bank_connections_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
     # The provider's display name, never its identifier, and nothing of the stored sign-in credential
-    query = (
+    return (
         select(BankConnection.provider_name, BankConnection.nickname, BankConnection.created_at, BankConnection.last_success_at)
         .where(BankConnection.owner_id == user_id)
         .order_by(BankConnection.created_at, BankConnection.id)
     )
-    async for rows in _stream(db, query):
-        yield [[_cell(value) for value in row] for row in rows]
 
 
-async def _bank_links_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+async def _bank_connections_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [[_cell(value) for value in row] for row in rows]
+
+
+def _bank_links_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             BankAccountLink.account_id,
             BankAccountLink.external_account_name,
@@ -455,18 +475,20 @@ async def _bank_links_rows(db: AsyncSession, user_id: uuid.UUID, references: Exp
         .where(BankAccountLink.owner_id == user_id, BankAccountLink.account_id.in_(personal_account_ids(user_id)))
         .order_by(BankAccountLink.linked_at, BankAccountLink.id)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                *_reference_cells(references.accounts[row.account_id]),
-                _cell(row.external_account_name),
-                _cell(row.institution_name),
-                _cell(label(BANK_LINK_STATES, row.state)),
-                _cell(row.linked_at),
-                _cell(row.unlinked_at),
-            ]
-            for row in rows
+
+
+async def _bank_links_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            *_reference_cells(references.accounts[row.account_id]),
+            _cell(row.external_account_name),
+            _cell(row.institution_name),
+            _cell(label(BANK_LINK_STATES, row.state)),
+            _cell(row.linked_at),
+            _cell(row.unlinked_at),
         ]
+        for row in rows
+    ]
 
 
 def _bank_amount(row: Row[Any], references: ExportReferences) -> str:
@@ -483,8 +505,8 @@ def _bank_amount(row: Row[Any], references: ExportReferences) -> str:
     return row.raw_amount
 
 
-async def _bank_items_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
-    query = (
+def _bank_items_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
+    return (
         select(
             BankTransaction.account_id,
             BankTransaction.observed_date,
@@ -501,47 +523,54 @@ async def _bank_items_rows(db: AsyncSession, user_id: uuid.UUID, references: Exp
             BankTransaction.owner_id == user_id,
             BankTransaction.account_id.in_(personal_account_ids(user_id)),
             # An item the bank gave no date carries none, so every export holds it whole
-            or_(BankTransaction.observed_date.is_(None), references.date_range.keeps(BankTransaction.observed_date)),
+            or_(BankTransaction.observed_date.is_(None), date_range.keeps(BankTransaction.observed_date)),
         )
         .order_by(BankTransaction.received_at, BankTransaction.id)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                *_reference_cells(references.accounts[row.account_id]),
-                _cell(row.observed_date),
-                _bank_amount(row, references),
-                references.accounts[row.account_id].currency,
-                _cell(row.description),
-                _cell(row.merchant),
-                _cell(row.note),
-                _cell(label(BANK_REVIEW_STATUSES, row.disposition)),
-                _cell(row.removed_at),
-                _cell(label(BANK_ITEM_SOURCES, row.source)),
-            ]
-            for row in rows
+
+
+async def _bank_items_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            *_reference_cells(references.accounts[row.account_id]),
+            _cell(row.observed_date),
+            _bank_amount(row, references),
+            references.accounts[row.account_id].currency,
+            _cell(row.description),
+            _cell(row.merchant),
+            _cell(row.note),
+            _cell(label(BANK_REVIEW_STATUSES, row.disposition)),
+            _cell(row.removed_at),
+            _cell(label(BANK_ITEM_SOURCES, row.source)),
         ]
+        for row in rows
+    ]
 
 
-async def _imports_rows(db: AsyncSession, user_id: uuid.UUID, references: ExportReferences) -> RowChunks:
+def _imports_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
     # Only runs that were saved: one never saved wrote nothing and is cleared away
-    query = (
+    return (
         select(ImportRun.source, ImportRun.file_name, ImportRun.created_at, ImportRun.committed_at, ImportRun.expected_transaction_count)
         .where(ImportRun.owner_id == user_id, ImportRun.committed_at.is_not(None))
         .order_by(ImportRun.created_at, ImportRun.id)
     )
-    async for rows in _stream(db, query):
-        yield [
-            [
-                _cell(label(IMPORT_SOURCES, row.source)),
-                _cell(row.file_name),
-                _cell(row.created_at),
-                _cell(row.committed_at),
-                _cell(row.expected_transaction_count),
-            ]
-            for row in rows
-        ]
 
+
+async def _imports_cells(db: AsyncSession, rows: Sequence[Row[Any]], references: ExportReferences) -> list[list[str]]:
+    return [
+        [
+            _cell(label(IMPORT_SOURCES, row.source)),
+            _cell(row.file_name),
+            _cell(row.created_at),
+            _cell(row.committed_at),
+            _cell(row.expected_transaction_count),
+        ]
+        for row in rows
+    ]
+
+
+# The files showing rows a bank sync rewrites without changing the ledger, such as a correction or a removal
+SYNC_WRITTEN_FILES = frozenset({"bank_connections.csv", "bank_links.csv", "bank_items.csv"})
 
 # In the order the archive holds them
 DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
@@ -557,7 +586,8 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Runway risky below months",
             "Runway healthy at months",
         ),
-        _profile_rows,
+        _profile_query,
+        _profile_cells,
     ),
     DataExportFile(
         "accounts.csv",
@@ -577,7 +607,8 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Counts toward runway",
             "Left out of credit utilization",
         ),
-        _accounts_rows,
+        _accounts_query,
+        _accounts_cells,
     ),
     DataExportFile(
         "transactions.csv",
@@ -589,26 +620,30 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Transfer account number",
             "Refund of transaction number",
         ),
-        _transactions_rows,
+        _transactions_query,
+        _transactions_cells,
     ),
-    DataExportFile("categories.csv", ("Number", "Name", "Kind", "Icon"), _categories_rows),
-    DataExportFile("merchants.csv", ("Name", "Default category", "Default category number"), _merchants_rows),
-    DataExportFile("tags.csv", ("Name",), _tags_rows),
+    DataExportFile("categories.csv", ("Number", "Name", "Kind", "Icon"), _categories_query, _categories_cells),
+    DataExportFile("merchants.csv", ("Name", "Default category", "Default category number"), _merchants_query, _merchants_cells),
+    DataExportFile("tags.csv", ("Name",), _tags_query, _tags_cells),
     DataExportFile(
         "budgets.csv",
         ("Number", "Name", "Currency", "Repeats", "Frequency", "Interval", "Weekday", "Day of month", "Month", "Archived"),
-        _budgets_rows,
+        _budgets_query,
+        _budgets_cells,
     ),
     DataExportFile(
         "budget_categories.csv",
         ("Budget", "Budget number", "Category", "Category number", "Added", "Removed"),
-        _budget_categories_rows,
+        _budget_categories_query,
+        _budget_categories_cells,
     ),
-    DataExportFile("budget_periods.csv", ("Budget", "Budget number", "Start", "End", "Limit"), _budget_periods_rows),
+    DataExportFile("budget_periods.csv", ("Budget", "Budget number", "Start", "End", "Limit"), _budget_periods_query, _budget_periods_cells),
     DataExportFile(
         "tax_advantaged_categories.csv",
         ("Number", "Name", "Tax treatment", "Currency", "Lifetime limit", "Accrued", "Counts internal transfers"),
-        _tax_advantaged_categories_rows,
+        _tax_advantaged_categories_query,
+        _tax_advantaged_categories_cells,
     ),
     DataExportFile(
         "tax_advantaged_category_limits.csv",
@@ -621,14 +656,26 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Accrued contributions",
             "Accrued withdrawals",
         ),
-        _tax_advantaged_category_limits_rows,
+        _tax_advantaged_category_limits_query,
+        _tax_advantaged_category_limits_cells,
     ),
-    DataExportFile("saved_insights_ranges.csv", ("Name", "Amount", "Unit", "Qualifier"), _saved_insights_ranges_rows),
-    DataExportFile("bank_connections.csv", ("Provider", "Nickname", "Connected", "Last successful sync"), _bank_connections_rows),
+    DataExportFile(
+        "saved_insights_ranges.csv",
+        ("Name", "Amount", "Unit", "Qualifier"),
+        _saved_insights_ranges_query,
+        _saved_insights_ranges_cells,
+    ),
+    DataExportFile(
+        "bank_connections.csv",
+        ("Provider", "Nickname", "Connected", "Last successful sync"),
+        _bank_connections_query,
+        _bank_connections_cells,
+    ),
     DataExportFile(
         "bank_links.csv",
         ("Account", "Account number", "Bank account name", "Institution", "State", "Linked", "Unlinked"),
-        _bank_links_rows,
+        _bank_links_query,
+        _bank_links_cells,
     ),
     DataExportFile(
         "bank_items.csv",
@@ -645,7 +692,8 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Removed",
             "Source",
         ),
-        _bank_items_rows,
+        _bank_items_query,
+        _bank_items_cells,
     ),
-    DataExportFile("imports.csv", ("Source", "File name", "Started", "Saved", "Transaction count"), _imports_rows),
+    DataExportFile("imports.csv", ("Source", "File name", "Started", "Saved", "Transaction count"), _imports_query, _imports_cells),
 )

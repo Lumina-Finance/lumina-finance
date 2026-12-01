@@ -8,7 +8,9 @@ from datetime import date
 
 import pytest
 
+from app.allowance_hook import AllowanceKind
 from app.export_ceiling_hook import set_export_ceilings
+from tests.routes.support.allowance_helpers import install_check
 from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_other_users_account, _commit_review_item
 from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_base_budget, seed_group_category
 from tests.routes.support.transaction_helpers import _create_transaction
@@ -137,6 +139,20 @@ async def test_a_range_over_the_ceiling_is_refused_naming_the_latest_end_that_fi
     assert resp.json()["export_too_large"] == {"latest_end": "2014-06-14"}, (
         "the date also comes as data, for a page to write in the user's own format"
     )
+
+
+async def test_a_range_over_the_ceiling_never_asks_the_allowance_check(client):
+    """A range refused for its size is no export, so a check counting exports is asked only about the range that fits."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=8)
+    asked = install_check()
+
+    refused = await client.get("/me/export", headers=headers)
+    served = await client.get("/me/export", headers=headers, params={"to_date": "2014-06-14"})
+
+    assert (refused.status_code, served.status_code) == (422, 200)
+    assert [request.kind for request in asked] == [AllowanceKind.FULL_EXPORT]
 
 
 async def test_a_split_export_is_served_in_two_files_that_together_hold_everything(client):

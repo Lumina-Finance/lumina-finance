@@ -1,5 +1,5 @@
-import { authenticatedFetch, authenticatedRequest } from '@/api/client'
-import { EXPORT_TIMEOUT_MS } from '@/api/shared/exportTimeout'
+import { authenticatedFetch } from '@/api/client'
+import { fetchExportInParts } from '@/api/shared/exportParts'
 import { buildQueryString, type QueryStringValue } from '@/api/utils/queryString'
 import type {
   BulkDeleteTransactionsResult,
@@ -63,12 +63,11 @@ export function fetchTransactionPage(
  *
  * @param signal - Aborts the request when the export that asked for it is abandoned
  */
-export async function fetchTransactionsCsv(filters: ExportTransactionsFilters = {}, signal?: AbortSignal) {
-  const response = await authenticatedRequest(
-    '/transactions/export' + buildQueryString(filters as Record<string, QueryStringValue>),
-    { signal, timeoutMs: EXPORT_TIMEOUT_MS, headers: { Accept: 'text/csv' } },
-  )
-  return response.blob()
+export function fetchTransactionsCsv(filters: ExportTransactionsFilters = {}, signal?: AbortSignal) {
+  return fetchExportInParts('/transactions/export' + buildQueryString(filters as Record<string, QueryStringValue>), {
+    signal,
+    headers: { Accept: 'text/csv' },
+  })
 }
 
 /**
@@ -76,15 +75,13 @@ export async function fetchTransactionsCsv(filters: ExportTransactionsFilters = 
  *
  * A POST, since the chosen ids are too many for a query string
  */
-export async function fetchSelectedTransactionsCsv(transactionIds: string[], signal?: AbortSignal) {
-  const response = await authenticatedRequest('/transactions/export', {
+export function fetchSelectedTransactionsCsv(transactionIds: string[], signal?: AbortSignal) {
+  return fetchExportInParts('/transactions/export', {
     method: 'POST',
     body: JSON.stringify({ transaction_ids: transactionIds }),
     signal,
-    timeoutMs: EXPORT_TIMEOUT_MS,
     headers: { Accept: 'text/csv' },
   })
-  return response.blob()
 }
 
 /**

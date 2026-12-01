@@ -94,6 +94,27 @@ describe('getDownloadFailureMessage', () => {
     )
   })
 
+  it.each([
+    [
+      'the data changing',
+      409,
+      'Your data changed during the export, so the export stopped without a file. Please export again',
+    ],
+    [
+      'the export taking too long',
+      410,
+      'This export took too long. Please try again with a shorter date range, or try again later',
+    ],
+  ])('shows the server sentence for %s as it was written, with no prefix', (_name, status, detail) => {
+    expect(getDownloadFailureMessage(buildApiError(status, { detail }))).toBe(`${detail}.`)
+  })
+
+  it('words a 409 or 410 with no explanation like any other refusal', () => {
+    expect(getDownloadFailureMessage(buildApiError(410, null))).toBe(
+      'Nothing was downloaded: the request was refused. Please refresh the page and try again.',
+    )
+  })
+
   it('gives the server its say before a reason the download supplies', () => {
     const error = buildApiError(404, { detail: 'Profile not found' })
 

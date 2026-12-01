@@ -25,6 +25,7 @@ import {
 import type { DataExportRange } from '@/api/user/types'
 import { userKeys } from '@/api/cache/queryKeys'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
+import { useAbortOnUnmount } from '@/hooks/useAbortOnUnmount'
 import { useAuth } from '@/hooks/useAuth'
 
 const RUNWAY_FX_STALE_TIME_MS = 10 * 60 * 1000
@@ -122,8 +123,10 @@ export function useChangePassword() {
  * Downloads what the current user owns in a date range, leaving every cache alone since the export only reads
  */
 export function useDataExport({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
+  const getSignal = useAbortOnUnmount()
   return useMutation({
-    mutationFn: (range: DataExportRange) => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range)),
+    mutationFn: (range: DataExportRange) =>
+      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range, getSignal())),
   })
 }
 
@@ -156,9 +159,10 @@ export function useDataExportDays(enabled: boolean) {
  * after an identity check, leaving every cache alone since the export only reads
  */
 export function useDataExportBeforeDeleting({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
+  const getSignal = useAbortOnUnmount()
   return useMutation({
     mutationFn: ({ range, stepUp }: { range: DataExportRange; stepUp?: StepUpPayload }) =>
-      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExportBeforeDeleting(range, stepUp)),
+      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExportBeforeDeleting(range, stepUp, getSignal())),
   })
 }
 

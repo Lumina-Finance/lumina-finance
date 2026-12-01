@@ -4,8 +4,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -44,7 +43,7 @@ from app.schemas.transaction import (
     TransactionsOverview,
     UpdateTransactionRequest,
 )
-from app.services.csv_export import CSV_MEDIA_TYPE, download_response
+from app.services.export_parts import EXPORT_PART_HEADER, part_response
 from app.services.importers import (
     delete_import_run,
     find_held_import_rows,
@@ -245,7 +244,7 @@ async def list_refund_link_candidates_route(
     return await list_refund_link_candidates(db, user, transaction_id, search_text, filters, unlinked_id, left_to_refund)
 
 
-@router.get("/export", response_class=StreamingResponse)
+@router.get("/export", response_class=Response)
 async def export_transactions(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -261,14 +260,17 @@ async def export_transactions(
     from_date: DateFilter = None,
     to_date: DateFilter = None,
     search_text: Annotated[str | None, Query(alias="q", max_length=200)] = None,
+    part: Annotated[str | None, Header(alias=EXPORT_PART_HEADER)] = None,
 ):
-    """Stream every transaction matching the list's filters as a CSV file, newest first
+    """Answer one part of a CSV of every transaction matching the list's filters, newest first
 
-    Takes the list's filters and readable-account scope without its page limit
+    Takes the list's filters and readable-account scope without its page limit. The browser asks for
+    the parts one after another with the same filters, and joins them into one file
 
     Args:
         user: Authenticated user exporting transactions
         db: Active database session
+        part: The token the previous part answered with, absent for the first part
         account_id: Optional accounts to keep within the user's accessible accounts
         category_id: Optional categories to keep
         merchant_id: Optional merchants to keep
@@ -283,57 +285,61 @@ async def export_transactions(
         search_text: Optional text search across merchant name and notes
 
     Returns:
-        A CSV download with a header row and one row per matching transaction
+        A part of the CSV download, with its place and the token for the next part, or the mark of the last part
 
     Raises:
         HTTPException: Raised with 422 for a reversed date or amount range, an amount range missing
-            its currency, or more matching rows than the install's export ceiling allows, or 403 with
-            the allowance check's sentence when it refuses the export
+            its currency, or more matching rows than the install's export ceiling allows, 403 with the
+            allowance check's sentence when it refuses the export, 409 when the data changed since the
+            first part, or 410 for a token that is not this export's to continue
     """
-    export = await export_transactions_csv(
-        db,
-        user,
-        account_ids=account_id,
-        category_ids=category_id,
-        merchant_ids=merchant_id,
-        currencies=currency,
-        tag_ids=tag_id,
-        tag_match=tag_match,
-        min_amount=min_amount,
-        max_amount=max_amount,
-        amount_currency=amount_currency,
-        from_date=from_date,
-        to_date=to_date,
-        search_text=search_text,
+    return part_response(
+        await export_transactions_csv(
+            db,
+            user,
+            part=part,
+            account_ids=account_id,
+            category_ids=category_id,
+            merchant_ids=merchant_id,
+            currencies=currency,
+            tag_ids=tag_id,
+            tag_match=tag_match,
+            min_amount=min_amount,
+            max_amount=max_amount,
+            amount_currency=amount_currency,
+            from_date=from_date,
+            to_date=to_date,
+            search_text=search_text,
+        )
     )
-    return download_response(export.chunks, export.filename, CSV_MEDIA_TYPE)
 
 
-@router.post("/export", response_class=StreamingResponse)
+@router.post("/export", response_class=Response)
 async def export_selected_transactions(
     data: ExportSelectedTransactionsRequest,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    part: Annotated[str | None, Header(alias=EXPORT_PART_HEADER)] = None,
 ):
-    """Stream exactly the chosen transactions as a CSV file, newest first
+    """Answer one part of a CSV of exactly the chosen transactions, newest first
 
     A POST because a selection is a list of identifiers too long for a query string. It reads
-    like the filtered export and changes nothing
+    like the filtered export and changes nothing. Every part carries the same selection
 
     Args:
         data: Transactions to export
         user: Authenticated user exporting transactions
         db: Active database session
+        part: The token the previous part answered with, absent for the first part
 
     Returns:
-        A CSV download with a header row and one row per chosen transaction
+        A part of the CSV download, with its place and the token for the next part, or the mark of the last part
 
     Raises:
         HTTPException: Raised with 404 when any chosen transaction is not found in the user's accounts,
             or 403 with the allowance check's sentence when it refuses the export
     """
-    export = await export_selected_transactions_csv(db, user, data.transaction_ids)
-    return download_response(export.chunks, export.filename, CSV_MEDIA_TYPE)
+    return part_response(await export_selected_transactions_csv(db, user, data.transaction_ids, part=part))
 
 
 @router.get("/{transaction_id}", response_model=TransactionResponse)

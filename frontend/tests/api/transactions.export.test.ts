@@ -17,7 +17,9 @@ import { fetchSelectedTransactionsCsv, fetchTransactionsCsv } from '@/api/transa
 
 beforeEach(() => {
   authenticatedRequestMock.mockReset()
-  authenticatedRequestMock.mockResolvedValue(new Response('Date,Merchant\r\n'))
+  authenticatedRequestMock.mockResolvedValue(
+    new Response('Date,Merchant\r\n', { headers: { 'Export-Part-Index': '0', 'Export-Last-Part': 'true' } }),
+  )
 })
 
 describe('fetchTransactionsCsv', () => {

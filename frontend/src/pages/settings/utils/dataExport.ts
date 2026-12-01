@@ -1,4 +1,5 @@
 import { ApiError } from '@/api/auth'
+import { failedAfterFirstPart } from '@/api/shared/exportParts'
 import type { DataExportRange } from '@/api/user'
 
 /**
@@ -23,5 +24,6 @@ const STEP_UP_REFUSAL_STATUSES = new Set([400, 401, 403, 429])
  * could not be made. The check's dialogue shows a refusal so the user can try again
  */
 export function isStepUpRefusal(error: unknown): boolean {
-  return error instanceof ApiError && STEP_UP_REFUSAL_STATUSES.has(error.status)
+  // Only the first part carries the identity check, so a later part's failure never belongs to it
+  return error instanceof ApiError && STEP_UP_REFUSAL_STATUSES.has(error.status) && !failedAfterFirstPart(error)
 }

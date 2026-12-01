@@ -4,8 +4,7 @@ import hashlib
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,9 +26,9 @@ from app.schemas.user import (
 from app.services.allowance.currency import find_foreign_currencies_reason, find_foreign_currencies_token
 from app.services.allowance.require import list_granted_features
 from app.services.cache_state import get_shared_cache_changed_at, get_visible_cache_status, select_user_group_ids
-from app.services.csv_export import download_response
-from app.services.data_export.archive import ZIP_MEDIA_TYPE, start_data_export
+from app.services.data_export.archive import export_data_part
 from app.services.data_export.date_range import ExportDateRange, find_dated_span
+from app.services.export_parts import EXPORT_PART_HEADER, part_response
 from app.services.fx.rates_status import get_rates_digest, holds_other_currencies
 from app.services.read_only.changes import find_read_only_for_display, read_only_token
 from app.services.tax_advantaged_categories import get_category_owner_timezones
@@ -124,34 +123,41 @@ async def get_export_days(
     return DataExportDays(first=first, last=last)
 
 
-@router.get("/export", response_class=StreamingResponse)
+@router.get("/export", response_class=Response)
 async def export_data(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
     from_date: Annotated[WindowDate | None, Query()] = None,
     to_date: Annotated[WindowDate | None, Query()] = None,
+    part: Annotated[str | None, Header(alias=EXPORT_PART_HEADER)] = None,
 ):
-    """Stream a ZIP of CSV files holding what the user owns in a date range, as of one moment
+    """Answer one part of a ZIP of CSV files holding what the user owns in a date range
 
     Rows that sit on a day, such as transactions and budget periods, follow the range. Every other
-    row is exported whole. Reads only, so it marks no change and commits nothing
+    row is exported whole. The browser asks for the parts one after another with the same range,
+    sending back each part's Export-Next-Part header as Export-Part, and joins them into one archive.
+    Every part carries its place in Export-Part-Index, and the last carries Export-Last-Part in place
+    of a next token. Reads only, so it marks no change and commits nothing
 
     Args:
         user: Authenticated user exporting their data
         db: Active database session
         from_date: Optional inclusive first day of the dated rows, or none to start with the earliest
         to_date: Optional inclusive last day of the dated rows, or none to end with the latest
+        part: The token the previous part answered with, absent for the first part
 
     Returns:
-        A ZIP download with one CSV file for each kind of data
+        A part of the ZIP download, with its place and the token for the next part, or the mark of the last part
 
     Raises:
         HTTPException: Raised with 422 for a start after the end, or for a range holding more rows
             than the install's export ceiling allows
         HTTPException 403: The installed allowance check refused the export, before any row was read
+        HTTPException 409: The user's data changed since the first part
+        HTTPException 410: The token is not this export's to continue or has expired
     """
-    export = await start_data_export(db, user, ExportDateRange(start=from_date, end=to_date), leaving=False)
-    return download_response(export.chunks, export.filename, ZIP_MEDIA_TYPE)
+    date_range = ExportDateRange(start=from_date, end=to_date)
+    return part_response(await export_data_part(db, user, date_range, leaving=False, part=part))
 
 
 async def _get_calculation_date_boundary(db: AsyncSession, user: User) -> tuple[date, str, datetime]:

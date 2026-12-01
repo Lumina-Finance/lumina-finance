@@ -54,6 +54,7 @@ import type {
   UpdateTransactionPayload,
 } from '@/api/transactions/types'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
+import { useAbortOnUnmount } from '@/hooks/useAbortOnUnmount'
 import { useAuth } from '@/hooks/useAuth'
 
 const TRANSACTION_OVERVIEW_FX_STALE_TIME_MS = 10 * 60 * 1000
@@ -357,12 +358,13 @@ export function useDeleteTransaction({
  * app caches, so it updates and invalidates nothing
  */
 export function useExportTransactions({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
+  const getSignal = useAbortOnUnmount()
   return useMutation({
     mutationFn: (request: ExportTransactionsRequest) =>
       runWithMinimumPendingTime(minimumPendingMs, () =>
         'transactionIds' in request
-          ? fetchSelectedTransactionsCsv(request.transactionIds)
-          : fetchTransactionsCsv(request.filters),
+          ? fetchSelectedTransactionsCsv(request.transactionIds, getSignal())
+          : fetchTransactionsCsv(request.filters, getSignal()),
       ),
   })
 }

@@ -1,6 +1,6 @@
 import type { User } from '@/api/auth/types'
-import { authenticatedFetch, authenticatedRequest } from '@/api/client'
-import { EXPORT_TIMEOUT_MS } from '@/api/shared/exportTimeout'
+import { authenticatedFetch } from '@/api/client'
+import { fetchExportInParts } from '@/api/shared/exportParts'
 import type { StepUpPayload } from '@/api/two-factor/types'
 import { buildQueryString } from '@/api/utils/queryString'
 import { fromRunwayResultResponse, fromRunwaySettingsResponse, toRunwaySettingsPayload } from '@/api/user/mappers'
@@ -73,16 +73,11 @@ export function updateProfile(payload: UpdateProfilePayload) {
  * @param range - The days to keep, or none for all time
  * @param signal - Aborts the request when the export that asked for it is abandoned
  */
-export async function fetchDataExport(range: DataExportRange = {}, signal?: AbortSignal) {
-  const response = await authenticatedRequest(
-    '/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }),
-    {
-      signal,
-      timeoutMs: EXPORT_TIMEOUT_MS,
-      headers: { Accept: 'application/zip' },
-    },
-  )
-  return response.blob()
+export function fetchDataExport(range: DataExportRange = {}, signal?: AbortSignal) {
+  return fetchExportInParts('/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
+    signal,
+    headers: { Accept: 'application/zip' },
+  })
 }
 
 /**
@@ -103,18 +98,15 @@ export function fetchDataExportDays(signal?: AbortSignal) {
  * @param stepUp - The password and current factor of an account that has a password
  * @param signal - Aborts the request when the export that asked for it is abandoned
  */
-export async function fetchDataExportBeforeDeleting(range: DataExportRange = {}, stepUp?: StepUpPayload, signal?: AbortSignal) {
-  const response = await authenticatedRequest(
-    '/auth/profile/export' + buildQueryString({ from_date: range.from, to_date: range.to }),
-    {
-      method: 'POST',
-      body: JSON.stringify(stepUp ?? null),
-      signal,
-      timeoutMs: EXPORT_TIMEOUT_MS,
-      headers: { Accept: 'application/zip' },
-    },
-  )
-  return response.blob()
+export function fetchDataExportBeforeDeleting(range: DataExportRange = {}, stepUp?: StepUpPayload, signal?: AbortSignal) {
+  // Only the first part asks for the identity check, so the parts after it carry no step-up
+  return fetchExportInParts('/auth/profile/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
+    method: 'POST',
+    body: JSON.stringify(stepUp ?? null),
+    laterBody: JSON.stringify(null),
+    signal,
+    headers: { Accept: 'application/zip' },
+  })
 }
 
 /**
