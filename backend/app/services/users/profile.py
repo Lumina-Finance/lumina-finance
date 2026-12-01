@@ -16,5 +16,7 @@ async def build_user_profile(user: User) -> UserProfile:
     profile.foreign_currencies_refusal = await find_foreign_currencies_reason(user.id)
     read_only = await find_read_only_for_display(user.id)
     if read_only is not None:
-        profile.read_only = ReadOnlyNotice(reason=read_only.reason, link_label=read_only.link_label, link_url=read_only.link_url)
+        profile.read_only = ReadOnlyNotice(
+            title=read_only.title, reason=read_only.reason, link_label=read_only.link_label, link_url=read_only.link_url
+        )
     return profile

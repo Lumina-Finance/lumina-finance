@@ -3,12 +3,10 @@ import { useReadOnlyNotice, type ReadOnlyNotice as Notice } from '@/api/user'
 import { InfoCallout } from '@/components/InfoCallout'
 import { NoticeRegion } from '@/components/feedback/NoticeRegion'
 
-export const READ_ONLY_TITLE = 'Your data is read-only'
-
 /**
  * Tells a user who may only read their data why, at the top of the page content on every page
  *
- * The reason and the link are the server's own words, shown as they are
+ * The title, the reason and the link are the server's own words, shown as they are
  */
 export function ReadOnlyNotice() {
   return <ReadOnlyNoticeView notice={useReadOnlyNotice()} />
@@ -19,7 +17,7 @@ export function ReadOnlyNoticeView({ notice }: { notice: Notice | null }) {
   return (
     <NoticeRegion noticeKey="read-only">
       {notice && (
-        <InfoCallout icon={Lock} title={READ_ONLY_TITLE}>
+        <InfoCallout icon={Lock} title={notice.title}>
           {notice.reason}
           {notice.link_label && notice.link_url && (
             <>

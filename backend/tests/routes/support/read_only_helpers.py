@@ -7,7 +7,10 @@ from app.read_only_hook import ReadOnly, set_read_only_check
 
 # The answer a read-only check gives in these tests, with a link
 READ_ONLY = ReadOnly(
-    reason="Your data stays readable while this is sorted out", link_label="See what to do", link_url="https://example.com/help"
+    title="Your data is read-only",
+    reason="Your data stays readable while this is sorted out",
+    link_label="See what to do",
+    link_url="https://example.com/help",
 )
 
 

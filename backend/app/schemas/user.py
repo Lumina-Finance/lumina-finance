@@ -25,6 +25,7 @@ RUNWAY_DEFAULT_HEALTHY_AT_MONTHS = 3
 class ReadOnlyNotice(BaseModel):
     """What the installed read-only check gave for the notice a read-only user sees on every page"""
 
+    title: str
     reason: str
 
     # Given together or not at all, with the address an http or https one

@@ -2,7 +2,7 @@
 
 Code built on the app installs one check with set_read_only_check. The app asks it before a signed-in
 user's request that would change their data, and refuses the request when the check answers with a
-ReadOnly. The profile carries the answer, so the browser shows its reason and link on every page.
+ReadOnly. The profile carries the answer, so the browser shows its title, reason and link on every page.
 With no check installed, nobody is read only
 """
 
@@ -19,6 +19,7 @@ class ReadOnly:
     """A check's answer that a user is read only
 
     Attributes:
+        title: The notice's first line, shown as it is, so each cause of read only can name itself
         reason: The sentence the user reads under the notice's title, shown as it is
         link_label: The words of the notice's link, or None for no link
         link_url: Where the link goes, an http or https address, or None for no link
@@ -27,6 +28,7 @@ class ReadOnly:
         ValueError: Only one of link_label and link_url is given, or link_url is not an http or https address
     """
 
+    title: str
     reason: str
     link_label: str | None = None
     link_url: str | None = None

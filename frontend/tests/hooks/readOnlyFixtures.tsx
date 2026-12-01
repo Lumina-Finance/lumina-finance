@@ -16,6 +16,7 @@ import { AuthContext, type AuthContextValue } from '@/contexts/AuthContext'
 
 /** The notice the server sends while the user may only read their data */
 export const READ_ONLY_NOTICE: ReadOnlyNotice = {
+  title: 'Changes are paused',
   reason: 'This profile is being moved',
   link_label: null,
   link_url: null,

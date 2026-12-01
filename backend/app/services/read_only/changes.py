@@ -17,7 +17,7 @@ from app.route_table import full_path_template
 logger = logging.getLogger(__name__)
 
 # The sentence a refused change answers with, shown where the screen shows a refused save
-READ_ONLY_DETAIL = "This change wasn't saved: your data is read-only"
+READ_ONLY_DETAIL = "This change wasn't saved. Your data is read-only"
 
 # Methods that only read. A read-only user may always send them
 _READING_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -102,5 +102,5 @@ def read_only_token(answer: ReadOnly | None) -> str | None:
     """Return a short digest of the answer, or None when the user is not read only, so the browser refetches the profile when it changes"""
     if answer is None:
         return None
-    text = "\n".join((answer.reason, answer.link_label or "", answer.link_url or ""))
+    text = "\n".join((answer.title, answer.reason, answer.link_label or "", answer.link_url or ""))
     return hashlib.sha256(text.encode()).hexdigest()[:TOKEN_LENGTH]

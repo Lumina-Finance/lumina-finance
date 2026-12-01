@@ -50,6 +50,8 @@ export type UserProfile = User & {
 
 /** Why the user may only read their data, in the server's own words, with an optional link */
 export type ReadOnlyNotice = {
+  /** The notice's first line, naming what put the data in read only */
+  title: string
   reason: string
   /** The link's label and its http or https address, both null when there is no link */
   link_label: string | null

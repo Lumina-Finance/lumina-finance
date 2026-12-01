@@ -31,22 +31,27 @@ async def test_without_a_check_nobody_is_read_only(client):
     assert status["read_only_token"] is None
 
 
-async def test_profile_carries_the_reason_and_link_and_the_digest_follows_the_answer(client):
+async def test_profile_carries_the_title_reason_and_link_and_the_digest_follows_the_answer(client):
     """The notice holds the check's own words, and the digest changes with the answer and goes when it is lifted"""
     headers, user_id = await _sign_up(client)
     check = install_read_only_check(user_id)
 
     profile = (await client.get("/me", headers=headers)).json()
     first_token = (await client.get("/me/cache-status", headers=headers)).json()["read_only_token"]
-    check.answer = type(READ_ONLY)(reason="Another reason")
+    check.answer = type(READ_ONLY)(title="Another title", reason="Another reason")
     changed = (await client.get("/me", headers=headers)).json()
     second_token = (await client.get("/me/cache-status", headers=headers)).json()["read_only_token"]
     check.answer = None
     lifted = (await client.get("/me", headers=headers)).json()
     lifted_token = (await client.get("/me/cache-status", headers=headers)).json()["read_only_token"]
 
-    assert profile["read_only"] == {"reason": READ_ONLY.reason, "link_label": READ_ONLY.link_label, "link_url": READ_ONLY.link_url}
-    assert changed["read_only"] == {"reason": "Another reason", "link_label": None, "link_url": None}
+    assert profile["read_only"] == {
+        "title": READ_ONLY.title,
+        "reason": READ_ONLY.reason,
+        "link_label": READ_ONLY.link_label,
+        "link_url": READ_ONLY.link_url,
+    }
+    assert changed["read_only"] == {"title": "Another title", "reason": "Another reason", "link_label": None, "link_url": None}
     assert first_token is not None and second_token is not None and first_token != second_token, "the digest follows the answer"
     assert (lifted["read_only"], lifted_token) == (None, None), "lifting clears the notice and the digest"
 

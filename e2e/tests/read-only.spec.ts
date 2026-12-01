@@ -13,8 +13,9 @@ import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only: the notice and the held button behave the same at every size
 
+const TITLE = 'Changes are paused'
 const REASON = 'Your data stays readable while this is sorted out'
-const NOTICE = { reason: REASON, link_label: 'See what to do', link_url: 'https://example.com/help' }
+const NOTICE = { title: TITLE, reason: REASON, link_label: 'See what to do', link_url: 'https://example.com/help' }
 
 /**
  * Answers the profile and the cache status as the server would for a user it marks read-only, until
@@ -45,7 +46,7 @@ test('a read-only user sees the reason on every page and cannot add a transactio
   await test.step('the notice shows the reason and link on the dashboard and the Transactions page', async () => {
     for (const url of ['/dashboard', '/transactions']) {
       await openPage(page, url)
-      const notice = page.getByRole('note', { name: 'Your data is read-only' })
+      const notice = page.getByRole('note', { name: TITLE })
       await expect(notice).toContainText(REASON)
       await expect(notice.getByRole('link', { name: 'See what to do' })).toHaveAttribute('href', NOTICE.link_url)
     }
@@ -57,8 +58,7 @@ test('a read-only user sees the reason on every page and cannot add a transactio
     await expect(add).toHaveAttribute('aria-disabled', 'true')
     // Forced, since the button says it is unavailable and a plain click would wait for it to be enabled
     await add.click({ force: true })
-    // The button's own reason, by what it describes the button as and by the tooltip that shows it, since the notice
-    // above carries the same words as its title
+    // The button's own reason, by what it describes the button as and by the tooltip that shows it
     await expect(add).toHaveAccessibleDescription('Your data is read-only')
     // Every held-back control keeps its tooltip on the page at no opacity, so the one shown is the one drawn opaque
     await expect(page.locator('[data-testid="disabled-reason-tooltip"][style*="opacity: 1"]')).toHaveText('Your data is read-only')
@@ -73,7 +73,7 @@ test('a read-only user sees the reason on every page and cannot add a transactio
   await test.step('once lifted, the notice goes and Add transaction opens its dialogue', async () => {
     lift()
     await openPage(page, '/transactions')
-    await expect(page.getByRole('note', { name: 'Your data is read-only' })).toHaveCount(0)
+    await expect(page.getByRole('note', { name: TITLE })).toHaveCount(0)
     await page.getByRole('button', { name: 'Add transaction' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(1)
   })
