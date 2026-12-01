@@ -2,6 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.allowance_hook import AllowanceKind
 from app.models.account import Account
 from app.models.base import PermissionLevel
 from app.models.transaction import Transaction
@@ -10,6 +11,7 @@ from app.models.user import User
 from app.permissions import check_account_access
 from app.schemas.transaction import CreateTransactionRequest, TransactionResponse
 from app.services.accounts.snapshots import recompute_account_snapshots, refuse_unstorable_balance
+from app.services.allowance.require import require_allowance
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.cache_state import mark_cache_changed_for_scope
 from app.services.transactions.accounts import require_writable_account
@@ -73,6 +75,7 @@ async def insert_transaction(
     data: CreateTransactionRequest,
     *,
     rebuild_balances: bool = True,
+    asked: bool = False,
 ) -> Transaction:
     """Validate a new transaction and write it with its tags and the account's balances, without committing
 
@@ -88,9 +91,15 @@ async def insert_transaction(
         account: The account named by the payload, one the user may write to
         data: Transaction creation payload
         rebuild_balances: False when the caller rebuilds the account's balances itself after writing several
+        asked: True when the caller already asked the allowance check about this transaction with the
+            rest of its batch, so a write of many makes one ask and not one for each
 
     Returns:
         The new transaction, flushed
+
+    Raises:
+        HTTPException 403: The installed allowance check refused one more stored transaction, with
+            its reason as the detail
     """
     await require_writable_account(db, user, account)
     refuse_unstorable_balance(account.name, data.amount)
@@ -129,6 +138,10 @@ async def insert_transaction(
             account,
             category,
         )
+
+    # Asked once the transaction has passed every check, so a mistake in it is answered before a refusal
+    if not asked:
+        await require_allowance(db, user.id, AllowanceKind.TRANSACTION, group_id=account.group_id)
 
     # Insert the transaction first so optional tag assignments can reference its id
     txn = Transaction(

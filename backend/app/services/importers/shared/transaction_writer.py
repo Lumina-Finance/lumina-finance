@@ -13,6 +13,7 @@ from app.models.merchant import Merchant
 from app.models.tag import Tag, TransactionTag
 from app.models.transaction import Transaction
 from app.schemas.import_run import TransactionImportMerchantMapping, TransactionImportTagMapping
+from app.services.allowance.require import require_stored_transactions
 from app.services.importers.shared.lookups import ImportLookups
 from app.services.importers.shared.merchants import (
     create_missing_import_merchants,
@@ -94,8 +95,9 @@ async def write_imported_transactions(
         reach each account
 
     Raises:
-        HTTPException: Raised with 422 when a merchant or tag answer or name cannot be used or a tag
-            name is too long, and 500 when the shared merchants are not seeded
+        HTTPException: Raised with 403 when the installed allowance check refuses the rows, 422 when
+            a merchant or tag answer or name cannot be used or a tag name is too long, and 500 when
+            the shared merchants are not seeded
     """
     first_import_date_by_account_id: dict[uuid.UUID, date] = {}
     stamped_merchants = get_stamped_merchants(import_lookups.merchants)
@@ -122,6 +124,11 @@ async def write_imported_transactions(
         import_lookups.tags,
         stats,
     )
+
+    # Asked once for the rows this write adds, after the file's own mistakes have answered, so a row
+    # left out as already in its account takes no room and a file that would pass the ceiling saves
+    # nothing at all, the merchants and tags above rolled back with the rest
+    await require_stored_transactions(db, user_id, (transaction.account.group_id for transaction in transactions))
 
     for chunk_start in range(0, len(transactions), IMPORT_WRITE_CHUNK):
         pending: list[tuple[Transaction, list[Tag]]] = []

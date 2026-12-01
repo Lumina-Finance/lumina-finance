@@ -34,6 +34,23 @@ def install_check(
     return asked
 
 
+def limit_stored_transactions(maximum: int, *, reason: str = ALLOWANCE_REASON) -> list[AllowanceRequest]:
+    """Install a check refusing an add that would take the user's stored transactions past the maximum, and allowing everything else
+
+    Returns:
+        The requests the check is asked, filled as they come in
+    """
+    asked: list[AllowanceRequest] = []
+
+    async def check(request: AllowanceRequest) -> Refusal | None:
+        asked.append(request)
+        over = request.kind == AllowanceKind.TRANSACTION and request.held + request.adding > maximum
+        return Refusal(reason) if over else None
+
+    set_allowance_check(check)
+    return asked
+
+
 def refuse_other_currencies() -> list[AllowanceRequest]:
     """Install a check refusing records in another currency, and return the requests it is asked"""
     return install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})

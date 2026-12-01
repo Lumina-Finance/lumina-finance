@@ -103,7 +103,7 @@ from app.services.bank_sync.history_reminder import (
     raise_history_reminders,
 )
 from app.services.bank_sync.holds import store_holds
-from app.services.bank_sync.ingestion import AddBudget, store_booked_records
+from app.services.bank_sync.ingestion import AddBudget, find_new_items_refusal, store_booked_records
 from app.services.bank_sync.jobs import ClaimedJob, JobNotHeld, enqueue_bank_sync_job, finish_job, lock_covered_links, lock_held_job
 from app.services.bank_sync.pending import store_pending_records
 from app.services.bank_sync.provider_requests import (
@@ -127,6 +127,7 @@ from app.services.bank_sync.retries import (
     is_waiting_to_retry,
     queue_next_retry,
     record_failed_attempt,
+    record_held_back_attempt,
     record_refused_attempt,
     record_successful_attempt,
 )
@@ -734,6 +735,11 @@ class _JobRun:
         link given a failure. A link the part brought through today next syncs a day on, while one
         with days still to catch up stays due for the job's next window
 
+        When the installed allowance check refuses the new items the part brought, the part stores
+        nothing for the connection's links and moves no checkpoint. Each records the check's sentence
+        as its failed attempt and next syncs a day on, so the same days are read again once the owner
+        has room
+
         A part ending today also replaces the pending items of those links' accounts with what it
         found pending, whatever their checkpoints, since what is pending now doesn't depend on the
         days a link still lacks
@@ -785,6 +791,13 @@ class _JobRun:
                 held = [link for link in held if self._holds_range_window(link, running, part)]
             whole = [link for link in held if link.external_account_id in synced]
             deliveries = [(link, synced[link.external_account_id].records) for link in whole]
+
+            # The one owner of the connection's links, so one answer covers them all. A no stores
+            # nothing for any of them and moves no checkpoint, so the days are read again once there is room
+            refusal = await find_new_items_refusal(db, connection.owner_id, deliveries, running=running)
+            held_back: list[BankAccountLink] = []
+            if refusal is not None:
+                held_back, whole, deliveries = whole, [], []
             stored_changed = await store_booked_records(db, deliveries, observed_at=sent_at, running=running, add_budget=self.add_budget)
             holds_changed = await store_holds(
                 db, deliveries, first_day=part.first_day, last_day=part.last_day, observed_at=sent_at, running=running
@@ -830,6 +843,10 @@ class _JobRun:
                     record_refused_attempt(link, refusals[link.id], at=sent_at)
                 else:
                     record_failed_attempt(link, failures[link.id], at=sent_at, next_sync=self.next_sync)
+            if refusal is not None:
+                for link in held_back:
+                    record_held_back_attempt(link, refusal.reason, at=sent_at, next_sync=self.next_sync)
+                    self.failed.add(link.id)
             clear_signin_needed(whole)
             signin_needed = [link for link in failed if link.id in failures and failures[link.id].kind == ProviderErrorKind.BANK_LOGIN_NEEDED]
             emails = await flag_signin_needed(db, connection, signin_needed, at=sent_at)
@@ -843,11 +860,21 @@ class _JobRun:
 
             # A sync never changes the owner's ledger, only what their pages show, so an import saved
             # before it can still be undone
-            if stored_changed or holds_changed or balances_changed or succeeded or failed or ranged or reminded or paused_or_imported:
+            if (
+                stored_changed
+                or holds_changed
+                or balances_changed
+                or succeeded
+                or failed
+                or held_back
+                or ranged
+                or reminded
+                or paused_or_imported
+            ):
                 await mark_user_status_changed(db, self.job.owner_id)
             await db.commit()
             self.outbox += emails
-            self.attempted |= {link.id for link in succeeded + failed}
+            self.attempted |= {link.id for link in succeeded + failed + held_back}
         await send_action_emails(self.outbox)
         return moved
 

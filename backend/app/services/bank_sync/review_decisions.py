@@ -102,7 +102,8 @@ async def add_review_item_to_ledger(db: AsyncSession, user: User, item_id: uuid.
         The ledger transaction, with its bank source
 
     Raises:
-        HTTPException 403: The transfer counterparty is visible but isn't the user's own personal account
+        HTTPException 403: The transfer counterparty is visible but isn't the user's own personal
+            account, or the installed allowance check refused one more stored transaction
         HTTPException 404: The item isn't one of the user's, or was withdrawn by the bank, or is a
             row of an imported file already added, or the transfer counterparty isn't visible to the user
         HTTPException 409: The item was dismissed, or is a row of an imported file whose bank ID
@@ -367,11 +368,13 @@ async def write_new_item(
     entry: TransactionEntry,
     *,
     rebuild_balances: bool = True,
+    asked: bool = False,
 ) -> Transaction:
     """Write a locked new item's ledger transaction and accept the item, aligned with the bank's date and amount, without committing
 
     A caller adding many items passes rebuild_balances as False and rebuilds each account's balances
-    itself once, from its earliest date
+    itself once, from its earliest date. It also asks the allowance check once for them all and
+    passes asked as True
 
     The caller has checked the item still waits and holds the locks lock_bank_transactions takes. A
     row of an imported file leaves no bank transaction behind: it is deleted once its ledger
@@ -382,6 +385,7 @@ async def write_new_item(
         The ledger transaction
 
     Raises:
+        HTTPException 403: The installed allowance check refused one more stored transaction
         HTTPException 404: The transfer counterparty isn't visible to the user
         HTTPException 409: The account already holds the bank transaction an imported row names
         HTTPException 422: A value fails the checks a new transaction passes, or an imported row is
@@ -396,6 +400,7 @@ async def write_new_item(
         account,
         CreateTransactionRequest(account_id=account.id, currency=account.currency, **entry.model_dump()),
         rebuild_balances=rebuild_balances,
+        asked=asked,
     )
     if is_file_row:
         await _carry_file_row_into_ledger(db, record, txn)

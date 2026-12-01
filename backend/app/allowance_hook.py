@@ -38,6 +38,13 @@ class AllowanceKind(StrEnum):
     SAVED_INSIGHTS_RANGE = "saved_insights_range"
     BANK_CONNECTION = "bank_connection"
 
+    # Every transaction the user owns alone, asked before one is added by hand, by an import, by
+    # approving a bank item, or by a sync that adds items itself, and before a sync stores the
+    # items it brings for review. Asked with how many the write adds, and refused whole. Deleting
+    # transactions frees room at once, since the count is read at each ask. Adjusting a balance adds
+    # a transaction without asking
+    TRANSACTION = "transaction"
+
     # The rows of an import run of a bank's file or a CSV file, whatever the rows hold, duplicates
     # of existing transactions included. Asked with held None and adding the rows the run states
     IMPORT_ROWS = "import_rows"

@@ -65,6 +65,24 @@ def record_successful_attempt(link: BankAccountLink, *, at: datetime, next_sync:
     link.next_attempt_at = next_sync
 
 
+def record_held_back_attempt(link: BankAccountLink, reason: str, *, at: datetime, next_sync: datetime) -> None:
+    """Record an attempt the allowance check stopped before it stored anything, which waits for the link's next daily sync
+
+    The checkpoint stays where it was, so the days the attempt covered are read again, and no retry
+    series starts, since retrying within the day meets the same answer
+
+    Args:
+        link: The link, locked by the caller
+        reason: The check's sentence, which the account's sync status shows
+        at: When the attempt's request was sent
+        next_sync: When the link's next daily sync falls
+    """
+    link.last_attempt_at = at
+    link.last_failure_reason = reason
+    link.retry_count = 0
+    link.next_attempt_at = next_sync
+
+
 def record_failed_attempt(link: BankAccountLink, error: ProviderError, *, at: datetime, next_sync: datetime) -> None:
     """Record an attempt that failed for a link, and when it is tried again
 

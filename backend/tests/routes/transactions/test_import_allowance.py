@@ -35,8 +35,10 @@ _PAYLOAD = {"accounts": [_NEW_MAIN_CHEQUING], "categories": [_NEW_HOBBIES], "mer
 
 
 def _asked_about_records(asked):
-    """Return the asks about records an import creates, leaving out the rows its run states when it opens, which have their own tests"""
-    return [request for request in asked if request.kind not in {AllowanceKind.IMPORT_ROWS, AllowanceKind.MIGRATION_ROWS}]
+    """Return the asks about records an import creates, leaving out its rows and stored transactions, which have their own tests"""
+    return [
+        request for request in asked if request.kind not in {AllowanceKind.IMPORT_ROWS, AllowanceKind.MIGRATION_ROWS, AllowanceKind.TRANSACTION}
+    ]
 
 
 @pytest.mark.parametrize(

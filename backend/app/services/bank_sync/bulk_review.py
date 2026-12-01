@@ -24,6 +24,7 @@ from app.models.user import User
 from app.schemas.bank_review import BulkAddReviewItemsRequest, BulkDismissReviewItemsRequest, BulkReviewResultResponse
 from app.schemas.transaction import TransactionEntry
 from app.services.accounts.snapshots import sort_by_snapshot_lock
+from app.services.allowance.require import require_stored_transactions
 from app.services.bank_sync.review_decisions import lock_bank_transactions, mark_dismissals, write_dismissal, write_new_item
 from app.services.bank_sync.review_pause import lift_review_pauses
 from app.services.bank_sync.saved_fills import file_row_notes
@@ -42,6 +43,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
         The items added and the items skipped
 
     Raises:
+        HTTPException 403: The installed allowance check refused the items together, so nothing was added
         HTTPException 422: An item has no bank amount the currency can hold, or a value fails the
             checks a new transaction passes, so nothing was added
     """
@@ -50,6 +52,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
     if without_amount:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_describe_missing_amounts(without_amount))
 
+    await require_stored_transactions(db, user.id, (account.group_id for _, account in rows))
     account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(account.id for _, account in rows))}
     for record, account in sorted(rows, key=lambda row: (account_order[row[1].id], row[0].id)):
         entry = TransactionEntry(
@@ -61,7 +64,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
             # A row of an imported file keeps its own note unless the add gives every item one
             notes=request.notes if request.notes is not None or record.source != ReviewItemSource.FILE else file_row_notes(record),
         )
-        await write_new_item(db, user, record, account, entry)
+        await write_new_item(db, user, record, account, entry, asked=True)
 
     decided = {record.id for record, _ in rows}
     if decided:
