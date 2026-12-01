@@ -30,6 +30,7 @@ from app.schemas.import_run import (
     TransactionImportMerchantMapping,
     TransactionImportTagMapping,
 )
+from app.services.allowance.require import require_import_rows
 from app.services.importers.shared.account_creation_helpers import (
     load_import_account_references,
     parse_import_account_type,
@@ -160,7 +161,13 @@ async def open_import_run(
 
     Returns:
         The opened run
+
+    Raises:
+        HTTPException: Raised with 403 when the installed allowance check refuses the rows, before
+            anything is opened or staged
     """
+    # Asked here and never at the save, since a run that is staged and never saved has used its rows
+    await require_import_rows(user.id, source, expected_transaction_count)
     run = ImportRun(
         owner_id=user.id,
         source=source,

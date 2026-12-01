@@ -20,6 +20,9 @@ class AllowanceKind(StrEnum):
 
     A change kind is asked before the change is saved, once it has been validated, and is neither a
     record nor a feature
+
+    A rows kind is asked once when an import run opens, with the rows the run states it will add, and
+    never when the run is saved. The check keeps its own count over time, since the app keeps none
     """
 
     ACCOUNT = "account"
@@ -34,6 +37,13 @@ class AllowanceKind(StrEnum):
     TAX_ADVANTAGED_CATEGORY_LIMIT = "tax_advantaged_category_limit"
     SAVED_INSIGHTS_RANGE = "saved_insights_range"
     BANK_CONNECTION = "bank_connection"
+
+    # The rows of an import run of a bank's file or a CSV file, whatever the rows hold, duplicates
+    # of existing transactions included. Asked with held None and adding the rows the run states
+    IMPORT_ROWS = "import_rows"
+
+    # The rows of an import run that moves from another app, asked as IMPORT_ROWS is
+    MIGRATION_ROWS = "migration_rows"
 
     # Linking bank accounts and every sync of them, scheduled or asked for
     BANK_SYNC = "bank_sync"
@@ -59,9 +69,10 @@ class AllowanceRequest:
     Attributes:
         user_id: The user doing it
         kind: What they are about to add or use
-        held: How many records of the kind the user owns alone now, or None for a feature or a change
+        held: How many records of the kind the user owns alone now, or None for a feature, a change
+            or a rows kind
         adding: How many records the user is about to add at once, such as the merchants of an
-            import, or 0 for a feature or a change
+            import, or the rows an import run states, or 0 for a feature or a change
     """
 
     user_id: uuid.UUID

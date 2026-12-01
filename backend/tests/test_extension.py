@@ -116,6 +116,8 @@ EXPECTED_MEMBERS: dict[str, dict[str, str]] = {
         "TAX_ADVANTAGED_CATEGORY_LIMIT": "tax_advantaged_category_limit",
         "SAVED_INSIGHTS_RANGE": "saved_insights_range",
         "BANK_CONNECTION": "bank_connection",
+        "IMPORT_ROWS": "import_rows",
+        "MIGRATION_ROWS": "migration_rows",
         "BANK_SYNC": "bank_sync",
         "INSIGHTS": "insights",
         "FOREIGN_CURRENCIES": "foreign_currencies",

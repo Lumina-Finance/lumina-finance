@@ -14,6 +14,7 @@ from app.models.bank_connection import BankConnection
 from app.models.budget import BaseBudget
 from app.models.category import Category
 from app.models.import_rule import ImportRule
+from app.models.import_run import ImportRunSource
 from app.models.merchant import Merchant
 from app.models.saved_insights_range import SavedInsightsRange
 from app.models.tag import Tag
@@ -49,6 +50,15 @@ HELD_QUERIES: dict[AllowanceKind, Callable[[uuid.UUID], Select]] = {
         select(func.count()).select_from(SavedInsightsRange).where(SavedInsightsRange.user_id == user_id)
     ),
     AllowanceKind.BANK_CONNECTION: lambda user_id: select(func.count()).select_from(BankConnection).where(BankConnection.owner_id == user_id),
+}
+
+# The rows kind each importer's run is counted under: a move from another app apart from a bank's file or a CSV file
+IMPORT_ROW_KINDS: dict[ImportRunSource, AllowanceKind] = {
+    ImportRunSource.GENERIC: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.OFX: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.QIF: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.FIREFLY: AllowanceKind.MIGRATION_ROWS,
+    ImportRunSource.ACTUAL_BUDGET: AllowanceKind.MIGRATION_ROWS,
 }
 
 
@@ -133,5 +143,36 @@ async def require_allowance(
     await db.execute(select(func.pg_advisory_xact_lock(int.from_bytes(digest, byteorder="big", signed=True))))
     held = await db.scalar(HELD_QUERIES[kind](user_id))
     refusal = await find_refusal(AllowanceRequest(user_id=user_id, kind=kind, held=held, adding=adding))
+    if refusal is not None:
+        raise _refuse(refusal)
+
+
+async def find_import_rows_refusal(user_id: uuid.UUID, source: ImportRunSource, rows: int) -> Refusal | None:
+    """Ask whether an import run may add the rows it states, and return the refusal or None when it may
+
+    The app keeps no count of rows over time, so the check is told only how many this run adds and
+    keeps the rest itself
+
+    Args:
+        user_id: The user importing
+        source: The importer opening the run, which decides whether the rows are an import's or a migration's
+        rows: The rows the run states it will add, duplicates of existing transactions included, or 0
+            to ask whether the kind is paused whatever the size
+    """
+    return await find_refusal(AllowanceRequest(user_id=user_id, kind=IMPORT_ROW_KINDS[source], held=None, adding=rows))
+
+
+async def require_import_rows(user_id: uuid.UUID, source: ImportRunSource, rows: int) -> None:
+    """Refuse a user whose import run may not add the rows it states, asked once when the run opens
+
+    Args:
+        user_id: The user importing
+        source: The importer opening the run
+        rows: The rows the run states it will add
+
+    Raises:
+        HTTPException 403: The installed check refused, with its reason as the detail
+    """
+    refusal = await find_import_rows_refusal(user_id, source, rows)
     if refusal is not None:
         raise _refuse(refusal)
