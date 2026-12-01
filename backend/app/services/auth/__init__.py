@@ -6,6 +6,7 @@ from app.services.auth.login import login
 from app.services.auth.mfa_challenge import MFA_PURPOSE_LOGIN, MFA_PURPOSE_PASSWORD_RESET, issue_mfa_challenge
 from app.services.auth.oidc_login import (
     OidcOnboardingClaims,
+    OidcSignIn,
     begin_oidc_link,
     begin_oidc_reauth,
     begin_oidc_sign_in,
@@ -69,6 +70,7 @@ __all__ = [
     "MFA_PURPOSE_PASSWORD_RESET",
     "SECOND_FACTOR_RECOVERY_CODE",
     "OidcOnboardingClaims",
+    "OidcSignIn",
     "authorize_factor_addition",
     "begin_oidc_link",
     "begin_oidc_reauth",

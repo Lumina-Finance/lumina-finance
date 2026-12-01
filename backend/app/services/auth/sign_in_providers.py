@@ -1,8 +1,14 @@
 """The sign-in providers this process offers: the one the environment turns on and those added by code built on the app"""
 
+from sqlalchemy import ColumnElement
+
 from app.config.oidc import OIDC_ENDPOINT_HOSTS_VARIABLE, OIDC_PROVIDER_CONFIGS, SignInProvider, validate_sign_in_provider
-from app.models.oidc import OidcProvider
+from app.models.oidc import OidcIdentity, OidcProvider
 from app.services.auth.provider_logo import ProviderLogo, read_provider_logo
+
+# Whether a linked identity was made under the issuer its provider has now, the only kind that can sign in.
+# The query using it must join the identity's provider
+IS_UNDER_CURRENT_ISSUER = OidcIdentity.issuer == OidcProvider.issuer
 
 _added: dict[str, SignInProvider] = {}
 
@@ -83,6 +89,20 @@ def definition_for(row: OidcProvider) -> SignInProvider | None:
     A row with no registered provider is unknown to the app, and its stored values are never used in their place
     """
     return next((provider for provider in registered_providers() if provider.slug == row.slug), None)
+
+
+def identity_can_sign_in() -> ColumnElement[bool]:
+    """Return the condition a linked identity meets while it can sign in
+
+    A link signs in only through a provider the install offers, under the issuer it has now. A provider the
+    install stopped offering keeps its disabled row and its links, so offering it again brings them back.
+    The query using it must join the identity's provider, and the registered providers are read when it is called
+
+    Returns:
+        SQL condition for an identity whose provider is registered and enabled under the identity's issuer
+    """
+    registered_slugs = [provider.slug for provider in registered_providers()]
+    return IS_UNDER_CURRENT_ISSUER & OidcProvider.enabled & OidcProvider.slug.in_(registered_slugs)
 
 
 def provider_with_issuer(issuer: str) -> SignInProvider | None:

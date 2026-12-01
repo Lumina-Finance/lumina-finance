@@ -666,6 +666,8 @@ async def issue_and_store_tokens(
     refresh_in_body: bool | None = None,
     *,
     is_sign_in_check_asked: bool = False,
+    oidc_identity_id: uuid.UUID | None = None,
+    is_sign_in_recorded: bool = True,
 ) -> AuthResponse:
     """Create a token pair, store it, and hand over the refresh token
 
@@ -683,6 +685,10 @@ async def issue_and_store_tokens(
             unset, a native app gets it in the body and a browser in the cookie
         is_sign_in_check_asked: Whether the caller already asked the sign-in check for this new
             session, before taking locks it holds now. A renewal's caller always asks it first
+        oidc_identity_id: The linked sign-in a new session signs in through, none for a password,
+            passkey, reset or sign-up sign-in. A renewal keeps what its session stored
+        is_sign_in_recorded: Whether a new session knows how it signed in. Only a session handed on
+            from one that didn't passes false
 
     Returns:
         Auth response with user info and access token, plus the refresh token for a native app and
@@ -723,7 +729,7 @@ async def issue_and_store_tokens(
         # Every way of signing in starts its session here, so this one call holds each person to the
         # session limit
         await end_sessions_past_limit(db, user.id)
-        db.add(create_auth_session(user.id, session_id, refresh_exp))
+        db.add(create_auth_session(user.id, session_id, refresh_exp, oidc_identity_id, is_sign_in_recorded))
     else:
         auth_session = await get_active_session_by_id(db, session_id, user.id)
         if auth_session is None:

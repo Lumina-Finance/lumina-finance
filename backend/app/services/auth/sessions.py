@@ -3,17 +3,20 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, and_, delete, or_, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ColumnElement, Uuid, and_, any_, bindparam, delete, or_, select, text, union, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func as sa_func
 
 from app.config.jwt import SESSION_MAX_AGE_SECONDS
 from app.db.rls.functions import ROTATE_SAVED_COPY_KEY
+from app.models.auth import PasswordCredential, WebauthnCredential
 from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
 from app.models.base import AuthTokenKind
+from app.models.oidc import OidcIdentity, OidcProvider
 from app.models.user import User, UserLastSignIn
+from app.services.auth.sign_in_providers import identity_can_sign_in
 
 # The most rotated refresh tokens one token issue removes, so a backlog never slows a sign-in. Each
 # refresh leaves one and every refresh issues tokens, so ordinary traffic clears them all as they end
@@ -240,6 +243,57 @@ async def delete_other_user_auth_sessions(
     await db.execute(other_sessions_delete_query)
 
 
+async def end_sessions_without_a_way_in(db: AsyncSession) -> None:
+    """End the live sessions whose sign-in can no longer sign in, and rotate the saved copy key of each account
+
+    A session recorded as signed in through a linked sign-in ends once that link fails the way-in condition:
+    its provider removed, switched off or under another issuer. A session from before the sign-in was
+    recorded has no link to judge, so it ends only when its account has no password, no confirmed passkey
+    and no linked sign-in that can sign in, since it can then only have come through a provider now gone.
+    A session on an account that keeps a password or passkey is left, and lapses with its own expiry.
+    A session recorded as signed in without a link is never ended here, so a passkey session stays when
+    the passkey is later removed
+
+    The key rotation runs for every account in user id order before any session is deleted, so two servers
+    starting together take the users' rows in the same order and never deadlock. The caller commits. It
+    runs with no request identity, so the rotation goes through the helper that works without one
+
+    Args:
+        db: Active database session
+    """
+    ended_through_lost_link = (
+        select(AuthSession.id, AuthSession.user_id)
+        .join(OidcIdentity, AuthSession.oidc_identity_id == OidcIdentity.id)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(is_session_live(), ~identity_can_sign_in())
+    )
+    account_has_way_in = or_(
+        select(PasswordCredential.user_id).where(PasswordCredential.user_id == AuthSession.user_id).exists(),
+        select(WebauthnCredential.id)
+        .where(WebauthnCredential.user_id == AuthSession.user_id, WebauthnCredential.confirmed_at.is_not(None))
+        .exists(),
+        select(OidcIdentity.id)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == AuthSession.user_id, identity_can_sign_in())
+        .exists(),
+    )
+    ended_without_record = select(AuthSession.id, AuthSession.user_id).where(
+        AuthSession.is_sign_in_recorded.is_(False), is_session_live(), ~account_has_way_in
+    )
+
+    ended_rows = (await db.execute(union(ended_through_lost_link, ended_without_record).order_by("user_id"))).all()
+    if not ended_rows:
+        return
+    for user_id in dict.fromkeys(row.user_id for row in ended_rows):
+        await _rotate_saved_copy_key(db, user_id)
+
+    # Exactly the sessions read above are deleted, so a session stored while the keys rotated stays and no
+    # account loses a session without its key rotating. The ids go in as one array parameter, so a start
+    # ending any number of sessions binds a single value. Removing the sessions cascades to their token rows
+    ended_ids = bindparam("ended_ids", [row.id for row in ended_rows], type_=ARRAY(Uuid))
+    await db.execute(delete(AuthSession).where(AuthSession.id == any_(ended_ids)))
+
+
 async def end_other_sessions(db: AsyncSession, user_id: uuid.UUID, current_session_id: uuid.UUID) -> None:
     """Sign a user out of every device but the one asking, as its own unit of work
 
@@ -321,18 +375,32 @@ async def rotate_auth_session_tokens(
     await db.execute(current_refresh_update_query)
 
 
-def create_auth_session(user_id: uuid.UUID, session_id: uuid.UUID, expires_at: datetime) -> AuthSession:
+def create_auth_session(
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    expires_at: datetime,
+    oidc_identity_id: uuid.UUID | None = None,
+    is_sign_in_recorded: bool = True,
+) -> AuthSession:
     """Return a new auth session allowlist row
 
     Args:
         user_id: User that owns the login session
         session_id: Session identifier embedded in issued tokens
         expires_at: Timestamp when the session expires
+        oidc_identity_id: Linked sign-in the session signed in through, none when it came another way
+        is_sign_in_recorded: Whether the session knows how it signed in
 
     Returns:
         Unsaved auth session model
     """
-    auth_session = AuthSession(id=session_id, user_id=user_id, expires_at=expires_at)
+    auth_session = AuthSession(
+        id=session_id,
+        user_id=user_id,
+        expires_at=expires_at,
+        oidc_identity_id=oidc_identity_id,
+        is_sign_in_recorded=is_sign_in_recorded,
+    )
     return auth_session
 
 

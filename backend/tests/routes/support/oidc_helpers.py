@@ -3,9 +3,11 @@
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from sqlalchemy import update
 
 from app.config.oidc import SignInProvider
 from app.encryption import encrypt
+from app.models.auth_session import AuthSession
 from app.models.oidc import OidcProvider
 from app.services.auth import oidc_login, sign_in_providers
 from app.services.auth.oidc_providers import sync_oidc_providers
@@ -143,6 +145,17 @@ async def _restart_with_provider(monkeypatch, issuer: str, *, also: tuple[str, .
         register_provider(slug, f"https://{slug}.test")
     async with TestSession() as session:
         await sync_oidc_providers(session, sign_in_providers.seal_sign_in_providers())
+
+
+async def _keep_sessions_through_a_restart() -> None:
+    """Record every session as signed in without a link, so a restart that changes its provider doesn't end it
+
+    A restart ends a session whose link can no longer sign in, so a test of what an account may still do after
+    its provider changed needs a session the restart leaves, as a passkey session is
+    """
+    async with TestSession() as session:
+        await session.execute(update(AuthSession).values(oidc_identity_id=None))
+        await session.commit()
 
 
 async def _store(provider: OidcProvider) -> OidcProvider:

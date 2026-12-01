@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config.oidc import SignInProvider
 from app.encryption import decrypt, encrypt
 from app.models.oidc import OidcProvider
+from app.services.auth.sessions import end_sessions_without_a_way_in
 from app.services.auth.sign_in_providers import definition_for
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,8 @@ async def sync_oidc_providers(db: AsyncSession, providers: list[SignInProvider])
     on restart. A provider whose slug has no row takes over the one stored row nothing registered
     names that has its issuer, so moving between definitions of the same provider keeps its linked
     identities. Rows no longer registered are disabled rather than deleted so linked identities
-    survive a temporary removal and re-enabling needs no relinking
+    survive a temporary removal and re-enabling needs no relinking. Sessions that signed in through a link that
+    can no longer sign in then end, as `end_sessions_without_a_way_in` describes
 
     Args:
         db: Active database session
@@ -59,6 +61,9 @@ async def sync_oidc_providers(db: AsyncSession, providers: list[SignInProvider])
     for row in unregistered:
         row.enabled = False
 
+    # Providers change only here, so this is where a session whose sign-in just lost its provider ends, in the
+    # same commit as the change
+    await end_sessions_without_a_way_in(db)
     await db.commit()
 
 

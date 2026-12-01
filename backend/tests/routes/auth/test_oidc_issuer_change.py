@@ -20,6 +20,7 @@ from tests.routes.support.mailbox import mailbox
 from tests.routes.support.oidc_helpers import (
     ISSUER,
     _claims,
+    _keep_sessions_through_a_restart,
     _restart_with_provider,
     _seed_provider,
     _sign_up_through_provider,
@@ -139,6 +140,7 @@ async def test_a_link_under_an_old_issuer_does_not_count_as_a_way_to_sign_in(cli
     """A passwordless account can't remove its only working link while one under an old issuer is left"""
     await _seed_provider()
     user_id, auth = await _sign_up(client, provider_protocol)
+    await _keep_sessions_through_a_restart()
     await _restart_with_provider(monkeypatch, NEW_ISSUER)
     working_id = uuid.uuid4()
     async with TestSession() as session:
@@ -170,6 +172,7 @@ async def test_reauth_through_a_link_under_an_old_issuer_is_refused(client, prov
     """A passwordless account can't step up through a provider it is linked to only under an old issuer"""
     await _seed_provider()
     _, auth = await _sign_up(client, provider_protocol)
+    await _keep_sessions_through_a_restart()
     await _restart_with_provider(monkeypatch, NEW_ISSUER)
 
     resp = await client.post("/auth/oidc/reauth", headers=auth, json={"slug": "test-idp"})
@@ -201,6 +204,7 @@ async def test_reauth_finished_after_an_issuer_change_is_refused_for_a_link_unde
     _, auth = await _sign_up(client, provider_protocol)
     reauth = await client.post("/auth/oidc/reauth", headers=auth, json={"slug": "test-idp"})
     state = parse_qs(urlsplit(reauth.json()["authorization_url"]).query)["state"][0]
+    await _keep_sessions_through_a_restart()
     await _restart_with_provider(monkeypatch, NEW_ISSUER)
 
     provider_protocol["claims"] = _claims()

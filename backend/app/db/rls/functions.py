@@ -562,9 +562,10 @@ _HELPERS: tuple[_Helper, ...] = (
     # number becomes unreadable. The users policy lets a request write only its own row, but the lockout that
     # ends a user's sessions runs before any identity is set, so the write goes through here. A call
     # under another user's identity is refused, so a signed-in request can rotate only its own key. With
-    # no identity the function accepts any user id and only its callers limit it, the lockout and the
-    # reset, and each names the account it has just locked or reset. The worst a stray call does is
-    # make that user's browser fetch its data again. Written in plpgsql so creating it does not check
+    # no identity the function accepts any user id and only its callers limit it. They are the lockout and
+    # the reset, each naming the account just locked or reset, and the start that ends sessions whose
+    # sign-in provider is gone, naming each account it ends one of. The worst a stray call does is make
+    # that user's browser fetch its data again. Written in plpgsql so creating it does not check
     # the column exists, since migrations that predate it create every current helper
     _Helper(
         f"""
