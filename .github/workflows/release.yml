@@ -15,6 +15,9 @@ jobs:
     name: Build Docker image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
 
+    # The push token is a secret of this environment, so only jobs that name it can read the token
+    environment: release
+
     # Build natively and publish tags only after both architectures succeed
     strategy:
       fail-fast: false
@@ -33,7 +36,7 @@ jobs:
         uses: ./.github/actions/docker-build-setup
         with:
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PUSH_TOKEN }}
 
       # Apply labels to each image and tags to the combined manifest
       - name: Extract Docker metadata
@@ -73,6 +76,7 @@ jobs:
     name: Publish the multi-architecture image
     needs: build
     runs-on: ubuntu-latest
+    environment: release
 
     steps:
       - name: Check out repository
@@ -89,7 +93,7 @@ jobs:
         uses: ./.github/actions/docker-build-setup
         with:
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PUSH_TOKEN }}
 
       - name: Extract Docker metadata
         id: meta
