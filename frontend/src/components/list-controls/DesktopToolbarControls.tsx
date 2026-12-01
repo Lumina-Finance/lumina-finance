@@ -49,7 +49,7 @@ export function DesktopToolbarControls({
       className={joinClassNames(
         'relative hidden w-full flex-wrap items-center gap-3 min-[750px]:flex',
         desktopInlineLayout && 'min-[750px]:w-auto min-[750px]:flex-none min-[750px]:flex-nowrap',
-        getDesktopControlsClearanceClassName(isTopRowAtMenuButton,desktopInlineLayout),
+        getDesktopControlsClearanceClassName(isTopRowAtMenuButton, desktopInlineLayout),
       )}
     >
       <div

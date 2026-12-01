@@ -31,11 +31,7 @@ export function MobileToolbarActions({
 }: MobileToolbarActionsProps) {
   return (
     <div className="flex w-full items-center gap-3 min-[750px]:hidden">
-      <button
-        type="button"
-        className="app-glass-button h-11 min-w-0 flex-1 justify-between"
-        onClick={onOpenFilters}
-      >
+      <button type="button" className="app-glass-button h-11 min-w-0 flex-1 justify-between" onClick={onOpenFilters}>
         <span className="flex min-w-0 items-center gap-2">
           <SlidersHorizontal size={17} aria-hidden />
           <span>Filters</span>
