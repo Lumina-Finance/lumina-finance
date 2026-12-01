@@ -34,7 +34,17 @@ test('a refused renewal signs out to the sign-in screen with its sentence and as
     expect(renewals).toBe(1)
   })
 
-  await test.step('opening the app again asks no more and no longer shows the sentence', async () => {
+  await test.step('leaving for the sign-up form and coming back clears the sentence without a reload', async () => {
+    await page.getByRole('button', { name: 'Sign up', exact: true }).click()
+    await expect(page).toHaveURL(/\/signup$/)
+    await page.getByRole('button', { name: 'Log in', exact: true }).click()
+
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(logInButton).toBeEnabled()
+    await expect(page.getByText(PAUSED)).toHaveCount(0)
+  })
+
+  await test.step('opening the app again asks no more', async () => {
     // A full load renews whenever the app still thinks a session may exist, so the load is the fence
     await page.goto('/')
 

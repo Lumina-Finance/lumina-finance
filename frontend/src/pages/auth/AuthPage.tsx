@@ -55,7 +55,7 @@ const AuthPage = () => {
   useEffect(() => clearProfileDeletedNotice(), [])
 
   // A session whose renewal the app refused signs out to here, and the page shows the refusal's
-  // sentence until the person submits the form or leaves the sign-in form
+  // sentence until the person signs in again, by the form or a passkey, or leaves the sign-in form
   const [signInRefusedNotice, setSignInRefusedNotice] = useState(readSignInRefusedNotice)
   useEffect(() => clearSignInRefusedNotice(), [])
   const prefillEmail = handoff?.prefillEmail
@@ -381,7 +381,10 @@ const AuthPage = () => {
                     <div className="flex justify-center">
                       <button
                         type="button"
-                        onClick={handlePasskeySignIn}
+                        onClick={() => {
+                          setSignInRefusedNotice(null)
+                          return handlePasskeySignIn()
+                        }}
                         disabled={passkeySigningIn || inMaintenance}
                         className={`app-secondary-button ${passkeySigningIn ? 'app-primary-button-loading' : 'flex w-full items-center justify-center gap-2'}`}
                       >

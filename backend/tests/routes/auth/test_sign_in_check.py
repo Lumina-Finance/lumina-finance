@@ -187,6 +187,33 @@ async def test_sign_up_confirmation_the_check_refuses_keeps_the_account_and_star
     assert await _session_count(str(user.id)) == 0
 
 
+async def test_a_sign_in_holds_no_open_transaction_while_the_check_waits(client):
+    """A slow check keeps no pooled connection busy, even where the sign-in reads the user after committing"""
+    await _seed_currency()
+    open_transactions: list[int] = []
+
+    async def count_open_transactions(user_id: uuid.UUID) -> None:
+        # An open read of the users table holds a lock until its transaction ends, and every role can
+        # see the locks, unlike other roles' session states
+        async with TestSession() as session:
+            open_transactions.append(
+                await session.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_locks JOIN pg_class ON pg_class.oid = pg_locks.relation "
+                        "WHERE pg_class.relname = 'users' AND pg_locks.pid <> pg_backend_pid() "
+                        "AND pg_locks.database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+                    )
+                )
+            )
+
+    install_sign_in_check(count_open_transactions)
+
+    resp = await sign_up_confirmed(client, SIGNUP_PAYLOAD)
+
+    assert resp.status_code == 201
+    assert open_transactions == [0]
+
+
 async def test_native_exchange_the_check_refuses_leaves_the_code_and_the_web_session(client):
     """The app is refused before the code is spent, so the web session it came from carries on"""
     signup = await _create_user(client)
