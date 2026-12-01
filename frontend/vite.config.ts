@@ -11,19 +11,21 @@ const apiProxy = apiTarget
   ? { '/api': { target: apiTarget, rewrite: (path: string) => path.replace(/^\/api/, '') } }
   : undefined
 
-// The mode `npm run build:demo` builds in: the app's own screens, answered from a recording of the
-// demo account rather than a server, into a folder of static files any web server can host
+// The mode `npm run build:demo` builds in: the app's own screens, answered by the app's server running
+// in the page, into a folder of static files any web server can host
 const DEMO_MODE = 'demo'
 
 // The app's entry in index.html. The demo build swaps it for its own
 const APP_ENTRY = '/src/main.tsx'
-const DEMO_ENTRY = '/src/demo/main.ts'
+const DEMO_ENTRY = '/src/demo/main.tsx'
 
 // Lets the built demo load only its own files and send requests only to its own address, so nothing
 // it shows comes from elsewhere. Its logo check already draws the placeholder tile in place of a logo
-// from a favicon service, so the policy only backs that up. Inline styles stay allowed, since the charts and the emoji picker set them
+// from a favicon service, so the policy only backs that up. Inline styles stay allowed, since the
+// charts and the emoji picker set them, and WebAssembly runs, since the server's database and Python are
+// built as it
 const DEMO_CONTENT_SECURITY_POLICY =
-  "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
 
 /**
  * Starts the page from the demo's entry, and in the built demo adds its content security policy
@@ -79,6 +81,10 @@ export default defineConfig(({ mode }) => {
       proxy: isDemo ? undefined : apiProxy,
     },
     build: isDemo ? { outDir: 'dist-demo' } : undefined,
+    // The server's worker loads Pyodide with import(), and only a module worker can
+    worker: { format: 'es' },
+    // PGlite finds its WebAssembly beside its own module, and prebundling would move that module
+    optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     resolve: { alias },
     test: {
       setupFiles: ['./tests/setup.ts'],

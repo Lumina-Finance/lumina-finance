@@ -1,17 +1,25 @@
 /**
- * Moves the page's clock to the recording's instant, still ticking from there
+ * How far the demo's clock runs ahead of, or behind, the real one: from now to midday UTC on the
+ * demo's day
  *
- * The screens put today's date into what they ask for, and the recording holds the answers for the
- * day it was made, so the demo's today has to be that day. The instant is a fixed moment rather than
- * a local time, so a visitor in any timezone lands on the same day in the demo user's own timezone.
- * Only `Date` moves: timers keep real time, so the app's loading and animations run as they would
+ * The data ends on that day, so the demo's today has to be it. Midday UTC is the same calendar day in
+ * the demo user's own timezone and nearly every visitor's
  */
-export function pinClock(instant: string): void {
-  const pinned = Date.parse(instant)
-  if (Number.isNaN(pinned)) throw new Error(`The demo's recording has an unreadable instant, ${instant}`)
+export function clockOffsetFor(day: string): number {
+  const pinned = Date.parse(`${day}T12:00:00Z`)
+  if (Number.isNaN(pinned)) throw new Error(`The demo's day, ${day}, isn't a date`)
+  return pinned - Date.now()
+}
 
+/**
+ * Moves this page's or worker's clock by the given offset, still ticking from there
+ *
+ * Only `Date` moves: timers keep real time, so loading and animations run as they would. The page and
+ * its server's worker get the same offset, so they agree on the time to the millisecond, and the
+ * database and Python in the worker read this clock too
+ */
+export function pinClock(offsetMs: number): void {
   const RealDate = Date
-  const offsetMs = pinned - RealDate.now()
   const realNow = RealDate.now.bind(RealDate)
 
   class DemoDate extends RealDate {
@@ -25,5 +33,5 @@ export function pinClock(instant: string): void {
     }
   }
 
-  window.Date = DemoDate as DateConstructor
+  globalThis.Date = DemoDate as DateConstructor
 }

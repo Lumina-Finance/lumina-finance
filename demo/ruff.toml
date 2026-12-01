@@ -1,0 +1,12 @@
+# The demo's Python follows the backend's rules
+extend = "../backend/pyproject.toml"
+
+[lint.isort]
+# The app, and the demo's own modules, which the server finds on its path
+known-first-party = ["app", "bank", "fx", "runtime", "server", "build_database", "seed_demo_data"]
+
+[lint.per-file-ignores]
+# The transport's methods are asyncio.Transport's, documented there
+"server/runtime.py" = ["D102", "D107"]
+# The database settings are placeholders, since every login reaches the one in-page database
+"server/server.py" = ["S106"]

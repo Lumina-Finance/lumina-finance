@@ -12,10 +12,14 @@ import { DEMO_DIST_DIR, DEMO_PORT } from './paths.ts'
 
 const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css',
+  '.gz': 'application/gzip',
   '.html': 'text/html; charset=utf-8',
   '.ico': 'image/x-icon',
   '.js': 'text/javascript',
   '.json': 'application/json',
+  '.mjs': 'text/javascript',
+  '.whl': 'application/zip',
+  '.zip': 'application/zip',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',

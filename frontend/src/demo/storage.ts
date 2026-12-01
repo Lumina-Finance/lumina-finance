@@ -32,12 +32,17 @@ class MemoryStorage implements Storage {
 }
 
 /**
- * Gives the page stores that forget everything when it closes or reloads, holding at first only the
- * mark of a signed-in session, so the app opens signed in as the demo user
+ * Gives the page stores that forget everything when it closes or reloads
  */
-export function installMemoryStorage(userId: string): void {
-  const local = new MemoryStorage()
-  local.setItem(SESSION_KEY, userId)
-  Object.defineProperty(window, 'localStorage', { configurable: true, value: local })
+export function installMemoryStorage(): void {
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: new MemoryStorage() })
   Object.defineProperty(window, 'sessionStorage', { configurable: true, value: new MemoryStorage() })
+}
+
+/**
+ * Marks the page as holding the demo user's session, so the app opens signed in and renews the
+ * session the server's sign-in started
+ */
+export function markSignedIn(userId: string): void {
+  localStorage.setItem(SESSION_KEY, userId)
 }

@@ -1,0 +1,12 @@
+{
+  "name": "lumina-demo-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "pyodide": "314.0.8"
+  }
+}
