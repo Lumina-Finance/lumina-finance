@@ -30,7 +30,7 @@ async def get_action_status(
 
     Args:
         user: The signed-in user
-        db: The user's session, which the probes only read through
+        db: The user's session, read through and never written
         action: The actions asked about, repeated for each
     """
     return ActionStatuses(actions=await read_action_statuses(db, user, action))

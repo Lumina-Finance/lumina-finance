@@ -18,9 +18,11 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.allowance_hook import AllowanceKind
+from app.models.import_run import ImportRunSource
 from app.models.user import User
 from app.schemas.action_status import ActionName, ActionStatusResponse
-from app.services.allowance.require import find_feature_refusal
+from app.services.allowance.require import find_feature_refusal, find_import_rows_refusal, find_record_refusal
+from app.services.auth.email_change import find_email_change_pause
 
 
 @dataclass(frozen=True)
@@ -45,15 +47,43 @@ async def _probe_sync_now(db: AsyncSession, user: User) -> ActionRefusal | None:
     return None if refusal is None else ActionRefusal(refusal.reason)
 
 
+async def _probe_change_email(db: AsyncSession, user: User) -> ActionRefusal | None:
+    """Find whether the account has used its allowance of email change requests, as the request is refused"""
+    pause = await find_email_change_pause(db, user)
+    return None if pause is None else ActionRefusal(pause.reason, pause.reopens_at)
+
+
+def _probe_import_rows(source: ImportRunSource) -> ActionProbe:
+    """Build the probe for opening an import run of a source, asked as a run of no rows so only a pause whatever the size answers"""
+
+    async def probe(db: AsyncSession, user: User) -> ActionRefusal | None:
+        refusal = await find_import_rows_refusal(user.id, source, 0)
+        return None if refusal is None else ActionRefusal(refusal.reason)
+
+    return probe
+
+
+async def _probe_add_transaction(db: AsyncSession, user: User) -> ActionRefusal | None:
+    """Find whether the check refuses one more stored transaction, as the create route refuses it"""
+    refusal = await find_record_refusal(db, user.id, AllowanceKind.TRANSACTION, adding=1)
+    return None if refusal is None else ActionRefusal(refusal.reason)
+
+
 # Every action a page may ask about, each with the probe that answers for it
-PROBES: dict[ActionName, ActionProbe] = {ActionName.SYNC_NOW: _probe_sync_now}
+PROBES: dict[ActionName, ActionProbe] = {
+    ActionName.SYNC_NOW: _probe_sync_now,
+    ActionName.CHANGE_EMAIL: _probe_change_email,
+    ActionName.IMPORT_BANK_FILE: _probe_import_rows(ImportRunSource.GENERIC),
+    ActionName.IMPORT_MIGRATION: _probe_import_rows(ImportRunSource.FIREFLY),
+    ActionName.ADD_TRANSACTION: _probe_add_transaction,
+}
 
 
 async def read_action_statuses(db: AsyncSession, user: User, names: Collection[ActionName]) -> dict[ActionName, ActionStatusResponse]:
     """Return whether each action asked about is open to the user
 
     Args:
-        db: The user's session, which a probe only reads through
+        db: The user's session, read through and never written
         user: The signed-in user
         names: The actions asked about
     """

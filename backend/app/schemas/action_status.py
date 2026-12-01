@@ -16,6 +16,18 @@ class ActionName(StrEnum):
     # Starting a sync of a linked bank account by hand
     SYNC_NOW = "sync_now"
 
+    # Asking for a new email address on the account
+    CHANGE_EMAIL = "change_email"
+
+    # Opening an import run of a CSV, OFX or QIF file
+    IMPORT_BANK_FILE = "import_bank_file"
+
+    # Opening an import run that moves a user's data from another app
+    IMPORT_MIGRATION = "import_migration"
+
+    # Adding one transaction by hand
+    ADD_TRANSACTION = "add_transaction"
+
 
 class ActionStatusResponse(BaseModel):
     """Whether one action is open to the user, and when it is not, what to tell them"""
