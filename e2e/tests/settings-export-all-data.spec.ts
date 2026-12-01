@@ -137,8 +137,14 @@ test('holds the export while a start date is begun and not finished, and when th
   // Whole dates in the wrong order are held too
   await typeDate(page, 'From', '2024-12-31')
   await typeDate(page, 'To', '2024-01-01')
-  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   await expect(dialogue.getByRole('alert')).toBeVisible()
+  // The crossed dates already show their message, so the press itself has to be seen sending nothing
+  const sent = page.waitForRequest((candidate) => candidate.url().includes('/me/export'), { timeout: 3_000 }).then(
+    () => true,
+    () => false,
+  )
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  expect(await sent).toBe(false)
   expect(requests).toBe(0)
 })
 
