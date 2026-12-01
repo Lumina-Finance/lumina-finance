@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ActionName } from '@/api/action-status'
 import type { LastImport } from '@/api/import-runs'
 import type { ImportDataSource, ImportFlowKind } from '@/pages/imports/types'
 import { MIGRATE_DATA_SOURCES } from '@/pages/imports/utils/rememberedSource'
@@ -38,6 +39,9 @@ export interface FlowWording {
 
   /** What does it, as in "the importer takes up to" */
   agent: string
+
+  /** The action the server can pause for this kind of flow. A pause greys the controls that start it */
+  action: ActionName
 }
 
 export const IMPORT_WORDING: FlowWording = {
@@ -51,6 +55,7 @@ export const IMPORT_WORDING: FlowWording = {
   gerund: 'importing',
   gerundCapital: 'Importing',
   agent: 'importer',
+  action: 'import_bank_file',
 }
 
 export const MIGRATE_WORDING: FlowWording = {
@@ -64,6 +69,7 @@ export const MIGRATE_WORDING: FlowWording = {
   gerund: 'migrating',
   gerundCapital: 'Migrating',
   agent: 'migrator',
+  action: 'import_migration',
 }
 
 /** Gives the wording a flow uses: the migrate page's for the two apps a history moves over from */

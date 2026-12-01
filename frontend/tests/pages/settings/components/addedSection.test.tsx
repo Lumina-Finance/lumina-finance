@@ -7,6 +7,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { vi } from 'vitest'
 import { AddedSection } from '@/pages/settings/components/AddedSection'
 import { SettingsDesktopSectionSidebar, SettingsMobileSectionMenu } from '@/pages/settings/components/SectionNavigation'
 import {
@@ -14,6 +15,12 @@ import {
   buildSettingsSections,
   type SettingsSectionId,
 } from '@/pages/settings/settingsNavigation'
+
+// The Migrate entry asks the server whether a limit has paused it. These tests leave that out
+vi.mock('@/api/action-status', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/action-status')>()),
+  useActionClosedReason: () => undefined,
+}))
 
 function Content() {
   return (

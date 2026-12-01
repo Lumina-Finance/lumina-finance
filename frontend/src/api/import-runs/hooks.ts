@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invalidateAppData } from '@/api/cache/invalidation'
+import { invalidateActionStatuses, invalidateAppData } from '@/api/cache/invalidation'
 import { lastImportKeys } from '@/api/cache/queryKeys'
 import { fetchIsImportRunSaved, fetchLastImport, undoImportRun } from '@/api/import-runs/requests'
 import { ImportRunError } from '@/api/import-runs/run'
@@ -22,6 +22,8 @@ export function useImportRunMutation<TVariables, TResponse>(save: (variables: TV
       invalidateAppData(queryClient)
     },
     onError: (error) => {
+      // A refusal at the start may mean a limit has closed the import since the page asked
+      invalidateActionStatuses(queryClient)
       if (!(error instanceof ImportRunError) || error.phase !== 'commit') return
       invalidateAppData(queryClient)
     },

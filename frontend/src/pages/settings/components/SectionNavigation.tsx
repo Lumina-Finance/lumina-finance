@@ -3,6 +3,7 @@ import { ChevronDown, Upload } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconLabel } from '@/components/IconLabel'
 import ExportAllDataButton from '@/pages/settings/components/ExportAllDataButton'
+import MigrateButton from '@/pages/settings/components/MigrateButton'
 import type { SettingsSection, SettingsSectionId } from '@/pages/settings/settingsNavigation'
 
 type SettingsSectionButtonProps = {
@@ -138,12 +139,12 @@ export function SettingsMobileSectionMenu({
                       onSelect={onSectionSelect}
                     />
                   ))}
-                  <button type="button" onClick={onMigrateSelect} className="app-nav-link">
+                  <MigrateButton onMigrate={onMigrateSelect}>
                     <IconLabel>
                       <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
                       Migrate
                     </IconLabel>
-                  </button>
+                  </MigrateButton>
                   <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
                 </nav>
               </motion.div>
@@ -179,12 +180,12 @@ export function SettingsDesktopSectionSidebar({
         ))}
       </nav>
       <div className="sticky bottom-6 row-start-3 space-y-0.5">
-        <button type="button" onClick={onMigrateSelect} className="app-nav-link">
+        <MigrateButton onMigrate={onMigrateSelect}>
           <IconLabel>
             <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
             Migrate
           </IconLabel>
-        </button>
+        </MigrateButton>
         <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
       </div>
     </aside>
