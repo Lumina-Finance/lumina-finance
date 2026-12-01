@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import select, text
 
+from app.allowance_hook import AllowanceKind
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition, OpenReviewKind
@@ -24,6 +25,7 @@ from app.services.bank_sync.providers.contract import ProviderRecord
 from app.services.bank_sync.range_days import RangeImport
 from tests.conftest import TestSession
 from tests.routes.support import _create_second_user, _get_auth_header
+from tests.routes.support.allowance_helpers import limit_stored_transactions
 from tests.routes.support.bank_sync_helpers import (
     BANK_DATE,
     BANK_DESCRIPTION,
@@ -144,6 +146,30 @@ async def test_on_skip_review_a_new_item_the_rules_complete_goes_to_the_ledger_a
         -1250,
     )
     assert library.disposition == BankTransactionDisposition.AWAITING_REVIEW
+
+
+async def test_on_skip_review_a_batch_that_fits_is_asked_once_and_added(client):
+    """Two items against room for two are one ask of two, not an ask for each, and both reach the ledger"""
+    inbox = await _inbox(client, "skip_review")
+    asked = limit_stored_transactions(2)
+
+    await _sync(inbox, [_record("TRN-1"), _record("TRN-2")])
+
+    assert [(request.held, request.adding) for request in asked if request.kind == AllowanceKind.TRANSACTION] == [(0, 2)]
+    assert len(await _ledger()) == 2
+
+
+async def test_on_skip_review_a_batch_the_allowance_check_refuses_leaves_every_item_waiting(client):
+    """The store is called directly with a check refusing every batch, so neither item reaches the ledger and both wait for review"""
+    inbox = await _inbox(client, "skip_review")
+    limit_stored_transactions(1)
+
+    await _sync(inbox, [_record("TRN-1"), _record("TRN-2")])
+
+    assert await _ledger() == []
+    async with TestSession() as session:
+        dispositions = list(await session.scalars(select(BankTransaction.disposition)))
+    assert dispositions == [BankTransactionDisposition.AWAITING_REVIEW] * 2
 
 
 async def test_on_automatic_the_same_item_fills_and_waits(client):

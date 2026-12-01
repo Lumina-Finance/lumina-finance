@@ -24,6 +24,7 @@ from app.schemas.bank_review import ApproveAllReviewItemsRequest, ApproveAllRevi
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
 from app.services.accounts.access import own_personal_accounts_scope
 from app.services.accounts.snapshots import sort_by_snapshot_lock
+from app.services.allowance.require import require_stored_transactions
 from app.services.bank_sync.manual_entries import today_for
 from app.services.bank_sync.review_decisions import lock_bank_transactions, write_new_item
 from app.services.bank_sync.review_items import REVIEW_NOT_OWN_DETAIL
@@ -78,7 +79,8 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
         The items added, the accounts they went to, and whether more are left to add than one press takes
 
     Raises:
-        HTTPException 403: An account is visible but isn't the user's own personal account
+        HTTPException 403: An account is visible but isn't the user's own personal account, or the
+            installed allowance check refused one more stored transaction, so nothing was added
         HTTPException 404: An account isn't visible to the user
         HTTPException 422: Any write of an item failed, so nothing was added
     """
@@ -104,6 +106,7 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
     if not chosen:
         return _nothing_added()
 
+    await require_stored_transactions(db, user.id, (account.group_id for _, account, _ in chosen))
     account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(account.id for _, account, _ in chosen))}
     for record, account, fill in sorted(chosen, key=lambda row: (account_order[row[1].id], row[0].id)):
         entry = TransactionEntry(
@@ -114,7 +117,7 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
             tag_ids=[tag.value for tag in fill.tags],
             **file_entry_values(record, fill),
         )
-        await write_new_item(db, user, record, account, entry)
+        await write_new_item(db, user, record, account, entry, asked=True)
 
     await lift_review_pauses(db, user.id, links)
     await mark_user_cache_changed(db, user.id)

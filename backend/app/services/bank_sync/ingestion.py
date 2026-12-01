@@ -30,6 +30,10 @@ no amount, so its item waits for the user to enter one rather than being rounded
 An owner who skips review has the new items their rules gave a merchant and a category added to the ledger
 as they arrive, in a savepoint each, so one the ledger refuses waits for review instead
 
+Before any of it is stored, the installed allowance check is asked once for the new items the whole
+delivery brings (find_new_items_refusal). A no stores nothing for the connection, which the sync
+records as the links' failed attempt
+
 Every item the call writes as waiting, a new one, a dismissed one brought back and one still waiting
 whose bank values changed, is put through the owner's import rules, and what they give is saved on it
 with the digest of the rules (arrival_fills.py). One the bank resends unchanged is left as it is
@@ -47,12 +51,14 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.allowance_hook import AllowanceKind, Refusal, is_allowance_check_installed
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
 from app.models.user import ImportRulesMode, User
 from app.schemas.transaction import TransactionEntry
 from app.services.accounts.snapshots import recompute_account_snapshots, sort_by_snapshot_lock
+from app.services.allowance.require import find_record_refusal, require_stored_transactions
 from app.services.bank_sync.approve_all import MAX_ADDED_PER_PRESS
 from app.services.bank_sync.arrival_fills import ArrivingItem, SavedFill, fill_arriving_items
 from app.services.bank_sync.corrections import store_accepted_observations
@@ -65,6 +71,54 @@ from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
 from app.services.cache_state import mark_user_cache_changed
 
 logger = logging.getLogger(__name__)
+
+
+async def find_new_items_refusal(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    deliveries: Sequence[tuple[BankAccountLink, Sequence[ProviderRecord]]],
+    *,
+    running: RangeImport | None = None,
+) -> Refusal | None:
+    """Ask the installed allowance check whether the owner may store the new items these deliveries would write, and return its refusal or None
+
+    Asked once for every link of a connection together, since one owner holds them all, and read
+    with no lock, so a sync is never held up. An item is new when no bank transaction of that account, provider,
+    bank account and ID is stored, so a bank sending a window again counts nothing twice. One the user
+    dismissed that a date range brings back is left out of the count, since it is already stored
+
+    Args:
+        db: The link owner's session
+        owner_id: The owner of every link
+        deliveries: Each link, with the records its bank account came back with whole
+        running: The date range import of the one link a range's window was fetched for, or None
+
+    Returns:
+        The refusal, or None when the owner may store them all or no check is installed
+    """
+    if not is_allowance_check_installed():
+        return None
+    new_items = 0
+    for link, records in deliveries:
+        arriving = {
+            transaction_hash: record
+            for transaction_hash, record in _booked_records(link, records).items()
+            if not record.removed and brings_in(link, record.date, running) and not is_hold(record)
+        }
+        if not arriving:
+            continue
+        stored = await db.scalars(
+            select(BankTransaction.external_transaction_hash).where(
+                BankTransaction.account_id == link.account_id,
+                BankTransaction.provider == link.provider,
+                BankTransaction.external_account_id == link.external_account_id,
+                BankTransaction.external_transaction_hash.in_(list(arriving)),
+            )
+        )
+        new_items += len(arriving) - len(set(stored))
+    if new_items == 0:
+        return None
+    return await find_record_refusal(db, owner_id, AllowanceKind.TRANSACTION, adding=new_items)
 
 
 @dataclass
@@ -249,7 +303,8 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
     Only a brand-new item is added, never one that waited before or a dismissed one a range brings
     back. Each add is written in a savepoint, so one the ledger refuses stays waiting like any
     other item and the sync carries on. At most a press's worth is added in one call, in the order
-    balances are rebuilt in, and each account's balances are rebuilt once after, from its earliest date
+    balances are rebuilt in, and each account's balances are rebuilt once after, from its earliest date.
+    The allowance check is asked once for each owner's batch, and a refusal leaves all of it waiting
 
     Args:
         db: The link owner's session
@@ -282,9 +337,17 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
                 chosen.append((row, fill))
         account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(row.account_id for row, _ in chosen))}
         chosen.sort(key=lambda pair: (account_order[pair[0].account_id], pair[0].id))
+        batch = chosen[: max(budget.remaining, 0)]
+        try:
+            async with db.begin_nested():
+                await require_stored_transactions(db, owner_id, (accounts[row.account_id].group_id for row, _ in batch))
+        except HTTPException, SQLAlchemyError:
+            # Asked once for the batch, so a refusal, or a wait for the owner's lock that ran out, leaves each item waiting for review
+            logger.info("The allowance check kept a batch of new bank items from the ledger, so they wait for review", exc_info=True)
+            continue
         user = await db.get_one(User, owner_id)
         earliest: dict[uuid.UUID, date] = {}
-        for row, fill in chosen[: max(budget.remaining, 0)]:
+        for row, fill in batch:
             entry = TransactionEntry(
                 dt=row.observed_date,
                 amount=row.observed_amount,
@@ -294,7 +357,7 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
             )
             try:
                 async with db.begin_nested():
-                    await write_new_item(db, user, row, accounts[row.account_id], entry, rebuild_balances=False)
+                    await write_new_item(db, user, row, accounts[row.account_id], entry, rebuild_balances=False, asked=True)
             except HTTPException, SQLAlchemyError:
                 logger.exception("A new bank item couldn't be added without review, so it waits for review")
                 continue

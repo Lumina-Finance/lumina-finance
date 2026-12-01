@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from fastapi import HTTPException, status
 from sqlalchemy import Select, func, select
@@ -14,9 +14,11 @@ from app.models.bank_connection import BankConnection
 from app.models.budget import BaseBudget
 from app.models.category import Category
 from app.models.import_rule import ImportRule
+from app.models.import_run import ImportRunSource
 from app.models.merchant import Merchant
 from app.models.saved_insights_range import SavedInsightsRange
 from app.models.tag import Tag
+from app.models.transaction import Transaction
 
 # The namespace separates this protocol's lock inputs from other advisory lock protocols
 _ALLOWANCE_LOCK_NAMESPACE = b"lumina:allowance:"
@@ -49,6 +51,19 @@ HELD_QUERIES: dict[AllowanceKind, Callable[[uuid.UUID], Select]] = {
         select(func.count()).select_from(SavedInsightsRange).where(SavedInsightsRange.user_id == user_id)
     ),
     AllowanceKind.BANK_CONNECTION: lambda user_id: select(func.count()).select_from(BankConnection).where(BankConnection.owner_id == user_id),
+    # An account has an owner or a group and never both, so the owner's accounts are the ones owned alone
+    AllowanceKind.TRANSACTION: lambda user_id: (
+        select(func.count()).select_from(Transaction).join(Account, Account.id == Transaction.account_id).where(Account.owner_id == user_id)
+    ),
+}
+
+# The rows kind each importer's run is counted under: a move from another app apart from a bank's file or a CSV file
+IMPORT_ROW_KINDS: dict[ImportRunSource, AllowanceKind] = {
+    ImportRunSource.GENERIC: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.OFX: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.QIF: AllowanceKind.IMPORT_ROWS,
+    ImportRunSource.FIREFLY: AllowanceKind.MIGRATION_ROWS,
+    ImportRunSource.ACTUAL_BUDGET: AllowanceKind.MIGRATION_ROWS,
 }
 
 
@@ -131,7 +146,83 @@ async def require_allowance(
 
     digest = hashlib.blake2b(_ALLOWANCE_LOCK_NAMESPACE + user_id.bytes + kind.value.encode(), digest_size=8).digest()
     await db.execute(select(func.pg_advisory_xact_lock(int.from_bytes(digest, byteorder="big", signed=True))))
+    refusal = await find_record_refusal(db, user_id, kind, adding=adding, group_id=group_id)
+    if refusal is not None:
+        raise _refuse(refusal)
+
+
+async def require_stored_transactions(db: AsyncSession, user_id: uuid.UUID, group_ids: Iterable[uuid.UUID | None]) -> None:
+    """Refuse a user who may not store the transactions one write adds together, asked once for them all
+
+    A write adding many transactions asks here before its first, so it makes one ask however many it
+    adds and a refusal leaves every one of them unwritten
+
+    Args:
+        db: The request's session, under the user's row-level security
+        user_id: The user adding
+        group_ids: The group each transaction's account belongs to, None for an account the user owns
+            alone. A transaction going to a group's account is never asked about
+
+    Raises:
+        HTTPException 403: The installed check refused, with its reason as the detail
+    """
+    adding = sum(1 for group_id in group_ids if is_asked_about(group_id))
+    if adding:
+        await require_allowance(db, user_id, AllowanceKind.TRANSACTION, adding=adding)
+
+
+async def find_record_refusal(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    kind: AllowanceKind,
+    *,
+    adding: int = 1,
+    group_id: uuid.UUID | None = None,
+) -> Refusal | None:
+    """Ask whether a user may add more records of a kind, and return the refusal or None when they may
+
+    Counts what the user holds and locks nothing, so it tells a page whether an add would be
+    refused. An add itself goes through require_allowance, which holds the count until it commits
+
+    Args:
+        db: The request's session, under the user's row-level security
+        user_id: The user adding
+        kind: A record kind, not a feature
+        adding: How many records are about to be added at once
+        group_id: The group the record would belong to, which exempts it
+    """
+    if not is_asked_about(group_id) or not is_allowance_check_installed():
+        return None
     held = await db.scalar(HELD_QUERIES[kind](user_id))
-    refusal = await find_refusal(AllowanceRequest(user_id=user_id, kind=kind, held=held, adding=adding))
+    return await find_refusal(AllowanceRequest(user_id=user_id, kind=kind, held=held, adding=adding))
+
+
+async def find_import_rows_refusal(user_id: uuid.UUID, source: ImportRunSource, rows: int) -> Refusal | None:
+    """Ask whether an import run may add the rows it states, and return the refusal or None when it may
+
+    The app keeps no count of rows over time, so the check is told only how many this run adds and
+    keeps the rest itself
+
+    Args:
+        user_id: The user importing
+        source: The importer opening the run, which decides whether the rows are an import's or a migration's
+        rows: The rows the run states it will add, duplicates of existing transactions included, or 0
+            to ask whether the kind is paused whatever the size
+    """
+    return await find_refusal(AllowanceRequest(user_id=user_id, kind=IMPORT_ROW_KINDS[source], held=None, adding=rows))
+
+
+async def require_import_rows(user_id: uuid.UUID, source: ImportRunSource, rows: int) -> None:
+    """Refuse a user whose import run may not add the rows it states, asked once when the run opens
+
+    Args:
+        user_id: The user importing
+        source: The importer opening the run
+        rows: The rows the run states it will add
+
+    Raises:
+        HTTPException 403: The installed check refused, with its reason as the detail
+    """
+    refusal = await find_import_rows_refusal(user_id, source, rows)
     if refusal is not None:
         raise _refuse(refusal)

@@ -34,6 +34,13 @@ _ROW = {
 _PAYLOAD = {"accounts": [_NEW_MAIN_CHEQUING], "categories": [_NEW_HOBBIES], "merchants": [], "tags": [], "rows": [_ROW]}
 
 
+def _asked_about_records(asked):
+    """Return the asks about records an import creates, leaving out its rows and stored transactions, which have their own tests"""
+    return [
+        request for request in asked if request.kind not in {AllowanceKind.IMPORT_ROWS, AllowanceKind.MIGRATION_ROWS, AllowanceKind.TRANSACTION}
+    ]
+
+
 @pytest.mark.parametrize(
     "kind",
     [AllowanceKind.ACCOUNT, AllowanceKind.CATEGORY, AllowanceKind.MERCHANT, AllowanceKind.TAG],
@@ -108,13 +115,14 @@ async def test_import_asks_each_kind_once_with_how_many_it_adds_and_how_many_the
     imported = await _import_run(client, headers, payload)
 
     assert imported.status_code == 200, imported.text
-    assert {request.kind: (request.held, request.adding) for request in asked} == {
+    records = _asked_about_records(asked)
+    assert {request.kind: (request.held, request.adding) for request in records} == {
         AllowanceKind.ACCOUNT: (1, 1),
         AllowanceKind.CATEGORY: (1, 2),
         AllowanceKind.MERCHANT: (1, 3),
         AllowanceKind.TAG: (0, 2),
     }
-    assert len(asked) == 4, "a kind was asked more than once"
+    assert len(records) == 4, "a kind was asked more than once"
 
 
 async def test_import_reusing_everything_it_names_never_asks_the_check(client):
@@ -128,7 +136,7 @@ async def test_import_reusing_everything_it_names_never_asks_the_check(client):
     again = await _import_run(client, headers, {**_PAYLOAD, **reused_account})
 
     assert again.status_code == 200, again.text
-    assert asked == [], "an import adding no account, category, merchant or tag asked the check"
+    assert _asked_about_records(asked) == [], "an import adding no account, category, merchant or tag asked the check"
 
 
 async def _stage_journal_run_with_budgets(
@@ -270,7 +278,7 @@ async def test_import_asks_about_other_currencies_once_for_each_and_never_for_th
 
     await _open_staged_run(client, headers, payload)
 
-    assert asked == [], "staging a run for preview asked the check"
+    assert _asked_about_records(asked) == [], "staging a run for preview asked the check"
 
     saved = await _import_run(client, headers, payload)
 
