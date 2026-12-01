@@ -688,6 +688,25 @@ async def test_every_part_carries_its_index_and_only_the_last_says_it_is_the_las
     assert [("export-next-part" in part.headers) for part in parts] == [True] * (len(parts) - 1) + [False]
 
 
+async def test_every_part_says_how_many_rows_it_and_the_parts_before_it_hold_out_of_the_whole(client, monkeypatch):
+    """The browser shows how far an export has got from these counts, so each must match the rows actually sent."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+
+    parts = await _all_parts(client, headers)
+
+    rows_so_far = 0
+    expected_done = []
+    for part in parts:
+        rows_so_far += part.text.count("\n") - (1 if part is parts[0] else 0)
+        expected_done.append(str(rows_so_far))
+    assert len(parts) > 2
+    assert [part.headers["export-rows-done"] for part in parts] == expected_done
+    assert expected_done[-1] == "30"
+    assert [part.headers["export-rows-total"] for part in parts] == ["30"] * len(parts)
+
+
 async def test_a_single_part_export_is_part_zero_and_the_last(client):
     """An export that fits one part still says where it is and that nothing follows."""
     headers, account_id, category_id = await _setup_user_with_deps(client)

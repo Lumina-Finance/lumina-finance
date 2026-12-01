@@ -34,6 +34,10 @@ EXPORT_PART_HEADER = "Export-Part"
 EXPORT_PART_INDEX_HEADER = "Export-Part-Index"
 EXPORT_LAST_PART_HEADER = "Export-Last-Part"
 EXPORT_NEXT_PART_HEADER = "Export-Next-Part"
+# Every part also says how many rows the parts so far hold and how many the export holds in all, so the
+# browser can show how far the export has got and how long is left
+EXPORT_ROWS_DONE_HEADER = "Export-Rows-Done"
+EXPORT_ROWS_TOTAL_HEADER = "Export-Rows-Total"
 
 # Separates this use of the server key from every other, so no value made for another purpose is a valid token
 _TOKEN_KEY_LABEL = b"export-part"
@@ -86,13 +90,16 @@ class ExportState:
 
 @dataclass(frozen=True)
 class ExportPart:
-    """One part of an export: its bytes, how to name the download, its place and the token for the part after it"""
+    """One part of an export: its bytes, how to name the download, its place, the token for the part after it, and
+    how many rows this and the earlier parts hold out of the export's total"""
 
     body: bytes
     filename: str
     media_type: str
     next_token: str | None
     index: int
+    rows_done: int
+    rows_total: int
 
 
 def is_part_full(size: int) -> bool:
@@ -110,11 +117,13 @@ def hash_request(request: Any) -> str:
 
 
 def part_response(part: ExportPart) -> Response:
-    """Wrap a part as the response that is never cached, with its place and the token for the next part, or the mark of the last"""
+    """Wrap a part as the response that is never cached, with its place, its rows so far and the token for the next part, or the mark of the last"""
     headers = {
         "Content-Disposition": f'attachment; filename="{part.filename}"',
         "Cache-Control": "no-store",
         EXPORT_PART_INDEX_HEADER: str(part.index),
+        EXPORT_ROWS_DONE_HEADER: str(part.rows_done),
+        EXPORT_ROWS_TOTAL_HEADER: str(part.rows_total),
     }
     if part.next_token is not None:
         headers[EXPORT_NEXT_PART_HEADER] = part.next_token

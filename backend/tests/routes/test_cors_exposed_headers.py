@@ -22,6 +22,8 @@ async def test_cross_origin_response_exposes_the_headers_the_client_reads(client
         "export-next-part",
         "export-part-index",
         "export-last-part",
+        "export-rows-done",
+        "export-rows-total",
     }
 
 

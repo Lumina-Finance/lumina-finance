@@ -159,6 +159,10 @@ async def test_data_export_in_parts_answers_each_with_its_index_and_only_the_las
     assert len(parts) > 2
     assert [part.headers["export-part-index"] for part in parts] == [str(index) for index in range(len(parts))]
     assert [part.headers.get("export-last-part") for part in parts] == [None] * (len(parts) - 1) + ["true"]
+    done = [int(part.headers["export-rows-done"]) for part in parts]
+    totals = {part.headers["export-rows-total"] for part in parts}
+    assert done == sorted(done) and len(totals) == 1
+    assert done[-1] == int(totals.pop()) > 0
 
 
 async def test_data_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch):

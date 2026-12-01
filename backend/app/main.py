@@ -49,6 +49,8 @@ from app.services.export_parts import (
     EXPORT_NEXT_PART_HEADER,
     EXPORT_PART_HEADER,
     EXPORT_PART_INDEX_HEADER,
+    EXPORT_ROWS_DONE_HEADER,
+    EXPORT_ROWS_TOTAL_HEADER,
 )
 from app.services.export_size import ExportTooLarge, handle_export_too_large
 from app.services.fx.lookup_budget import FxLookupBudgetMiddleware
@@ -131,8 +133,9 @@ if ALLOWED_ORIGINS:
         allow_headers=["Authorization", "Content-Type", EXPORT_PART_HEADER],
         # The client reads the bearer challenge to tell an expired-token 401 from a wrong-credential 401, the
         # attempts count to warn before the lockout, and the fields a bank sign-in start refused to mark them.
-        # It also reads the token for the next part of an export and sends it back as the part it asks for.
-        # A browser on another origin sees only what is listed
+        # It also reads the token for the next part of an export and sends it back as the part it asks for,
+        # and each part's rows so far to show the export's progress. A browser on another origin sees only
+        # what is listed
         expose_headers=[
             "WWW-Authenticate",
             ATTEMPTS_REMAINING_HEADER,
@@ -140,6 +143,8 @@ if ALLOWED_ORIGINS:
             EXPORT_NEXT_PART_HEADER,
             EXPORT_PART_INDEX_HEADER,
             EXPORT_LAST_PART_HEADER,
+            EXPORT_ROWS_DONE_HEADER,
+            EXPORT_ROWS_TOTAL_HEADER,
         ],
     )
 

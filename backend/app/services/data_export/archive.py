@@ -106,7 +106,15 @@ async def export_data_part(db: AsyncSession, user: User, date_range: ExportDateR
     if done:
         writer.finish_archive()
     next_token = None if done else seal_token(replace(state, file_index=index, rows_sent=sent, archive=writer.progress))
-    return ExportPart(writer.take(), _get_filename(date_range, moment.date()), ZIP_MEDIA_TYPE, next_token, state.part_index)
+    return ExportPart(
+        writer.take(),
+        _get_filename(date_range, moment.date()),
+        ZIP_MEDIA_TYPE,
+        next_token,
+        state.part_index,
+        rows_done=sum(counts[:index]) + sent,
+        rows_total=sum(counts),
+    )
 
 
 def _iso(day: date | None) -> str | None:

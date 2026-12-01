@@ -306,7 +306,13 @@ async def _export_part(
 
     next_token = None if sent >= row_count else seal_token(replace(state, rows_sent=sent))
     return ExportPart(
-        "".join(text).encode(), f"lumina-finance-transactions-{today.isoformat()}.csv", CSV_MEDIA_TYPE, next_token, state.part_index
+        "".join(text).encode(),
+        f"lumina-finance-transactions-{today.isoformat()}.csv",
+        CSV_MEDIA_TYPE,
+        next_token,
+        state.part_index,
+        rows_done=sent,
+        rows_total=row_count,
     )
 
 
