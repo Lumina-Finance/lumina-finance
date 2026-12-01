@@ -25,7 +25,8 @@ class ReadOnly:
         link_url: Where the link goes, an http or https address, or None for no link
 
     Raises:
-        ValueError: Only one of link_label and link_url is given, or link_url is not an http or https address
+        ValueError: The title or reason is blank, only one of link_label and link_url is given, or link_url
+            is not an http or https address
     """
 
     title: str
@@ -34,7 +35,9 @@ class ReadOnly:
     link_url: str | None = None
 
     def __post_init__(self) -> None:
-        """Refuse a link missing its label or address, or one the browser would run rather than open"""
+        """Refuse a blank title or reason, a link missing its label or address, or one the browser would run rather than open"""
+        if not self.title.strip() or not self.reason.strip():
+            raise ValueError("A read-only notice needs a title and a reason")
         if (self.link_label is None) != (self.link_url is None):
             raise ValueError("A read-only link needs both its label and its address")
         if self.link_url is not None and not self.link_url.lower().startswith(_LINK_SCHEMES):

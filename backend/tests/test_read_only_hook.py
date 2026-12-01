@@ -1,4 +1,4 @@
-"""The read-only check's answer: a link needs its label and an http address, a wrong answer is refused, and its digest follows it"""
+"""The read-only check's answer: it needs words to show, a link needs its label and an http address, and its digest follows it"""
 
 import uuid
 
@@ -6,6 +6,20 @@ import pytest
 
 from app.read_only_hook import ReadOnly, find_read_only, set_read_only_check
 from app.services.read_only.changes import read_only_token
+
+
+@pytest.mark.parametrize(
+    ("title", "reason"),
+    [
+        pytest.param("", "Paused", id="empty-title"),
+        pytest.param("  ", "Paused", id="blank-title"),
+        pytest.param("Read only", "", id="empty-reason"),
+    ],
+)
+def test_a_blank_title_or_reason_is_refused(title, reason):
+    """The notice is never drawn with an empty title, which would also leave it unnamed for a screen reader"""
+    with pytest.raises(ValueError, match="needs a title and a reason"):
+        ReadOnly(title=title, reason=reason)
 
 
 @pytest.mark.parametrize(
