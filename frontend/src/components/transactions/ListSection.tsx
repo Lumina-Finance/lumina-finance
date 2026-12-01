@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useActionClosedReason } from '@/api/action-status'
 import { useCategories } from '@/api/categories'
 import { ApiError } from '@/api/auth'
 import {
@@ -219,7 +220,11 @@ export default function TransactionListSection({
     () => (isUpcomingExpanded ? [...upcomingTransactions, ...pastTransactions] : pastTransactions),
     [isUpcomingExpanded, upcomingTransactions, pastTransactions],
   )
-  const createDisabledReason = getAccountWriteBlockReason(fixedAccount) ?? createBlockReason
+
+  // An account that cannot take one gives its own reason first, since it holds the button whatever a limit
+  // says, and a pause on adding transactions holds it on any other account ahead of the page's own reasons
+  const addPausedReason = useActionClosedReason('add_transaction')
+  const createDisabledReason = getAccountWriteBlockReason(fixedAccount) ?? addPausedReason ?? createBlockReason
   const createDisabled = Boolean(createDisabledReason)
 
   // A row's Needs review marker asks the review block to go to the row's waiting item
@@ -617,8 +622,10 @@ export default function TransactionListSection({
   // of its own. On the list of every account the button is the way to the import page and is always
   // offered. Where it is blocked it stays on the row, greyed out with the reason, rather than
   // coming and going
-  const importDisabled = Boolean(fixedAccount) && !isImportableAccount(fixedAccount)
-  const importDisabledReason = getImportBlockReason(fixedAccount)
+  // A pause on importing holds it on either list, after the reason of an account that cannot take an import
+  const importPausedReason = useActionClosedReason('import_bank_file', Boolean(onImport))
+  const importDisabled = (Boolean(fixedAccount) && !isImportableAccount(fixedAccount)) || Boolean(importPausedReason)
+  const importDisabledReason = getImportBlockReason(fixedAccount) ?? importPausedReason
 
   const exportTransactions = useExportTransactions({ minimumPendingMs: LOADING_ANIMATION_MIN_MS })
   const [isExportAllConfirmOpen, setIsExportAllConfirmOpen] = useState(false)
