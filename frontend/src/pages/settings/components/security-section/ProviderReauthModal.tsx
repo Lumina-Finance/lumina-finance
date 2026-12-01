@@ -21,7 +21,11 @@ interface ProviderReauthModalProps {
  */
 export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClose }: ProviderReauthModalProps) {
   return (
-    <ModalContentPanel open={open} onClose={onClose} closeDisabled={busySlug !== null} titleId="provider-reauth-title"
+    <ModalContentPanel
+      open={open}
+      onClose={onClose}
+      closeDisabled={busySlug !== null}
+      titleId="provider-reauth-title"
       RailIcon={ShieldCheck}
       railLabel="Verify"
       phoneHeader
