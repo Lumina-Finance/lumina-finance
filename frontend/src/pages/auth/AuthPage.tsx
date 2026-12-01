@@ -55,11 +55,14 @@ const AuthPage = () => {
   useEffect(() => clearProfileDeletedNotice(), [])
 
   // A session whose renewal the app refused signs out to here, and the page shows the refusal's
-  // sentence once
-  const [signInRefusedNotice] = useState(readSignInRefusedNotice)
+  // sentence until the person submits the form or leaves the sign-in form
+  const [signInRefusedNotice, setSignInRefusedNotice] = useState(readSignInRefusedNotice)
   useEffect(() => clearSignInRefusedNotice(), [])
   const prefillEmail = handoff?.prefillEmail
   const isLogin = mode === 'login'
+  if (signInRefusedNotice && !isLogin) {
+    setSignInRefusedNotice(null)
+  }
   const isSignup = mode === 'signup'
   const isForgot = mode === 'forgot'
   const {
@@ -161,16 +164,21 @@ const AuthPage = () => {
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
-      <form onSubmit={mfaActive ? handleMfaSubmit : handleSubmit} className="w-full max-w-sm" noValidate>
+      <form
+        onSubmit={(event) => {
+          setSignInRefusedNotice(null)
+          return mfaActive ? handleMfaSubmit(event) : handleSubmit(event)
+        }}
+        className="w-full max-w-sm"
+        noValidate
+      >
         <AuthAnimatedTitle mode={mode} />
 
         <AuthErrorBanner
           error={
             inMaintenance
               ? MAINTENANCE_MESSAGE
-              : displayError ||
-                (isLogin ? signInRefusedNotice : null) ||
-                (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
+              : displayError || signInRefusedNotice || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
           }
         />
         {/* A retry can't load the currencies until the maintenance ends, and the page asks for them again then */}
