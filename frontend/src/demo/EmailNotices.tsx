@@ -1,4 +1,5 @@
 import { Mail, X } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import type { ShownEmail } from './bridge'
 import { listenForEmails } from './emails'
@@ -37,11 +38,13 @@ function EmailText({ text }: { text: string }) {
 
 /**
  * Shows each email the app sends in a notice at the foot of the page, since the demo has nowhere to
- * send it. A notice stays until the visitor closes it or the next email replaces it, since a stack of
- * notices would cover the page, and a screen reader announces each as it appears
+ * send it. A notice looks and moves as the app's own messages do, and stays until the visitor closes
+ * it or the next email replaces it, since a stack of notices would cover the page. A screen reader
+ * announces each as it appears, and the app's messages rise above the notices
  */
 export function EmailNotices() {
   const [emails, setEmails] = useState<(ShownEmail & { key: number })[]>([])
+  const shouldReduceMotion = useReducedMotion() ?? false
 
   useEffect(() => {
     let nextKey = 0
@@ -51,40 +54,51 @@ export function EmailNotices() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-toast flex max-h-[80vh] w-[min(26rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto"
+      data-toast-keep-clear={emails.length > 0 ? '' : undefined}
+      className="fixed bottom-5 right-5 z-toast flex max-h-[80vh] w-[min(26rem,calc(100vw-2.5rem))] flex-col gap-3 overflow-y-auto"
     >
-      {emails.map((email) => (
-        <section
-          key={email.key}
-          aria-label={`Email to ${email.recipient}`}
-          className="rounded-xl p-4 text-left shadow-lg"
-          style={{
-            background: 'var(--app-surface)',
-            color: 'var(--app-text)',
-            border: '1px solid var(--app-border)',
-          }}
-        >
-          <div className="flex items-start gap-3">
-            <Mail size={18} className="mt-0.5 shrink-0" style={{ color: 'var(--app-accent)' }} aria-hidden />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
-                The demo sends no email. This one went to {email.recipient}
-              </p>
-              <h2 className="mt-1 text-sm font-semibold">{email.subject}</h2>
-              <EmailText text={email.text} />
+      <AnimatePresence initial={false}>
+        {emails.map((email) => (
+          <motion.section
+            key={email.key}
+            aria-label={`Email to ${email.recipient}`}
+            className="rounded-xl px-4 py-3 text-left shadow-lg"
+            style={{
+              background: 'var(--app-bg)',
+              border: '1px solid var(--app-border-strong)',
+              color: 'var(--app-text)',
+            }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
+          >
+            <div className="flex items-start gap-3">
+              <span
+                className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                style={{ background: 'var(--app-accent)', color: 'var(--app-bg)' }}
+              >
+                <Mail size={14} strokeWidth={2.5} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1 py-0.5">
+                <p className="text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
+                  The demo sends no email. This one went to {email.recipient}
+                </p>
+                <h2 className="mt-1 text-sm font-semibold">{email.subject}</h2>
+                <EmailText text={email.text} />
+              </div>
+              <button
+                type="button"
+                aria-label="Close the email"
+                className="app-icon-button -mr-1 mt-0.5 h-6 w-6 shrink-0"
+                onClick={() => setEmails((shown) => shown.filter((other) => other.key !== email.key))}
+              >
+                <X size={14} aria-hidden />
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label="Close the email"
-              className="shrink-0 rounded-md p-1"
-              style={{ color: 'var(--app-text-muted)' }}
-              onClick={() => setEmails((shown) => shown.filter((other) => other.key !== email.key))}
-            >
-              <X size={16} aria-hidden />
-            </button>
-          </div>
-        </section>
-      ))}
+          </motion.section>
+        ))}
+      </AnimatePresence>
     </div>
   )
 }
