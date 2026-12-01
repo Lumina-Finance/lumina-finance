@@ -12,6 +12,7 @@ import {
   CREATE_TAG_FIELDS,
   CREATE_TAG_NAME_REQUIRED_MESSAGE,
 } from '@/components/reference-modals/createTagConstants'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
@@ -50,6 +51,7 @@ export default function CreateTagModal({
   const isSubmitting = createTag.isPending || createInProgress
   const isSecondary = level === 'stacked'
   const trimmed = name.trim()
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(
     { name: takenNameError ?? (trimmed ? undefined : CREATE_TAG_NAME_REQUIRED_MESSAGE) },
     CREATE_TAG_FIELDS,
@@ -59,7 +61,7 @@ export default function CreateTagModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSubmitting || !refusal.guard()) return
+    if (isSubmitting || readOnlyReason !== null || !refusal.guard()) return
 
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
@@ -105,6 +107,7 @@ export default function CreateTagModal({
         <ModalFormFooter
           submitLabel={submitLabel}
           submitDisabled={isSubmitting}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName={submitWidth}
           error={formError}

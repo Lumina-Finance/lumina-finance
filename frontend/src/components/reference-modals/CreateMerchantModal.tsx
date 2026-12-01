@@ -15,6 +15,7 @@ import {
   CREATE_MERCHANT_NAME_REQUIRED_MESSAGE,
   NO_DEFAULT_CATEGORY_VALUE,
 } from '@/components/reference-modals/createMerchantConstants'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
@@ -56,6 +57,7 @@ export default function CreateMerchantModal({
   const isCreating = createMerchant.isPending || createInProgress
   const isSecondary = level === 'stacked'
   const name = form.name.trim()
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(
     { name: name ? undefined : CREATE_MERCHANT_NAME_REQUIRED_MESSAGE },
     CREATE_MERCHANT_FIELDS,
@@ -70,7 +72,7 @@ export default function CreateMerchantModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isCreating || !refusal.guard()) return
+    if (isCreating || readOnlyReason !== null || !refusal.guard()) return
 
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
@@ -113,6 +115,7 @@ export default function CreateMerchantModal({
         <ModalFormFooter
           submitLabel={submitLabel}
           submitDisabled={isCreating}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName={submitWidth}
           level={level}

@@ -40,8 +40,8 @@ export default function TaxAdvantagedCategoryModal({
   plan: TaxAdvantagedCategory
   currencies: Currency[]
 }) {
-  // While the person may only read their data, the plan carries that reason as its own, so every control
-  // the plan's reason already holds back (details, limits, account links) is held back with it
+  // While the person may only read their data, the tax-advantaged category carries that reason as its own, so
+  // every control the category's reason already holds back (details, limits, account links) is held back with it
   const personReason = useReadOnlyReason()
   const plan = useMemo(
     () => (personReason === null ? savedPlan : { ...savedPlan, read_only_reason: personReason }),
