@@ -4,7 +4,7 @@ import hashlib
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from app.models.user import User
 from app.schemas.user import (
     CacheScopeStatus,
     CacheStatus,
+    DataExportDays,
     FeatureGrants,
     RatesStatus,
     UpdateProfileRequest,
@@ -28,10 +29,12 @@ from app.services.allowance.require import list_granted_features
 from app.services.cache_state import get_shared_cache_changed_at, get_visible_cache_status, select_user_group_ids
 from app.services.csv_export import download_response
 from app.services.data_export.archive import ZIP_MEDIA_TYPE, start_data_export
+from app.services.data_export.date_range import ExportDateRange, find_dated_span
 from app.services.fx.rates_status import get_rates_digest, holds_other_currencies
 from app.services.tax_advantaged_categories import get_category_owner_timezones
 from app.services.users.profile import build_user_profile
 from app.services.users.profile_update import update_user_profile
+from app.utils.date_window import WindowDate
 from app.utils.dates import resolve_timezone
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -101,23 +104,50 @@ async def get_rates_status(
     )
 
 
-@router.get("/export", response_class=StreamingResponse)
-async def export_data(
+@router.get("/export/days", response_model=DataExportDays)
+async def get_export_days(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Stream a ZIP of CSV files holding everything the user owns, as of one moment
-
-    Reads only, so it marks no change and commits nothing
+    """Return the first and last day among the user's dated rows, the range an export of all time covers
 
     Args:
         user: Authenticated user exporting their data
         db: Active database session
 
     Returns:
-        A ZIP download with one CSV file for each kind of data
+        The two days, or none for both when the user owns no row that sits on a day
     """
-    export = await start_data_export(db, user)
+    first, last = await find_dated_span(db, user.id)
+    return DataExportDays(first=first, last=last)
+
+
+@router.get("/export", response_class=StreamingResponse)
+async def export_data(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    from_date: Annotated[WindowDate | None, Query()] = None,
+    to_date: Annotated[WindowDate | None, Query()] = None,
+):
+    """Stream a ZIP of CSV files holding what the user owns in a date range, as of one moment
+
+    Rows that sit on a day, such as transactions and budget periods, follow the range. Every other
+    row is exported whole. Reads only, so it marks no change and commits nothing
+
+    Args:
+        user: Authenticated user exporting their data
+        db: Active database session
+        from_date: Optional inclusive first day of the dated rows, or none to start with the earliest
+        to_date: Optional inclusive last day of the dated rows, or none to end with the latest
+
+    Returns:
+        A ZIP download with one CSV file for each kind of data
+
+    Raises:
+        HTTPException: Raised with 422 for a start after the end, or for a range holding more rows
+            than the install's export ceiling allows
+    """
+    export = await start_data_export(db, user, ExportDateRange(start=from_date, end=to_date))
     return download_response(export.chunks, export.filename, ZIP_MEDIA_TYPE)
 
 

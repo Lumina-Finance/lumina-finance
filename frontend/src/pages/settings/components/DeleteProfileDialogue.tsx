@@ -8,7 +8,6 @@ import { DeleteWarning } from '@/pages/settings/components/DeleteWarning'
 import { isDeletionConfirmed } from '@/pages/settings/utils/deleteProfile'
 
 const CONFIRM_WORD_MISSING = 'Please type delete to confirm'
-const EXPORT_RUNNING = 'Please wait for the export to finish'
 
 type DeleteProfileDialogueProps = {
   open: boolean
@@ -16,7 +15,8 @@ type DeleteProfileDialogueProps = {
   hasBankConnections: boolean
   /** The date a waiting deletion runs, or null where the deletion runs at once */
   scheduledFor: string | null
-  exporting: boolean
+
+  /** Opens the export dialogue over this one. This one stays out of reach while that dialogue is open */
   onExport: () => void
   onConfirm: () => void
   onCancel: () => void
@@ -31,7 +31,6 @@ export function DeleteProfileDialogue({
   open,
   hasBankConnections,
   scheduledFor,
-  exporting,
   onExport,
   onConfirm,
   onCancel,
@@ -52,8 +51,6 @@ export function DeleteProfileDialogue({
   }
 
   function confirm() {
-    // The export the dialogue offers finishes first, since signing out would drop the file it is saving
-    if (exporting) return
     setPressed(true)
     if (confirmed) onConfirm()
   }
@@ -72,7 +69,7 @@ export function DeleteProfileDialogue({
         <ModalFormFooter
           submitLabel="Delete profile"
           submitDisabled={false}
-          submitBlockedReason={exporting ? EXPORT_RUNNING : (error ?? undefined)}
+          submitBlockedReason={error ?? undefined}
           submitWidthClassName="w-full sm:w-auto"
           onCancel={close}
           onPrimary={confirm}
@@ -93,12 +90,7 @@ export function DeleteProfileDialogue({
         )}
         <p>
           Want a copy first?{' '}
-          <button
-            type="button"
-            className="app-inline-link font-medium underline underline-offset-2 disabled:cursor-wait disabled:opacity-50"
-            onClick={onExport}
-            disabled={exporting}
-          >
+          <button type="button" className="app-inline-link font-medium underline underline-offset-2" onClick={onExport}>
             Export all data
           </button>
         </p>

@@ -71,6 +71,14 @@ class RatesStatus(BaseModel):
     digest: str | None
 
 
+class DataExportDays(BaseModel):
+    """The days the dated rows of the user's data export run from and to"""
+
+    # None for both when the user owns no row that sits on a day
+    first: date | None
+    last: date | None
+
+
 class FeatureGrants(BaseModel):
     """The features the signed-in user may use"""
 

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { signUpUser } from '../support/api'
+import { createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 
 // Runs on desktop only: it sets the phone and desktop widths it checks itself
@@ -15,15 +15,22 @@ const SIZES = [
 const LONG_FAILURE = 'Oops, something went wrong and nothing was downloaded. Please try again.'
 const SHORT_FAILURE = 'Nothing was downloaded: gone'
 
-/** Fails the export with the given answer and presses Export all data, from the compact menu on a phone */
+/** Fails the transactions export with the given answer and presses Export all, then Download all */
 async function failExport(page: Page, answer: { status: number; body: string }) {
-  await page.unroute('**/me/export')
-  await page.route('**/me/export', (route) => route.fulfill({ ...answer, contentType: 'application/json' }))
-  const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
-  const menu = page.locator('#settings-mobile-section-menu')
-  const isPhone = await menuToggle.isVisible()
-  if (isPhone && !(await menu.isVisible())) await menuToggle.click()
-  await (isPhone ? menu : page.locator('body')).getByRole('button', { name: 'Export all data', exact: true }).click()
+  await page.unroute('**/transactions/export*')
+  await page.route('**/transactions/export*', (route) => route.fulfill({ ...answer, contentType: 'application/json' }))
+  await page.getByRole('button', { name: 'Export all', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Download all', exact: true }).click()
+}
+
+/** Gives the user one transaction, so Export all is on the toolbar and the list has loaded */
+async function openTransactionsWithOneRow(page: Page, request: Parameters<typeof signUpUser>[0]) {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday' })
+  await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: daysFromTodayInTestTimezone(0) })
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+  await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(1)
 }
 
 /** Where the message's parts sit, measured in the page */
@@ -73,9 +80,7 @@ for (const size of SIZES) {
     test.use({ viewport: size })
 
     test('sets a message that wraps as close as a callout, with its close on the icon\'s line and no word left alone', async ({ page, request }) => {
-      const user = await signUpUser(request)
-      await logInViaApi(page, user)
-      await openPage(page, '/settings')
+      await openTransactionsWithOneRow(page, request)
 
       await failExport(page, { status: 404, body: JSON.stringify({ detail: 'Gone' }) })
       const short = page.locator('body > [role="alert"]').filter({ hasText: SHORT_FAILURE })

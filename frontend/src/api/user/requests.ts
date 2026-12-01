@@ -2,10 +2,13 @@ import type { User } from '@/api/auth/types'
 import { authenticatedFetch, authenticatedRequest } from '@/api/client'
 import { EXPORT_TIMEOUT_MS } from '@/api/shared/exportTimeout'
 import type { StepUpPayload } from '@/api/two-factor/types'
+import { buildQueryString } from '@/api/utils/queryString'
 import { fromRunwayResultResponse, fromRunwaySettingsResponse, toRunwaySettingsPayload } from '@/api/user/mappers'
 import type {
   CacheStatus,
   ChangePasswordPayload,
+  DataExportDays,
+  DataExportRange,
   FeatureGrants,
   ProfileDeletionResult,
   RatesStatus,
@@ -65,17 +68,28 @@ export function updateProfile(payload: UpdateProfilePayload) {
 }
 
 /**
- * Downloads everything the current user owns as a ZIP of CSV files
+ * Downloads what the current user owns as a ZIP of CSV files, the rows that sit on a day limited to a range
  *
+ * @param range - The days to keep, or none for all time
  * @param signal - Aborts the request when the export that asked for it is abandoned
  */
-export async function fetchDataExport(signal?: AbortSignal) {
-  const response = await authenticatedRequest('/me/export', {
-    signal,
-    timeoutMs: EXPORT_TIMEOUT_MS,
-    headers: { Accept: 'application/zip' },
-  })
+export async function fetchDataExport(range: DataExportRange = {}, signal?: AbortSignal) {
+  const response = await authenticatedRequest(
+    '/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }),
+    {
+      signal,
+      timeoutMs: EXPORT_TIMEOUT_MS,
+      headers: { Accept: 'application/zip' },
+    },
+  )
   return response.blob()
+}
+
+/**
+ * Fetches the first and last day among the current user's dated rows, the range an export of all time covers
+ */
+export function fetchDataExportDays(signal?: AbortSignal) {
+  return authenticatedFetch<DataExportDays>('/me/export/days', { signal })
 }
 
 /**

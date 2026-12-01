@@ -286,8 +286,8 @@ async def export_transactions(
         A CSV download with a header row and one row per matching transaction
 
     Raises:
-        HTTPException: Raised with 422 for a reversed date or amount range, or an amount range
-            missing its currency
+        HTTPException: Raised with 422 for a reversed date or amount range, an amount range missing
+            its currency, or more matching rows than the install's export ceiling allows
     """
     export = await export_transactions_csv(
         db,

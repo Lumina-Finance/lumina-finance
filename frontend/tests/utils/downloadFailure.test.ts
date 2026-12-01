@@ -3,8 +3,9 @@
  * wasn't saved leaves a person waiting for a download that will not come, and a reason one export
  * gives for a status must not leak into another
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError, buildApiError } from '@/api/auth'
+import { DEFAULT_DATE_FORMAT, setDateFormat } from '@/utils/dateFormat'
 import { DOWNLOAD_FAILED_MESSAGE, getDownloadFailureMessage } from '@/utils/downloadFailure'
 
 describe('getDownloadFailureMessage', () => {
@@ -108,5 +109,42 @@ describe('getDownloadFailureMessage', () => {
     ['a service unavailable that carries a detail', buildApiError(503, { detail: 'upstream connect error' })],
   ])('gives the plain failure message, never joined to the prefix, for %s', (_name, error) => {
     expect(getDownloadFailureMessage(error)).toBe(DOWNLOAD_FAILED_MESSAGE)
+  })
+})
+
+describe('an export refused for its size', () => {
+  const sentence =
+    'This export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range'
+
+  afterEach(() => setDateFormat(DEFAULT_DATE_FORMAT))
+
+  it('writes the latest end date that fits in the format the app is set to, whatever the server wrote', () => {
+    const error = buildApiError(422, { detail: sentence, export_too_large: { latest_end: '2014-06-14' } })
+
+    expect(error.exportTooLarge).toEqual({ latestEnd: '2014-06-14' })
+    expect(getDownloadFailureMessage(error)).toBe(
+      'Nothing was downloaded: this export is too large, so please choose an end date of Jun 14, 2014 or earlier, or a shorter range',
+    )
+    setDateFormat('iso')
+    expect(getDownloadFailureMessage(error)).toBe(
+      'Nothing was downloaded: this export is too large, so please choose an end date of 2014-06-14 or earlier, or a shorter range',
+    )
+    setDateFormat('day-month-year')
+    expect(getDownloadFailureMessage(error)).toContain('an end date of 14 Jun 2014 or earlier')
+  })
+
+  it('only asks for a shorter range when no end date would fit', () => {
+    const error = buildApiError(422, { detail: sentence, export_too_large: { latest_end: null } })
+
+    expect(getDownloadFailureMessage(error)).toBe(
+      'Nothing was downloaded: this export is too large, so please choose a shorter range',
+    )
+  })
+
+  it('leaves a refusal without the date data to its own sentence', () => {
+    const error = buildApiError(422, { detail: 'Start date must be before end date' })
+
+    expect(error.exportTooLarge).toBeUndefined()
+    expect(getDownloadFailureMessage(error)).toBe('Nothing was downloaded: start date must be before end date')
   })
 })

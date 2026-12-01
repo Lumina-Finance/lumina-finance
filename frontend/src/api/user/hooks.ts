@@ -8,6 +8,7 @@ import { runWithMinimumPendingTime } from '@/api/utils/mutationFeedback'
 import {
   changePassword,
   fetchDataExport,
+  fetchDataExportDays,
   fetchFeatureGrants,
   fetchRunway,
   fetchRunwayAccounts,
@@ -18,6 +19,7 @@ import {
   updateRunwayAccounts,
   updateRunwaySettings,
 } from '@/api/user/requests'
+import type { DataExportRange } from '@/api/user/types'
 import { userKeys } from '@/api/cache/queryKeys'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
 import { useAuth } from '@/hooks/useAuth'
@@ -102,12 +104,36 @@ export function useChangePassword() {
 }
 
 /**
- * Downloads everything the current user owns, leaving every cache alone since the export only reads
+ * Downloads what the current user owns in a date range, leaving every cache alone since the export only reads
  */
 export function useDataExport({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
   return useMutation({
-    mutationFn: () => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport()),
+    mutationFn: (range: DataExportRange) => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range)),
   })
+}
+
+/** The read of the export's first and last day, asked again whenever the export dialogue opens */
+export function dataExportDaysQueryOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: userKeys.exportDays(),
+    queryFn: ({ signal }) => fetchDataExportDays(signal),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+/**
+ * Reads the first and last day among the current user's dated rows, nothing until an answer has been read
+ * successfully since this component mounted. An answer cached from an earlier opening is left out, even when
+ * the new read fails and the query keeps the old data, so the dialogue never shows or starts from days the
+ * data has moved past
+ *
+ * @param enabled - Whether to ask at all, true only while the export dialogue is open
+ */
+export function useDataExportDays(enabled: boolean) {
+  const { accessToken } = useAuth()
+  const { data, isFetchedAfterMount, isSuccess } = useQuery(dataExportDaysQueryOptions(enabled && !!accessToken))
+  return isFetchedAfterMount && isSuccess ? data : undefined
 }
 
 /**

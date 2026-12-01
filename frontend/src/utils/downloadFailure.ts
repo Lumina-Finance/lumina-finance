@@ -1,4 +1,6 @@
 import { ApiError } from '@/api/auth'
+import type { ExportTooLarge } from '@/api/auth/errors'
+import { formatDateLabel } from '@/utils/date'
 
 /** Said when a download fails with a server fault or no answer, since a status such as "Internal Server Error" never says the file wasn't saved */
 export const DOWNLOAD_FAILED_MESSAGE = 'Oops, something went wrong and nothing was downloaded. Please try again.'
@@ -18,6 +20,19 @@ const SHARED_REASONS_BY_STATUS: Record<number, string> = {
 const REFUSED_REASON = 'the request was refused. Please refresh the page and try again.'
 
 /**
+ * Words an export refused for its size, with the latest end date that fits written in the user's own date format. The
+ * server sends the same sentence in its own format as `detail`, for a client that shows what it is given
+ */
+function describeExportTooLarge(refusal: ExportTooLarge | undefined): string | undefined {
+  if (!refusal) return undefined
+  const advice =
+    refusal.latestEnd === null
+      ? 'a shorter range'
+      : `an end date of ${formatDateLabel(refusal.latestEnd)} or earlier, or a shorter range`
+  return `This export is too large, so please choose ${advice}`
+}
+
+/**
  * Says in words why a download failed, always making clear that nothing was saved
  *
  * A refusal the server explained gives its reason after saying nothing was downloaded, and so does one
@@ -33,7 +48,8 @@ export function getDownloadFailureMessage(error: unknown, reasonsByStatus: Recor
   const message =
     error.status === 401
       ? SESSION_EXPIRED_REASON
-      : (error.detail ??
+      : (describeExportTooLarge(error.exportTooLarge) ??
+        error.detail ??
         (error.fieldErrors
           ? error.message.replace(/^Oops, /, '')
           : (reasonsByStatus[error.status] ?? SHARED_REASONS_BY_STATUS[error.status] ?? REFUSED_REASON)))

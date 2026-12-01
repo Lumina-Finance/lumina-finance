@@ -439,6 +439,24 @@ export async function waitPastMotion(page: Page): Promise<void> {
   }), IMPORT_SETUP_MOTION_MS)
 }
 
+// The longest a dialogue or a message takes to leave the page, as the page has it. A spec cannot import it
+const EXIT_MOTION_MS = 300
+
+/**
+ * Waits on the page's own frames for longer than a dialogue or a message takes to leave, so something that was
+ * going to be removed has been. A look that it is still there cannot tell that. The motion library drives some
+ * exits from script, so no browser animation exists to wait on
+ *
+ * @param page - Page showing the dialogue or message
+ */
+export async function waitPastExit(page: Page): Promise<void> {
+  await page.evaluate((exitMs) => new Promise<void>((done) => {
+    const start = performance.now()
+    const tick = () => (performance.now() - start >= 2 * exitMs ? done() : requestAnimationFrame(tick))
+    tick()
+  }), EXIT_MOTION_MS)
+}
+
 // The title of the import page and of the migrate page. Both share the setup panel the helpers below leave
 const IMPORT_PAGE_TITLE = /^(Import transactions|Migrate your data)$/
 

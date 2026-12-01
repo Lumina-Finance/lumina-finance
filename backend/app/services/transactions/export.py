@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.export_ceiling_hook import get_csv_export_ceiling
 from app.models.account import Account
 from app.models.category import Category
 from app.models.transaction import Transaction
@@ -20,6 +21,7 @@ from app.services.csv_export import (
     neutralize_spreadsheet_formula,
     write_csv_rows,
 )
+from app.services.export_size import ExportTooLarge, find_latest_fitting_end
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 from app.services.transactions.listing.queries import TagMatch, build_transaction_listing_query
@@ -80,8 +82,8 @@ async def export_transactions_csv(
         The download's filename and the CSV text in chunks
 
     Raises:
-        HTTPException: Raised with 422 for a reversed date or amount range, or an amount range
-            missing its currency
+        HTTPException: Raised with 422 for a reversed date or amount range, an amount range missing
+            its currency, or more matching rows than the install's export ceiling allows
     """
     validate_transaction_listing_filters(
         min_amount=min_amount,
@@ -90,26 +92,55 @@ async def export_transactions_csv(
         from_date=from_date,
         to_date=to_date,
     )
-    transaction_query = build_transaction_listing_query(
-        user_id=user.id,
-        account_ids=account_ids,
-        category_ids=category_ids,
-        merchant_ids=merchant_ids,
-        currencies=currencies,
-        tag_ids=tag_ids,
-        tag_match=tag_match,
-        min_amount=min_amount,
-        max_amount=max_amount,
-        amount_currency=amount_currency,
-        from_date=from_date,
-        to_date=to_date,
-        search_text=search_text,
-        sort_by="dt",
-        sort_order="desc",
-        limit=None,
-        offset=None,
-    )
+
+    def build_query(last_day: date | None) -> Select:
+        return build_transaction_listing_query(
+            user_id=user.id,
+            account_ids=account_ids,
+            category_ids=category_ids,
+            merchant_ids=merchant_ids,
+            currencies=currencies,
+            tag_ids=tag_ids,
+            tag_match=tag_match,
+            min_amount=min_amount,
+            max_amount=max_amount,
+            amount_currency=amount_currency,
+            from_date=from_date,
+            to_date=last_day,
+            search_text=search_text,
+            sort_by="dt",
+            sort_order="desc",
+            limit=None,
+            offset=None,
+        )
+
+    transaction_query = build_query(to_date)
+    ceiling = get_csv_export_ceiling()
+    if ceiling is not None:
+        await _refuse_over_ceiling(db, transaction_query, build_query(None), ceiling)
     return _start_export(db, user, transaction_query)
+
+
+async def _refuse_over_ceiling(db: AsyncSession, matching_query: Select, from_start_query: Select, ceiling: int) -> None:
+    """Refuse an export matching more rows than the ceiling, before any row is read
+
+    Args:
+        db: Active database session
+        matching_query: The query of the rows the export would hold
+        from_start_query: The same query with no end date, so the rows can be counted from the start to where they run out of room
+        ceiling: The most rows one CSV export may carry
+
+    Raises:
+        HTTPException: Raised with 422, naming the latest end date that fits from the start
+    """
+    matching = matching_query.order_by(None).subquery()
+    if (await db.scalar(select(func.count()).select_from(matching)) or 0) <= ceiling:
+        return
+
+    from_start = from_start_query.order_by(None).subquery()
+    per_day = select(from_start.c.dt, func.count().label("rows")).group_by(from_start.c.dt).order_by(from_start.c.dt)
+    result = await db.execute(per_day)
+    raise ExportTooLarge(find_latest_fitting_end(((row.dt, row.rows) for row in result), ceiling))
 
 
 async def export_selected_transactions_csv(

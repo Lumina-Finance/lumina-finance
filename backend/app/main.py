@@ -43,6 +43,7 @@ from app.services.auth.step_up import ATTEMPTS_REMAINING_HEADER
 from app.services.bank_sync.providers.contract import REFUSED_FIELDS_HEADER
 from app.services.bank_sync.providers.registry import run_startup_checks
 from app.services.email import build_email_sender, is_email_sender_installed, set_email_sender
+from app.services.export_size import ExportTooLarge, handle_export_too_large
 from app.services.fx.lookup_budget import FxLookupBudgetMiddleware
 from app.services.importers.background_save import run_in_app_saves
 from app.services.maintenance.expired_records import run_cleanup_timer
@@ -101,6 +102,7 @@ if not is_email_sender_installed():
 
 app.add_exception_handler(RequestValidationError, handle_request_validation_error)
 app.add_exception_handler(DBAPIError, handle_statement_timeout)
+app.add_exception_handler(ExportTooLarge, handle_export_too_large)
 
 
 # Added before CORS so CORS ends up the outer layer, since middleware wraps in reverse order

@@ -13,6 +13,7 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool, Pool
 
+import app.export_ceiling_hook as export_ceiling_hook
 import app.profile_deletion_hook as profile_deletion_hook
 from app import allowance_hook, email_change_hook, request_hook, sign_in_check_hook
 from app.abuse_log import abuse_log
@@ -212,6 +213,13 @@ def no_sign_in_check(monkeypatch):
 def no_sync_interval_check(monkeypatch):
     """Start each test with no sync interval check installed, as a server nobody installed one on has, and put back whatever a test installs"""
     monkeypatch.setattr("app.sync_interval_hook._check", None)
+
+
+@pytest.fixture(autouse=True)
+def no_export_ceilings(monkeypatch):
+    """Start each test with no export ceilings set, as a server nobody set any on has, and put back whatever a test sets"""
+    monkeypatch.setattr(export_ceiling_hook, "_full_export_rows", None)
+    monkeypatch.setattr(export_ceiling_hook, "_csv_export_rows", None)
 
 
 @pytest.fixture
