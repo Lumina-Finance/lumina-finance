@@ -109,8 +109,9 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
   /**
    * Sends the request with the credentials from the step-up dialogue
    *
-   * A refusal of the address itself, such as the account's current one, closes the dialogue and lands on
-   * the field. A failed step-up stays in the dialogue, where the user sees it and can retry
+   * A refusal of the request itself, such as the account's current address or a cap on how often it can
+   * ask, closes the dialogue and lands on the field, since a new password would not change it. A failed
+   * step-up stays in the dialogue, where the user sees it and can retry
    */
   async function verifyStepUp(credentials: StepUpCredentials) {
     try {
@@ -122,7 +123,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
       })
     } catch (error) {
       requestEmailChange.reset()
-      if (error instanceof ApiError && error.status === 422) {
+      if (error instanceof ApiError && (error.status === 422 || error.status === 429)) {
         setIsStepUpOpen(false)
         setTouched(true)
         setRequestError(error.message)

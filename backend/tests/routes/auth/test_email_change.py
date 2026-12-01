@@ -408,6 +408,28 @@ async def test_request_passwordless_with_a_fresh_provider_proof_works_once(clien
     assert replayed.status_code == 401
 
 
+async def test_request_passwordless_at_its_cap_keeps_the_provider_proof(client, monkeypatch):
+    """A request refused for the cap is turned away before the proof is checked, so the same proof works once there is room"""
+    monkeypatch.setattr(email_change, "EMAIL_CHANGE_DAILY_LIMIT", 1)
+    signup = await _create_user(client)
+    auth = _get_auth_header(signup)
+    user_id = signup.json()["user"]["id"]
+    assert (await _request_change(client, auth, "first@example.com")).status_code == 204
+    await _link_sign_in_providers(uuid.UUID(user_id), 1)
+    await _drop_password(user_id)
+    proof = await _fresh_provider_proof(user_id)
+
+    client.cookies.set("oidc_reauth_stepup", proof)
+    capped = await client.post(_CHANGE, headers=auth, json={"new_email": _NEW_EMAIL})
+    monkeypatch.setattr(email_change, "EMAIL_CHANGE_DAILY_LIMIT", 2)
+    client.cookies.set("oidc_reauth_stepup", proof)
+    with_room = await client.post(_CHANGE, headers=auth, json={"new_email": _NEW_EMAIL})
+
+    assert capped.status_code == 429
+    assert with_room.status_code == 204
+    assert len(mailbox.sent_to(_NEW_EMAIL)) == 1
+
+
 async def test_confirm_reused_or_guessed_link_refused(client):
     """A second use of the same link is refused, and so is a guess"""
     _, _, token = await _signed_up_and_requested(client)

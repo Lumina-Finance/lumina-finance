@@ -26,6 +26,7 @@ _CLEANUP_TABLES = (
     "bank_authorizations",
     "login_lockouts",
     "signup_email_sends",
+    "email_change_request_records",
     "webauthn_credentials",
     "totp_credentials",
     "recovery_codes",
