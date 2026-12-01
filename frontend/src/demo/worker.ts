@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import { PGlite } from '@electric-sql/pglite'
 import { pinClock } from './clock'
-import { START_STEPS, type FromWorker, type RuntimeManifest, type StartStep, type ToWorker } from './protocol'
+import type { FromWorker, RuntimeManifest, StartStep, ToWorker } from './protocol'
+import { forwardOnly } from './steps'
 
 // Runs the app's server for the page, off the page's own thread so the page keeps drawing while the
 // server starts. The database and Python both live here, in memory, so closing or reloading the page
@@ -76,15 +77,8 @@ async function start(message: Extract<ToWorker, { type: 'start' }>): Promise<voi
   pinClock(message.clockOffsetMs)
   const manifest = (await (await fetch(`${message.runtimeUrl}manifest.json`)).json()) as RuntimeManifest
 
-  // The database and Python load side by side, in either order, so a step is passed on only when it
-  // is further along than the last, and the bar only grows
-  let reached = -1
-  const step = (s: StartStep) => {
-    const index = START_STEPS.indexOf(s)
-    if (index <= reached) return
-    reached = index
-    send({ type: 'step', step: s })
-  }
+  // The database and Python load side by side, in either order
+  const step = forwardOnly((s) => send({ type: 'step', step: s }))
   step('database')
   const [database, pyodide] = await Promise.all([
     startDatabase(message.runtimeUrl).then((db) => {

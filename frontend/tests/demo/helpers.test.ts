@@ -1,11 +1,19 @@
 /**
  * Covers the demo's small helpers: the clock that puts the visitor on the data's last day, the logo
- * check that keeps logo requests inside the page, and the hand-off of emails to the notices. The
- * hand-off keeps an email the server sends before the notices are on the page
+ * check that keeps logo requests inside the page, the loading screen's steps and failure reasons, and
+ * the hand-off of emails to the notices. The hand-off keeps an email the server sends before the
+ * notices are on the page
  */
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clockOffsetFor, pinClock } from '@/demo/clock'
 import type { ShownEmail } from '@/demo/bridge'
+import { DemoLoadingScreen } from '@/demo/LoadingScreen'
+import { forwardOnly } from '@/demo/steps'
+
+// The brand needs the app's theme and routing around it. The loading screen's text needs neither
+vi.mock('@/components/navigation/parts/Brand', () => ({ NavigationBrand: () => null }))
 
 const PAGE_ORIGIN = 'http://demo.test'
 
@@ -62,6 +70,35 @@ describe('canDrawLogo', () => {
     const { canDrawLogo } = await import('@/demo/logoSource')
 
     expect(canDrawLogo(src)).toBe(expected)
+  })
+})
+
+describe('forwardOnly', () => {
+  it('passes on only the steps further along, so the bar never moves back when Python finishes first', () => {
+    const sent: string[] = []
+    const step = forwardOnly((next) => sent.push(next))
+
+    step('database')
+    step('libraries')
+    step('python')
+    step('server')
+
+    expect(sent).toEqual(['database', 'libraries', 'server'])
+  })
+})
+
+describe('the loading screen’s failure', () => {
+  it.each([
+    ['database', "The demo's files didn't finish loading."],
+    ['libraries', "The demo's files didn't finish loading."],
+    ['server', 'Something went wrong while the demo was starting.'],
+    ['signing-in', 'Something went wrong while the demo was starting.'],
+  ] as const)('on the %s step says: %s', (step, reason) => {
+    const markup = renderToStaticMarkup(createElement(DemoLoadingScreen, { step, failed: true }))
+
+    expect(markup).toContain(reason.replaceAll("'", '&#x27;'))
+    expect(markup).toContain('>Reload</button>')
+    expect(markup).not.toContain('progressbar')
   })
 })
 

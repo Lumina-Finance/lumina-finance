@@ -22,9 +22,9 @@ const DEMO_ENTRY = '/src/demo/main.tsx'
 // Lets the built demo's page load only its own files and send requests only to its own address, so
 // nothing it shows comes from elsewhere. Its logo check already draws the placeholder tile in place of
 // a logo from a favicon service, so the policy only backs that up. A policy set in the page binds the
-// page alone: the server's worker answers to none, and keeps to the page's address by itself. Inline styles stay allowed, since the
-// charts and the emoji picker set them, and WebAssembly runs, since the server's database and Python are
-// built as it
+// page alone: the server's worker answers to none, and keeps to the page's address by itself. Inline
+// styles stay allowed, since the charts and the emoji picker set them, and WebAssembly runs, since the
+// server's database and Python are built as it
 const DEMO_CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
 
@@ -65,9 +65,7 @@ export default defineConfig(({ mode }) => {
 
   // An array, since the first match wins and the demo's own slot has to come before '@'
   const alias: Alias[] = [
-    ...(isDemo
-      ? [{ find: '@/slots/logoSource', replacement: path.resolve(__dirname, 'src/demo/logoSource.ts') }]
-      : []),
+    ...(isDemo ? [{ find: '@/slots/logoSource', replacement: path.resolve(__dirname, 'src/demo/logoSource.ts') }] : []),
     { find: '@', replacement: path.resolve(__dirname, 'src') },
     // Lets tests in different folders share a helper, since a relative import can't leave its folder
     { find: '@tests', replacement: path.resolve(__dirname, 'tests') },

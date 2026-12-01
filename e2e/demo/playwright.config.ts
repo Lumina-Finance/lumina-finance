@@ -28,7 +28,7 @@ export default defineConfig({
   // Each spec says at its top which sizes it runs at and why
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: ['opening.spec.ts'] },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: ['opening.spec.ts'], grep: /@every-size/ },
   ],
 
   webServer: {

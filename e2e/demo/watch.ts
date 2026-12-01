@@ -8,11 +8,11 @@ import { DEMO_DIST_DIR } from './paths.ts'
 /** Every file the build holds, as the path a browser asks for it by */
 async function listBuiltFiles(): Promise<Set<string>> {
   const entries = await readdir(DEMO_DIST_DIR, { recursive: true, withFileTypes: true })
-  return new Set([
-    ...entries
+  return new Set(
+    entries
       .filter((entry) => entry.isFile())
       .map((entry) => `/${path.relative(DEMO_DIST_DIR, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')}`),
-  ])
+  )
 }
 
 /**

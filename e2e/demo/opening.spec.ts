@@ -4,14 +4,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { DEMO_DIST_DIR } from './paths.ts'
 import { waitForScreen, watchPage } from './watch.ts'
 
-// Runs at every size: the navigation differs between the desktop and a phone, and every visitor
-// opens the demo through it
+// The checks tagged @every-size run on a phone too. They open screens through the navigation, and the
+// navigation differs between the desktop and a phone. The rest run on the desktop only, since nothing
+// in them depends on the size
 
 // Each screen in the navigation, with something only the server's data puts on it. Reached through
 // the navigation, since loading an address afresh starts a new demo
 const SCREENS: { link: string; shows: (page: Page) => Locator }[] = [
   { link: 'Accounts', shows: (page) => page.getByText('RRSP Investments') },
-  { link: 'Transactions', shows: (page) => page.getByRole('button', { name: /^Edit transaction:/ }) },
+  { link: 'Transactions', shows: (page) => page.locator('[data-testid^="transaction-row-"]') },
   { link: 'Budgets', shows: (page) => page.getByText('Monthly Groceries') },
   { link: 'Insights', shows: (page) => page.getByText(/^\$[\d,]+\.\d\d$/) },
   { link: 'Settings', shows: (page) => page.getByLabel('First name') },
@@ -35,7 +36,7 @@ async function openFromNavigation(page: Page, name: string): Promise<void> {
   await page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
 }
 
-test('shows the loading screen, then opens signed in on the dashboard with every screen loading from the page', async ({ page, baseURL }) => {
+test('shows the loading screen, then opens signed in on the dashboard with every screen loading from the page', { tag: '@every-size' }, async ({ page, baseURL }) => {
   const checkPage = watchPage(page)
 
   await page.goto('/')
@@ -58,8 +59,16 @@ test('opens on the day its data ends, wherever the visitor is', async ({ page })
   await page.goto('/')
   await waitForDashboard(page)
 
-  const today = await page.evaluate(() => new Date().toISOString().slice(0, 10))
+  // The app counts days in the demo user's own timezone, as its profile gives it
+  const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }))
   expect(today).toBe(manifest.day)
+
+  // Every row the data holds is dated on or before that day, so none waits as upcoming. The list's own
+  // rows settle first, so the count is read from a loaded list
+  await openFromNavigation(page, 'Transactions')
+  await expect(page.locator('[data-testid^="transaction-row-"]').first()).toBeVisible()
+  await expect(page.locator('[aria-busy="false"]:has([data-testid^="transaction-row-"])').last()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Upcoming/ })).toHaveCount(0)
 })
 
 test('shows the dashboard soon after a reload starts', async ({ page }) => {
@@ -105,7 +114,7 @@ test('saves a change as a server would, until the page closes', async ({ page })
   await expect(page.getByLabel('First name')).toHaveValue('Visitor')
 })
 
-test('opens again on the dashboard when the visitor signs out, without the sign-in page', async ({ page }) => {
+test('opens again on the dashboard when the visitor signs out, without the sign-in page', { tag: '@every-size' }, async ({ page }) => {
   const addresses: string[] = []
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname)
