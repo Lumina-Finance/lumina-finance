@@ -703,8 +703,7 @@ async def issue_and_store_tokens(
     # Every way of signing in starts its session here, so this one call asks the sign-in check of each.
     # The callers that reach here without asking have committed their work, and some read the user again
     # afterwards. The commit here ends that read, so no lock or pooled connection is held while the check
-    # waits. A
-    # refusal is 403, never 401, so the web app shows its sentence rather than trying to refresh
+    # waits. A refusal is 403, never 401, so the web app shows its sentence rather than trying to refresh
     if is_new_session and not is_sign_in_check_asked:
         await db.commit()
         refusal = await find_sign_in_refusal(user.id)
