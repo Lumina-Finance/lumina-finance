@@ -3,8 +3,9 @@
 // The server's packages and their versions come from backend/uv.lock, so the demo runs what the app
 // runs. A package with compiled code can only come from Pyodide's own builds, and those may be older
 // than the lock's. Those are named in PYODIDE_PACKAGES, and every gap between the two versions is reported.
-// Every other package is the lock's own version, as a pure Python wheel from PyPI. A package with no
-// pure wheel at the lock's version takes the newest release before it that has one, also reported
+// Every other package is the lock's own version, as a pure Python wheel from PyPI, checked against
+// the lock's hash. A package with no pure wheel at the lock's version takes the newest final release
+// before it that has one, checked against PyPI's hash and also reported
 import { readFile } from 'node:fs/promises'
 
 // Packages with compiled code, built by Pyodide for the browser. Their own dependencies come from
@@ -34,7 +35,10 @@ export async function readLock(path) {
     const extras = new Map()
     const optional = block.match(/^\[package\.optional-dependencies\]\n([\s\S]*?)(?:^\[|$(?![\s\S]))/m)?.[1] ?? ''
     for (const found of optional.matchAll(/^([\w-]+) = \[\n([\s\S]*?)^\]/gm)) extras.set(found[1], listed(found[2]))
-    packages.set(name, { name, version, dependencies, extras })
+    // The pure wheel the lock names for this version, with the hash it locks
+    const pureWheel = block.match(/\{ url = "([^"]+-none-any\.whl)", hash = "sha256:([0-9a-f]+)"/)
+    const wheel = pureWheel && { url: pureWheel[1], sha256: pureWheel[2] }
+    packages.set(name, { name, version, dependencies, extras, wheel })
   }
   return packages
 }
@@ -87,23 +91,27 @@ export function pyodidePackages(pyodideLock, uvLock) {
 }
 
 /**
- * The pure wheel of a package at the version given, or at the newest earlier release that has one
+ * The pure wheel of a package: the lock's own, with the hash the lock gives it, or when the lock's
+ * version has none, the one of the newest earlier final release with one, with the hash PyPI gives
+ * it. Yanked releases and pre-releases are left out
  *
- * @returns The wheel's address and file name, and the version it is
+ * @param locked - The package's entry in uv.lock
+ * @returns The wheel's address, its SHA-256 and the version it is
  */
-export async function findPureWheel(name, version) {
-  const exact = await fetchJson(`https://pypi.org/pypi/${name}/${version}/json`)
-  const wheel = exact.urls.find((file) => file.filename.endsWith('-none-any.whl'))
-  if (wheel) return { url: wheel.url, fileName: wheel.filename, version }
+export async function findPureWheel(locked) {
+  const { name, version } = locked
+  if (locked.wheel) return { ...locked.wheel, version }
 
   const all = await fetchJson(`https://pypi.org/pypi/${name}/json`)
+  const isFinal = (release) => /^\d+(\.\d+)*$/.test(release)
+  const pureWheel = (files) => files.find((file) => file.filename.endsWith('-none-any.whl') && !file.yanked)
   const earlier = Object.entries(all.releases)
-    .filter(([release, files]) => compareVersions(release, version) < 0 && files.some((f) => f.filename.endsWith('-none-any.whl')))
+    .filter(([release, files]) => isFinal(release) && compareVersions(release, version) < 0 && pureWheel(files))
     .sort(([a], [b]) => compareVersions(b, a))
   if (!earlier.length) throw new Error(`${name} has no pure Python wheel at ${version} or before, so the page can't load it`)
   const [release, files] = earlier[0]
-  const found = files.find((f) => f.filename.endsWith('-none-any.whl'))
-  return { url: found.url, fileName: found.filename, version: release }
+  const found = pureWheel(files)
+  return { url: found.url, sha256: found.digests.sha256, version: release }
 }
 
 async function fetchJson(url) {
