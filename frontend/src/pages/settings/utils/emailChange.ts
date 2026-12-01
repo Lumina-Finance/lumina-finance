@@ -33,6 +33,7 @@ export function getSecuritySaveBlockedReason({
   hasPassword,
   linkedProviderCount,
   passwordReason,
+  emailPausedReason,
 }: {
   emailDirty: boolean
   passwordDirty: boolean
@@ -40,7 +41,11 @@ export function getSecuritySaveBlockedReason({
   hasPassword: boolean
   linkedProviderCount: number | null
   passwordReason: string | undefined
+
+  /** The server's sentence while it refuses another email change request. No edit to the draft fixes that */
+  emailPausedReason?: string
 }): string | undefined {
+  if (emailDirty && emailPausedReason) return emailPausedReason
   if (emailDirty && passwordDirty) return 'Save the email and the password changes one at a time'
   if (emailDirty) {
     if (getEmailAddressError(emailDraft.trim())) return 'Enter a valid email address to save'

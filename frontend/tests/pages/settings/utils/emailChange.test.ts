@@ -76,6 +76,31 @@ describe('getSecuritySaveBlockedReason', () => {
   it('has no reason when nothing changed', () => {
     expect(getSecuritySaveBlockedReason({ ...ready, emailDirty: false })).toBeUndefined()
   })
+
+  describe('while a limit has paused email changes', () => {
+    const PAUSED = 'Email changes are paused for this account'
+
+    it("gives the server's sentence first for an edited address, even a badly formed one", () => {
+      expect(getSecuritySaveBlockedReason({ ...ready, emailPausedReason: PAUSED })).toBe(PAUSED)
+      expect(getSecuritySaveBlockedReason({ ...ready, emailDraft: 'not-an-address', emailPausedReason: PAUSED })).toBe(
+        PAUSED,
+      )
+      expect(getSecuritySaveBlockedReason({ ...ready, passwordDirty: true, emailPausedReason: PAUSED })).toBe(PAUSED)
+    })
+
+    it('never holds a password change or a form with nothing edited', () => {
+      expect(
+        getSecuritySaveBlockedReason({
+          ...ready,
+          emailDirty: false,
+          passwordDirty: true,
+          passwordReason: 'Fix it',
+          emailPausedReason: PAUSED,
+        }),
+      ).toBe('Fix it')
+      expect(getSecuritySaveBlockedReason({ ...ready, emailDirty: false, emailPausedReason: PAUSED })).toBeUndefined()
+    })
+  })
 })
 
 describe('getEmailChangeSentMessage', () => {

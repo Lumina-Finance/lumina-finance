@@ -1,5 +1,5 @@
 /** An action a page may ask the server about before the user presses its control, as the server names it */
-export type ActionName = 'sync_now'
+export type ActionName = 'sync_now' | 'change_email' | 'import_bank_file' | 'import_migration' | 'add_transaction'
 
 /** Whether one action is open to the signed-in user */
 export type ActionStatus = {

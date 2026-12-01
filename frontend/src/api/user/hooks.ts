@@ -1,4 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidateActionStatuses } from '@/api/cache/invalidation'
 import {
   invalidateProfileUpdateCaches,
   updateRunwayAccountCaches,
@@ -149,12 +150,15 @@ export function useDataExportDays(enabled: boolean) {
 }
 
 /**
- * Asks for a confirmation email to a new account address, leaving every cache alone since the address
- * changes only when the emailed link is confirmed
+ * Asks for a confirmation email to a new account address. The address changes only when the emailed
+ * link is confirmed, so only whether another request is open is asked again, since this one may have
+ * used the last the account is allowed
  */
 export function useRequestEmailChange() {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: requestEmailChange,
+    onSettled: () => invalidateActionStatuses(queryClient),
   })
 }
 

@@ -14,6 +14,7 @@ import {
   transactionOverviewKeys,
   userKeys,
 } from '@/api/cache/queryKeys'
+import { actionStatusTargets } from '@/api/cache/invalidation/actionStatus'
 import { bankSyncTargets } from '@/api/cache/invalidation/bankSync'
 import { dashboardTargets } from '@/api/cache/invalidation/dashboard'
 import { insightsTargets } from '@/api/cache/invalidation/insights'
@@ -33,6 +34,9 @@ const aggregateTargets: InvalidationTarget[] = [
   ...dashboardTargets,
   ...insightsTargets,
   ...runwayTargets,
+
+  // Whether adding a transaction is open can change with what the user adds and deletes
+  ...actionStatusTargets,
 ]
 
 const appDataTargets: InvalidationTarget[] = [
