@@ -54,11 +54,19 @@ function renderEstimate(dateRange: ImportDateRange, dateFormat: ImportDateFormat
   return markup.match(/Will create<\/p><p[^>]*>([^<]*)<\/p>/)?.[1]
 }
 
-describe('the estimate while the chosen dates can\'t be applied', () => {
+describe("the estimate while the chosen dates can't be applied", () => {
   it.each([
     { name: 'before the date format is settled', dateRange: { from: '2025-03-01', to: '' }, dateFormat: null },
-    { name: 'while the ends are crossed', dateRange: { from: '2025-04-01', to: '2025-03-01' }, dateFormat: 'yearFirst' as const },
-    { name: 'while a date is only partly typed', dateRange: { from: null, to: '2025-03-31' }, dateFormat: 'yearFirst' as const },
+    {
+      name: 'while the ends are crossed',
+      dateRange: { from: '2025-04-01', to: '2025-03-01' },
+      dateFormat: 'yearFirst' as const,
+    },
+    {
+      name: 'while a date is only partly typed',
+      dateRange: { from: null, to: '2025-03-31' },
+      dateFormat: 'yearFirst' as const,
+    },
   ])('shows the estimate as unknown $name', ({ dateRange, dateFormat }) => {
     expect(renderEstimate(dateRange, dateFormat)).toBe(UNKNOWN_IMPORT_FIGURE)
   })
