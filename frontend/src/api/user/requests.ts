@@ -7,6 +7,7 @@ import { fromRunwayResultResponse, fromRunwaySettingsResponse, toRunwaySettingsP
 import type {
   CacheStatus,
   ChangePasswordPayload,
+  DataExportDays,
   DataExportRange,
   FeatureGrants,
   ProfileDeletionResult,
@@ -82,6 +83,13 @@ export async function fetchDataExport(range: DataExportRange = {}, signal?: Abor
     },
   )
   return response.blob()
+}
+
+/**
+ * Fetches the first and last day among the current user's dated rows, the range an export of all time covers
+ */
+export function fetchDataExportDays(signal?: AbortSignal) {
+  return authenticatedFetch<DataExportDays>('/me/export/days', { signal })
 }
 
 /**

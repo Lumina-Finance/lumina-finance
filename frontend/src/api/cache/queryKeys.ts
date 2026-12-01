@@ -111,6 +111,7 @@ export const userKeys = {
   runwaySettings: () => ['me', 'runway-settings'] as const,
   runway: () => ['me', 'runway'] as const,
   featureGrants: () => ['me', 'feature-grants'] as const,
+  exportDays: () => ['me', 'export-days'] as const,
 }
 
 // Keyed by the frontend build, so the first load after an update asks the server again rather

@@ -1,18 +1,16 @@
 import { useId, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
 import { Download } from 'lucide-react'
-import type { DataExportRange } from '@/api/user'
+import { useDataExportDays, type DataExportRange } from '@/api/user'
 import { useBankDateRange } from '@/components/bank-link-flow/dateRange'
 import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import { BankDateRangeFields } from '@/components/bank-link-flow/DateRangeFields'
-import { Unfold } from '@/components/display/Unfold'
 import { CheckboxOption } from '@/components/forms/CheckboxOption'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
 import type { ModalLevel } from '@/components/modal/Shell'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 
-const RANGE_CHOICE_LABEL = 'Choose a date range'
+const EXPORT_ALL_LABEL = 'Export all'
 
 // The words the import's date range uses for a date begun and not finished
 const INCOMPLETE_DATE_MESSAGE = 'Enter the whole date, or clear it'
@@ -42,10 +40,12 @@ type ExportAllDataDialogueProps = {
 }
 
 /**
- * Asks which days of the user's data to export. All time is the default, and choosing a date range keeps
- * only the rows that sit on a day, such as transactions, budget periods and bank items. Everything else
- * is always exported, so each file of a long history split into ranges stands on its own. The server says
- * when a range is too large to serve, and its reason shows beside the buttons so the range can be shortened
+ * Asks which days of the user's data to export. Export all is ticked on opening, and the dates then sit
+ * greyed and locked at the first and last day of the user's dated rows, the days an export of all time
+ * covers. Unticking it unlocks them, starting from those days, so a range keeps only the rows that sit on
+ * a day, such as transactions, budget periods and bank items. Everything else is always exported, so each
+ * file of a long history split into ranges stands on its own. The server says when a range is too large
+ * to serve, and its reason shows beside the buttons so the range can be shortened
  */
 export function ExportAllDataDialogue({
   open,
@@ -58,37 +58,52 @@ export function ExportAllDataDialogue({
 }: ExportAllDataDialogueProps) {
   const titleId = useId()
   const descriptionId = useId()
-  const [choosesRange, setChoosesRange] = useState(false)
+  const [exportsAll, setExportsAll] = useState(true)
   const dateRange = useBankDateRange(undefined)
+  const days = useDataExportDays(open)
   // A date begun but not finished reads as empty, so the date field's flag tells it from a cleared field
   const [partlyTyped, setPartlyTyped] = useState({ from: false, to: false })
   const refusal = useRefusedSubmit(
     {
       // Either end may stay empty to run without that limit, but one begun and left unfinished is a mistake
-      rangeFrom: !choosesRange
+      rangeFrom: exportsAll
         ? undefined
         : partlyTyped.from
           ? INCOMPLETE_DATE_MESSAGE
           : dateRange.from && dateRange.crossed
             ? RANGE_CROSSED_MESSAGE
             : undefined,
-      rangeTo: choosesRange && partlyTyped.to ? INCOMPLETE_DATE_MESSAGE : undefined,
+      rangeTo: !exportsAll && partlyTyped.to ? INCOMPLETE_DATE_MESSAGE : undefined,
     },
     EXPORT_RANGE_FIELDS,
     EXPORT_RANGE_FIELD_IDS,
   )
 
+  // Locked, the fields show the days all time covers, and what was typed before waits underneath
+  const shownRange = exportsAll
+    ? { ...dateRange, from: days?.first ?? '', to: days?.last ?? '', crossed: false }
+    : dateRange
+
   function confirm() {
     if (!refusal.guard()) return
-    onExport(choosesRange ? { from: dateRange.from, to: dateRange.to } : {})
+    onExport(exportsAll ? {} : { from: dateRange.from, to: dateRange.to })
   }
 
-  function toggleRange() {
+  function toggleExportAll() {
     if (exporting) return
-    setChoosesRange((chosen) => !chosen)
-    // A date begun and not finished is lost when the fields go, though a whole date is kept for when they return
+    // Unlocked for the first time, the fields start from the days all time covers
+    if (exportsAll && !dateRange.from && !dateRange.to && days) {
+      dateRange.setFrom(days.first ?? '')
+      dateRange.setTo(days.last ?? '')
+    }
+    setExportsAll((all) => !all)
+    // A date begun and not finished is lost when the fields change hands, though a whole date is kept
     setPartlyTyped({ from: false, to: false })
-    onRangeChange()
+    // Ticking makes the range all time, so a reason given for another range goes, and so does one given for all
+    // time when unticking brings back dates typed earlier. Unticking into the days all time covers changes no
+    // date, and a reason telling the user which date to change has to stay in view to be followed
+    const keepsRange = exportsAll && !dateRange.from && !dateRange.to
+    if (!keepsRange) onRangeChange()
   }
 
   return (
@@ -119,33 +134,23 @@ export function ExportAllDataDialogue({
     >
       <div className="space-y-4 pb-2">
         <p id={descriptionId} className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
-          Everything you own downloads as one ZIP of CSV files. A date range keeps only the transactions, budget periods
-          and bank items in it, and a date left empty has no limit.
+          Everything you own downloads as one ZIP of CSV files. If you untick Export all, transactions, budget periods
+          and bank items with a date are kept only between the two dates, and a date left empty has no limit.
         </p>
-        <CheckboxOption
-          checked={choosesRange}
-          disabled={exporting}
-          label={RANGE_CHOICE_LABEL}
-          description="Off exports all time"
-          onToggle={toggleRange}
+        {/* Remounted on each change of hands, so a date begun in the fields is not carried across */}
+        <BankDateRangeFields
+          key={exportsAll ? 'locked' : 'open'}
+          dateRange={shownRange}
+          ids={{ from: EXPORT_RANGE_FIELD_IDS.rangeFrom, to: EXPORT_RANGE_FIELD_IDS.rangeTo }}
+          errors={{ from: refusal.errors.rangeFrom, to: refusal.errors.rangeTo }}
+          onBlur={(end) => refusal.touch(end === 'from' ? 'rangeFrom' : 'rangeTo')}
+          onPartlyTyped={(end, isPartlyTyped) => {
+            setPartlyTyped((current) => ({ ...current, [end]: isPartlyTyped }))
+            onRangeChange()
+          }}
+          disabled={exporting || exportsAll}
         />
-        <AnimatePresence initial={false}>
-          {choosesRange && (
-            <Unfold key="range-fields" clipsOnlyWhileChanging>
-              <BankDateRangeFields
-                dateRange={dateRange}
-                ids={{ from: EXPORT_RANGE_FIELD_IDS.rangeFrom, to: EXPORT_RANGE_FIELD_IDS.rangeTo }}
-                errors={{ from: refusal.errors.rangeFrom, to: refusal.errors.rangeTo }}
-                onBlur={(end) => refusal.touch(end === 'from' ? 'rangeFrom' : 'rangeTo')}
-                onPartlyTyped={(end, isPartlyTyped) => {
-                  setPartlyTyped((current) => ({ ...current, [end]: isPartlyTyped }))
-                  onRangeChange()
-                }}
-                disabled={exporting}
-              />
-            </Unfold>
-          )}
-        </AnimatePresence>
+        <CheckboxOption checked={exportsAll} disabled={exporting} label={EXPORT_ALL_LABEL} onToggle={toggleExportAll} />
       </div>
     </ModalTitledPanel>
   )

@@ -144,6 +144,11 @@ export interface RunwayResultResponse {
 export type DataExportRange = { from?: string; to?: string }
 
 /**
+ * The first and last day among the user's dated rows as "YYYY-MM-DD", both null when no row sits on a day
+ */
+export type DataExportDays = { first: string | null; last: string | null }
+
+/**
  * Frontend runway result with normalized threshold field names
  */
 export interface RunwayResult {

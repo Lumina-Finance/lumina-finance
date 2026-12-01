@@ -46,6 +46,9 @@ const appDataTargets: InvalidationTarget[] = [
   { queryKey: heldBankTransactionKeys.all },
   { queryKey: insightsKeys.savedRanges() },
   { queryKey: userKeys.profile(), exact: true },
+
+  // The first and last day an export covers, read while its dialogue is open
+  { queryKey: userKeys.exportDays(), exact: true },
 ]
 
 const fxTargets: InvalidationTarget[] = [

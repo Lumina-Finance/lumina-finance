@@ -2,6 +2,7 @@ export type {
   CacheScopeStatus,
   CacheStatus,
   ChangePasswordPayload,
+  DataExportDays,
   DataExportRange,
   FeatureGrants,
   GrantableFeature,
@@ -25,6 +26,7 @@ export {
   setPassword,
   fetchCacheStatus,
   fetchDataExport,
+  fetchDataExportDays,
   fetchFeatureGrants,
   fetchProfile,
   fetchUserProfile,
@@ -41,6 +43,7 @@ export {
 export {
   useChangePassword,
   useDataExport,
+  useDataExportDays,
   useFeatureGrants,
   useForeignCurrenciesRefusal,
   useRequestEmailChange,
