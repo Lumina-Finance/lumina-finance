@@ -28,8 +28,7 @@ _SEEDED_ACCOUNTS = {
 }
 _SEEDED_INSTITUTION = ("td.com", "Toronto Dominion Bank", "CON-5d1f0c7a2b9e4683")
 
-# The accounts a new connection lists: a name, a currency, a starting balance in cents and whether
-# spending is the usual record
+# The accounts a new connection lists: a name, a currency and a starting balance in cents
 _NEW_ACCOUNTS = (
     ("Everyday Chequing", "CAD", 315_240),
     ("Cash Back Mastercard", "CAD", -48_215),

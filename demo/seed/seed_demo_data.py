@@ -14,8 +14,10 @@ Reference data (currencies, system categories, system merchants) and any other
 users' data are left untouched
 
 This is development tooling and lives outside the backend package so it never
-ships with the app. Run it through make demo-refresh, which seeds the
-reference data first and supplies the backend interpreter and import path
+ships with the app. The browser demo's build runs it once, after the
+migrations, and ships the database it leaves. The internal repository's demo
+stack runs its own copy for the screenshots and the demo video, until it
+moves to this one
 """
 
 import asyncio

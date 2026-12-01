@@ -19,9 +19,10 @@ const DEMO_MODE = 'demo'
 const APP_ENTRY = '/src/main.tsx'
 const DEMO_ENTRY = '/src/demo/main.tsx'
 
-// Lets the built demo load only its own files and send requests only to its own address, so nothing
-// it shows comes from elsewhere. Its logo check already draws the placeholder tile in place of a logo
-// from a favicon service, so the policy only backs that up. Inline styles stay allowed, since the
+// Lets the built demo's page load only its own files and send requests only to its own address, so
+// nothing it shows comes from elsewhere. Its logo check already draws the placeholder tile in place of
+// a logo from a favicon service, so the policy only backs that up. A policy set in the page binds the
+// page alone: the server's worker answers to none, and keeps to the page's address by itself. Inline styles stay allowed, since the
 // charts and the emoji picker set them, and WebAssembly runs, since the server's database and Python are
 // built as it
 const DEMO_CONTENT_SECURITY_POLICY =
