@@ -77,11 +77,7 @@ export default function TaxAdvantagedCategoriesSection({
               wrapperClassName="flex-1"
               disabled={plans.length === 0}
             />
-            <button
-              type="button"
-              className="app-primary-button shrink-0"
-              onClick={openCreateModal}
-            >
+            <button type="button" className="app-primary-button shrink-0" onClick={openCreateModal}>
               <Plus size={16} aria-hidden />
               Create category
             </button>
@@ -145,4 +141,3 @@ export default function TaxAdvantagedCategoriesSection({
     </section>
   )
 }
-
