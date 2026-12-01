@@ -30,6 +30,7 @@ import { getBrowserTimeZone } from '@/utils/date'
 import { focusWhenShown } from '@/utils/focusWhenShown'
 import { isNativeSignIn, rememberNativeChallenge } from '@/utils/nativeHandoff'
 import { clearProfileDeletedNotice, readProfileDeletedNotice } from '@/utils/profileDeletedNotice'
+import { clearSignInRefusedNotice, readSignInRefusedNotice } from '@/utils/signInRefusedNotice'
 import { buildTimezoneOptions } from '@/utils/timezoneOptions'
 
 const DETECTED_TZ = getBrowserTimeZone()
@@ -52,8 +53,16 @@ const AuthPage = () => {
   // A profile deleted a moment ago signs out to here. The page then shows the deletion message once
   const [profileDeletedNotice] = useState(readProfileDeletedNotice)
   useEffect(() => clearProfileDeletedNotice(), [])
+
+  // A session whose renewal the app refused signs out to here, and the page shows the refusal's
+  // sentence until the person signs in again, by the form or a passkey, or leaves the sign-in form
+  const [signInRefusedNotice, setSignInRefusedNotice] = useState(readSignInRefusedNotice)
+  useEffect(() => clearSignInRefusedNotice(), [])
   const prefillEmail = handoff?.prefillEmail
   const isLogin = mode === 'login'
+  if (signInRefusedNotice && !isLogin) {
+    setSignInRefusedNotice(null)
+  }
   const isSignup = mode === 'signup'
   const isForgot = mode === 'forgot'
   const {
@@ -155,14 +164,21 @@ const AuthPage = () => {
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
-      <form onSubmit={mfaActive ? handleMfaSubmit : handleSubmit} className="w-full max-w-sm" noValidate>
+      <form
+        onSubmit={(event) => {
+          setSignInRefusedNotice(null)
+          return mfaActive ? handleMfaSubmit(event) : handleSubmit(event)
+        }}
+        className="w-full max-w-sm"
+        noValidate
+      >
         <AuthAnimatedTitle mode={mode} />
 
         <AuthErrorBanner
           error={
             inMaintenance
               ? MAINTENANCE_MESSAGE
-              : displayError || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
+              : displayError || signInRefusedNotice || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
           }
         />
         {/* A retry can't load the currencies until the maintenance ends, and the page asks for them again then */}
@@ -365,7 +381,10 @@ const AuthPage = () => {
                     <div className="flex justify-center">
                       <button
                         type="button"
-                        onClick={handlePasskeySignIn}
+                        onClick={() => {
+                          setSignInRefusedNotice(null)
+                          return handlePasskeySignIn()
+                        }}
                         disabled={passkeySigningIn || inMaintenance}
                         className={`app-secondary-button ${passkeySigningIn ? 'app-primary-button-loading' : 'flex w-full items-center justify-center gap-2'}`}
                       >

@@ -31,6 +31,7 @@ from tests.routes.support import (
     sign_up_confirmed,
 )
 from tests.routes.support.mailbox import mailbox
+from tests.routes.support.sign_in_check_helpers import PAUSED, allow_everyone, install_sign_in_check, refuse_everyone
 
 _NEW_PASSWORD = "NewSecurePass123!"
 
@@ -675,6 +676,28 @@ async def test_reset_verify_with_recovery_code_wipes_factors_and_grants_restrict
     assert login.status_code == 200
     assert login.json()["mfa_required"] is True
     assert login.json()["recovery_only"] is True
+
+
+async def test_reset_verify_with_recovery_code_the_sign_in_check_refuses_keeps_the_new_password_and_starts_no_session(client):
+    """The reset is done once the code proves the account, and only the session it would start is refused with the sentence"""
+    signup, _, recovery_codes = await _enroll_totp(client)
+    user_id = uuid.UUID(signup.json()["user"]["id"])
+    raw_token, challenge = await _begin_reset_with_factor(client, user_id)
+    asked = install_sign_in_check(refuse_everyone)
+
+    verify = await client.post(
+        "/auth/password/reset/verify",
+        json={"token": raw_token, "new_password": _NEW_PASSWORD, "mfa_token": challenge["mfa_token"], "code": recovery_codes[0]},
+    )
+
+    assert verify.status_code == 403
+    assert verify.json() == {"detail": PAUSED.reason}
+    assert "refresh_token" not in verify.cookies
+    assert [attempt.user_id for attempt in asked] == [user_id]
+
+    install_sign_in_check(allow_everyone)
+    login = await client.post("/auth/login", json={"email": SIGNUP_PAYLOAD["email"], "password": _NEW_PASSWORD})
+    assert login.status_code == 200, "the new password was kept"
 
 
 async def test_reset_verify_with_totp_removes_linked_providers_and_says_so(client):

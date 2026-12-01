@@ -33,6 +33,8 @@ SUPPORTED_POINTS: dict[str, str] = {
     "set_signup_check": "app.signup_check_hook:set_signup_check",
     "SignupAttempt": "app.signup_check_hook:SignupAttempt",
     "SignupKind": "app.signup_check_hook:SignupKind",
+    "set_sign_in_check": "app.sign_in_check_hook:set_sign_in_check",
+    "SignInAttempt": "app.sign_in_check_hook:SignInAttempt",
     "set_allowance_check": "app.allowance_hook:set_allowance_check",
     "AllowanceRequest": "app.allowance_hook:AllowanceRequest",
     "AllowanceKind": "app.allowance_hook:AllowanceKind",

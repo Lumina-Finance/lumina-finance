@@ -29,6 +29,7 @@ from app.routes.auth.token_helpers import (
 )
 from app.schemas.auth import AuthResponse, NativeExchangeRequest
 from app.services.auth.native_handoff import issue_native_handoff_code, redeem_native_handoff_code
+from app.sign_in_check_hook import find_sign_in_refusal
 
 # Where the system sheet hands control back to the app
 _APP_CALLBACK_URL = "luminafinance://auth/callback"
@@ -137,6 +138,7 @@ async def native_exchange_route(
 
     Raises:
         HTTPException 401: The code is invalid, expired, spent, or its web session has ended
+        HTTPException 403: The sign-in check refused the account, and the code is left unspent
     """
     try:
         claims = decode_native_handoff_token(payload.code)
@@ -148,6 +150,13 @@ async def native_exchange_route(
         _raise_invalid_handoff()
 
     current_user_id_ctx.set(user_id)
+
+    # Asked before the code is redeemed, since redeeming locks the user's row and their web session
+    # until the new session is issued, and nothing may be held while the check waits
+    refusal = await find_sign_in_refusal(user_id)
+    if refusal is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal.reason)
+
     user = await redeem_native_handoff_code(
         db,
         user_id=user_id,
@@ -159,7 +168,7 @@ async def native_exchange_route(
     if user is None:
         _raise_invalid_handoff()
 
-    auth_response = await issue_and_store_tokens(db, request, response, user, refresh_in_body=True)
+    auth_response = await issue_and_store_tokens(db, request, response, user, refresh_in_body=True, is_sign_in_check_asked=True)
     return auth_response
 
 

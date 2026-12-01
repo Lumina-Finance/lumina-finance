@@ -179,6 +179,13 @@ describe('auth form helpers', () => {
     })
     expect(getAuthErrorMessage(refusal)).toBe(generic)
   })
+
+  // Only someone who proved the account is theirs is refused this way, and the sentence tells them why
+  it("shows the sentence the app refused the account's sign-in with, and keeps a proxy's page generic", () => {
+    const paused = 'This account is paused. Please try again later.'
+    expect(getAuthErrorMessage(buildApiError(403, { detail: paused }))).toBe(paused)
+    expect(getAuthErrorMessage(buildApiError(403, null))).toBe('Oops, something went wrong. Please try again.')
+  })
 })
 
 // A sign-in during a maintenance once showed the friendly sentence, as if something had broken

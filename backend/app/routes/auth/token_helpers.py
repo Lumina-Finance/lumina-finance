@@ -63,6 +63,7 @@ from app.services.auth.tokens import (
 )
 from app.services.auth.two_factor import SECOND_FACTOR_PASSKEY, verify_login_second_factor
 from app.services.auth.webauthn import verify_passkey_second_factor
+from app.sign_in_check_hook import find_sign_in_refusal
 
 
 def decode_refresh_token(refresh_token: str) -> dict[str, Any]:
@@ -663,6 +664,8 @@ async def issue_and_store_tokens(
     user: User,
     session_id: uuid.UUID | None = None,
     refresh_in_body: bool | None = None,
+    *,
+    is_sign_in_check_asked: bool = False,
 ) -> AuthResponse:
     """Create a token pair, store it, and hand over the refresh token
 
@@ -678,6 +681,8 @@ async def issue_and_store_tokens(
         session_id: Existing session identifier reused during refresh
         refresh_in_body: Whether the refresh token goes in the body instead of a cookie. Left
             unset, a native app gets it in the body and a browser in the cookie
+        is_sign_in_check_asked: Whether the caller already asked the sign-in check for this new
+            session, before taking locks it holds now. A renewal's caller always asks it first
 
     Returns:
         Auth response with user info and access token, plus the refresh token for a native app and
@@ -685,6 +690,7 @@ async def issue_and_store_tokens(
 
     Raises:
         HTTPException 401: The user asked to delete their profile, and its due time has passed or was never set
+        HTTPException 403: The sign-in check refused a new session
     """
     # Every sign-in and renewal issues its tokens here, so this one check keeps out a profile being
     # deleted. A profile still waiting for its due time gets in, and the session it makes reaches only the
@@ -692,10 +698,21 @@ async def issue_and_store_tokens(
     if user.deletion_requested_at is not None and not user.is_waiting_to_be_deleted:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
+    is_new_session = session_id is None
+
+    # Every way of signing in starts its session here, so this one call asks the sign-in check of each.
+    # The callers that reach here without asking have committed their work, and some read the user again
+    # afterwards. The commit here ends that read, so no lock or pooled connection is held while the check
+    # waits. A refusal is 403, never 401, so the web app shows its sentence rather than trying to refresh
+    if is_new_session and not is_sign_in_check_asked:
+        await db.commit()
+        refusal = await find_sign_in_refusal(user.id)
+        if refusal is not None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal.reason)
+
     if refresh_in_body is None:
         refresh_in_body = request_is_native_client(request)
 
-    is_new_session = session_id is None
     if session_id is None:
         session_id = uuid.uuid4()
 

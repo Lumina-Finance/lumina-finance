@@ -71,6 +71,8 @@ EXPECTED_SHAPES: dict[str, str] = {
     "set_service_name": "set_service_name(name: str) -> None",
     "set_signup_check": "set_signup_check(check: Callable[[SignupAttempt], Awaitable[bool]]) -> None",
     "SignupAttempt": "SignupAttempt(email: str, kind: SignupKind = ..., provider: str | None = ...)",
+    "set_sign_in_check": "set_sign_in_check(check: Callable[[SignInAttempt], Awaitable[Refusal | None]]) -> None",
+    "SignInAttempt": "SignInAttempt(user_id: UUID)",
     "set_allowance_check": "set_allowance_check(check: Callable[[AllowanceRequest], Awaitable[Refusal | None]]) -> None",
     "AllowanceRequest": "AllowanceRequest(user_id: UUID, kind: AllowanceKind, held: int | None, adding: int)",
     "Refusal": "Refusal(reason: str)",

@@ -1,11 +1,17 @@
 /**
  * Tests the passkey registration error mapping so the common prompt outcomes keep reading as clear
- * guidance instead of raw browser or library text
+ * guidance instead of raw browser or library text, and that a passkey sign-in the app refused for the
+ * account shows the app's sentence
  */
 import { describe, expect, it } from 'vitest'
 
 import { WebAuthnError } from '@simplewebauthn/browser'
-import { getPasskeyRegistrationMessage, isPasskeyCeremonyCancelled } from '@/utils/passkeyErrors'
+import { buildApiError } from '@/api/auth'
+import {
+  getPasskeyRegistrationMessage,
+  getPasskeySignInMessage,
+  isPasskeyCeremonyCancelled,
+} from '@/utils/passkeyErrors'
 
 /**
  * Builds the wrapped error the library raises for a given failure code
@@ -45,11 +51,21 @@ describe('getPasskeyRegistrationMessage', () => {
   })
 })
 
+describe('getPasskeySignInMessage', () => {
+  it('shows the sentence the app refused the account with, and keeps other server refusals neutral', () => {
+    const paused = 'This account is paused. Please try again later.'
+    expect(getPasskeySignInMessage(buildApiError(403, { detail: paused }))).toBe(paused)
+    expect(getPasskeySignInMessage(buildApiError(400, { detail: 'Invalid or expired challenge' }))).toBe(
+      "Couldn't verify your passkey. Please try again.",
+    )
+  })
+})
+
 describe('isPasskeyCeremonyCancelled', () => {
   it('treats only an aborted ceremony as a silent cancel', () => {
     expect(isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_CEREMONY_ABORTED', 'AbortError'))).toBe(true)
-    expect(isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'NotAllowedError'))).toBe(
-      false,
-    )
+    expect(
+      isPasskeyCeremonyCancelled(buildWebAuthnError('ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'NotAllowedError')),
+    ).toBe(false)
   })
 })
