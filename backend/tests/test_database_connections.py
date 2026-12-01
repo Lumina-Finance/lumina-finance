@@ -5,6 +5,7 @@ import time
 
 import pytest
 from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import database
 from app.database import create_serving_engine
@@ -16,6 +17,9 @@ _TERMINATION_WAIT_MS = 5_000
 
 # A connect timeout short enough to keep the test quick. The engine must honour it in place of its own
 _SHORT_CONNECT_TIMEOUT_SECONDS = 0.5
+
+# A cap far from the role's own minute, so the two can't be mistaken for each other
+_REQUEST_CAP_SECONDS = 7
 
 
 def _app_role_url() -> str:
@@ -109,3 +113,25 @@ async def test_the_app_role_alone_carries_the_statement_and_idle_transaction_tim
     for other_login in (migrator_engine, admin_engine):
         assert await _role_setting(other_login, "statement_timeout") == "0", "a migration or a backup may run as long as it needs"
         assert await _role_setting(other_login, "idle_in_transaction_session_timeout") == "0"
+
+
+async def test_a_request_cap_holds_for_every_transaction_of_its_session_and_never_stays_on_the_pooled_connection(monkeypatch):
+    """A session of a request is capped again after each commit, and the next session on the same connection has the role's limit"""
+    monkeypatch.setattr(database, "REQUEST_STATEMENT_TIMEOUT_SECONDS", _REQUEST_CAP_SECONDS)
+    engine = create_serving_engine(_app_role_url())
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with sessions(**database.request_session_options()) as request_session:
+            first_pid = await request_session.scalar(text("SELECT pg_backend_pid()"))
+            assert await request_session.scalar(text("SHOW statement_timeout")) == f"{_REQUEST_CAP_SECONDS}s"
+
+            await request_session.commit()
+            assert await request_session.scalar(text("SHOW statement_timeout")) == f"{_REQUEST_CAP_SECONDS}s", (
+                "the next transaction is capped too"
+            )
+
+        async with sessions() as other_work:
+            assert await other_work.scalar(text("SELECT pg_backend_pid()")) == first_pid, "the connection is the one the request used"
+            assert await other_work.scalar(text("SHOW statement_timeout")) == "1min"
+    finally:
+        await engine.dispose()

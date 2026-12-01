@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import event, select, text
 
+from app import database
 from app.database import acting_as
 from app.models.import_run import ImportRun
 from app.services.importers import background_save
@@ -28,6 +29,7 @@ from app.services.importers.shared.run_save import set_import_save_starter
 from app.statement_timeout import STATEMENT_TIMEOUT_DETAIL
 from tests.conftest import ScopedSession, TestSession, scoped_engine
 from tests.routes.support import _create_user, _get_auth_header
+from tests.routes.support.lock_helpers import _pid, _wait_until_waiting_on
 from tests.routes.transactions._helpers import _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _csv_batch, _list_transactions, _open_run, _open_staged_run, _stage_batch
 
@@ -36,6 +38,26 @@ _STATEMENT_LIMIT = "1s"
 
 # The most a test waits for the app's runner to finish a save or stop, far longer than either takes
 _RUNNER_WAIT_SECONDS = 20
+
+# The cap on a request's statements in the test of work that is not one, short enough to keep the test quick
+_CAP_SECONDS = 1
+
+# How often the test asks the database how long a statement has waited for its lock
+_LOCK_WAIT_POLL_SECONDS = 0.05
+
+
+async def _wait_until_a_lock_has_been_waited_for(seconds: float) -> None:
+    """Wait until a statement of this test database has waited for a lock longer than the given seconds, by the database's clock"""
+    async with asyncio.timeout(_RUNNER_WAIT_SECONDS), TestSession() as observer:
+        while not await observer.scalar(
+            text(
+                "SELECT count(*) FROM pg_locks WHERE NOT granted "
+                "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) "
+                "AND waitstart < clock_timestamp() - make_interval(secs => :seconds)"
+            ),
+            {"seconds": seconds},
+        ):
+            await asyncio.sleep(_LOCK_WAIT_POLL_SECONDS)
 
 
 @pytest.fixture
@@ -207,6 +229,34 @@ async def test_a_statement_past_the_timeout_records_the_server_took_too_long_and
     assert (refused.status_code, refused.json()["detail"]) == (503, STATEMENT_TIMEOUT_DETAIL)
     assert "ran past the statement timeout" in caplog.text
     assert await _list_transactions(client, headers) == []
+
+
+async def test_a_save_running_past_the_request_cap_still_finishes(client, started_saves, monkeypatch):
+    """The cap is for statements inside a request, so a save waiting longer than it keeps the role's limit and writes the import"""
+    headers, owner_id = await _sign_up(client)
+    run_id = await _open_staged_run(client, headers, _csv_batch(["-1.00"]))
+    await client.post(_save_path(run_id), headers=headers)
+
+    # The cap is in force for a session opened as a request's, so only the save below can outlive it
+    monkeypatch.setattr(database, "REQUEST_STATEMENT_TIMEOUT_SECONDS", _CAP_SECONDS)
+    async with ScopedSession(**database.request_session_options()) as capped:
+        assert await capped.scalar(text("SHOW statement_timeout")) == f"{_CAP_SECONDS}s"
+
+    # A transaction holding the accounts table keeps the save's read of them waiting for twice the cap
+    async with TestSession() as holder:
+        await holder.execute(text("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE"))
+
+        saving = asyncio.create_task(run_import_save(uuid.UUID(run_id), owner_id, ScopedSession))
+        await _wait_until_waiting_on(await _pid(holder), saving)
+
+        # The save's read has now waited for twice the cap, and the save must still be waiting
+        await _wait_until_a_lock_has_been_waited_for(_CAP_SECONDS * 2)
+        await _wait_until_waiting_on(await _pid(holder), saving)
+        await holder.rollback()
+    await saving
+
+    saved = await client.get(_save_path(run_id), headers=headers)
+    assert (saved.status_code, saved.json()["transactions_created"]) == (200, 1)
 
 
 async def test_an_older_saves_refusal_never_replaces_a_newer_request(client, started_saves):

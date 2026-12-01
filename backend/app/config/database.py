@@ -24,6 +24,20 @@ DB_POOL_MAX_OVERFLOW = read_count_setting("DB_POOL_MAX_OVERFLOW", 10, minimum=0)
 # Seconds a request waits for a free connection before it fails
 DB_POOL_TIMEOUT_SECONDS = read_count_setting("DB_POOL_TIMEOUT_SECONDS", 30)
 
+# Longest one statement of the app role may run before the database cancels it and releases its
+# locks. The slowest statement of a maximum-size import, export or account deletion takes a few
+# seconds, so this leaves room for much slower hardware. The migrator and the admin login get no
+# limit, since a migration or a backup may run far longer. Bootstrap sets it on the role, so it
+# also covers background work with no request attached, such as saving an import
+APP_STATEMENT_TIMEOUT_SECONDS = 60
+
+# Longest one statement may run inside an API request. A query still running after the user has an
+# error keeps holding a connection and CPU. It can't exceed the role's limit, because the role
+# would cancel the statement first and the cap would never take effect
+REQUEST_STATEMENT_TIMEOUT_SECONDS = read_count_setting(
+    "REQUEST_STATEMENT_TIMEOUT_SECONDS", APP_STATEMENT_TIMEOUT_SECONDS, maximum=APP_STATEMENT_TIMEOUT_SECONDS
+)
+
 # SQLAlchemy driver used for every async PostgreSQL connection
 _DB_URL_SCHEME = "postgresql+asyncpg"
 
