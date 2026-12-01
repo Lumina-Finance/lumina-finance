@@ -33,7 +33,7 @@ jobs:
         uses: ./.github/actions/docker-build-setup
         with:
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       # Export once per architecture so each device job tests the same image without rebuilding it
       - name: Build image

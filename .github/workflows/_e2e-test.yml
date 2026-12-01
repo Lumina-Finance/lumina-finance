@@ -50,7 +50,7 @@ jobs:
           platform: ${{ matrix.target.platform }}
           app-url: http://localhost:8080
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       - name: Start the stack
         run: docker compose -f docker/compose.yml -f e2e/compose.mail.yaml up -d
@@ -125,7 +125,7 @@ jobs:
           platform: amd64
           app-url: ${{ env.APP_ORIGIN }}
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       # Set up before the frontend build, which needs Node too. The stack starts after that build,
       # since it mounts the result
