@@ -126,7 +126,11 @@ export function CreditAccountsModal({ open, accounts, onClose }: CreditAccountsM
             {includedIds.length} selected
           </span>
         </div>
-        <p id="credit-accounts-description" className="mt-4 shrink-0 text-sm" style={{ color: 'var(--app-text-subtle)' }}>
+        <p
+          id="credit-accounts-description"
+          className="mt-4 shrink-0 text-sm"
+          style={{ color: 'var(--app-text-subtle)' }}
+        >
           Choose the credit accounts that will be included in calculating your credit usage and utilization rates.
         </p>
         <div className="mt-3 flex min-h-0 flex-1 flex-col">
