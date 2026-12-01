@@ -1,8 +1,10 @@
+import { ShieldCheck } from 'lucide-react'
 import type { OidcLinkedIdentity } from '@/api/oidc'
 import { IconLabel } from '@/components/IconLabel'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { ProviderMark } from '@/components/ProviderMark'
 import { ModalContentPanel } from '@/components/modal/ContentPanel'
+import { MODAL_TITLE_CLASS_NAME } from '@/components/modal/Rail'
 
 interface ProviderReauthModalProps {
   open: boolean
@@ -19,12 +21,25 @@ interface ProviderReauthModalProps {
  */
 export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClose }: ProviderReauthModalProps) {
   return (
-    <ModalContentPanel open={open} onClose={onClose} closeDisabled={busySlug !== null} titleId="provider-reauth-title">
-      <div className="space-y-4">
-        <div className="space-y-1">
-          <h3 id="provider-reauth-title" className="text-base font-semibold">
-            Confirm it's you
-          </h3>
+    <ModalContentPanel open={open} onClose={onClose} closeDisabled={busySlug !== null} titleId="provider-reauth-title"
+      RailIcon={ShieldCheck}
+      railLabel="Verify"
+      phoneHeader
+    >
+      <div className="space-y-5">
+        {/* Drawn as the step-up check is, since this chooser is that check for an account with no password */}
+        <div className="flex flex-col gap-1 max-[1049px]:gap-5">
+          <div className="app-modal-phone-header">
+            <p
+              className="app-modal-phone-eyebrow mb-2 text-xs font-semibold uppercase"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              Verify
+            </p>
+            <h3 id="provider-reauth-title" className={MODAL_TITLE_CLASS_NAME}>
+              Confirm it's you
+            </h3>
+          </div>
           <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
             Choose a provider to re-confirm your identity before continuing.
           </p>
