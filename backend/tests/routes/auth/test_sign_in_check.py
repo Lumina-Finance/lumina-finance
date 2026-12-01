@@ -1,16 +1,17 @@
-"""Sign-in check tests: every sign-in and refresh asks the check, a refusal is 403 with its sentence, and a broken check lets people in"""
+"""Sign-in check tests: every sign-in and refresh asks the check, a refusal is 403 with its sentence, and a broken check lets no one in"""
 
 import asyncio
-import logging
 import uuid
 from types import SimpleNamespace
 
 import pytest
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func as sa_func
 from sqlalchemy import select, text
 
 from app import sign_in_check_hook
 from app.allowance_hook import Refusal
+from app.main import app
 from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
 from app.models.base import AuthTokenKind
@@ -395,32 +396,26 @@ async def _take_too_long(user_id: uuid.UUID):
 
 
 @pytest.mark.parametrize(
-    ("answer", "logged"),
-    [
-        (_raise, "RuntimeError"),
-        (_take_too_long, "TimeoutError"),
-        (_answer_text, "of type str"),
-        (_answer_true, "of type bool"),
-        (_refuse_without_a_sentence, "with no sentence"),
-    ],
+    "answer",
+    [_raise, _take_too_long, _answer_text, _answer_true, _refuse_without_a_sentence],
     ids=["error", "timeout", "text", "true", "blank refusal"],
 )
-async def test_a_check_that_fails_lets_the_sign_in_and_refresh_through_and_logs_only_the_failure_class(
-    client, monkeypatch, caplog, answer, logged
-):
-    """A broken or slow check never locks anyone out, and the log names the failure without the account"""
+async def test_a_check_that_fails_fails_the_sign_in_and_refresh_as_a_server_fault_and_lets_no_one_in(client, monkeypatch, answer):
+    """A broken or slow check never lets anyone in, and the session it could not renew still renews once the check answers"""
     signup = await _create_user(client)
     user_id = signup.json()["user"]["id"]
+    sessions_before = await _session_count(user_id)
     monkeypatch.setattr(sign_in_check_hook, "SIGN_IN_CHECK_TIMEOUT_SECONDS", 0.05)
     install_sign_in_check(answer)
 
-    with caplog.at_level(logging.WARNING, logger="app.sign_in_check_hook"):
-        signed_in = await client.post("/auth/login", json=_SIGN_IN)
-        refreshed = await client.post("/auth/refresh")
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test", cookies=client.cookies) as failing_client:
+        signed_in = await failing_client.post("/auth/login", json=_SIGN_IN)
+        refreshed = await failing_client.post("/auth/refresh")
 
-    assert signed_in.status_code == 200
-    assert refreshed.status_code == 200
-    messages = [record.getMessage() for record in caplog.records if record.name == "app.sign_in_check_hook"]
-    assert len(messages) == 2, "each failure is logged"
-    assert all(logged in message for message in messages)
-    assert not any(user_id in message or SIGNUP_PAYLOAD["email"] in message for message in messages), "the log names no account"
+    assert signed_in.status_code == 500
+    assert "set-cookie" not in signed_in.headers, "a failed sign-in hands the browser no session"
+    assert refreshed.status_code == 500
+    assert await _session_count(user_id) == sessions_before, "no session starts"
+    install_sign_in_check(allow_everyone)
+    assert (await client.post("/auth/refresh")).status_code == 200, "a fault does not end the session"
