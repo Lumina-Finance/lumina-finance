@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { PGlite } from '@electric-sql/pglite'
 import { pinClock } from './clock'
-import type { FromWorker, RuntimeManifest, StartStep, ToWorker } from './protocol'
+import { START_STEPS, type FromWorker, type RuntimeManifest, type StartStep, type ToWorker } from './protocol'
 
 // Runs the app's server for the page, off the page's own thread so the page keeps drawing while the
 // server starts. The database and Python both live here, in memory, so closing or reloading the page
@@ -76,9 +76,16 @@ async function start(message: Extract<ToWorker, { type: 'start' }>): Promise<voi
   pinClock(message.clockOffsetMs)
   const manifest = (await (await fetch(`${message.runtimeUrl}manifest.json`)).json()) as RuntimeManifest
 
-  // The database and Python load side by side, and the step shown is the one still going
-  send({ type: 'step', step: 'database' })
-  const step = (s: StartStep) => send({ type: 'step', step: s })
+  // The database and Python load side by side, in either order, so a step is passed on only when it
+  // is further along than the last, and the bar only grows
+  let reached = -1
+  const step = (s: StartStep) => {
+    const index = START_STEPS.indexOf(s)
+    if (index <= reached) return
+    reached = index
+    send({ type: 'step', step: s })
+  }
+  step('database')
   const [database, pyodide] = await Promise.all([
     startDatabase(message.runtimeUrl).then((db) => {
       step('python')
@@ -126,14 +133,17 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
   if (message.type === 'start') {
     start(message).catch((error: unknown) => send({ type: 'failed', message: String(error) }))
   } else {
-    answer(message).catch((error: unknown) =>
+    // A fault outside the app answers as a server's does, with no reason for the screen to quote, and
+    // the error stays in the console
+    answer(message).catch((error: unknown) => {
+      console.error(error)
       send({
         type: 'response',
         id: message.id,
         status: 500,
-        headers: [['content-type', 'application/json']],
-        body: new TextEncoder().encode(JSON.stringify({ detail: `The demo's server failed: ${String(error)}` })),
-      }),
-    )
+        headers: [['content-type', 'text/plain; charset=utf-8']],
+        body: new TextEncoder().encode('Internal Server Error'),
+      })
+    })
   }
 }

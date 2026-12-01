@@ -14,6 +14,8 @@ import os
 import sys
 from pathlib import Path
 
+import runtime
+
 # Where the build unpacks the server's own files
 SERVER_ROOT = "/srv"
 
@@ -38,7 +40,7 @@ def _configure(origin: str) -> None:
     """Set what the app reads from its environment, before it is imported"""
     os.environ.update(
         # Every login reaches the one PGlite connection, so the address and passwords are placeholders
-        DB_HOST="pglite",
+        DB_HOST=runtime.DATABASE_HOST,
         DB_PORT="5432",
         DB_NAME="postgres",
         DB_USER="postgres",
@@ -104,7 +106,9 @@ async def start(origin: str, show_email=None) -> None:
 
     # https, whatever the page is served over, so the app sets its cookies as a deployed one does
     host = origin.split("://", 1)[-1]
-    _client = httpx.AsyncClient(transport=httpx.ASGITransport(app=extension.app), base_url=f"https://{host}")
+    # A fault in the app answers 500 as the server's own error handling sends it, never raised into the page
+    transport = httpx.ASGITransport(app=extension.app, raise_app_exceptions=False)
+    _client = httpx.AsyncClient(transport=transport, base_url=f"https://{host}")
 
 
 async def _run_background_work() -> None:
@@ -142,9 +146,12 @@ async def handle(method: str, path: str, headers: dict, body: bytes | None) -> t
         response = await _client.request(method, path, headers=headers, content=body)
     # After the answer is back with the page, and before the next request's turn. In a context of its
     # own, as the app's runners have: the app runs a request in the caller's task here, so the
-    # caller's context holds the request's signed-in user, and work run as them sees only their rows
-    task = asyncio.get_event_loop().create_task(_take_background_turn(), context=contextvars.Context())
-    _background.add(task)
+    # caller's context holds the request's signed-in user, and work run as them sees only their rows.
+    # One turn waiting is enough, since it runs whatever every answer before it left
+    if not _background_waiting["now"]:
+        _background_waiting["now"] = True
+        task = asyncio.get_event_loop().create_task(_take_background_turn(), context=contextvars.Context())
+        _background.add(task)
     return response.status_code, list(response.headers.multi_items()), response.content
 
 
@@ -172,11 +179,15 @@ async def answer(method: str, path: str, headers_json: str, body):
 # Held so a task isn't collected while it runs
 _background: set = set()
 
+# Whether a background turn is queued and not yet started
+_background_waiting = {"now": False}
+
 
 async def _take_background_turn() -> None:
     """Run the background work in its own turn, logging a failure as the app's runners do"""
     try:
         async with _turn:
+            _background_waiting["now"] = False
             await _run_background_work()
     except Exception:
         import logging

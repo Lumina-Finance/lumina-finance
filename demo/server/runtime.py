@@ -22,6 +22,9 @@ import types
 
 from pyodide.ffi import to_js
 
+# The database's host name in the server's settings. Only a connection to it reaches PGlite
+DATABASE_HOST = "pglite"
+
 # Replies PGlite gave that a protocol hasn't read yet, as (protocol, bytes), or None when the
 # connection closed
 _pending: list = []
@@ -213,7 +216,9 @@ class PGliteTransport(asyncio.Transport):
 
 
 async def _create_connection(self, protocol_factory, host=None, port=None, **kwargs):
-    """Open a connection to PGlite, wherever the app asked to connect"""
+    """Open a connection to PGlite when the app asks for its database, and refuse any other host"""
+    if host != DATABASE_HOST:
+        raise OSError(f"The demo connects only to its own database, not {host}")
     protocol = protocol_factory()
     transport = PGliteTransport(protocol)
     protocol.connection_made(transport)
