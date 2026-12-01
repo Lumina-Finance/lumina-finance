@@ -25,6 +25,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       frontend-image: ${{ steps.image-filter.outputs.frontend }}
       docker: ${{ steps.filter.outputs.docker }}
+      demo: ${{ steps.filter.outputs.demo }}
       api-elsewhere: ${{ steps.filter.outputs.api-elsewhere }}
       backend-tests: ${{ steps.tests.outputs.backend }}
       frontend-tests: ${{ steps.tests.outputs.frontend }}
@@ -44,11 +45,9 @@ jobs:
             # Workflow edits exercise the pipeline they change. Each side's lockfile sits in its own
             # folder, so a dependency bump runs that side's checks, the image build and the browser
             # suite, and leaves the other side's checks out
-            # The browser demo's recording is checked against the API's shapes by a backend test
             backend:
               - 'backend/**'
               - '.github/workflows/**'
-              - 'frontend/src/demo/recording.json'
             frontend:
               - 'frontend/**'
               - '.github/workflows/**'
@@ -58,6 +57,18 @@ jobs:
               - 'docker/**'
               - 'e2e/**'
               - 'backend/tests/fake_*/**'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+
+            # The browser demo runs the backend's app and its packages in the page, beside the
+            # frontend, as demo/ builds them
+            demo:
+              - 'demo/**'
+              - 'backend/app/**'
+              - 'backend/alembic/**'
+              - 'backend/uv.lock'
+              - 'frontend/**'
+              - 'e2e/**'
               - '.github/workflows/**'
               - '.github/actions/**'
 
@@ -131,9 +142,8 @@ jobs:
             sed "s|^$2/||" <<<"${files}" | paste -sd ' ' -
           }
 
-          # The backend's tests also read the Caddyfile and entrypoint under docker, and the browser
-          # demo's recording
-          backend=$(in_reach '^((backend|docker|\.github)/|frontend/src/demo/recording\.json$)' \
+          # The backend's tests also read the Caddyfile and entrypoint under docker
+          backend=$(in_reach '^(backend|docker|\.github)/' \
             | only_tests '^backend/tests/([a-z0-9_]+/)*test_[a-z0-9_]+\.py$' backend)
           frontend=$(in_reach '^(frontend|\.github)/' \
             | only_tests '^frontend/tests/([A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.test\.tsx?$' frontend)
@@ -213,13 +223,11 @@ jobs:
         || needs.changes.outputs.docker == 'true' }}
     uses: ./.github/workflows/_e2e-check.yml
 
-  # The demo is the frontend's own build answered from a recording, so a frontend or browser suite
-  # change can break it, and it needs no image or server
+  # The demo runs the frontend and the backend's app in the page, so a change to either, to the
+  # backend's packages or to the demo's own build can break it. It needs no image or server
   demo-test:
     needs: changes
-    if: >-
-      ${{ needs.changes.outputs.frontend == 'true'
-        || needs.changes.outputs.docker == 'true' }}
+    if: ${{ needs.changes.outputs.demo == 'true' }}
     uses: ./.github/workflows/_demo-test.yml
 
   e2e-test:

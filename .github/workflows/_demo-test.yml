@@ -21,14 +21,20 @@ jobs:
           cache-dependency-paths: |
             e2e/package-lock.json
             frontend/package-lock.json
+            demo/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
+      - name: Install the demo build's dependencies
+        working-directory: demo
+        run: npm ci
+
+      # The page, the server's Python and packages, and its database, built and seeded
       - name: Build the demo
-        working-directory: frontend
-        run: npm run build:demo
+        working-directory: demo
+        run: npm run build
 
       # Against the built demo alone, with no server behind it
       - name: Check the demo
