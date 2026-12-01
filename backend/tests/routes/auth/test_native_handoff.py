@@ -291,7 +291,7 @@ async def test_handoff_leaves_the_request_headers_as_sent_for_request_observers(
     await _hand_off(client, signup.json()["access_token"] if token_is_good else "not-a-token", _pkce_pair()[1])
 
     [record] = request_records
-    assert record.route == "/native/handoff"
+    assert record.route == "/auth/native/handoff"
     names = {name.lower() for name, _ in record.scope["headers"]}
     assert b"authorization" not in names
     assert {b"cookie", b"content-type"} <= names, "the request's own headers are put back as they were"
