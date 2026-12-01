@@ -234,6 +234,23 @@ async def test_native_exchange_the_check_refuses_leaves_the_code_and_the_web_ses
     assert exchanged.status_code == 200, "the code was left unspent"
 
 
+async def test_native_exchange_with_a_check_that_fails_answers_500_and_leaves_the_code_unspent(client):
+    """A fault in the check never lets the app in, and the code still works once the check answers"""
+    signup = await _create_user(client)
+    verifier, challenge = _pkce_pair()
+    code = (await _hand_off(client, signup.json()["access_token"], challenge))["code"]
+    install_sign_in_check(_raise)
+
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as failing_client:
+        failed = await failing_client.post("/auth/native/exchange", json={"code": code, "code_verifier": verifier})
+
+    assert failed.status_code == 500
+    install_sign_in_check(allow_everyone)
+    exchanged = await client.post("/auth/native/exchange", json={"code": code, "code_verifier": verifier})
+    assert exchanged.status_code == 200, "the code was left unspent"
+
+
 async def test_native_exchange_asks_the_check_before_locking_the_web_session(client):
     """A slow check holds no lock, so the web session it came from stays free while the check waits"""
     signup = await _create_user(client)
