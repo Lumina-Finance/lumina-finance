@@ -550,8 +550,7 @@ function AnimatedRoutes() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {/* Signed out, the sign-in forms say it in a banner instead, since there is nothing to keep */}
-      <MaintenanceScreen shown={Boolean(user) && serverNotice === 'maintenance'} />
+      <MaintenanceScreen shown={serverNotice === 'maintenance'} />
     </>
   )
 }

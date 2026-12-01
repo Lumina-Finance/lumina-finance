@@ -1,17 +1,17 @@
 /**
  * Guards what a user reads when the page and the server differ in version or the server is in
- * maintenance: the update notice offers a Reload button, a maintenance gets the screen with Reload
- * and no error details, and a screen that failed to load during maintenance never says the server
- * couldn't be reached
+ * maintenance: the update notice offers a Reload button, a maintenance gets the screen with no
+ * control and no error details, and a screen that failed to load during maintenance never says the
+ * server couldn't be reached
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildApiError, MAINTENANCE_MESSAGE } from '@/api/auth'
 import { SERVER_UNREACHABLE_MESSAGE } from '@/api/server'
-import { reportMaintenance } from '@/api/version'
+import { beginPageLoad, reportMaintenance } from '@/api/version'
 import Fallback from '@/components/errors/Fallback'
 import LoadFailure from '@/components/errors/LoadFailure'
-import { MAINTENANCE_HEADING, MaintenanceMessage } from '@/components/errors/MaintenanceMessage'
+import { MAINTENANCE_HEADING, MaintenanceWindow } from '@/components/errors/MaintenanceMessage'
 import { ServerNoticeView } from '@/components/feedback/ServerNotice'
 
 const UPDATE_MESSAGE = 'A new version of Lumina Finance is available. Please save your work and reload to update.'
@@ -50,14 +50,14 @@ describe('a card that failed to load during maintenance', () => {
 
 describe('a card that failed to load when the maintenance file says the server is in maintenance', () => {
   afterEach(() => {
-    reportMaintenance(false)
+    beginPageLoad()
   })
 
   it.each([
     ['a request the server never answered', () => new TypeError(SERVER_UNREACHABLE_MESSAGE)],
     ['a gateway error page', () => buildApiError(504, null)],
   ])('says the server is in maintenance after %s', (_label, makeError) => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     const markup = renderToStaticMarkup(<LoadFailure error={makeError()} subject="Accounts" />)
 
@@ -75,14 +75,24 @@ describe('a card that failed to load when the maintenance file says the server i
   })
 })
 
-describe('the maintenance message', () => {
-  it('offers a reload and no error details, since nothing broke', () => {
-    const markup = renderToStaticMarkup(<MaintenanceMessage size="screen" />)
+describe('the maintenance screen', () => {
+  it('has the heading, the sentence and the logo, and no control, since nothing broke', () => {
+    const markup = renderToStaticMarkup(<MaintenanceWindow />)
 
     expect(markup).toContain(MAINTENANCE_HEADING.replace("'", '&#x27;'))
     expect(markup).toContain(MAINTENANCE_MESSAGE)
-    expect(markup).toMatch(/<button[^>]*>.*Reload<\/button>/)
+    expect(markup).toContain('src="/logo.png"')
+    expect(markup).not.toContain('<button')
     expect(markup).not.toContain('Copy error details')
+  })
+
+  it('says the same in a card that failed inside a page, with no control', () => {
+    const error = buildApiError(503, { maintenance: true })
+
+    const markup = renderToStaticMarkup(<Fallback componentStack={null} error={error} variant="card" />)
+
+    expect(markup).toContain(MAINTENANCE_MESSAGE)
+    expect(markup).not.toContain('<button')
   })
 })
 
@@ -109,11 +119,11 @@ describe('the screen shown when opening the app fails during maintenance', () =>
 
 describe('the screen shown when the server answers nothing during a maintenance', () => {
   afterEach(() => {
-    reportMaintenance(false)
+    beginPageLoad()
   })
 
   it('says the server is in maintenance when the maintenance file says so, not that it is unreachable', () => {
-    reportMaintenance(true)
+    reportMaintenance()
     const error = new TypeError(SERVER_UNREACHABLE_MESSAGE)
 
     const markup = renderToStaticMarkup(<Fallback componentStack={null} error={error} variant="screen" />)
@@ -127,7 +137,7 @@ describe('the screen shown when the server answers nothing during a maintenance'
     ['a gateway error page', () => buildApiError(502, null)],
     ['a request that ran out of time', () => new DOMException('Too slow', 'TimeoutError')],
   ])('says the server is in maintenance after %s when the maintenance file says so', (_label, makeError) => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     const markup = renderToStaticMarkup(<Fallback componentStack={null} error={makeError()} variant="screen" />)
 
@@ -136,7 +146,7 @@ describe('the screen shown when the server answers nothing during a maintenance'
   })
 
   it('says something broke when the app itself answered with an error during a maintenance', () => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     const markup = renderToStaticMarkup(
       <Fallback
@@ -150,7 +160,7 @@ describe('the screen shown when the server answers nothing during a maintenance'
   })
 
   it('keeps saying something broke when the screen failed for another reason', () => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     const markup = renderToStaticMarkup(
       <Fallback componentStack={null} error={new TypeError('x is undefined')} variant="screen" />,

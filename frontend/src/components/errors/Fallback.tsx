@@ -1,5 +1,5 @@
 import FailureBlock from '@/components/errors/FailureBlock'
-import { MaintenanceMessage } from '@/components/errors/MaintenanceMessage'
+import { MaintenanceMessage, MaintenanceWindow } from '@/components/errors/MaintenanceMessage'
 import { useMaintenanceFailure } from '@/components/errors/useMaintenanceFailure'
 import { useServerReachability } from '@/hooks/useServerReachability'
 
@@ -32,10 +32,23 @@ export default function Fallback({ componentStack, error, preserveStoredData = f
   // A server in maintenance is no bug and no unreachable server
   const isMaintenance = useMaintenanceFailure(error)
 
-  const content = isMaintenance ? (
-    // The same message as the screen covering a signed-in app during a maintenance
-    <MaintenanceMessage error={error} size={variant} />
-  ) : (
+  if (isMaintenance) {
+    // The same message as the screen covering the app during a maintenance, and with no recovery
+    // control, since the person's next refresh is what asks the server again
+    return variant === 'screen' ? (
+      <div style={{ backgroundColor: 'var(--app-bg)' }}>
+        <MaintenanceWindow />
+      </div>
+    ) : (
+      <div className="flex min-h-[70dvh] items-center">
+        <div className="w-full max-w-lg">
+          <MaintenanceMessage />
+        </div>
+      </div>
+    )
+  }
+
+  const content = (
     <FailureBlock
       componentStack={componentStack}
       error={error}

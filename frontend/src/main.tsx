@@ -10,8 +10,11 @@ import '@fontsource-variable/cormorant-garamond/wght.css'
 import '@fontsource-variable/space-grotesk/wght.css'
 import '@fontsource/dm-mono/400.css'
 import '@/styles/tailwind.css'
+import { beginPageLoad } from '@/api/version'
 import App from '@/App.tsx'
 import ErrorBoundary from '@/components/errors/Boundary'
+
+beginPageLoad()
 
 const queryClient = new QueryClient({
   defaultOptions: {

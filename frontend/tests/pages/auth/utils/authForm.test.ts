@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError, buildApiError, MAINTENANCE_MESSAGE } from '@/api/auth'
 import type { Currency } from '@/api/currency'
 import { explainRequestFailure } from '@/api/server'
-import { reportMaintenance } from '@/api/version'
+import { beginPageLoad, reportMaintenance } from '@/api/version'
 import {
   buildCurrencyOptions,
   buildInitialAuthForm,
@@ -191,7 +191,7 @@ describe('auth form helpers', () => {
 // A sign-in during a maintenance once showed the friendly sentence, as if something had broken
 describe('a failed auth request during a maintenance', () => {
   afterEach(() => {
-    reportMaintenance(false)
+    beginPageLoad()
   })
 
   it('says the server is in maintenance when its answer carries the marker', () => {
@@ -205,13 +205,13 @@ describe('a failed auth request during a maintenance', () => {
   ])('says the server is in maintenance after %s once the maintenance file reports one', (_label, makeError) => {
     expect(getAuthErrorMessage(makeError())).not.toBe(MAINTENANCE_MESSAGE)
 
-    reportMaintenance(true)
+    reportMaintenance()
 
     expect(getAuthErrorMessage(makeError())).toBe(MAINTENANCE_MESSAGE)
   })
 
   it("keeps the form's words for an answer from the app during a maintenance", () => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     expect(getAuthErrorMessage(new ApiError('Invalid credentials', 401))).toBe(
       'Incorrect email or password. Please try again.',

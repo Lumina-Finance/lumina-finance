@@ -1,7 +1,7 @@
-import { GATEWAY_STATUSES, isMaintenanceAnswer, readSentenceDetail } from '@/api/auth/errors'
+import { GATEWAY_STATUSES, MAINTENANCE_STATUS, isMaintenanceAnswer, readSentenceDetail } from '@/api/auth/errors'
 import { API_BASE } from '@/api/config'
 import { checkMaintenanceFile } from '@/api/version/maintenanceFile'
-import { reportMaintenance } from '@/api/version/serverState'
+import { isMaintenanceReported, reportAppAnswered, reportMaintenance } from '@/api/version/serverState'
 
 // How long a request to the server may go unanswered before it fails, so a screen waiting on one that
 // never answers shows its error state rather than loading forever. Long enough for the slowest
@@ -47,11 +47,19 @@ export type ServerRequestInit = RequestInit & {
  * The limit covers reading the body as well as the headers, since the signal stays attached until the
  * caller has read it. A caller's own signal still aborts the request with its own reason. The two are
  * joined by hand rather than with AbortSignal.any, which some browsers the build supports lack
+ *
+ * Once this page load has recorded a maintenance, no request leaves the page. Each gets the answer a
+ * maintenance gives, so nothing in the app asks the server on its own while the screen shows, and the
+ * person's next refresh is the one ask
  */
 export function fetchFromServer(
   path: string,
   { timeoutMs = REQUEST_TIMEOUT_MS, signal, ...init }: ServerRequestInit = {},
 ): Promise<Response> {
+  if (isMaintenanceReported()) {
+    return Promise.resolve(new Response(JSON.stringify({ maintenance: true }), { status: MAINTENANCE_STATUS }))
+  }
+
   const controller = new AbortController()
   setTimeout(() => {
     controller.abort(createTimeoutError())
@@ -86,22 +94,22 @@ function gotNoAnswer(error: unknown) {
 /**
  * Tells the page whether the server is in maintenance from an answer, for every kind of request
  * alike, so a screen that fails to load and one that restores a session read the same state. Any
- * answer the app itself made ends it, a refusal or a server error as much as a success, since the
- * app is running to make it. A gateway status is the app's own answer only with a detail sentence,
- * such as a 502 for a provider it couldn't reach. A 503 whose body carries the maintenance marker
- * starts it, read from a copy so the caller still gets the body. Any other gateway failure has the
- * page ask the maintenance file instead, as it does for a request with no answer
+ * answer the app itself made counts as the app running, a refusal or a server error as much as a
+ * success. A gateway status is the app's own answer only with a detail sentence, such as a 502 for a
+ * provider it couldn't reach. A 503 whose body carries the maintenance marker starts a maintenance,
+ * read from a copy so the caller still gets the body. Any other gateway failure has the page ask the
+ * maintenance file instead, as it does for a request with no answer
  */
 async function noteMaintenance(response: Response) {
   if (!GATEWAY_STATUSES.has(response.status)) {
-    reportMaintenance(false)
+    reportAppAnswered()
     return
   }
   const body: unknown = await response
     .clone()
     .json()
     .catch(() => null)
-  if (isMaintenanceAnswer(response.status, body)) reportMaintenance(true)
-  else if (readSentenceDetail(body) !== undefined) reportMaintenance(false)
+  if (isMaintenanceAnswer(response.status, body)) reportMaintenance()
+  else if (readSentenceDetail(body) !== undefined) reportAppAnswered()
   else await checkMaintenanceFile()
 }

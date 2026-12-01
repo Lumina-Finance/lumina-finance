@@ -3,10 +3,9 @@ import { Navigate, useLocation } from 'react-router'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { KeyRound } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { MAINTENANCE_MESSAGE, useRegistrationStatus } from '@/api/auth'
+import { useRegistrationStatus } from '@/api/auth'
 import { useCurrencies } from '@/api/currency'
 import { useOidcProviders } from '@/api/oidc'
-import { useServerNotice } from '@/api/version'
 import { ProfileDeletedMessage } from '@/components/profile-deletion/ProfileDeletedMessage'
 import { MfaChallenge } from '@/components/two-factor/MfaChallenge'
 import { AuthAnimatedTitle } from '@/pages/auth/components/AnimatedTitle'
@@ -23,7 +22,6 @@ import {
   SIGNUP_FIELD_ANIMATION,
 } from '@/pages/auth/constants/authAnimations'
 import { useAuthFormWorkflow } from '@/pages/auth/hooks/useAuthFormWorkflow'
-import { useMaintenanceRecheck } from '@/pages/auth/hooks/useMaintenanceRecheck'
 import { getAuthMode, REGISTRATION_CLOSED_NOTICE } from '@/pages/auth/utils/authForm'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { getBrowserTimeZone } from '@/utils/date'
@@ -120,13 +118,6 @@ const AuthPage = () => {
 
   const { data: oidcProviders = [] } = useOidcProviders()
 
-  // The requests this page makes on opening find a maintenance by themselves. Every button that
-  // sends to the server waits for it to end, with the reason in the banner above the form
-  const inMaintenance = useServerNotice() === 'maintenance'
-  useMaintenanceRecheck(inMaintenance, () => {
-    if (currenciesError) void refetchCurrencies()
-  })
-
   // Sign-up stays hidden until the server answers on this visit, so a closed instance never flashes
   // it, even to a browser that remembers it open
   const { data: registration, isFetchedAfterMount: registrationKnown } = useRegistrationStatus()
@@ -176,13 +167,10 @@ const AuthPage = () => {
 
         <AuthErrorBanner
           error={
-            inMaintenance
-              ? MAINTENANCE_MESSAGE
-              : displayError || signInRefusedNotice || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
+            displayError || signInRefusedNotice || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
           }
         />
-        {/* A retry can't load the currencies until the maintenance ends, and the page asks for them again then */}
-        {isSignup && !inMaintenance && (
+        {isSignup && (
           <CurrencyRetryWarning
             failed={currenciesError && currencies.length === 0}
             fetching={currenciesFetching}
@@ -228,7 +216,6 @@ const AuthPage = () => {
                 onCodeChange={setMfaCode}
                 submitting={mfaSubmitting}
                 passkeySubmitting={passkeyMfaSubmitting}
-                held={inMaintenance}
                 onVerifyPasskey={handlePasskeyMfa}
                 onSwitchToAuthenticator={switchToAuthenticatorMfa}
                 onSwitchToRecovery={switchToRecoveryMfa}
@@ -357,8 +344,8 @@ const AuthPage = () => {
               <div className="mt-5 flex justify-center">
                 <DisabledReasonButton
                   type="submit"
-                  disabled={submitDisabled || inMaintenance}
-                  disabledReason={inMaintenance ? MAINTENANCE_MESSAGE : submitBlockReason}
+                  disabled={submitDisabled}
+                  disabledReason={submitBlockReason}
                   className={`app-primary-button ${submitting ? 'app-primary-button-loading' : 'w-full'}`}
                 >
                   <PendingLabel pending={submitting} name={submitLabel}>
@@ -385,7 +372,7 @@ const AuthPage = () => {
                           setSignInRefusedNotice(null)
                           return handlePasskeySignIn()
                         }}
-                        disabled={passkeySigningIn || inMaintenance}
+                        disabled={passkeySigningIn}
                         className={`app-secondary-button ${passkeySigningIn ? 'app-primary-button-loading' : 'flex w-full items-center justify-center gap-2'}`}
                       >
                         <PendingLabel pending={passkeySigningIn} name="Sign in with a passkey" className="gap-2">
@@ -397,11 +384,7 @@ const AuthPage = () => {
                   )}
 
                   {showOidcButtons && (
-                    <OidcProviderButtons
-                      providers={oidcProviders}
-                      autoStartSlug={nativeProviderSlug}
-                      disabled={inMaintenance}
-                    />
+                    <OidcProviderButtons providers={oidcProviders} autoStartSlug={nativeProviderSlug} />
                   )}
                 </div>
               )}

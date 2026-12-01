@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { CURRENT_APP_VERSION } from '@/api/version/build'
+import { admitPageLoad, clearMaintenanceLoads, recordMaintenanceSeen } from '@/api/version/maintenanceLoads'
 
 /** What the page tells the user about the server: it is in maintenance, or it runs another version */
 export type ServerNotice = 'maintenance' | 'update'
@@ -13,16 +14,23 @@ type ServerState = {
 }
 
 let state: ServerState = { isMaintenance: false, serverVersion: null }
-let maintenanceEndCount = 0
+let appAnswerCount = 0
 const listeners = new Set<() => void>()
-const maintenanceListeners = new Set<(isMaintenance: boolean) => void>()
 
 function setState(next: ServerState) {
   if (next.isMaintenance === state.isMaintenance && next.serverVersion === state.serverVersion) return
-  const hasMaintenanceChanged = next.isMaintenance !== state.isMaintenance
   state = next
   listeners.forEach((listener) => listener())
-  if (hasMaintenanceChanged) maintenanceListeners.forEach((listener) => listener(next.isMaintenance))
+}
+
+/**
+ * Starts this page load's picture of the server from nothing, and counts the load against the
+ * browser's limit. A load past the limit starts in maintenance, so the screen shows with no request
+ * sent, until the limit's minute has passed. Any other load finds out from its own requests
+ */
+export function beginPageLoad() {
+  appAnswerCount = 0
+  setState({ isMaintenance: !admitPageLoad(), serverVersion: null })
 }
 
 /** Records the release the server reports, as the change check answers */
@@ -31,28 +39,36 @@ export function reportServerVersion(serverVersion: string) {
 }
 
 /**
- * Records whether the server is in maintenance. Any answer the app itself made clears the flag. A
- * gateway's own failure and a request with no answer keep the flag as it was
+ * Records that the server is in maintenance, for the rest of this page load. No answer ends it, so
+ * the screen stays until the person loads the page again and that load asks the server
  */
-export function reportMaintenance(isMaintenance: boolean) {
-  if (!isMaintenance) maintenanceEndCount += 1
-  setState({ ...state, isMaintenance })
+export function reportMaintenance() {
+  if (state.isMaintenance) return
+  recordMaintenanceSeen()
+  setState({ ...state, isMaintenance: true })
 }
 
 /**
- * How many answers from the app have cleared the maintenance flag in this page load, so a slower
- * source of news, such as the maintenance file, can tell the app answered after it asked
+ * Records an answer the app itself made, a refusal or a server error as much as a success, since the
+ * app is running to make it. Before any maintenance was recorded in this page load, it also forgets
+ * the browser's count of loads made during one, since the maintenance is over
  */
-export function getMaintenanceEndCount() {
-  return maintenanceEndCount
+export function reportAppAnswered() {
+  appAnswerCount += 1
+  if (!state.isMaintenance) clearMaintenanceLoads()
 }
 
-/** Calls `listener` when an answer starts a maintenance or ends one, and returns a function that stops that */
-export function subscribeToMaintenance(listener: (isMaintenance: boolean) => void) {
-  maintenanceListeners.add(listener)
-  return () => {
-    maintenanceListeners.delete(listener)
-  }
+/**
+ * How many answers the app has made in this page load, so a slower source of news, such as the
+ * maintenance file, can tell the app answered after it asked
+ */
+export function getAppAnswerCount() {
+  return appAnswerCount
+}
+
+/** Whether this page load has recorded a maintenance */
+export function isMaintenanceReported() {
+  return state.isMaintenance
 }
 
 function subscribe(listener: () => void) {
