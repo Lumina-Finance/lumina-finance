@@ -18,11 +18,11 @@ export type LoadingStep = (typeof BAR_STEPS)[number]
 // Why the demo couldn't start, by the step it failed on: the steps before the server's start load
 // files, and the rest run the server
 const FAILURE_REASONS: Record<LoadingStep, string> = {
-  database: "The demo's files didn't finish loading.",
-  python: "The demo's files didn't finish loading.",
-  libraries: "The demo's files didn't finish loading.",
-  server: 'Something went wrong while the demo was starting.',
-  'signing-in': 'Something went wrong while the demo was starting.',
+  database: "Oops, the demo's files didn't finish loading. Please reload to try again.",
+  python: "Oops, the demo's files didn't finish loading. Please reload to try again.",
+  libraries: "Oops, the demo's files didn't finish loading. Please reload to try again.",
+  server: 'Oops, something went wrong while the demo was starting. Please reload to try again.',
+  'signing-in': 'Oops, something went wrong while the demo was starting. Please reload to try again.',
 }
 
 type DemoLoadingScreenProps = {

@@ -89,10 +89,10 @@ describe('forwardOnly', () => {
 
 describe('the loading screen’s failure', () => {
   it.each([
-    ['database', "The demo's files didn't finish loading."],
-    ['libraries', "The demo's files didn't finish loading."],
-    ['server', 'Something went wrong while the demo was starting.'],
-    ['signing-in', 'Something went wrong while the demo was starting.'],
+    ['database', "Oops, the demo's files didn't finish loading. Please reload to try again."],
+    ['libraries', "Oops, the demo's files didn't finish loading. Please reload to try again."],
+    ['server', 'Oops, something went wrong while the demo was starting. Please reload to try again.'],
+    ['signing-in', 'Oops, something went wrong while the demo was starting. Please reload to try again.'],
   ] as const)('on the %s step says: %s', (step, reason) => {
     const markup = renderToStaticMarkup(createElement(DemoLoadingScreen, { step, failed: true }))
 
