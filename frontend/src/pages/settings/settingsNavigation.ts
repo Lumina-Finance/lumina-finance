@@ -3,6 +3,7 @@ import {
   LifeBuoy,
   Link2,
   ListOrdered,
+  Puzzle,
   Shield,
   Store,
   Tag,
@@ -12,6 +13,9 @@ import {
 } from 'lucide-react'
 import { offersBankSync, type BankProvidersResponse } from '@/api/bank-sync'
 import type { FeatureCoverState } from '@/components/feature-cover/useFeatureCover'
+import { AddedSettingsSection, type SettingsSectionSlot } from '@/slots/settingsSection'
+
+export const ADDED_SETTINGS_SECTION_ID = 'added-section'
 
 export type SettingsSectionId =
   | 'profile'
@@ -23,6 +27,7 @@ export type SettingsSectionId =
   | 'tags'
   | 'import-rules'
   | 'tax-advantaged-categories'
+  | typeof ADDED_SETTINGS_SECTION_ID
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -30,7 +35,7 @@ export interface SettingsSection {
   icon: LucideIcon
 }
 
-export const SETTINGS_SECTIONS: SettingsSection[] = [
+const APP_SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'profile', label: 'Profile', icon: UserIcon },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'runway', label: 'Runway', icon: LifeBuoy },
@@ -41,6 +46,18 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'import-rules', label: 'Import rules', icon: ListOrdered },
   { id: 'tax-advantaged-categories', label: 'Tax-advantaged categories', icon: Landmark },
 ]
+
+/**
+ * The sections the app draws, then the one code built on the app adds, if any
+ *
+ * @param added - The section a build supplies, null where it supplies none
+ */
+export function buildSettingsSections(added: SettingsSectionSlot | null): SettingsSection[] {
+  if (added === null) return APP_SETTINGS_SECTIONS
+  return [...APP_SETTINGS_SECTIONS, { id: ADDED_SETTINGS_SECTION_ID, label: added.title, icon: Puzzle }]
+}
+
+export const SETTINGS_SECTIONS = buildSettingsSections(AddedSettingsSection)
 
 /**
  * The sections the settings page shows. Bank connections shows only while the deployment offers bank
