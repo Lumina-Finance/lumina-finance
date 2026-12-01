@@ -30,7 +30,7 @@ document.documentElement.classList.toggle('dark', prefersDark)
 document.documentElement.style.colorScheme = prefersDark ? 'dark' : 'light'
 
 const root = createRoot(document.getElementById('root')!)
-const show = (step: LoadingStep, failure?: string) => root.render(<DemoLoadingScreen step={step} failure={failure} />)
+const show = (step: LoadingStep, failed = false) => root.render(<DemoLoadingScreen step={step} failed={failed} />)
 let step: LoadingStep = 'database'
 show(step)
 
@@ -55,7 +55,8 @@ try {
   if (!signIn.ok) throw new Error(`Signing in as the demo user failed (${signIn.status})`)
   markSignedIn(((await signIn.json()) as AuthResponse).user.id)
 } catch (error) {
-  show(step, String(error))
+  // The screen gives the visitor the reason in their words, and the error stays in the console
+  show(step, true)
   throw error
 }
 

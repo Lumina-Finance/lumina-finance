@@ -15,17 +15,27 @@ const BAR_STEPS = [...START_STEPS, 'signing-in'] as const
 
 export type LoadingStep = (typeof BAR_STEPS)[number]
 
+// Why the demo couldn't start, by the step it failed on: the steps before the server's start load
+// files, and the rest run the server
+const FAILURE_REASONS: Record<LoadingStep, string> = {
+  database: "The demo's files didn't finish loading.",
+  python: "The demo's files didn't finish loading.",
+  libraries: "The demo's files didn't finish loading.",
+  server: 'Something went wrong while the demo was starting.',
+  'signing-in': 'Something went wrong while the demo was starting.',
+}
+
 type DemoLoadingScreenProps = {
   step: LoadingStep
-  /** Why the demo couldn't start, once it has failed */
-  failure?: string
+  /** Whether the demo couldn't start, on the step it was on */
+  failed?: boolean
 }
 
 /**
  * Covers the page while the demo's server starts, with the brand, a bar for how far along the start
  * is and the step it is on
  */
-export function DemoLoadingScreen({ step, failure }: DemoLoadingScreenProps) {
+export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenProps) {
   // The bar shows the steps done, so it fills as the last one finishes rather than before
   const done = BAR_STEPS.indexOf(step)
   const percent = Math.round((done / BAR_STEPS.length) * 100)
@@ -36,10 +46,10 @@ export function DemoLoadingScreen({ step, failure }: DemoLoadingScreenProps) {
       style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
     >
       <NavigationBrand />
-      {failure ? (
+      {failed ? (
         <div role="alert" className="flex max-w-sm flex-col items-center gap-4">
           <p className="text-sm text-pretty" style={{ color: 'var(--app-text-muted)' }}>
-            The demo couldn't start. Please reload the page to try again.
+            {FAILURE_REASONS[step]}
           </p>
           <button type="button" className="app-primary-button h-9 px-4 text-sm" onClick={() => location.reload()}>
             Reload
