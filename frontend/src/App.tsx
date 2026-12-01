@@ -29,6 +29,7 @@ import ErrorBoundary from '@/components/errors/Boundary'
 import Fallback from '@/components/errors/Fallback'
 import { FeatureCover } from '@/components/feature-cover/Cover'
 import { MaintenanceScreen } from '@/components/errors/MaintenanceScreen'
+import { ReadOnlyNotice } from '@/components/feedback/ReadOnlyNotice'
 import { ServerNotice } from '@/components/feedback/ServerNotice'
 import LoadingScreen from '@/components/loading/Screen'
 import ScheduledDeletionScreen from '@/components/profile-deletion/ScheduledDeletionScreen'
@@ -270,6 +271,7 @@ function ProtectedRoute({
             {/* A focused page fills the window exactly, so a notice above it would push its bottom edge
                 out of view. The notice shows once the user leaves it */}
             {!isFocusedPage && <ServerNotice />}
+            {!isFocusedPage && <ReadOnlyNotice />}
             <motion.div
               initial={{
                 opacity: pageContentEntering ? 0 : 1,

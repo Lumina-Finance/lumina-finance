@@ -44,6 +44,16 @@ export interface RequestEmailChangePayload {
 export type UserProfile = User & {
   /** The sentence the server gives when it refuses records in a currency other than base_currency, null while it allows them */
   foreign_currencies_refusal: string | null
+  /** Set while the user may only read their data, null while they may change it */
+  read_only: ReadOnlyNotice | null
+}
+
+/** Why the user may only read their data, in the server's own words, with an optional link */
+export type ReadOnlyNotice = {
+  reason: string
+  /** The link's label and its http or https address, both null when there is no link */
+  link_label: string | null
+  link_url: string | null
 }
 
 /** What a confirmed profile deletion answers with. The due time is null when the profile is deleted at once */
@@ -62,6 +72,8 @@ export interface CacheStatus {
   calculation_date_token: string
   /** A short digest of the sentence the server gives when it refuses other currencies, null while it allows them */
   foreign_currencies_token: string | null
+  /** A short digest of why the user may only read their data, null while they may change it */
+  read_only_token: string | null
   next_calculation_boundary_at: string
   personal: CacheScopeStatus
   groups: Record<string, CacheScopeStatus>

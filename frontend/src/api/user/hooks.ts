@@ -82,6 +82,18 @@ export function useForeignCurrenciesRefusal() {
 }
 
 /**
+ * Reads why the signed-in user may only read their data
+ *
+ * @returns The server's reason and link, or null while the user may change their data or the
+ * profile has not loaded
+ */
+export function useReadOnlyNotice() {
+  const { accessToken } = useAuth()
+  const { data } = useQuery(profileQueryOptions(!!accessToken))
+  return data?.read_only ?? null
+}
+
+/**
  * Updates the current user's editable profile fields
  */
 export function useUpdateProfile() {

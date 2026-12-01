@@ -26,6 +26,7 @@ const ANSWER: CheckAnswer = {
   sharedChangedAt: '2026-09-01T00:00:00.000Z',
   calculationDateToken: 'token-1',
   foreignCurrenciesToken: null,
+  readOnlyToken: null,
   serverVersion: '1.0.0',
 }
 
@@ -34,6 +35,7 @@ const STATUS: CacheStatus = {
   current_date: '2026-10-01',
   calculation_date_token: 'token-1',
   foreign_currencies_token: null,
+  read_only_token: null,
   next_calculation_boundary_at: '2026-10-02T04:00:00Z',
   personal: { changed_at: '2026-09-30T08:00:00Z', last_change_from_current_session: false },
   groups: {},
@@ -79,12 +81,18 @@ describe('which answers differ', () => {
     expect(toCheckAnswer(STATUS).foreignCurrenciesToken).toBeNull()
   })
 
+  it('takes the token of why the user may only read their data as it is, null included', () => {
+    expect(toCheckAnswer({ ...STATUS, read_only_token: 'read-only-1' }).readOnlyToken).toBe('read-only-1')
+    expect(toCheckAnswer(STATUS).readOnlyToken).toBeNull()
+  })
+
   it.each([
     ['personal change time', { personalChangedAt: '2026-09-30T08:00:01.000Z' }],
     ['shared change time', { sharedChangedAt: null }],
     ['calculation date together with the server version', { calculationDateToken: 'token-2', serverVersion: '1.0.1' }],
     ['server version', { serverVersion: '1.0.1' }],
     ['token of the answer about other currencies', { foreignCurrenciesToken: 'refused-1' }],
+    ['token of why the user may only read their data', { readOnlyToken: 'read-only-1' }],
   ])('invalidates the app data when only the %s differs, and records the answer as seen now', (_name, change) => {
     setCheckRecord(RECORD, { notify: false })
     const client = cacheOf({ accounts: { key: ['accounts'], at: OBSERVED_AT + 1 } })
