@@ -3,6 +3,7 @@ import { useBankConnections, useBankProviders } from '@/api/bank-sync'
 import { DeleteProfileCard } from '@/pages/settings/components/DeleteProfileCard'
 import { DeleteProfileDialogue } from '@/pages/settings/components/DeleteProfileDialogue'
 import { useOidcIdentities } from '@/api/oidc'
+import { AddedSection } from '@/pages/settings/components/AddedSection'
 import { FeatureCover } from '@/components/feature-cover/Cover'
 import { useFeatureCover } from '@/components/feature-cover/useFeatureCover'
 import { BankConnectionsSection } from '@/pages/settings/components/bank-connections-section/Section'
@@ -25,10 +26,11 @@ import { useRunwaySettingsForm } from '@/pages/settings/hooks/useRunwaySettingsF
 import { useSecuritySettingsForm } from '@/pages/settings/hooks/useSecuritySettingsForm'
 import { useSettingsSectionNavigation } from '@/pages/settings/hooks/useSettingsSectionNavigation'
 import { listSettingsSections } from '@/pages/settings/settingsNavigation'
+import { AddedSettingsSection } from '@/slots/settingsSection'
 
 /**
  * Settings page gathering the profile, security, runway, bank connection, category, merchant, tag,
- * and tax-advantaged panes behind one section navigation
+ * and tax-advantaged panes, and the section a build adds if any, behind one section navigation
  *
  * Bank connections are left out, section and navigation entry alike, for a user the bank-linking
  * check refuses, unless the build has a screen to cover the section with
@@ -252,6 +254,8 @@ export default function SettingsPage() {
             userBaseCurrency={user?.base_currency}
             userTimezone={user?.tz}
           />
+
+          {AddedSettingsSection && <AddedSection section={AddedSettingsSection} />}
 
           <DeleteProfileCard
             onDelete={deleteProfile.open}
