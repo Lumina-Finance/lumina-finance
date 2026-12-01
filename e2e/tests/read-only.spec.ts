@@ -53,12 +53,20 @@ test('a read-only user sees the reason on every page and cannot add a transactio
 
   await test.step('Add transaction is held back with its reason, on a click and on Enter', async () => {
     const add = page.getByRole('button', { name: 'Add transaction' })
+    const search = page.getByPlaceholder('Search transactions...')
     await expect(add).toHaveAttribute('aria-disabled', 'true')
     // Forced, since the button says it is unavailable and a plain click would wait for it to be enabled
     await add.click({ force: true })
-    await expect(page.getByText('Your data is read-only', { exact: true }).last()).toBeVisible()
+    // The button's own reason, by what it describes the button as and by the tooltip that shows it, since the notice
+    // above carries the same words as its title
+    await expect(add).toHaveAccessibleDescription('Your data is read-only')
+    // Every held-back control keeps its tooltip on the page at no opacity, so the one shown is the one drawn opaque
+    await expect(page.locator('[data-testid="disabled-reason-tooltip"][style*="opacity: 1"]')).toHaveText('Your data is read-only')
     await add.focus()
     await page.keyboard.press('Enter')
+    // The search box takes typing only once the click and Enter are handled, so a dialogue they opened would show by then
+    await search.fill('fence')
+    await expect(search).toHaveValue('fence')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
