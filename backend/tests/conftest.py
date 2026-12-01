@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from types import ModuleType, SimpleNamespace
 from uuid import uuid4
@@ -16,6 +16,7 @@ from sqlalchemy.pool import NullPool, Pool
 import app.export_ceiling_hook as export_ceiling_hook
 import app.profile_deletion_hook as profile_deletion_hook
 from app import allowance_hook, email_change_hook, request_hook, sign_in_check_hook
+from app import valkey_store as store_module
 from app.abuse_log import abuse_log
 from app.config.database import APP_DB_USER, MIGRATOR_DB_USER
 from app.config.env import require
@@ -247,30 +248,53 @@ def freeze_now(monkeypatch) -> Callable[[ModuleType, datetime], None]:
     return freeze
 
 
+# Far above any pause a loaded test host produces. The real timeouts are a few tenths of a second,
+# and a busy host sometimes stalls past them
+_HEALTHY_STORE_TIMEOUT_SECONDS = 30.0
+
+
+@contextmanager
+def _unhurried_store_timeouts() -> Iterator[None]:
+    """Let a store over a healthy server wait through a stall of the test host
+
+    A timeout counts as a failure and a failure makes the store answer every call as a miss for 30
+    seconds, so a test of what a healthy store keeps would read an empty cache. The tests of the
+    timeouts themselves build their stores outside the fixtures that use this, and keep the real
+    values. The client reads its timeouts when it is built and the cluster store reads its deadline on
+    every command, so this holds from before the store is built until after it is closed
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(store_module, "OPERATION_TIMEOUT_SECONDS", _HEALTHY_STORE_TIMEOUT_SECONDS)
+        patch.setattr(store_module, "CLUSTER_COMMAND_DEADLINE_SECONDS", _HEALTHY_STORE_TIMEOUT_SECONDS)
+        yield
+
+
 @asynccontextmanager
 async def _test_valkey_store() -> AsyncIterator[ValkeyStore]:
     """Open a store over the test ValKey, and delete the test's keys afterwards"""
-    store = ValkeyStore.from_url(require("TEST_VALKEY_URL"), namespace=f"test-{uuid4().hex}:")
-    try:
-        yield store
-    finally:
+    with _unhurried_store_timeouts():
+        store = ValkeyStore.from_url(require("TEST_VALKEY_URL"), namespace=f"test-{uuid4().hex}:")
         try:
-            keys = [key async for key in store.client.scan_iter(match=store.namespace + "*")]
-            if keys:
-                await store.client.delete(*keys)
+            yield store
         finally:
-            await store.aclose()
+            try:
+                keys = [key async for key in store.client.scan_iter(match=store.namespace + "*")]
+                if keys:
+                    await store.client.delete(*keys)
+            finally:
+                await store.aclose()
 
 
 @asynccontextmanager
 async def _test_cluster_valkey_store() -> AsyncIterator[ClusterValkeyStore]:
     """Open a store over a cluster kept in memory, and drop the cluster with the test"""
-    async with fake_valkey_cluster() as cluster:
-        store = ClusterValkeyStore.from_url(cluster.url, namespace=f"test-{uuid4().hex}:")
-        try:
-            yield store
-        finally:
-            await store.aclose()
+    with _unhurried_store_timeouts():
+        async with fake_valkey_cluster() as cluster:
+            store = ClusterValkeyStore.from_url(cluster.url, namespace=f"test-{uuid4().hex}:")
+            try:
+                yield store
+            finally:
+                await store.aclose()
 
 
 @pytest.fixture
