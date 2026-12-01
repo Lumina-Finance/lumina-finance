@@ -287,7 +287,8 @@ async def export_transactions(
 
     Raises:
         HTTPException: Raised with 422 for a reversed date or amount range, an amount range missing
-            its currency, or more matching rows than the install's export ceiling allows
+            its currency, or more matching rows than the install's export ceiling allows, or 403 with
+            the allowance check's sentence when it refuses the export
     """
     export = await export_transactions_csv(
         db,
@@ -328,7 +329,8 @@ async def export_selected_transactions(
         A CSV download with a header row and one row per chosen transaction
 
     Raises:
-        HTTPException: Raised with 404 when any chosen transaction is not found in the user's accounts
+        HTTPException: Raised with 404 when any chosen transaction is not found in the user's accounts,
+            or 403 with the allowance check's sentence when it refuses the export
     """
     export = await export_selected_transactions_csv(db, user, data.transaction_ids)
     return download_response(export.chunks, export.filename, CSV_MEDIA_TYPE)

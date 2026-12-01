@@ -6,9 +6,11 @@ from decimal import Decimal
 
 import pytest
 
+from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.export_ceiling_hook import set_export_ceilings
 from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula
 from app.services.transactions import export as export_service
+from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.clock_helpers import PROFILE_LATE_EVENING, PROFILE_TODAY
 from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category, seed_group_member, user_id_of
 from tests.routes.transactions._helpers import (
@@ -535,3 +537,69 @@ async def test_export_of_chosen_transactions_ignores_the_ceiling(client):
     resp = await _export_selected(client, headers, ids)
 
     assert resp.status_code == 200
+
+
+async def test_export_asks_the_check_with_the_exact_count_of_rows_a_filter_matches(client):
+    """The check is asked once, before any row is read, for the rows the filter keeps and not for the ledger."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=-100, notes="keep me")
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-11", amount=-200, notes="other")
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-12", amount=-300, notes="keep me")
+    asked = install_check()
+
+    resp = await client.get("/transactions/export?q=keep", headers=headers)
+
+    assert resp.status_code == 200
+    assert asked == [AllowanceRequest(user_id=uuid.UUID(user_id_of(headers)), kind=AllowanceKind.CSV_EXPORT_ROWS, held=None, adding=2)]
+
+
+async def test_export_of_a_selection_asks_the_check_with_the_number_chosen(client):
+    """A selection's count is the distinct transactions chosen, even when an id is repeated."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    first = await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=-100)
+    second = await _create_transaction(client, headers, account_id, category_id, dt="2026-01-11", amount=-200)
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-12", amount=-300)
+    asked = install_check()
+
+    resp = await _export_selected(client, headers, [first.json()["id"], second.json()["id"], first.json()["id"]])
+
+    assert resp.status_code == 200
+    assert [request.adding for request in asked] == [2]
+    assert [request.kind for request in asked] == [AllowanceKind.CSV_EXPORT_ROWS]
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch, selected):
+    """A refusal is the check's own sentence, given before any row is built."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    created = await _create_transaction(client, headers, account_id, category_id, amount=-100)
+    install_check(refused={AllowanceKind.CSV_EXPORT_ROWS})
+    rows_built = []
+    real_build_rows = export_service._build_rows
+
+    async def spy(*args, **kwargs):
+        rows_built.append(args)
+        return await real_build_rows(*args, **kwargs)
+
+    monkeypatch.setattr(export_service, "_build_rows", spy)
+
+    if selected:
+        resp = await _export_selected(client, headers, [created.json()["id"]])
+    else:
+        resp = await client.get("/transactions/export", headers=headers)
+
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": ALLOWANCE_REASON}
+    assert rows_built == []
+
+
+async def test_export_without_a_check_installed_exports_as_before(client):
+    """With no check installed, a filtered and a selected export both give their file."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    created = await _create_transaction(client, headers, account_id, category_id, amount=-100)
+
+    filtered = await client.get("/transactions/export", headers=headers)
+    selected = await _export_selected(client, headers, [created.json()["id"]])
+
+    assert [filtered.status_code, selected.status_code] == [200, 200]
+    assert len(_parse_csv(filtered)) == len(_parse_csv(selected)) == 2

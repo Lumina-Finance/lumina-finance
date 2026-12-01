@@ -25,8 +25,8 @@ class AllowanceKind(StrEnum):
     never when the run is saved. The check keeps its own count over time, since the app keeps none
 
     An export kind is asked once per export, before any row is read, with held None. Adding is 1 for a
-    full data export, and 0 asks only whether exporting is paused, whatever the export's size, so it
-    never counts as an export
+    full data export, and the number of rows for a CSV export. 0 asks only whether exporting is paused,
+    whatever the export's size, so it never counts as an export
     """
 
     ACCOUNT = "account"
@@ -76,6 +76,10 @@ class AllowanceKind(StrEnum):
     # the way out of their profile is never asked about
     FULL_EXPORT = "full_export"
 
+    # A CSV export of transactions, filtered or selected. Asked once per export with the number of rows
+    # it would hold, counted before any row is read
+    CSV_EXPORT_ROWS = "csv_export_rows"
+
 
 @dataclass(frozen=True)
 class AllowanceRequest:
@@ -89,7 +93,8 @@ class AllowanceRequest:
             An export is asked with None too
         adding: How many records the user is about to add at once, such as the merchants of an
             import, or the rows an import run states, or 0 for a feature or a change
-            An export adds 1 for a full export, or 0 to ask only whether exporting is paused
+            An export adds 1 for a full export and its rows for a CSV export, or 0 to ask only whether
+            exporting is paused
     """
 
     user_id: uuid.UUID
