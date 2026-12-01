@@ -5,6 +5,7 @@ import { MultiSelectChecklist } from '@/components/filters/MultiSelectChecklist'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { useHeldMinHeight } from '@/hooks/useHeldMinHeight'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { resolveInstitutionLogoUrl } from '@/utils/institutionLogo'
 import { humanizeAccountType } from '@/utils/formatAccountType'
 import {
@@ -28,6 +29,7 @@ const SAVE_ERROR_MESSAGE = 'Oops, something went wrong. Please try again.'
  */
 export function CreditAccountsModal({ open, accounts, onClose }: CreditAccountsModalProps) {
   const replaceExcluded = useReplaceCreditExcludedAccounts()
+  const readOnlyReason = useReadOnlyReason()
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -66,7 +68,7 @@ export function CreditAccountsModal({ open, accounts, onClose }: CreditAccountsM
    * Saves the choice and closes, holding the saving state for the minimum loading time so it never flashes
    */
   async function handleSave() {
-    if (isSaving) return
+    if (isSaving || readOnlyReason) return
     if (!isExclusionChanged(serverExcluded, excluded)) {
       onClose()
       return
@@ -108,6 +110,7 @@ export function CreditAccountsModal({ open, accounts, onClose }: CreditAccountsM
         <ModalFormFooter
           submitLabel="Save"
           submitDisabled={isSaving}
+          submitReason={readOnlyReason}
           submitWidthClassName="w-full sm:w-28"
           error={saveError}
           onCancel={onClose}

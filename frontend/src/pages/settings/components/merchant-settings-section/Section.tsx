@@ -6,6 +6,8 @@ import { useCategories } from '@/api/categories'
 import { useDeleteMerchant, useMergeMerchant, useRefreshMerchants, type Merchant } from '@/api/merchants'
 import CreateMerchantModal from '@/components/reference-modals/CreateMerchantModal'
 import LoadingRegion from '@/components/loading/Region'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import MerchantSettingsList from '@/pages/settings/components/merchant-settings-section/list/List'
 import MergeDeleteMerchantModal from '@/pages/settings/components/merchant-settings-section/modals/MergeDeleteModal'
 import { DELETE_SPINNER_MS } from '@/pages/settings/components/merchant-settings-section/constants'
@@ -29,6 +31,7 @@ export default function MerchantSettingsSection() {
   const { data: categories = [] } = useCategories()
   const deleteMerchant = useDeleteMerchant()
   const mergeMerchant = useMergeMerchant()
+  const readOnlyReason = useReadOnlyReason()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createModalKey, setCreateModalKey] = useState(0)
   const [editingMerchantId, setEditingMerchantId] = useState<string | null>(null)
@@ -114,9 +117,9 @@ export default function MerchantSettingsSection() {
               placeholder="Search merchants..."
               wrapperClassName="flex-1"
             />
-            <button
-              type="button"
+            <DisabledReasonButton
               className="app-primary-button shrink-0"
+              disabledReason={readOnlyReason}
               onClick={() => {
                 setCreateModalKey((key) => key + 1)
                 setShowCreateModal(true)
@@ -124,7 +127,7 @@ export default function MerchantSettingsSection() {
             >
               <Plus size={16} aria-hidden />
               Create merchant
-            </button>
+            </DisabledReasonButton>
           </div>
 
           {deleteError && (

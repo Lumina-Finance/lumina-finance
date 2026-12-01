@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { FormError } from '@/components/forms/FormError'
 import { ModalShell } from '@/components/modal/Shell'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { ReadOnlyReasonPill } from '@/components/tooltips/ReadOnlyReasonPill'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { Check, Trash2, X } from 'lucide-react'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Currency } from '@/api/currency'
@@ -28,7 +29,7 @@ export default function TaxAdvantagedCategoryModal({
   accounts,
   onClose,
   onExitComplete,
-  plan,
+  plan: savedPlan,
   currencies,
 }: {
   open: boolean
@@ -39,6 +40,13 @@ export default function TaxAdvantagedCategoryModal({
   plan: TaxAdvantagedCategory
   currencies: Currency[]
 }) {
+  // While the person may only read their data, the plan carries that reason as its own, so every control
+  // the plan's reason already holds back (details, limits, account links) is held back with it
+  const personReason = useReadOnlyReason()
+  const plan = useMemo(
+    () => (personReason === null ? savedPlan : { ...savedPlan, read_only_reason: personReason }),
+    [savedPlan, personReason],
+  )
   const {
     closeDetails: closeCategoryDetailsModal,
     confirmingDelete: confirmingPlanDelete,
@@ -228,9 +236,10 @@ export default function TaxAdvantagedCategoryModal({
               >
                 Edit
               </DisabledReasonButton>
-              <button
+              <DisabledReasonButton
                 ref={planDeleteButtonRef}
                 type="button"
+                disabledReason={personReason}
                 className={`app-danger-button w-full justify-center min-[750px]:w-auto ${deletePlanPending && confirmingPlanDelete ? 'app-primary-button-loading' : ''}`}
                 onClick={() => {
                   if (deletePlanPending) return
@@ -282,7 +291,7 @@ export default function TaxAdvantagedCategoryModal({
                     </span>
                   </span>
                 </PendingLabel>
-              </button>
+              </DisabledReasonButton>
             </div>
           </aside>
 

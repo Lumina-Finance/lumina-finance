@@ -1,6 +1,7 @@
 import { useEffect, useReducer } from 'react'
 import { useSyncBankAccount, type BankConnection, type BankLink, type BankProvidersResponse } from '@/api/bank-sync'
 import { useActionFeedback } from '@/hooks/useActionFeedback'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRelativeTimeRefresh } from '@/hooks/useRelativeTimeRefresh'
 import { useToast } from '@/hooks/useToast'
 import {
@@ -16,7 +17,8 @@ import { callWhenPassed } from '@/utils/timing'
  * back, and the press. A spent request budget lets it go once a request frees up, whether or not the
  * connection has been read again since, and its reason is worded again each minute until then, so when
  * more requests are available stays current. A press the server refuses says why in a toast. An
- * account whose currency keeps it read-only holds the sync back with that reason
+ * account whose currency keeps it read-only holds the sync back with that reason, and so does a user
+ * who may only read their data
  */
 export function useSyncNow(
   link: BankLink,
@@ -27,6 +29,7 @@ export function useSyncNow(
   const sync = useSyncBankAccount()
   const feedback = useActionFeedback()
   const { showToast } = useToast()
+  const personReason = useReadOnlyReason()
 
   const [, renderAgain] = useReducer((count: number) => count + 1, 0)
   const budgetFreesAt = connection?.request_budget.available_again_at ?? null
@@ -42,6 +45,7 @@ export function useSyncNow(
       })
   }
 
-  // A read-only account takes nothing from its bank, so its reason holds the sync back before any other
-  return { status, block: readOnlyReason ?? block, busy: status !== 'idle', syncNow }
+  // A read-only account takes nothing from its bank, so its reason holds the sync back before any other,
+  // and the person's own comes before that, since it holds back every account
+  return { status, block: personReason ?? readOnlyReason ?? block, busy: status !== 'idle', syncNow }
 }

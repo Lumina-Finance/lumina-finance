@@ -12,7 +12,7 @@
  * read, and opening an item, run in the browser, since they need effects and clicks
  */
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it, vi } from 'vitest'
 import type { BankReviewItem } from '@/api/bank-sync/types'
 import { formatCurrency, formatMovedCurrency } from '@/utils/formatCurrency'
@@ -43,7 +43,7 @@ function renderBlock(
     >
   > = {},
 ): string {
-  return renderToStaticMarkup(
+  return renderWithProfile(
     createElement(BankReviewBlock, {
       items,
       total: items.length,

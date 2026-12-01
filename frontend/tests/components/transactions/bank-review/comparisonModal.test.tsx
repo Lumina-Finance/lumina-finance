@@ -13,7 +13,7 @@
  * review marker it clears run in the browser, since they need clicks
  */
 import type { ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { BankReviewItem, BankValues } from '@/api/bank-sync/types'
@@ -77,7 +77,7 @@ const COUNTDOWN = createReviewItem('countdown', 'correction', 'everyday', {
 })
 
 function render(item: BankReviewItem, currency = 'USD', readOnlyReason?: string): string {
-  return renderToStaticMarkup(
+  return renderWithProfile(
     <QueryClientProvider client={new QueryClient()}>
       <BankComparisonModal open item={item} currency={currency} readOnlyReason={readOnlyReason} onClose={() => {}} />
     </QueryClientProvider>,

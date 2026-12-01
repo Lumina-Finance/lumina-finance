@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Switch } from '@/components/forms/Switch'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { AccountArchiveSection } from '@/pages/accounts/detail/components/edit-identity/sections/ArchiveSection'
 import BudgetEditorModalArchiveSection from '@/pages/budgets/components/budget-editor-modal/sections/ArchiveSection'
 
@@ -22,7 +23,7 @@ describe('toggle switch', () => {
 
   it('is the switch of the account archive section', () => {
     expectSharedSwitch(
-      renderToStaticMarkup(
+      renderWithProfile(
         <AccountArchiveSection
           sectionNumber="02"
           isArchived={false}

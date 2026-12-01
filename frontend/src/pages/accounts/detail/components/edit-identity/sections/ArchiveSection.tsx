@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { EyeOff } from 'lucide-react'
 import { Unfold } from '@/components/display/Unfold'
 import { Switch } from '@/components/forms/Switch'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRevealWhenGrown } from '@/pages/accounts/detail/hooks/useRevealWhenGrown'
 import { EDIT_ACCOUNT_IDENTITY_FIELD_IDS, EASE } from '@/pages/accounts/detail/constants/accountDetail'
 import { ArchiveBalanceWarning } from '@/pages/accounts/detail/components/edit-identity/controls/ArchiveBalanceWarning'
@@ -45,6 +46,11 @@ export function AccountArchiveSection({
 }: AccountArchiveSectionProps) {
   const { ref: warningRef, reveal: revealWarning } = useRevealWhenGrown<HTMLDivElement>(isArchiving)
 
+  // A user who may only read their data can't archive or restore, and the switch says why under itself as
+  // the other reasons do
+  const readOnlyReason = useReadOnlyReason()
+  const shownReason = readOnlyReason ?? archiveReason
+
   return (
     <EditModalSection number={sectionNumber} title="Archive">
       {/* The switch's input is visually hidden, so a press lands on the row, and the row refuses it as well,
@@ -52,7 +58,7 @@ export function AccountArchiveSection({
           link stays focusable, so its row keeps its ring whole and the text inside fades */}
       <label
         htmlFor={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archive}
-        className={`flex items-center justify-between gap-4 rounded-xl p-4 ${archiveReason || isLinkLoading ? 'cursor-not-allowed' : 'cursor-pointer'} ${isArchiveBlocked ? 'opacity-60' : ''}`}
+        className={`flex items-center justify-between gap-4 rounded-xl p-4 ${shownReason || isLinkLoading ? 'cursor-not-allowed' : 'cursor-pointer'} ${isArchiveBlocked || readOnlyReason ? 'opacity-60' : ''}`}
         style={{
           background: 'var(--app-input-bg)',
           border: '1px solid var(--app-input-border)',
@@ -73,21 +79,21 @@ export function AccountArchiveSection({
           id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archive}
           checked={isArchived}
           disabled={isArchiveBlocked || isLinkLoading}
-          unavailable={archiveLinkedReason !== null}
-          describedBy={archiveReason ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason : undefined}
+          unavailable={archiveLinkedReason !== null || readOnlyReason !== null}
+          describedBy={shownReason ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason : undefined}
           onChange={onToggle}
         />
       </label>
 
       <AnimatePresence initial={false}>
-        {archiveReason && (
+        {shownReason && (
           <Unfold key="reason" flush>
             <p
               id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason}
               className="mt-2 text-sm font-medium"
               style={{ color: 'var(--app-negative)' }}
             >
-              {archiveReason}
+              {shownReason}
             </p>
           </Unfold>
         )}

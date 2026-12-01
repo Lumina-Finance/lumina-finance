@@ -14,6 +14,7 @@ import {
   CREATE_CATEGORY_FIELD_IDS,
   CREATE_CATEGORY_FIELDS,
 } from '@/components/reference-modals/createCategoryConstants'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
@@ -65,6 +66,7 @@ export default function CreateCategoryModal({
   const isCreating = createCategory.isPending || createInProgress
   const isSecondary = level === 'stacked'
   const name = form.name.trim()
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(validateCategoryForm(form), CREATE_CATEGORY_FIELDS, CREATE_CATEGORY_FIELD_IDS)
 
   const setField = <K extends keyof typeof form>(field: K, value: (typeof form)[K]) => {
@@ -74,7 +76,7 @@ export default function CreateCategoryModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isCreating || !refusal.guard()) return
+    if (isCreating || readOnlyReason !== null || !refusal.guard()) return
 
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
@@ -118,6 +120,7 @@ export default function CreateCategoryModal({
         <ModalFormFooter
           submitLabel={submitLabel}
           submitDisabled={isCreating}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName={submitWidth}
           level={level}

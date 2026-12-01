@@ -28,6 +28,7 @@ import { EXPORT_LABELS } from '@/components/transactions/utils/exportFile'
 import { NOTHING_TICKED_WITH_REVIEW } from '@/components/transactions/bulk-edit/reviewSelection'
 import { NOTHING_TICKED } from '@/components/transactions/bulk-edit/selection'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { joinClassNames } from '@/utils/classNames'
 import {
   getAccountOptions,
@@ -99,6 +100,11 @@ export default function TransactionListToolbar({
 }: TransactionListToolbarProps) {
   const prefersReducedMotion = useReducedMotion()
 
+  // While the user may only read their data, every control that changes it is held back with that reason
+  // first. Each takes the reason beside its own, so a list's other reason still shows once the person's is gone
+  const readOnlyReason = useReadOnlyReason()
+  const isReadOnly = readOnlyReason !== null
+
   // A list that offers items waiting for review names them too, since either can be ticked
   const nothingTicked = onDismissSelection ? NOTHING_TICKED_WITH_REVIEW : NOTHING_TICKED
   const phoneRow = onDismissSelection ? PHONE_SELECTION_ROW.withDismiss : PHONE_SELECTION_ROW.withoutDismiss
@@ -131,8 +137,8 @@ export default function TransactionListToolbar({
     <DisabledReasonButton
       className="app-glass-button h-11 w-11 shrink-0 px-0 min-[750px]:w-auto min-[750px]:px-4"
       onClick={onImport}
-      disabled={importDisabled}
-      disabledReason={importDisabled ? importDisabledReason : undefined}
+      disabled={importDisabled || isReadOnly}
+      disabledReason={readOnlyReason ?? (importDisabled ? importDisabledReason : undefined)}
       aria-label={showAccountFilter ? 'Import transactions' : 'Import transactions into this account'}
     >
       <Upload size={18} aria-hidden />
@@ -235,7 +241,7 @@ export default function TransactionListToolbar({
   // Edit takes the remaining mobile space, retaining its word longer than Done and Filters.
   function renderEditAction(className: string, labelClassName = 'hidden min-[750px]:inline') {
     if (!onEditSelection) return undefined
-    const reason = editDisabledReason ?? (selectedCount === 0 ? nothingTicked : undefined)
+    const reason = readOnlyReason ?? editDisabledReason ?? (selectedCount === 0 ? nothingTicked : undefined)
     return (
       <DisabledReasonButton
         className={className}
@@ -255,7 +261,7 @@ export default function TransactionListToolbar({
   // same reason
   function renderDeleteAction(className: string) {
     if (!onDeleteSelection) return undefined
-    const reason = selectedCount === 0 ? nothingTicked : deleteDisabledReason
+    const reason = readOnlyReason ?? (selectedCount === 0 ? nothingTicked : deleteDisabledReason)
     return (
       <DisabledReasonButton
         className={className}
@@ -276,7 +282,7 @@ export default function TransactionListToolbar({
       <DisabledReasonButton
         className={className}
         onClick={onDismissSelection}
-        disabledReason={dismissDisabledReason}
+        disabledReason={readOnlyReason ?? dismissDisabledReason}
         aria-label="Dismiss the selected items"
       >
         <CircleX size={18} aria-hidden />
@@ -377,8 +383,8 @@ export default function TransactionListToolbar({
             onOpenFilters={shell.openMobileSheet}
             onPrimaryAction={onCreateTransaction}
             primaryLabel="Add transaction"
-            primaryDisabled={createDisabled}
-            primaryDisabledReason={createDisabledReason}
+            primaryDisabled={createDisabled || isReadOnly}
+            primaryDisabledReason={readOnlyReason ?? createDisabledReason}
             secondaryAction={
               <>
                 {selectAction}
@@ -438,8 +444,8 @@ export default function TransactionListToolbar({
           }
           createLabel="Add transaction"
           onCreate={onCreateTransaction}
-          createDisabled={createDisabled}
-          createDisabledReason={createDisabledReason}
+          createDisabled={createDisabled || isReadOnly}
+          createDisabledReason={readOnlyReason ?? createDisabledReason}
         />
       </ToolbarStickyShell>
 

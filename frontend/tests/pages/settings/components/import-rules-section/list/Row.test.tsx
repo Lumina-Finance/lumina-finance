@@ -25,6 +25,7 @@ vi.mock('@/components/loading/PendingLabel', () => ({
 }))
 
 import { RuleRow } from '@/pages/settings/components/import-rules-section/list/Row'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
 const CURRENCIES: Currency[] = [{ id: 'CAD', name: 'Canadian dollar', symbol: '$', minor_unit_exponent: 2 }]
 
@@ -46,24 +47,26 @@ const RULE: ImportRule = {
 
 function renderRow(overrides: Partial<Parameters<typeof RuleRow>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(RuleRow, {
-      rule: RULE,
-      currencies: CURRENCIES,
-      grip: createElement('button', { 'aria-label': 'Move Market' }),
-      isLast: false,
-      moveUp: { position: null, reason: 'This rule is already first' },
-      moveDown: { position: 1, reason: null },
-      movingReason: null,
-      confirmingDelete: false,
-      deleting: false,
-      onEdit: () => {},
-      onMoveUp: () => {},
-      onMoveDown: () => {},
-      onDeleteRequest: () => {},
-      onDeleteCancel: () => {},
-      onDeleteConfirm: () => {},
-      ...overrides,
-    }),
+    withReadOnlyProfile(
+      createElement(RuleRow, {
+        rule: RULE,
+        currencies: CURRENCIES,
+        grip: createElement('button', { 'aria-label': 'Move Market' }),
+        isLast: false,
+        moveUp: { position: null, reason: 'This rule is already first' },
+        moveDown: { position: 1, reason: null },
+        movingReason: null,
+        confirmingDelete: false,
+        deleting: false,
+        onEdit: () => {},
+        onMoveUp: () => {},
+        onMoveDown: () => {},
+        onDeleteRequest: () => {},
+        onDeleteCancel: () => {},
+        onDeleteConfirm: () => {},
+        ...overrides,
+      }),
+    ),
   )
 }
 

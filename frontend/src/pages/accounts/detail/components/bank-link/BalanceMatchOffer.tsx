@@ -4,6 +4,7 @@ import { useRecordBalanceMatch, type BalanceMatch } from '@/api/bank-sync'
 import ActionFeedbackButton from '@/components/feedback/ActionButton'
 import { LabelWithHint } from '@/components/tooltips/LabelWithHint'
 import { useFittedButtonWidth } from '@/hooks/useFittedButtonWidth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { useToast } from '@/hooks/useToast'
 import { RECORDING_FAILED_MESSAGE } from '@/pages/accounts/detail/components/bank-link/balanceMatch'
@@ -56,6 +57,7 @@ export function BalanceMatchOffer({
   const { formatMovedCurrency } = useMoneyFormatters()
   const { showToast } = useToast()
   const record = useRecordBalanceMatch()
+  const readOnlyReason = useReadOnlyReason()
   const { buttonRef: recordRef, style: recordStyle, measure: recordMeasure } = useFittedButtonWidth(RECORD_LABEL)
   useMoveFocusOnFold(rootRef, onFolded)
 
@@ -111,6 +113,7 @@ export function BalanceMatchOffer({
           className={`app-secondary-button ${BUTTON_CLASS}`}
           style={recordStyle}
           measure={recordMeasure}
+          disabledReason={readOnlyReason}
           onClick={record.isPending ? undefined : recordOffer}
         >
           {RECORD_LABEL}

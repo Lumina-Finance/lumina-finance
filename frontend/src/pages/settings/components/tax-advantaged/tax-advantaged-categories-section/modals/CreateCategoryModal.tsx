@@ -6,6 +6,7 @@ import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import Dropdown from '@/components/dropdown/Dropdown'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useCreateTaxAdvantagedCategoryForm } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/hooks/useCreateCategoryForm'
 import { TAX_TREATMENT_OPTIONS } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/constants'
 import {
@@ -32,6 +33,7 @@ export default function CreateTaxAdvantagedCategoryModal({
   onClose: () => void
   userBaseCurrency?: string
 }) {
+  const readOnlyReason = useReadOnlyReason()
   const {
     blockedReason,
     createError,
@@ -48,7 +50,7 @@ export default function CreateTaxAdvantagedCategoryModal({
     <ModalTitledPanel
       open={open}
       onClose={onClose}
-      onSubmit={handleCreatePlan}
+      onSubmit={readOnlyReason === null ? handleCreatePlan : (event) => event.preventDefault()}
       titleId="create-tax-advantaged-category-title"
       title="Create category"
       eyebrow="Tax-advantaged category"
@@ -60,6 +62,7 @@ export default function CreateTaxAdvantagedCategoryModal({
         <ModalFormFooter
           submitLabel="Create category"
           submitDisabled={isCreating}
+          submitReason={readOnlyReason}
           submitBlockedReason={blockedReason}
           submitWidthClassName="w-full sm:w-40"
           error={createError}

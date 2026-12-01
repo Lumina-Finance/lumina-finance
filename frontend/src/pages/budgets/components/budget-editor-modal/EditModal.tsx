@@ -23,6 +23,7 @@ import { getEditCategoryError, getRepeatLimitReason } from '@/pages/budgets/util
 import { BUDGET_FORM_FIELD_ORDER, getBudgetControlIds, sameStringSet } from '@/pages/budgets/utils/form'
 import { currencySymbol, toMinorUnits } from '@/pages/budgets/utils/money'
 import { useCurrencyListState } from '@/hooks/useCurrencyListState'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useRestoreOnceWhenReady } from '@/hooks/useRestoreOnceWhenReady'
 import { findCurrencyExponent, fromMinorUnits } from '@/utils/moneyInput'
@@ -146,8 +147,10 @@ export default function BudgetEditModal({
 
   // The backend rejects any non-unarchive change to an archived budget, so every other field is locked
   // against the persisted archived state rather than the staged toggle until the unarchive is saved. A
-  // read-only budget keeps every field but the archive switch locked too
-  const readOnlyReason = baseBudget.read_only_reason
+  // read-only budget keeps every field but the archive switch locked too. A user who may only read their
+  // data has the archive switch locked as well, since the server refuses that change too
+  const personReason = useReadOnlyReason()
+  const readOnlyReason = personReason ?? baseBudget.read_only_reason
   const fieldsLocked = baseBudget.is_archived || Boolean(readOnlyReason)
   const recurringUnavailableReason = getRepeatLimitReason(baseBudget, latestPeriod, today)
 
@@ -368,7 +371,9 @@ export default function BudgetEditModal({
             handlers={handlers}
           />
 
-          <BudgetEditorModalArchiveSection isArchived={isArchived} onToggle={setIsArchived} />
+          <fieldset disabled={personReason !== null} className="contents">
+            <BudgetEditorModalArchiveSection isArchived={isArchived} onToggle={setIsArchived} />
+          </fieldset>
         </div>
 
         <BudgetEditorModalCategorySection

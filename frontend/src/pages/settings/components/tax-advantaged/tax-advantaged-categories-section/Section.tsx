@@ -10,7 +10,9 @@ import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
 import { SETTINGS_LIST_LOADING_OVERLAY_CLASS } from '@/pages/settings/components/shared/constants'
 import CreateTaxAdvantagedCategoryModal from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/modals/CreateCategoryModal'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useCurrencyGuard } from '@/hooks/useCurrencyGuard'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import TaxAdvantagedCategoriesTable from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/table/CategoriesTable'
 import TaxAdvantagedCategoryModal from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/modals/CategoryModal'
 import { useTaxAdvantagedCategoryList } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/hooks/useCategoryList'
@@ -53,6 +55,8 @@ export default function TaxAdvantagedCategoriesSection({
     userTimezone,
   })
 
+  const readOnlyReason = useReadOnlyReason()
+
   const openCreateModal = () => {
     requireCurrencies(() => {
       setCreateModalKey((key) => key + 1)
@@ -77,10 +81,15 @@ export default function TaxAdvantagedCategoriesSection({
               wrapperClassName="flex-1"
               disabled={plans.length === 0}
             />
-            <button type="button" className="app-primary-button shrink-0" onClick={openCreateModal}>
+            <DisabledReasonButton
+              type="button"
+              className="app-primary-button shrink-0"
+              disabledReason={readOnlyReason}
+              onClick={openCreateModal}
+            >
               <Plus size={16} aria-hidden />
               Create category
-            </button>
+            </DisabledReasonButton>
           </div>
 
           {/* The failure sits inside the region, so a first load that fails reveals its reason as

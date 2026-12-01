@@ -10,6 +10,7 @@ import LoadFailure from '@/components/errors/LoadFailure'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import LoadingRegion from '@/components/loading/Region'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { ConnectionModal } from '@/pages/settings/components/bank-connections-section/ConnectionModal'
 import { ConnectionRow } from '@/pages/settings/components/bank-connections-section/ConnectionRow'
 import { ConnectModal } from '@/pages/settings/components/bank-connections-section/ConnectModal'
@@ -51,7 +52,8 @@ export function BankConnectionsSection() {
   const noneOffered = providers !== undefined && offeredProviders.length === 0
   const notSetUp = offeredProviders.length > 0 && isBankSyncNotSetUp(providers)
   // The page shows this section only once the providers have loaded
-  const addReason = notSetUp ? BANK_SYNC_NOT_SET_UP_REASON : null
+  const readOnlyReason = useReadOnlyReason()
+  const addReason = readOnlyReason ?? (notSetUp ? BANK_SYNC_NOT_SET_UP_REASON : null)
 
   // Connections are few and already loaded, so the search filters them here rather than on the server
   const [search, setSearch] = useState('')

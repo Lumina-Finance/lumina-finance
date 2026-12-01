@@ -10,6 +10,8 @@ import {
   roundRunwayThreshold,
 } from '@/utils/runway'
 import type { RunwayThresholds } from '@/api/user'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { RunwayBandLegend } from './BandLegend'
 import {
   formatThresholdMonths,
@@ -34,6 +36,9 @@ interface ThresholdHandleProps {
   minValue: number
   maxValue: number
   isDragging: boolean
+
+  /** Why the handle can't be moved, or null while it can. It then shows the reason and starts no drag */
+  disabledReason: string | null
   onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void
   onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void
   onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
@@ -52,6 +57,9 @@ interface RunwayTrackLabelProps {
  */
 export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayThresholdSliderProps) {
   const railRef = useRef<HTMLDivElement>(null)
+
+  // The thresholds are a setting that changes how the user's data reads, so they are held while it is read-only
+  const readOnlyReason = useReadOnlyReason()
   const [draggingField, setDraggingField] = useState<keyof RunwayThresholds | null>(null)
   const [dragPreview, setDragPreview] = useState<{ field: keyof RunwayThresholds; value: number } | null>(null)
   const safeThresholds = normalizeRunwayThresholds(thresholds)
@@ -113,6 +121,7 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
    * Captures pointer movement so dragging remains stable when the cursor leaves the handle
    */
   const startDragging = (field: keyof RunwayThresholds, event: PointerEvent<HTMLButtonElement>) => {
+    if (readOnlyReason !== null) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     setDraggingField(field)
@@ -174,6 +183,7 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
             minValue={RUNWAY_THRESHOLD_MIN_MONTHS}
             maxValue={riskyMax}
             isDragging={draggingField === 'riskyBelowMonths'}
+            disabledReason={readOnlyReason}
             onPointerDown={(event) => startDragging('riskyBelowMonths', event)}
             onPointerMove={(event) => moveDragging('riskyBelowMonths', event)}
             onPointerUp={stopDragging}
@@ -189,6 +199,7 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
             minValue={healthyMin}
             maxValue={RUNWAY_THRESHOLD_MAX_MONTHS}
             isDragging={draggingField === 'healthyAtMonths'}
+            disabledReason={readOnlyReason}
             onPointerDown={(event) => startDragging('healthyAtMonths', event)}
             onPointerMove={(event) => moveDragging('healthyAtMonths', event)}
             onPointerUp={stopDragging}
@@ -219,7 +230,12 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
         </div>
       </div>
 
-      <div className="grid gap-2 min-[1500px]:grid-cols-3">
+      {/* The legend's two threshold inputs are held with the handles. The handles name the reason, so the inputs
+          only need to be unavailable */}
+      <fieldset
+        disabled={readOnlyReason !== null}
+        className="m-0 grid min-w-0 gap-2 border-0 p-0 min-[1500px]:grid-cols-3"
+      >
         <RunwayBandLegend
           band="risky"
           value={`< ${formatThresholdMonths(safeThresholds.riskyBelowMonths)}`}
@@ -244,7 +260,7 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
           inputMax={RUNWAY_THRESHOLD_MAX_MONTHS}
           onInputChange={updateHealthyThreshold}
         />
-      </div>
+      </fieldset>
     </div>
   )
 }
@@ -261,6 +277,7 @@ function ThresholdHandle({
   minValue,
   maxValue,
   isDragging,
+  disabledReason,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -274,15 +291,15 @@ function ThresholdHandle({
       className={`absolute inset-y-0 z-20 -translate-x-1/2 ${isDragging ? '' : 'transition-[left]'}`}
       style={{ left: `${pct}%` }}
     >
-      <button
-        type="button"
+      <DisabledReasonButton
         role="slider"
         aria-label={ariaLabel}
+        disabledReason={disabledReason}
         aria-valuemin={minValue}
         aria-valuemax={maxValue}
         aria-valuenow={currentValue}
         aria-valuetext={value}
-        className={`absolute left-1/2 top-6 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 [transition:transform_var(--app-ease-duration)_var(--app-ease-curve),var(--app-focus-fade)] ${isDragging ? 'scale-110 cursor-grabbing' : 'cursor-grab'}`}
+        className={`absolute left-1/2 top-6 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 [transition:transform_var(--app-ease-duration)_var(--app-ease-curve),var(--app-focus-fade)] ${isDragging ? 'scale-110 cursor-grabbing' : disabledReason ? 'cursor-not-allowed' : 'cursor-grab'}`}
         style={{
           background: 'var(--app-bg)',
           borderColor: style.fg,

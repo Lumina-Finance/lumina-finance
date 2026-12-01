@@ -11,6 +11,7 @@ import {
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import LoadingRegion from '@/components/loading/Region'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { DELETE_SPINNER_MS } from '@/pages/settings/components/import-rules-section/constants'
 import { useHeldFocus } from '@/pages/settings/components/import-rules-section/hooks/useHeldFocus'
 import { useImportRulesList } from '@/pages/settings/components/import-rules-section/hooks/useList'
@@ -36,6 +37,7 @@ export default function ImportRulesSettingsSection() {
   const moveRule = useMoveImportRule()
   const { data: currencies = [] } = useCurrencies()
   const { data: budget } = useImportRuleBudget()
+  const readOnlyReason = useReadOnlyReason()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalKey, setModalKey] = useState(0)
   // Held apart from the open flag so the editor keeps its contents while it animates out
@@ -145,7 +147,7 @@ export default function ImportRulesSettingsSection() {
               ref={createButtonRef}
               type="button"
               className="app-primary-button shrink-0"
-              disabledReason={getCreateRuleReason(budget)}
+              disabledReason={readOnlyReason ?? getCreateRuleReason(budget)}
               onClick={() => openEditor(null)}
             >
               <Plus size={16} aria-hidden />

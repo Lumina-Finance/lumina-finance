@@ -3,6 +3,7 @@ import type { ImportRulesMode } from '@/api/auth/types'
 import { useUpdateProfile } from '@/api/user'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
 import { useAuth } from '@/hooks/useAuth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useToast } from '@/hooks/useToast'
 
 const MODES: { value: ImportRulesMode; label: string; hint: string }[] = [
@@ -37,6 +38,7 @@ export function ImportRulesModeChoice() {
   const { user, setUser } = useAuth()
   const updateProfile = useUpdateProfile()
   const { showToast } = useToast()
+  const readOnlyReason = useReadOnlyReason()
   const [pending, setPending] = useState<ImportRulesMode | null>(null)
   const [error, setError] = useState<string | null>(null)
   const headingId = useId()
@@ -68,6 +70,7 @@ export function ImportRulesModeChoice() {
             key={mode.value}
             selected={shown === mode.value}
             onSurfaceSoft
+            unavailableReason={readOnlyReason}
             onSelect={() => void choose(mode.value)}
           >
             <span className="block text-sm font-medium" style={{ color: 'var(--app-text)' }}>

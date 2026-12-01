@@ -13,21 +13,37 @@ import { describe, expect, it, vi } from 'vitest'
 // The crossfade needs a browser to mount, so the button's content is drawn without its animated layers
 vi.mock('@/components/loading/Crossfade', () => ({ Crossfade: ({ children }: { children: unknown }) => children }))
 
+import type { ReadOnlyNotice } from '@/api/user/types'
 import { ApproveAllButton } from '@/components/transactions/bank-review/ApproveAllButton'
+import { READ_ONLY_NOTICE, withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
-function render(anyAddable: boolean, state: { isApproving?: boolean; isHeldOff?: boolean } = {}): string {
+function render(
+  anyAddable: boolean,
+  state: { isApproving?: boolean; isHeldOff?: boolean } = {},
+  notice: ReadOnlyNotice | null = null,
+): string {
   return renderToStaticMarkup(
-    createElement(ApproveAllButton, {
-      rules: { any_addable: anyAddable, read_only_reason: null },
-      isApproving: false,
-      isHeldOff: false,
-      onApprove: () => {},
-      ...state,
-    }),
+    withReadOnlyProfile(
+      createElement(ApproveAllButton, {
+        rules: { any_addable: anyAddable, read_only_reason: null },
+        isApproving: false,
+        isHeldOff: false,
+        onApprove: () => {},
+        ...state,
+      }),
+      notice,
+    ),
   )
 }
 
 describe('the Approve all button', () => {
+  it('is held off with the read-only reason, though a waiting item could be approved, while the user may only read', () => {
+    const markup = render(true, {}, READ_ONLY_NOTICE)
+
+    expect(markup).toContain('aria-disabled="true"')
+    expect(markup).toContain('Your data is read-only')
+  })
+
   it('is live when a waiting item holds a merchant and a category', () => {
     const markup = render(true)
 

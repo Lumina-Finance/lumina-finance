@@ -5,6 +5,7 @@ import { ToolbarStickyShell } from '@/components/list-controls/ToolbarStickyShel
 import { getSearchFieldWrapperClassName } from '@/components/list-controls/toolbarStyles'
 import { useToolbarShellState } from '@/components/list-controls/useToolbarShellState'
 import { useToolbarStickyOffset } from '@/components/transactions/toolbar/hooks/useStickyOffset'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { GroupingPanel } from '@/pages/accounts/components/toolbar/GroupingPanel'
 import { MobileGroupingPanel } from '@/pages/accounts/components/toolbar/MobileGroupingPanel'
 import { AccountFilterPanel } from '@/pages/accounts/components/toolbar/FilterPanel'
@@ -29,6 +30,7 @@ export default function AccountListToolbar({
 }: AccountListToolbarProps) {
   const shell = useToolbarShellState()
   useToolbarStickyOffset(shell.toolbarRef, onStickyOffsetChange)
+  const readOnlyReason = useReadOnlyReason()
 
   return (
     <>
@@ -52,6 +54,8 @@ export default function AccountListToolbar({
           onOpenFilters={shell.openMobileSheet}
           onPrimaryAction={onAddAccount}
           primaryLabel="Add account"
+          primaryDisabled={readOnlyReason !== null}
+          primaryDisabledReason={readOnlyReason ?? undefined}
           // On a phone the grouping pill sits beside Filters in the sticky row and opens the same
           // full-screen sheet, where a desktop opens the glass panel. Filters' own siblings keep their
           // content width while Filters takes the rest of the row, so this one does too
@@ -82,6 +86,8 @@ export default function AccountListToolbar({
           }
           createLabel="Add account"
           onCreate={onAddAccount}
+          createDisabled={readOnlyReason !== null}
+          createDisabledReason={readOnlyReason ?? undefined}
         />
       </ToolbarStickyShell>
 

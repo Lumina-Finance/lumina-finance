@@ -2,6 +2,7 @@ import { PendingLabel } from '@/components/loading/PendingLabel'
 import { MODAL_INSET_CLASS_NAME } from '@/components/modal/inset'
 import type { ModalLevel } from '@/components/modal/Shell'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 
 // Cancel and the main action as two equal halves below sm and together on the right from it, the same
 // for adding and editing a budget
@@ -29,6 +30,9 @@ export default function BudgetEditorModalFooter({
   submitLabel,
   onClose,
 }: BudgetEditorModalFooterProps) {
+  // Saving or creating a budget changes the user's data, so it waits while they may only read it
+  const readOnlyReason = useReadOnlyReason()
+
   return (
     <div
       className={`${FOOTER_CLASS_NAME} ${MODAL_INSET_CLASS_NAME[level]}`}
@@ -44,7 +48,7 @@ export default function BudgetEditorModalFooter({
         aria-busy={isPending}
         className={`app-primary-button overflow-hidden whitespace-nowrap${isPending ? ' app-primary-button-loading justify-self-center sm:justify-self-auto' : ' w-full sm:w-36'}`}
         disabled={submitDisabled}
-        disabledReason={submitDisabled ? undefined : submitDisabledReason}
+        disabledReason={submitDisabled ? undefined : (readOnlyReason ?? submitDisabledReason)}
       >
         <PendingLabel pending={isPending} name={submitLabel}>
           {submitLabel}

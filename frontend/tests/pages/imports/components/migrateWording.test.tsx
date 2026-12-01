@@ -3,7 +3,7 @@
  * page's everywhere else, so a CSV import never says migration and a migration never says import
  */
 import type { ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it } from 'vitest'
 import { ImportCommitFooter, ImportProgressOverlay } from '@/pages/imports/components'
 import { ImportCategoryMatchingLayout } from '@/pages/imports/sections'
@@ -30,7 +30,7 @@ function overlay() {
 }
 
 function renderOnMigratePage(node: ReactNode) {
-  return renderToStaticMarkup(<FlowWordingContext.Provider value={MIGRATE_WORDING}>{node}</FlowWordingContext.Provider>)
+  return renderWithProfile(<FlowWordingContext.Provider value={MIGRATE_WORDING}>{node}</FlowWordingContext.Provider>)
 }
 
 function categoryLoadFailure() {
@@ -51,7 +51,7 @@ function categoryLoadFailure() {
 
 describe('the category matching step when the categories could not be loaded', () => {
   it('says every category in this import would be new outside the migrate page', () => {
-    expect(renderToStaticMarkup(categoryLoadFailure())).toContain('every category in this import would')
+    expect(renderWithProfile(categoryLoadFailure())).toContain('every category in this import would')
   })
 
   it('says every category in this migration would be new on the migrate page', () => {
@@ -64,8 +64,8 @@ describe('the category matching step when the categories could not be loaded', (
 
 describe('the commit footer', () => {
   it('says Commit import outside the migrate page', () => {
-    expect(renderToStaticMarkup(footer())).toContain('Commit import')
-    expect(renderToStaticMarkup(footer())).not.toContain('migration')
+    expect(renderWithProfile(footer())).toContain('Commit import')
+    expect(renderWithProfile(footer())).not.toContain('migration')
   })
 
   it('says Commit migration on the migrate page', () => {
@@ -78,7 +78,7 @@ describe('the commit footer', () => {
 
 describe('the overlay of a failed run', () => {
   it('says the import failed outside the migrate page', () => {
-    const markup = renderToStaticMarkup(overlay())
+    const markup = renderWithProfile(overlay())
 
     expect(markup).toContain('Import failed')
     expect(markup).not.toContain('igration')

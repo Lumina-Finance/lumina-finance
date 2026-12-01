@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts'
 import { AccountArchiveSection } from '@/pages/accounts/detail/components/edit-identity/sections/ArchiveSection'
@@ -18,7 +18,7 @@ function renderArchiveSection(
   archiveLinkedReason: string | null = null,
   isLinkLoading = false,
 ) {
-  return renderToStaticMarkup(
+  return renderWithProfile(
     <AccountArchiveSection
       sectionNumber="02"
       isArchived={false}
@@ -40,7 +40,7 @@ function renderDeletePanel(
   isLinkLoading = false,
 ) {
   const account = { name: 'Chequing', is_archived: false } as Account
-  return renderToStaticMarkup(
+  return renderWithProfile(
     <DeleteAccountPanel
       account={account}
       deleteStage="confirm"

@@ -27,6 +27,7 @@ import {
 } from '@/components/bank-link-flow/constants'
 import NewAccountPromptModal from '@/pages/accounts/components/new-account-prompt/Modal'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 import { createAccount, createConnection, createProviders } from './fixtures'
 
 const reads = vi.hoisted(() => ({
@@ -83,9 +84,11 @@ function escaped(text: string): string {
 
 function renderPrompt(account: AccountsOverview = createAccount()): string {
   return renderToStaticMarkup(
-    <MemoryRouter>
-      <NewAccountPromptModal open account={account} onClose={() => {}} onExitComplete={() => {}} />
-    </MemoryRouter>,
+    withReadOnlyProfile(
+      <MemoryRouter>
+        <NewAccountPromptModal open account={account} onClose={() => {}} onExitComplete={() => {}} />
+      </MemoryRouter>,
+    ),
   )
 }
 

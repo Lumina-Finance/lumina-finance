@@ -26,6 +26,7 @@ import LoadingRegion from '@/components/loading/Region'
 import { revealInScrollArea } from '@/components/modal/scrollArea'
 import { StepTransition } from '@/components/two-factor/StepTransition'
 import { useAuth } from '@/hooks/useAuth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { ReadOnlyReasonPill } from '@/components/tooltips/ReadOnlyReasonPill'
 import { BalanceMatchOffer } from '@/pages/accounts/detail/components/bank-link/BalanceMatchOffer'
@@ -120,8 +121,12 @@ function LinkedView({
   const actionsRef = useRef<HTMLDivElement>(null)
   const notSetUpReasonId = useId()
   const readOnlyReasonId = useId()
+
+  // A user who may only read their data holds back every action on the link that changes anything, before
+  // any reason of the account's own
+  const personReason = useReadOnlyReason()
   const syncNotSetUp = describeSyncNowBlock(link, connection, providers) === BANK_SYNC_NOT_SET_UP_REASON
-  const rangeImportBlock = readOnlyReason ?? describeRangeImportBlock(link, connection, providers)
+  const rangeImportBlock = personReason ?? readOnlyReason ?? describeRangeImportBlock(link, connection, providers)
   const shownImport = useLingeringImport(link.import, link.state)
   const { state, paused, review_warning: warned } = link.sync
   const waiting = link.sync.waiting_new_count.toLocaleString()
@@ -221,15 +226,15 @@ function LinkedView({
               tone="stopped"
               icon={TriangleAlert}
               action={
-                <button
-                  type="button"
+                <DisabledReasonButton
                   className={INFO_CALLOUT_ACTION_CLASS}
                   {...ACTION_PROPS}
                   {...initialFocus}
+                  disabledReason={personReason}
                   onClick={onChooseBankAccount}
                 >
                   Choose bank account
-                </button>
+                </DisabledReasonButton>
               }
             >
               {link.provider_name} now lists {link.external_account_name} differently. Please choose the bank account
@@ -346,10 +351,16 @@ function LinkedView({
           <CalendarRange size={14} aria-hidden />
           Import a date range
         </DisabledReasonButton>
-        <button type="button" className={LINK_ACTION_CLASS} {...ACTION_PROPS} {...initialFocus} onClick={onUnlink}>
+        <DisabledReasonButton
+          className={LINK_ACTION_CLASS}
+          {...ACTION_PROPS}
+          {...(personReason === null ? initialFocus : {})}
+          disabledReason={personReason}
+          onClick={onUnlink}
+        >
           <Unlink size={14} aria-hidden />
           Unlink
-        </button>
+        </DisabledReasonButton>
       </div>
       <AnimatePresence initial={false}>
         {syncNotSetUp && (
@@ -413,10 +424,13 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
   // the tooltip and the button's description pointing at that text. A read-only account's reason only
   // needs learning once, so it stays in the button's own tooltip
   const blockReasonId = useId()
-  const linkBlockReason = account.is_archived
+  const personReason = useReadOnlyReason()
+  const accountBlockReason = account.is_archived
     ? ARCHIVED_REASON
     : (account.read_only_reason ?? (linkingPaused ? BANK_SYNC_NOT_SET_UP_REASON : undefined))
-  const linkBlockReasonShown = account.is_archived || (linkingPaused && !account.read_only_reason)
+  const linkBlockReason = personReason ?? accountBlockReason
+  const linkBlockReasonShown =
+    personReason === null && (account.is_archived || (linkingPaused && !account.read_only_reason))
 
   const openLinkFlow = () => {
     setLinkFlowKey((key) => key + 1)
@@ -516,7 +530,7 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
                   </DisabledReasonButton>
                   {account.is_archived ? (
                     <p id={blockReasonId} className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                      {linkBlockReason}
+                      {accountBlockReason}
                     </p>
                   ) : (
                     linkingPaused && <BankSyncNotSetUp id={blockReasonId} />

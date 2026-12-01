@@ -6,6 +6,7 @@ import MarqueeText from '@/components/display/MarqueeText'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { OverflowMenu } from '@/components/passkeys/OverflowMenu'
 import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import {
   RULE_ACTIONS_SLOT_CLASS_NAME,
   RULE_COLUMNS_CLASS_NAME,
@@ -89,6 +90,8 @@ export function RuleRow({
   onDeleteCancel,
   onDeleteConfirm,
 }: RuleRowProps) {
+  // The editor still opens on a click, read-only, and deleting is held back here
+  const readOnlyReason = useReadOnlyReason()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
@@ -216,6 +219,7 @@ export function RuleRow({
                 label: 'Delete',
                 icon: <Trash2 size={16} aria-hidden />,
                 danger: true,
+                disabledReason: readOnlyReason,
                 onSelect: () => onDeleteRequest(rule),
               },
             ]}

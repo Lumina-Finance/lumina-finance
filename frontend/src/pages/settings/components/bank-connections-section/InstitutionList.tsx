@@ -7,6 +7,7 @@ import MarqueeText from '@/components/display/MarqueeText'
 import { SyncStatusDot } from '@/components/display/SyncStatusDot'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import IconTooltip from '@/components/tooltips/IconTooltip'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { CONTENT_EASE_CURVE } from '@/utils/widthEase'
 import {
   describeLinkingHeld,
@@ -361,6 +362,7 @@ export function InstitutionList({
   onLink,
   prefersReducedMotion,
 }: InstitutionListProps) {
+  const readOnlyReason = useReadOnlyReason()
   const groups = groupInstitutions(connection, { institutionLimit, institutionsInUse }).filter((group) =>
     matchesInstitutionSearch(group, query),
   )
@@ -379,7 +381,7 @@ export function InstitutionList({
             <BankAccountRow
               bankAccount={bankAccount}
               overLimit={group.overLimit}
-              heldReason={describeLinkingHeld({ linkingPaused, connection, group, institutionLimit })}
+              heldReason={readOnlyReason ?? describeLinkingHeld({ linkingPaused, connection, group, institutionLimit })}
               linking={linkingExternalId === bankAccount.external_id}
               accountNameFor={accountNameFor}
               onLink={onLink}
