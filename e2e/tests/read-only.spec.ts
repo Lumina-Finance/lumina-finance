@@ -7,7 +7,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 
-import { signUpUser } from '../support/api'
+import { createAccount, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 import { API_BASE_URL } from '../support/target'
 
@@ -37,6 +37,8 @@ async function markReadOnly(page: Page): Promise<() => void> {
 
 test('a read-only user sees the reason on every page and cannot add a transaction until it is lifted', async ({ page, request }) => {
   const user = await signUpUser(request)
+  // An open account, so Add transaction is held back by read only and not by having nowhere to add to
+  await createAccount(request, user, { name: 'Everyday' })
   const lift = await markReadOnly(page)
   await logInViaApi(page, user)
 
