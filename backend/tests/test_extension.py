@@ -68,6 +68,7 @@ EXPECTED_SHAPES: dict[str, str] = {
     "set_email_sender": "set_email_sender(sender: EmailSender) -> None",
     "EmailSender": "async EmailSender.send(self, recipient: str, message: RenderedEmail) -> None",
     "RenderedEmail": "RenderedEmail(subject: str, text_body: str, html_body: str | None = ...)",
+    "build_email_sender": "build_email_sender() -> EmailSender",
     "set_service_name": "set_service_name(name: str) -> None",
     "set_signup_check": "set_signup_check(check: Callable[[SignupAttempt], Awaitable[bool]]) -> None",
     "SignupAttempt": "SignupAttempt(email: str, kind: SignupKind = ..., provider: str | None = ...)",
