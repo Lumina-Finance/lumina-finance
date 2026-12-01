@@ -14,6 +14,21 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build names the newest release tag as the app's version in the navigation
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          # The same uv as UV_VERSION in docker/Dockerfile
+          version: "0.13.7"
+          enable-cache: true
+
+      # The demo's server and seed, by the backend's rules as demo/ruff.toml extends them
+      - name: Lint the demo's Python
+        working-directory: demo
+        run: uvx ruff check . && uvx ruff format --check .
 
       - name: Set up the browser suite
         uses: ./.github/actions/e2e-browser
