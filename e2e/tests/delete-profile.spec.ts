@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser } from '../support/api'
+import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser, todayInTestTimezone } from '../support/api'
 import { logInViaApi, openPage, waitForPageReady, waitPastExit } from '../support/app'
 import { checkSubmitTransition } from '../support/buttonFrames'
 import { stubLinkedProviders } from '../support/linkedProviders'
@@ -78,7 +78,7 @@ test('keeps the export dialogue over the deletion until the export has finished'
   await openPage(page, '/settings')
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/me/export', async (route) => {
+  await page.route('**/auth/profile/export', async (route) => {
     await held
     await route.continue()
   })
@@ -88,24 +88,60 @@ test('keeps the export dialogue over the deletion until the export has finished'
   await dialog.getByRole('textbox').fill('delete')
   await dialog.getByRole('button', { name: 'Export all data' }).click()
   // The export asks for its range in a dialogue over this one, and all time is already chosen
-  const exportDialog = page.getByRole('dialog', { name: 'Export all data', exact: true })
-  await exportDialog.getByRole('button', { name: 'Export', exact: true }).click()
-  await expect(exportDialog.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
+  const rangeDialog = page.getByRole('dialog', { name: 'Export all data', exact: true })
+  await rangeDialog.getByRole('button', { name: 'Export', exact: true }).click()
+  // The identity check of the export takes the range dialogue's place over the deletion's
+  const exportCheck = page.getByRole('dialog', { name: 'Export all data', exact: true })
+  await exportCheck.getByLabel('Current password').fill(user.password)
+  await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(exportCheck.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
 
-  // The export dialogue covers the deletion's and cannot be left while the file is made
+  // The check covers the deletion's dialogue and cannot be left while the file is made
   await page.keyboard.press('Escape')
   // A dialogue that began to close would still be visible at the first look, so it is read once a close would have ended
   await waitPastExit(page)
-  await expect(exportDialog).toBeVisible()
+  await expect(exportCheck).toBeVisible()
   const stepUp = page.getByRole('dialog', { name: 'Delete profile' })
   await expect(stepUp).toBeHidden()
 
   const downloaded = page.waitForEvent('download')
   release()
   await downloaded
-  await expect(exportDialog).toBeHidden()
+  await expect(exportCheck).toBeHidden()
   await dialog.getByRole('button', { name: 'Delete profile', exact: true }).click()
   await expect(stepUp).toBeVisible()
+})
+
+test('exports the data from the delete dialogue only after the password is confirmed', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+
+  await page.locator('#delete-profile').getByRole('button', { name: 'Delete profile', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete your profile and all your data?' })
+  await dialog.getByRole('button', { name: 'Export all data' }).click()
+  // The range dialogue comes first, with all time chosen, and the identity check takes its place
+  await page.getByRole('dialog', { name: 'Export all data', exact: true }).getByRole('button', { name: 'Export', exact: true }).click()
+  const exportCheck = page.getByRole('dialog', { name: 'Export all data' })
+  await expect(exportCheck.getByText("Please confirm it's you to export all your data.")).toBeVisible()
+
+  // A wrong password stays in the check, and no file is made
+  await exportCheck.getByLabel('Current password').fill('not the password')
+  await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(exportCheck.getByRole('alert')).toContainText('Your password was incorrect.')
+  await expect(exportCheck).toBeVisible()
+
+  await exportCheck.getByLabel('Current password').fill(user.password)
+  const downloaded = page.waitForEvent('download')
+  await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
+  const file = await downloaded
+  expect(file.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  await expect(exportCheck).toBeHidden()
+
+  // The deletion is offered again once the copy is saved
+  await dialog.getByRole('textbox').fill('delete')
+  await dialog.getByRole('button', { name: 'Delete profile', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete profile' })).toBeVisible()
 })
 
 test('warns about the bank sync provider charges for a user with a connection where new banks cannot be linked', async ({ page, request }) => {

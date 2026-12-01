@@ -93,6 +93,31 @@ export function fetchDataExportDays(signal?: AbortSignal) {
 }
 
 /**
+ * Downloads what the current user owns as a ZIP of CSV files, as the copy offered before deleting the
+ * profile, the rows that sit on a day limited to a range
+ *
+ * An account with a password passes its step-up, and a passwordless one omits it, relying on the reauth
+ * proof cookie. The server never asks the allowance check about this export
+ *
+ * @param range - The days to keep, or none for all time
+ * @param stepUp - The password and current factor of an account that has a password
+ * @param signal - Aborts the request when the export that asked for it is abandoned
+ */
+export async function fetchDataExportBeforeDeleting(range: DataExportRange = {}, stepUp?: StepUpPayload, signal?: AbortSignal) {
+  const response = await authenticatedRequest(
+    '/auth/profile/export' + buildQueryString({ from_date: range.from, to_date: range.to }),
+    {
+      method: 'POST',
+      body: JSON.stringify(stepUp ?? null),
+      signal,
+      timeoutMs: EXPORT_TIMEOUT_MS,
+      headers: { Accept: 'application/zip' },
+    },
+  )
+  return response.blob()
+}
+
+/**
  * Changes the current user's password and signs out their other sessions
  */
 export function changePassword(payload: ChangePasswordPayload) {

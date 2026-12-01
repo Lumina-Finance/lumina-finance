@@ -148,8 +148,9 @@ async def export_data(
     Raises:
         HTTPException: Raised with 422 for a start after the end, or for a range holding more rows
             than the install's export ceiling allows
+        HTTPException 403: The installed allowance check refused the export, before any row was read
     """
-    export = await start_data_export(db, user, ExportDateRange(start=from_date, end=to_date))
+    export = await start_data_export(db, user, ExportDateRange(start=from_date, end=to_date), leaving=False)
     return download_response(export.chunks, export.filename, ZIP_MEDIA_TYPE)
 
 

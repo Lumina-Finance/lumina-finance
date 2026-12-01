@@ -5,11 +5,13 @@ import {
   updateRunwayAccountCaches,
   updateRunwaySettingsCaches,
 } from '@/api/cache/updates/user'
+import type { StepUpPayload } from '@/api/two-factor/types'
 import { runWithMinimumPendingTime } from '@/api/utils/mutationFeedback'
 import {
   changePassword,
   fetchDataExport,
   fetchDataExportDays,
+  fetchDataExportBeforeDeleting,
   fetchFeatureGrants,
   fetchRunway,
   fetchRunwayAccounts,
@@ -147,6 +149,17 @@ export function useDataExportDays(enabled: boolean) {
   const { accessToken } = useAuth()
   const { data, isFetchedAfterMount, isSuccess } = useQuery(dataExportDaysQueryOptions(enabled && !!accessToken))
   return isFetchedAfterMount && isSuccess ? data : undefined
+}
+
+/**
+ * Downloads what the current user owns in a date range as the copy offered before deleting the profile,
+ * after an identity check, leaving every cache alone since the export only reads
+ */
+export function useDataExportBeforeDeleting({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
+  return useMutation({
+    mutationFn: ({ range, stepUp }: { range: DataExportRange; stepUp?: StepUpPayload }) =>
+      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExportBeforeDeleting(range, stepUp)),
+  })
 }
 
 /**

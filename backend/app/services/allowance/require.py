@@ -97,6 +97,17 @@ async def find_feature_refusal(user_id: uuid.UUID, kind: AllowanceKind) -> Refus
     return await find_refusal(AllowanceRequest(user_id=user_id, kind=kind, held=None, adding=0))
 
 
+async def find_export_refusal(user_id: uuid.UUID, kind: AllowanceKind, adding: int) -> Refusal | None:
+    """Ask whether a user may start an export, and return the refusal or None when they may
+
+    Args:
+        user_id: The user exporting
+        kind: An export kind
+        adding: What the export counts as, such as 1 for a full export, or 0 to ask only whether exporting is paused
+    """
+    return await find_refusal(AllowanceRequest(user_id=user_id, kind=kind, held=None, adding=adding))
+
+
 async def list_granted_features(user_id: uuid.UUID) -> list[AllowanceKind]:
     """Return the features the installed check lets a user use, in the order FEATURES lists them, or all of them when no check is installed
 
@@ -113,6 +124,17 @@ async def require_feature(user_id: uuid.UUID, kind: AllowanceKind) -> None:
         HTTPException 403: The installed check refused, with its reason as the detail
     """
     refusal = await find_feature_refusal(user_id, kind)
+    if refusal is not None:
+        raise _refuse(refusal)
+
+
+async def require_export(user_id: uuid.UUID, kind: AllowanceKind, adding: int) -> None:
+    """Refuse a user who may not start an export, before any row is read
+
+    Raises:
+        HTTPException 403: The installed check refused, with its reason as the detail
+    """
+    refusal = await find_export_refusal(user_id, kind, adding)
     if refusal is not None:
         raise _refuse(refusal)
 

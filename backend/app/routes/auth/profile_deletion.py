@@ -1,8 +1,9 @@
-"""Profile deletion route"""
+"""Profile deletion routes"""
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import get_db, get_session_factory
@@ -11,7 +12,11 @@ from app.models.user import User
 from app.routes.auth.cookie_helpers import clear_refresh_cookie, read_oidc_reauth_stepup_cookie
 from app.routes.auth.token_helpers import authorize_sensitive_action
 from app.schemas.auth import ProfileDeletionResponse, StepUpRequest, UserInfo
+from app.services.csv_export import download_response
+from app.services.data_export.archive import ZIP_MEDIA_TYPE, start_data_export
+from app.services.data_export.date_range import ExportDateRange
 from app.services.profile_deletion import cancel_profile_deletion, request_profile_deletion
+from app.utils.date_window import WindowDate
 
 router = APIRouter(prefix="/profile", tags=["auth"])
 
@@ -61,6 +66,53 @@ async def delete_profile_route(
     )
     clear_refresh_cookie(request, response)
     return ProfileDeletionResponse(deletion_due_at=due_at)
+
+
+@router.post("/export", response_class=StreamingResponse)
+async def export_data_before_deleting_route(
+    request: Request,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    data: StepUpRequest | None = None,
+    oidc_reauth_stepup: Annotated[str | None, Depends(read_oidc_reauth_stepup_cookie)] = None,
+    from_date: Annotated[WindowDate | None, Query()] = None,
+    to_date: Annotated[WindowDate | None, Query()] = None,
+):
+    """Stream a ZIP of what the user owns in a date range, as the copy offered before deleting a profile, after step-up
+
+    The step-up is the one the deletion asks for, spent by this export alone, so the deletion that
+    follows asks again. The installed allowance check is never asked about this export, since a user
+    leaving must always be able to take their data
+
+    Args:
+        request: FastAPI request object
+        response: FastAPI response object for clearing a spent proof cookie
+        user: Authenticated user resolved from the access token
+        db: Active database session
+        data: Password and a current factor, for an account that has a password
+        oidc_reauth_stepup: Reauth proof cookie, for a passwordless account
+        from_date: Optional inclusive first day of the dated rows, or none to start with the earliest
+        to_date: Optional inclusive last day of the dated rows, or none to end with the latest
+
+    Returns:
+        A ZIP download with one CSV file for each kind of data
+
+    Raises:
+        HTTPException 401: The step-up is missing or fails
+        HTTPException: Raised with 422 for a start after the end, or for a range holding more rows
+            than the install's export ceiling allows
+    """
+    date_range = ExportDateRange(start=from_date, end=to_date)
+    export = await authorize_sensitive_action(
+        db, user, request, response, data, oidc_reauth_stepup, lambda: start_data_export(db, user, date_range, leaving=True)
+    )
+    download = download_response(export.chunks, export.filename, ZIP_MEDIA_TYPE)
+
+    # A response built here carries none of the headers set on the injected one, so the spent proof's removal is copied over
+    for cookie in response.headers.getlist("set-cookie"):
+        download.headers.append("set-cookie", cookie)
+    return download
 
 
 @router.post("/delete/cancel", response_model=UserInfo)

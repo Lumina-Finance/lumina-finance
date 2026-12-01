@@ -61,6 +61,7 @@ UNMARKED_WRITE_ROUTES: dict[str, str] = {
     "POST /bank-sync/authorizations": "Starts signing in at the bank. Linking the connection afterwards marks.",
     # Lookups made with POST so the request can carry a body
     "POST /transactions/export": "Reads the ledger into a file and stores nothing.",
+    "POST /auth/profile/export": "Reads everything the user owns into a file and stores nothing.",
     "POST /tags/name-matches": "Reports which names already have a tag and stores nothing.",
     "POST /merchants/name-matches": "Reports which names already have a merchant and stores nothing.",
     "POST /transactions/import/held-bank-transactions": "Reports which bank transactions an account holds and stores nothing.",

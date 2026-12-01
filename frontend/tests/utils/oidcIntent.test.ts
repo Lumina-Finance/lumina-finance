@@ -55,4 +55,7 @@ it('tells settings which action to finish after a reauth, one flag per action', 
     resumeChangeEmail: 'new@example.com',
   })
   expect(getReauthResumeState({ kind: 'delete-profile' })).toEqual({ resumeDeleteProfile: true })
+  expect(getReauthResumeState({ kind: 'export-before-deleting', range: { from: '2014-01-01' } })).toEqual({
+    resumeExportBeforeDeleting: { from: '2014-01-01' },
+  })
 })

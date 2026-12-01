@@ -17,7 +17,7 @@ async def test_export_transaction_is_repeatable_read_read_only_and_stamped_with_
     async with _act_as(user.id) as session:
         # What authentication does first. It opens the transaction the export has to replace
         await session.scalar(select(func.count()).select_from(User))
-        await start_data_export(session, user, ExportDateRange())
+        await start_data_export(session, user, ExportDateRange(), leaving=False)
 
         settings = (
             await session.execute(

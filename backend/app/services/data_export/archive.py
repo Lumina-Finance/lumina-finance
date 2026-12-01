@@ -9,8 +9,10 @@ from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.allowance_hook import AllowanceKind
 from app.export_ceiling_hook import get_full_export_ceiling
 from app.models.user import User
+from app.services.allowance.require import require_export
 from app.services.csv_export import UTF8_BYTE_ORDER_MARK, write_csv_rows
 from app.services.data_export.date_range import ExportDateRange, refuse_range_over_ceiling, validate_date_range
 from app.services.data_export.files import DATA_EXPORT_FILES, DataExportFile
@@ -52,7 +54,7 @@ class _OutputBuffer(io.RawIOBase):
         return pending
 
 
-async def start_data_export(db: AsyncSession, user: User, date_range: ExportDateRange) -> DataExport:
+async def start_data_export(db: AsyncSession, user: User, date_range: ExportDateRange, *, leaving: bool) -> DataExport:
     """Begin an archive of what the user owns in a date range, every file read at the same moment
 
     The transaction authentication opened is ended, and the export opens its own as a read-only
@@ -64,6 +66,8 @@ async def start_data_export(db: AsyncSession, user: User, date_range: ExportDate
         db: Active database session. It must stay open and untouched while the chunks are read
         user: Authenticated user exporting their data
         date_range: The days the files of dated rows keep. Every other row is exported whole
+        leaving: Whether the export is the one taken on the way out of the profile, which the
+            installed check is never asked about. The caller has already confirmed the user's identity
 
     Returns:
         The download's filename and the archive in chunks
@@ -71,12 +75,16 @@ async def start_data_export(db: AsyncSession, user: User, date_range: ExportDate
     Raises:
         HTTPException: Raised with 422 for a start after the end, or for a range holding more dated
             rows than the install's ceiling, before any row is read
+        HTTPException 403: The installed check refused the export, before any row was read
     """
     validate_date_range(date_range)
 
     # Read before the rollback, since it expires every loaded object
     user_id = user.id
     moment = datetime.now(resolve_timezone(user.tz))
+
+    if not leaving:
+        await require_export(user_id, AllowanceKind.FULL_EXPORT, 1)
 
     await db.rollback()
     await db.connection(execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True})

@@ -5,11 +5,14 @@ import uuid
 import zipfile
 from datetime import UTC, datetime
 
+from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.models.account import Account
 from app.models.import_run import ImportRun
 from app.models.saved_insights_range import SavedInsightsRange
+from app.services.data_export import archive
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.bank_sync_helpers import (
     _build_account,
     _build_bank_connection,
@@ -126,6 +129,37 @@ async def test_data_export_needs_a_signed_in_user(client):
     resp = await client.get("/me/export")
 
     assert resp.status_code == 401
+
+
+async def test_data_export_asks_the_check_once_before_reading_a_row(client):
+    """The installed check is told one full export for the user, with nothing held, and an answer of yes gives the archive."""
+    headers, user_id = await _sign_up(client)
+    asked = install_check()
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 200
+    assert asked == [AllowanceRequest(user_id=user_id, kind=AllowanceKind.FULL_EXPORT, held=None, adding=1)]
+
+
+async def test_data_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch):
+    """A refusal is the check's own sentence, and no file is read, since the answer is given before the archive begins."""
+    headers, _ = await _sign_up(client)
+    install_check(refused={AllowanceKind.FULL_EXPORT})
+    rows_read = []
+    real_load_references = archive.load_references
+
+    async def spy(*args, **kwargs):
+        rows_read.append(args)
+        return await real_load_references(*args, **kwargs)
+
+    monkeypatch.setattr(archive, "load_references", spy)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": ALLOWANCE_REASON}
+    assert rows_read == []
 
 
 async def test_data_export_holds_each_kind_of_data_the_user_owns(client):

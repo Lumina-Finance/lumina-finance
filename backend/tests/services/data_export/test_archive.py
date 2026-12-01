@@ -47,7 +47,7 @@ async def test_transactions_file_holds_every_row_across_chunks():
         await session.commit()
 
     async with _act_as(user.id) as session:
-        export = await archive.start_data_export(session, user, ExportDateRange())
+        export = await archive.start_data_export(session, user, ExportDateRange(), leaving=False)
         content = await _read_all(export.chunks)
 
     text = zipfile.ZipFile(io.BytesIO(content)).read("transactions.csv").decode("utf-8")
@@ -64,7 +64,7 @@ async def test_entries_are_dated_with_the_moment_of_the_export_on_the_users_cloc
     # Half past nine at night in Toronto is already the next day in UTC, so a clock read in UTC dates the entries wrongly
     freeze_now(archive, datetime(2026, 3, 15, 1, 30, tzinfo=UTC))
     async with _act_as(user.id) as session:
-        export = await archive.start_data_export(session, user, ExportDateRange())
+        export = await archive.start_data_export(session, user, ExportDateRange(), leaving=False)
         content = await _read_all(export.chunks)
 
     entries = zipfile.ZipFile(io.BytesIO(content)).infolist()
@@ -93,7 +93,7 @@ async def test_failure_part_way_leaves_bytes_that_do_not_open_as_an_archive(monk
 
     received = []
     async with _act_as(user.id) as session:
-        export = await archive.start_data_export(session, user, ExportDateRange())
+        export = await archive.start_data_export(session, user, ExportDateRange(), leaving=False)
         with pytest.raises(RuntimeError, match="the database dropped"):
             async for chunk in export.chunks:
                 received.append(chunk)
