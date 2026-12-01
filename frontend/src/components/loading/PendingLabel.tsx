@@ -9,8 +9,8 @@ export function NamedSpinner({ name }: { name: string }) {
 /**
  * A button's content that gives way to a named spinner while `pending`, crossfading both ways and
  * easing the button's width between the two. Put it directly inside the button. `className` is added
- * to the content, for example `gap-2` between an icon and a label. A new `contentKey` crossfades a
- * changed label the same way
+ * to the content. An icon beside a label goes in an `IconLabel` inside it, and that sets their gap. A new
+ * `contentKey` crossfades a changed label the same way
  */
 export function PendingLabel({
   pending,

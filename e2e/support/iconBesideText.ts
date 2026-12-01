@@ -1,7 +1,10 @@
 import type { Locator } from '@playwright/test'
 
-/** The room the app leaves between text and the drawing of an icon after it */
+/** The room the bank screens leave between text and the drawing of an icon after it */
 export const ICON_GAP_PX = 4
+
+/** The room between the drawing of an icon and the label beside it, for labels that `IconLabel` places */
+export const ICON_LABEL_GAP_PX = 8
 
 /** How far an icon's drawing may sit from where it belongs beside text, less than a pixel's quarter at 2x */
 export const ICON_ALIGNMENT_TOLERANCE_PX = 0.15

@@ -69,7 +69,7 @@ describe('the navigation', () => {
     const nav = /<nav [^>]*aria-label="Settings sections">(.*?)<\/nav>/s.exec(sidebar)?.[1] ?? ''
 
     expect(nav.lastIndexOf(entry)).toBeGreaterThan(-1)
-    expect(nav.endsWith('Notes</button>')).toBe(true)
+    expect(nav.endsWith('Notes</span></button>')).toBe(true)
   })
 
   it('lists the section in the compact menu and names it when it is the active one', () => {
@@ -85,7 +85,7 @@ describe('the navigation', () => {
       />,
     )
 
-    expect(menu).toContain('<span class="min-w-0 flex-1 truncate">Notes</span>')
+    expect(menu).toContain('<span class="min-w-0 truncate">Notes</span>')
     expect(menu).toContain(entry)
   })
 })
