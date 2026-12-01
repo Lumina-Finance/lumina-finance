@@ -39,7 +39,7 @@ const BUDGET: BaseBudget = {
   group_id: null,
   name: 'Food',
   currency: 'CAD',
-  recurrence_freq: 'MONTHLY',
+  recurrence_freq: 'monthly',
   instance_length: 1,
   recurrence_weekday: null,
   recurrence_dom: null,
