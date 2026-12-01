@@ -1,8 +1,12 @@
 """Request observer middleware tests driving it as a plain ASGI app, for what a route test cannot set up"""
 
+import logging
 from types import SimpleNamespace
 
-from app.request_hook import OTHER_METHOD, UNMATCHED_ROUTE, RequestObserverMiddleware, observe_requests
+from fastapi import APIRouter, FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from app.request_hook import OTHER_METHOD, UNMATCHED_ROUTE, RequestObserverMiddleware, observe_requests, route_template
 
 
 async def _ok_app(scope, receive, send) -> None:
@@ -82,6 +86,66 @@ async def test_an_observer_that_fails_does_not_stop_the_others_or_the_request(re
     assert len(request_records) == 1
     assert len(later) == 1
     assert "A request observer failed" in caplog.text
+
+
+def _app_serving(*routers: tuple[APIRouter, str]) -> FastAPI:
+    """Return a throwaway app, behind the observer layer, that includes each router under its prefix"""
+    app = FastAPI()
+    app.add_middleware(RequestObserverMiddleware)
+    for router, prefix in routers:
+        app.include_router(router, prefix=prefix)
+    return app
+
+
+async def _get(app: FastAPI, path: str) -> None:
+    """Send a GET to the app, in process"""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get(path)).status_code == 200
+
+
+def _router_with(prefix: str, path: str) -> APIRouter:
+    """Return a router with one GET route at the path"""
+    router = APIRouter(prefix=prefix)
+
+    @router.get(path)
+    async def _route() -> dict:
+        return {}
+
+    return router
+
+
+async def test_a_route_added_after_the_first_request_is_still_named_in_full(request_records):
+    """A table read before a router is included does not leave that router's routes named by their inner path"""
+    app = _app_serving((_router_with("", "/ping"), ""))
+    await _get(app, "/ping")
+
+    outer = APIRouter(prefix="/v1")
+    outer.include_router(_router_with("/inner", "/x"))
+    app.include_router(outer)
+    await _get(app, "/v1/inner/x")
+
+    assert [record.route for record in request_records] == ["/ping", "/v1/inner/x"]
+
+
+async def test_one_router_included_in_two_apps_is_named_by_each_apps_prefix(request_records):
+    """Each app names the shared router's route by the prefix that app includes it under"""
+    shared = _router_with("/inner", "/x")
+
+    await _get(_app_serving((shared, "/one")), "/one/inner/x")
+    await _get(_app_serving((shared, "/two")), "/two/inner/x")
+
+    assert [record.route for record in request_records] == ["/one/inner/x", "/two/inner/x"]
+
+
+def test_a_route_its_app_does_not_list_is_named_by_its_own_path_and_reported_once(caplog):
+    """A route outside the app's own table, such as one a sub-router serves, keeps its path and does not flood the log"""
+    scope = {"app": FastAPI(), "route": SimpleNamespace(path="/stray")}
+
+    with caplog.at_level(logging.WARNING):
+        assert route_template(scope) == "/stray"
+        assert route_template(scope) == "/stray"
+
+    assert caplog.text.count("is in no route table") == 1
 
 
 async def test_non_http_traffic_reaches_no_observer(request_records):
