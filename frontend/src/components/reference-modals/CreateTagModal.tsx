@@ -15,7 +15,6 @@ import {
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
-
 interface CreateTagModalProps {
   open: boolean
   groupId?: string | null
@@ -65,7 +64,8 @@ export default function CreateTagModal({
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
 
-    void createTag.mutateAsync({ name: trimmed, group_id: groupId })
+    void createTag
+      .mutateAsync({ name: trimmed, group_id: groupId })
       .then(async (tag) => {
         await minimumLoading
         onCreated(tag)
@@ -117,7 +117,9 @@ export default function CreateTagModal({
         <div className="min-w-0 space-y-3">
           <CreateModalSectionHeadingRow label="Tag name" error={nameError} errorId={CREATE_TAG_FIELD_IDS.nameError} />
           <div>
-            <label htmlFor={CREATE_TAG_FIELD_IDS.name} className="sr-only">Tag name</label>
+            <label htmlFor={CREATE_TAG_FIELD_IDS.name} className="sr-only">
+              Tag name
+            </label>
             <input
               id={CREATE_TAG_FIELD_IDS.name}
               className={`app-input ${nameError ? 'app-input-error' : ''}`}
