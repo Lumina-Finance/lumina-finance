@@ -20,6 +20,8 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
+from app.services.auth.sessions import stop_session_renewing
+from app.sign_in_check_hook import find_sign_in_refusal
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,8 @@ async def refresh_auth_tokens(
         Auth response with user info and a new access token
 
     Raises:
-        HTTPException: Refresh token is missing, invalid, expired, or inactive
+        HTTPException: Refresh token is missing, invalid, expired, or inactive, or 403 when the
+            sign-in check refused the account
     """
     if not from_body:
         return await _refresh(db, request, response, refresh_token, refresh_in_body=False)
@@ -87,6 +90,20 @@ async def _refresh(
     # Stamp the identity from the signature-verified token before any query opens the
     # transaction the row-level security policies read
     current_user_id_ctx.set(claims.user_id)
+
+    # Asked before any query, so the session row the allowlist check locks is never held while the
+    # check waits. A refusal stops the session renewing, and the access token already issued works
+    # until it runs out. It is 403, never 401, so the web app shows the sentence rather than signing
+    # out without one
+    refusal = await find_sign_in_refusal(claims.user_id)
+    if refusal is not None:
+        await stop_session_renewing(db, claims.session_id, claims.user_id)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=refusal.reason,
+            headers={"set-cookie": build_cookie_removal_header(request, clear_refresh_cookie)},
+        )
 
     await _verify_refresh_token_allowlist(db, request, claims)
 

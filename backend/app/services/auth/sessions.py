@@ -142,6 +142,42 @@ async def delete_grace_ended_refresh_tokens(db: AsyncSession) -> None:
         await db.execute(delete(AuthToken).where(AuthToken.jti.in_(grace_ended_jtis)))
 
 
+async def stop_session_renewing(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """End a session once its access tokens run out, and refuse every refresh token it holds from now
+
+    The access tokens already issued keep working, so a session refused at refresh ends when the
+    person's current token runs out rather than in the middle of what they are doing. Its refresh rows
+    stay, expired, so a later refresh with one is told the token is no longer active, never that
+    another tab rotated it
+
+    Args:
+        db: Active database session, acting as the user
+        session_id: Session to stop renewing
+        user_id: User who owns the session
+    """
+    now = datetime.now(UTC)
+    latest_access_expiry = (
+        select(sa_func.max(AuthToken.expires_at))
+        .where(AuthToken.session_id == session_id, AuthToken.token_kind == AuthTokenKind.ACCESS)
+        .scalar_subquery()
+    )
+    await db.execute(
+        update(AuthSession)
+        .where(AuthSession.id == session_id, AuthSession.user_id == user_id)
+        .values(expires_at=sa_func.least(AuthSession.expires_at, sa_func.coalesce(latest_access_expiry, now)))
+    )
+    await db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.session_id == session_id,
+            AuthToken.user_id == user_id,
+            AuthToken.token_kind == AuthTokenKind.REFRESH,
+            AuthToken.expires_at > now,
+        )
+        .values(expires_at=now)
+    )
+
+
 async def delete_auth_session(db: AsyncSession, session_id: uuid.UUID) -> None:
     """Delete one auth session and its allowlisted tokens
 
