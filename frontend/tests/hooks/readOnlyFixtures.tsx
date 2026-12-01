@@ -9,7 +9,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import { userKeys } from '@/api/cache/queryKeys'
 import type { ReadOnlyNotice } from '@/api/user/types'
 import { AuthContext, type AuthContextValue } from '@/contexts/AuthContext'
@@ -44,4 +44,44 @@ export function withReadOnlyProfile(node: ReactNode, notice: ReadOnlyNotice | nu
  */
 export function renderWithProfile(node: ReactNode, notice: ReadOnlyNotice | null = null): string {
   return renderToStaticMarkup(withReadOnlyProfile(node, notice))
+}
+
+/** The opening tag of the button whose accessible name (its `aria-label`, else its text) is `name`, or '' */
+export function buttonTagNamed(markup: string, name: string): string {
+  return buttonTagsNamed(markup, name)[0] ?? ''
+}
+
+/** The opening tags of every button whose accessible name is `name`, such as a control drawn once for each width */
+export function buttonTagsNamed(markup: string, name: string): string[] {
+  const tags: string[] = []
+  for (const part of markup.split('<button').slice(1)) {
+    const tag = `<button${part.slice(0, part.indexOf('>') + 1)}`
+    const text = part.slice(part.indexOf('>') + 1, part.indexOf('</button>')).replace(/<[^>]+>/g, '')
+    const label = tag.match(/aria-label="([^"]*)"/)?.[1]
+    if ((label ?? text.trim()) === name && !tag.includes('aria-hidden="true"')) tags.push(tag)
+  }
+  return tags
+}
+
+/**
+ * Asserts that the named button is held back by the read-only reason: marked `aria-disabled`, focusable
+ * (not `disabled`), and described by the reason
+ *
+ * @param markup - A render with the read-only notice
+ * @param name - The button's accessible name
+ */
+export function expectHeldBack(markup: string, name: string): void {
+  const tag = buttonTagNamed(markup, name)
+  expect(tag, `${name} is drawn`).not.toBe('')
+  expect(tag, `${name} is held back`).toContain('aria-disabled="true"')
+  expect(tag, `${name} stays focusable`).not.toMatch(/\sdisabled=""/)
+  expect(tag, `${name} is described by the reason`).toContain('aria-describedby=')
+  expect(markup).toContain('Your data is read-only')
+}
+
+/** Asserts that the named button is drawn and not held back */
+export function expectOpen(markup: string, name: string): void {
+  const tag = buttonTagNamed(markup, name)
+  expect(tag, `${name} is drawn`).not.toBe('')
+  expect(tag, `${name} is open`).not.toContain('aria-disabled="true"')
 }
