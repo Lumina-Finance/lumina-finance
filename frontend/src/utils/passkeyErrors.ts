@@ -1,4 +1,5 @@
 import { WebAuthnError } from '@simplewebauthn/browser'
+import { readRefusalSentence } from '@/api/auth'
 
 /**
  * Whether the user dismissed or let the passkey prompt time out
@@ -15,13 +16,14 @@ export function isPasskeyCeremonyCancelled(error: unknown): boolean {
  *
  * A WebAuthnError comes from the browser prompt itself, so it keeps the email-and-password fallback for
  * a device that cannot run the ceremony. A server rejection is a verified-but-refused assertion, which
- * gets the neutral retry message rather than the raw backend detail
+ * gets the neutral retry message rather than the raw backend detail, unless the app refused the account
+ * itself with a sentence written for the person
  */
 export function getPasskeySignInMessage(error: unknown): string {
   if (error instanceof WebAuthnError) {
     return 'Could not sign in with a passkey. Try again, or use your email and password.'
   }
-  return "Couldn't verify your passkey. Please try again."
+  return readRefusalSentence(error) ?? "Couldn't verify your passkey. Please try again."
 }
 
 /**

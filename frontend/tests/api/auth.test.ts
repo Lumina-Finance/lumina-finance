@@ -4,7 +4,8 @@
  * These tests catch regressions where auth endpoints lose cookie credentials,
  * JSON headers, bearer logout headers, or backend error details, and where restoring the
  * session on page load signs the user out over a server error rather than a refused session, or
- * a proxy's page is taken for the app's own answer, or the app's answer for a proxy's page
+ * a proxy's page is taken for the app's own answer, or the app's answer for a proxy's page, and where a
+ * renewal the app refused keeps the session or loses its sentence
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API_BASE } from '@/api/config'
@@ -24,6 +25,7 @@ import {
 } from '@/api/auth'
 import type { AuthResponse } from '@/api/auth'
 import { REQUEST_TIMEOUT_MS } from '@/api/server'
+import { clearSignInRefusedNotice, readSignInRefusedNotice } from '@/utils/signInRefusedNotice'
 import { answerNever } from './fixtures'
 
 const authResponse: AuthResponse = {
@@ -77,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  clearSignInRefusedNotice()
 })
 
 describe('auth API functions', () => {
@@ -204,6 +207,25 @@ describe('auth API functions', () => {
         'Content-Type': 'application/json',
       },
     })
+  })
+
+  it('ends the session when the app refuses the renewal, keeping its sentence for the sign-in screen', async () => {
+    const paused = 'This account is paused. Please try again later.'
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ detail: paused }) })
+    expect(readSignInRefusedNotice()).toBeNull()
+
+    await expect(refresh()).rejects.toMatchObject({ status: 401, message: 'Session expired' })
+
+    expect(readSignInRefusedNotice()).toBe(paused)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the session when a proxy's page answers the renewal with a 403", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => null })
+
+    await expect(refresh()).rejects.toMatchObject({ status: 403 })
+
+    expect(readSignInRefusedNotice()).toBeNull()
   })
 
   it('logs out with the active access token', async () => {

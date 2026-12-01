@@ -2,6 +2,7 @@ import {
   ApiError,
   MAINTENANCE_MESSAGE,
   NO_EXPLANATION_MESSAGE,
+  readRefusalSentence,
   type LoginPayload,
   type SignupPayload,
 } from '@/api/auth'
@@ -242,7 +243,8 @@ export function getAuthErrorMessage(error: unknown): string {
   // the screen
   if (error instanceof TypeError) return SERVER_UNREACHABLE_MESSAGE
   if (!(error instanceof ApiError)) return NO_EXPLANATION_MESSAGE
-  return ERROR_MESSAGES[error.message] ?? NO_EXPLANATION_MESSAGE
+  // A sentence the app refused the account with is written for the person, so it shows as it is
+  return ERROR_MESSAGES[error.message] ?? readRefusalSentence(error) ?? NO_EXPLANATION_MESSAGE
 }
 
 /**

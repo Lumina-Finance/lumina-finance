@@ -30,6 +30,7 @@ import { getBrowserTimeZone } from '@/utils/date'
 import { focusWhenShown } from '@/utils/focusWhenShown'
 import { isNativeSignIn, rememberNativeChallenge } from '@/utils/nativeHandoff'
 import { clearProfileDeletedNotice, readProfileDeletedNotice } from '@/utils/profileDeletedNotice'
+import { clearSignInRefusedNotice, readSignInRefusedNotice } from '@/utils/signInRefusedNotice'
 import { buildTimezoneOptions } from '@/utils/timezoneOptions'
 
 const DETECTED_TZ = getBrowserTimeZone()
@@ -52,6 +53,11 @@ const AuthPage = () => {
   // A profile deleted a moment ago signs out to here. The page then shows the deletion message once
   const [profileDeletedNotice] = useState(readProfileDeletedNotice)
   useEffect(() => clearProfileDeletedNotice(), [])
+
+  // A session whose renewal the app refused signs out to here, and the page shows the refusal's
+  // sentence once
+  const [signInRefusedNotice] = useState(readSignInRefusedNotice)
+  useEffect(() => clearSignInRefusedNotice(), [])
   const prefillEmail = handoff?.prefillEmail
   const isLogin = mode === 'login'
   const isSignup = mode === 'signup'
@@ -162,7 +168,9 @@ const AuthPage = () => {
           error={
             inMaintenance
               ? MAINTENANCE_MESSAGE
-              : displayError || (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
+              : displayError ||
+                (isLogin ? signInRefusedNotice : null) ||
+                (handoff?.registrationClosed ? REGISTRATION_CLOSED_NOTICE : null)
           }
         />
         {/* A retry can't load the currencies until the maintenance ends, and the page asks for them again then */}

@@ -67,6 +67,14 @@ export function isAnsweredByApp(error: unknown): error is ApiError {
 }
 
 /**
+ * Returns the sentence the app refused a sign-in or a session renewal with, to show as it is, or null
+ * for any other failure. A proxy's 403 page carries no sentence, so it is never taken for a refusal
+ */
+export function readRefusalSentence(error: unknown): string | null {
+  return error instanceof ApiError && error.status === 403 && error.detail ? error.detail : null
+}
+
+/**
  * Returns whether an auth error represents a stale refresh rotation response
  */
 export function isRefreshAlreadyRotatedError(error: unknown): error is ApiError {

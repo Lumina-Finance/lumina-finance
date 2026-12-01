@@ -1,4 +1,10 @@
-import { buildApiError, getSessionRestoreFailure, isRefreshAlreadyRotatedError } from '@/api/auth/errors'
+import {
+  ApiError,
+  buildApiError,
+  getSessionRestoreFailure,
+  isRefreshAlreadyRotatedError,
+  readRefusalSentence,
+} from '@/api/auth/errors'
 import type {
   AuthResponse,
   CompletedPasswordReset,
@@ -17,6 +23,7 @@ import type {
   SignupPayload,
 } from '@/api/auth/types'
 import { fetchFromServer } from '@/api/server'
+import { noteSignInRefused } from '@/utils/signInRefusedNotice'
 
 const REFRESH_ROTATION_RETRY_DELAY_MS = 100
 const REFRESH_ROTATION_RETRY_TIMEOUT_MS = 5_000
@@ -279,6 +286,14 @@ export async function refresh(): Promise<AuthResponse> {
       try {
         return await requestAuth('/auth/refresh', { method: 'POST' })
       } catch (error) {
+        // A refused renewal has ended the session on the server, so it reaches every caller as a
+        // rejected session. The app then signs out and never refreshes again, and the sentence waits
+        // for the sign-in screen
+        const refusal = readRefusalSentence(error)
+        if (refusal !== null) {
+          noteSignInRefused(refusal)
+          throw new ApiError('Session expired', 401)
+        }
         if (!isRefreshAlreadyRotatedError(error)) throw error
         if (Date.now() - startedAt >= REFRESH_ROTATION_RETRY_TIMEOUT_MS) throw error
 
