@@ -2191,12 +2191,12 @@
     }
   }
 
-  /* A light band crossing an export's progress bar, so the wait reads as moving between parts (ExportProgress.tsx) */
-  .app-export-sweep {
-    animation: app-export-sweep 1600ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  /* A light band crossing a progress bar, so a long wait reads as moving between updates (ProgressBar.tsx) */
+  .app-progress-sweep {
+    animation: app-progress-sweep 1600ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 
-  @keyframes app-export-sweep {
+  @keyframes app-progress-sweep {
     from {
       transform: translateX(-100%);
     }
@@ -2206,7 +2206,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .app-export-sweep {
+    .app-progress-sweep {
       animation: none;
       opacity: 0;
     }
