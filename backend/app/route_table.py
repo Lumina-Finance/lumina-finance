@@ -10,8 +10,10 @@ from collections.abc import Iterable, Iterator
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-# Each app's route objects and their full templates, found once, since the table never changes while it serves
-_FULL_PATHS: dict[int, dict[int, str]] = {}
+# Each app's route objects and their full templates, found once, since the table never changes while it serves.
+# Routes compare by their fields rather than hash, so the table is keyed by identity. It keeps each route beside
+# its path, so a later route that took a freed route's identity is told apart
+_FULL_PATHS: dict[int, dict[int, tuple[APIRoute, str]]] = {}
 
 
 def walk_routes(routes: Iterable, prefix: str = "") -> Iterator[tuple[str, APIRoute]]:
@@ -38,9 +40,9 @@ def full_path_template(app: FastAPI, route: APIRoute) -> str:
         app: The app serving the route, as the request's scope names it
         route: The route the request matched
     """
-    paths = _FULL_PATHS.get(id(app), {})
-    if id(route) not in paths:
+    found = _FULL_PATHS.get(id(app), {}).get(id(route))
+    if found is None or found[0] is not route:
         # A route added after the table was read, such as one a test adds, is found by reading it again
-        paths = {id(served): path for path, served in walk_routes(app.routes)}
-        _FULL_PATHS[id(app)] = paths
-    return paths[id(route)]
+        _FULL_PATHS[id(app)] = {id(served): (served, path) for path, served in walk_routes(app.routes)}
+        found = _FULL_PATHS[id(app)][id(route)]
+    return found[1]

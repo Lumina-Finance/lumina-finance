@@ -36,7 +36,8 @@ ALLOWED_CHANGES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/tags/name-matches"),
         ("POST", "/import-rules/matches"),
         ("POST", "/transactions/import/held-bank-transactions"),
-        # Hiding a bank link's reminder changes no data, so a reminder can always be closed
+        # Hiding a bank link's reminder saves only that it was closed and changes none of the financial data, so a
+        # reminder can always be closed
         ("POST", "/accounts/{account_id}/bank-link/history-reminder/dismiss"),
         ("POST", "/accounts/{account_id}/bank-link/cut-off-day/dismiss"),
         # The profile, whose name, picture and date format a read-only user may change. The fields that
@@ -50,8 +51,8 @@ TOKEN_LENGTH = 16
 
 
 def _is_allowed_change(method: str, route: str) -> bool:
-    """Return whether a request a read-only user sends goes through, by its method and the matched route's full template"""
-    return method in _READING_METHODS or route.startswith(_SECURITY_ROUTE_PREFIX) or (method, route) in ALLOWED_CHANGES
+    """Return whether a writing request a read-only user sends goes through, by its method and the matched route's full template"""
+    return route.startswith(_SECURITY_ROUTE_PREFIX) or (method, route) in ALLOWED_CHANGES
 
 
 def read_only_refusal() -> HTTPException:
@@ -71,8 +72,10 @@ async def refuse_read_only_change(request: Request, user_id: uuid.UUID) -> None:
     Raises:
         HTTPException 403: The installed check says the user is read only
     """
-    route = full_path_template(request.scope["app"], request.scope["route"])
-    if _is_allowed_change(request.method, route):
+    # A read goes through before its route is looked up, so reading never depends on the route table
+    if request.method in _READING_METHODS:
+        return
+    if _is_allowed_change(request.method, full_path_template(request.scope["app"], request.scope["route"])):
         return
     if await find_read_only(user_id) is not None:
         raise read_only_refusal()
