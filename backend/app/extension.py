@@ -29,6 +29,7 @@ SUPPORTED_POINTS: dict[str, str] = {
     "set_email_sender": "app.services.email.contract:set_email_sender",
     "EmailSender": "app.services.email.contract:EmailSender",
     "RenderedEmail": "app.services.email.contract:RenderedEmail",
+    "build_email_sender": "app.services.email.senders:build_email_sender",
     "set_service_name": "app.services.service_name:set_service_name",
     "set_signup_check": "app.signup_check_hook:set_signup_check",
     "SignupAttempt": "app.signup_check_hook:SignupAttempt",
