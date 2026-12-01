@@ -164,8 +164,24 @@ async function checkLimits(root) {
 const day = pinnedDay()
 pinClock(day)
 
+// The release the demo shows in its navigation: APP_VERSION, as a release's image takes it, or the
+// newest release tag the checkout holds
+const appVersion =
+  process.env.APP_VERSION ??
+  (() => {
+    try {
+      return execFileSync('git', ['describe', '--tags', '--abbrev=0'], { cwd: repoRoot, encoding: 'utf8' }).trim()
+    } catch {
+      return ''
+    }
+  })()
+
 // The page itself. Its build empties dist-demo first
-execFileSync('npm', ['run', 'build:demo'], { cwd: frontendRoot, stdio: 'inherit' })
+execFileSync('npm', ['run', 'build:demo'], {
+  cwd: frontendRoot,
+  stdio: 'inherit',
+  env: { ...process.env, VITE_APP_VERSION: appVersion },
+})
 log('page')
 
 const lock = await readLock(path.join(repoRoot, 'backend', 'uv.lock'))
@@ -198,6 +214,7 @@ await copyInto(pyodide, path.join(repoRoot, 'backend', 'app'), '/srv/app')
 // The migrations sit beside the app, where its migration job looks for them, until the database is built
 await copyInto(pyodide, path.join(repoRoot, 'backend', 'alembic'), '/srv/alembic')
 await copyInto(pyodide, path.join(demoRoot, 'server'), '/srv', (name) => name === 'build_database.py')
+pyodide.FS.writeFile('/srv/app_version.txt', appVersion)
 pyodide.FS.mkdirTree('/build')
 pyodide.FS.writeFile('/build/build_database.py', await readFile(path.join(demoRoot, 'server', 'build_database.py')))
 pyodide.FS.writeFile('/build/seed_demo_data.py', await readFile(path.join(demoRoot, 'seed', 'seed_demo_data.py')))

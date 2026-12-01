@@ -12,6 +12,7 @@ import asyncio
 import contextvars
 import os
 import sys
+from pathlib import Path
 
 # Where the build unpacks the server's own files
 SERVER_ROOT = "/srv"
@@ -51,6 +52,8 @@ def _configure(origin: str) -> None:
         LOG_LEVEL="WARNING",
         # Signing in at the bank leaves the page and would end the demo
         BANK_SYNC_ENABLE_BANKING_ENABLED="false",
+        # The release the build was made from, shown in the navigation
+        APP_VERSION=Path(f"{SERVER_ROOT}/app_version.txt").read_text(encoding="utf-8").strip(),
     )
     if SERVER_ROOT not in sys.path:
         sys.path.insert(0, SERVER_ROOT)
