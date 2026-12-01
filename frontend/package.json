@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:app": "tsc -b tsconfig.app.json tsconfig.node.json && vite build",
+    "build:demo": "tsc -b tsconfig.app.json tsconfig.node.json && vite build --mode demo",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "LC_ALL=en-US vitest run",

@@ -33,6 +33,8 @@ https://github.com/user-attachments/assets/947d678e-509d-4459-809d-96e006e16554
 
 <!-- markdownlint-enable MD033 -->
 
+The app also builds as a demo that runs entirely in the browser, with made-up data and no sign-in. It shows the app's own screens, and nothing a visitor does is saved. Build it from `frontend` with `npm run build:demo`, which writes static files to `frontend/dist-demo`. Any web server can host them, as long as it answers every address that isn't one of those files with `index.html`.
+
 ## Features
 
 Lumina Finance gives you one place to track accounts, transactions, budgets, and financial trends while you keep your data under your control.
