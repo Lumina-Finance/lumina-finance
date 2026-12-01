@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.export_ceiling_hook import get_csv_export_ceiling
@@ -93,7 +93,7 @@ async def export_transactions_csv(
         to_date=to_date,
     )
 
-    def build_query(last_day: date | None):
+    def build_query(last_day: date | None) -> Select:
         return build_transaction_listing_query(
             user_id=user.id,
             account_ids=account_ids,
@@ -121,7 +121,7 @@ async def export_transactions_csv(
     return _start_export(db, user, transaction_query)
 
 
-async def _refuse_over_ceiling(db: AsyncSession, matching_query, from_start_query, ceiling: int) -> None:
+async def _refuse_over_ceiling(db: AsyncSession, matching_query: Select, from_start_query: Select, ceiling: int) -> None:
     """Refuse an export matching more rows than the ceiling, before any row is read
 
     Args:
