@@ -10,6 +10,7 @@ from sqlalchemy import func as sa_func
 from sqlalchemy import select, text
 
 from app import sign_in_check_hook
+from app.allowance_hook import Refusal
 from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
 from app.models.base import AuthTokenKind
@@ -41,6 +42,7 @@ from tests.routes.support.passkey_helpers import _build_assertion, _seed_passkey
 from tests.routes.support.sign_in_check_helpers import PAUSED, allow_everyone, install_sign_in_check, refuse_everyone
 
 _REFUSED = {"detail": PAUSED.reason}
+_NATIVE = {"X-Lumina-Client": "native"}
 _SIGN_IN = {"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]}
 
 
@@ -58,11 +60,11 @@ def _assert_refused_with_no_session_cookie(resp) -> None:
     assert "known_browser" not in resp.cookies, "the browser is not remembered for the address"
 
 
-async def test_password_sign_in_the_check_refuses_answers_403_with_its_sentence_and_starts_no_session(client, monkeypatch):
+async def test_password_sign_in_the_check_refuses_answers_403_with_its_sentence_and_starts_no_session(client):
     """The owner gives the right password and reads the sentence, and the check was told which account asked"""
     signup = await _create_user(client)
     user_id = signup.json()["user"]["id"]
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
     assert await _session_count(user_id) == 1, "sign-up started one session"
 
     resp = await client.post("/auth/login", json=_SIGN_IN)
@@ -72,10 +74,10 @@ async def test_password_sign_in_the_check_refuses_answers_403_with_its_sentence_
     assert await _session_count(user_id) == 1, "the refused sign-in started no session"
 
 
-async def test_password_sign_in_the_check_allows_starts_a_session(client, monkeypatch):
+async def test_password_sign_in_the_check_allows_starts_a_session(client):
     """The check's answer decides, not whether one is installed"""
     await _create_user(client)
-    install_sign_in_check(monkeypatch, allow_everyone)
+    install_sign_in_check(allow_everyone)
 
     resp = await client.post("/auth/login", json=_SIGN_IN)
 
@@ -83,10 +85,10 @@ async def test_password_sign_in_the_check_allows_starts_a_session(client, monkey
     assert resp.json()["access_token"]
 
 
-async def test_a_wrong_password_is_refused_as_before_without_asking_the_check(client, monkeypatch):
+async def test_a_wrong_password_is_refused_as_before_without_asking_the_check(client):
     """Only someone who proves the account is theirs is ever shown the sentence"""
     await _create_user(client)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     resp = await client.post("/auth/login", json={**_SIGN_IN, "password": "wrong-password"})
 
@@ -94,10 +96,10 @@ async def test_a_wrong_password_is_refused_as_before_without_asking_the_check(cl
     assert asked == []
 
 
-async def test_second_factor_sign_in_asks_the_check_only_after_the_code(client, monkeypatch):
+async def test_second_factor_sign_in_asks_the_check_only_after_the_code(client):
     """The password step returns the challenge without asking, and the correct code is then refused with the sentence"""
     _, secret, _ = await _enroll(client)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     challenge = await client.post("/auth/login", json=_SIGN_IN)
     assert challenge.status_code == 200
@@ -116,7 +118,7 @@ async def test_passkey_sign_in_the_check_refuses_answers_403_with_its_sentence(c
     user_id = signup.json()["user"]["id"]
     credential_id = b"sign-in-credential"
     await _seed_passkey(user_id, credential_id)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
     options = (await client.post("/auth/passkeys/authenticate/options")).json()
 
     # The assertion crypto is the library's responsibility, so only its verdict is stubbed
@@ -134,7 +136,7 @@ async def test_passkey_second_factor_the_check_refuses_answers_403_with_its_sent
     user_id = signup.json()["user"]["id"]
     credential_id = b"second-factor-key"
     await _seed_passkey(user_id, credential_id)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
     mfa_token = (await client.post("/auth/login", json=_SIGN_IN)).json()["mfa_token"]
     options = (await client.post("/auth/passkeys/mfa/options", json={"mfa_token": mfa_token})).json()
 
@@ -149,12 +151,12 @@ async def test_passkey_second_factor_the_check_refuses_answers_403_with_its_sent
 
 
 @pytest.mark.parametrize("slug", ["test-idp", EXAMPLE_SLUG], ids=["settings provider", "provider added by code"])
-async def test_provider_sign_up_and_sign_in_the_check_refuses_answer_403_with_its_sentence(client, provider_protocol, monkeypatch, slug):
+async def test_provider_sign_up_and_sign_in_the_check_refuses_answer_403_with_its_sentence(client, provider_protocol, slug):
     """Each registered provider is asked: the sign-up keeps its new account but starts no session, and a later sign-in is refused too"""
     await _seed_currency()
     await (_seed_provider() if slug == "test-idp" else _seed_example_provider())
     provider_protocol["claims"] = _claims()
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     signed_up = await _sign_up_through_provider(client, mailbox, slug)
 
@@ -171,10 +173,10 @@ async def test_provider_sign_up_and_sign_in_the_check_refuses_answer_403_with_it
     assert await _session_count(str(user.id)) == 0
 
 
-async def test_sign_up_confirmation_the_check_refuses_keeps_the_account_and_starts_no_session(client, monkeypatch):
+async def test_sign_up_confirmation_the_check_refuses_keeps_the_account_and_starts_no_session(client):
     """Confirming the emailed link creates the account, and the session it would start is refused"""
     await _seed_currency()
-    install_sign_in_check(monkeypatch, refuse_everyone)
+    install_sign_in_check(refuse_everyone)
 
     resp = await sign_up_confirmed(client, SIGNUP_PAYLOAD)
 
@@ -185,12 +187,12 @@ async def test_sign_up_confirmation_the_check_refuses_keeps_the_account_and_star
     assert await _session_count(str(user.id)) == 0
 
 
-async def test_native_exchange_the_check_refuses_leaves_the_code_and_the_web_session(client, monkeypatch):
+async def test_native_exchange_the_check_refuses_leaves_the_code_and_the_web_session(client):
     """The app is refused before the code is spent, so the web session it came from carries on"""
     signup = await _create_user(client)
     verifier, challenge = _pkce_pair()
     code = (await _hand_off(client, signup.json()["access_token"], challenge))["code"]
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     resp = await client.post("/auth/native/exchange", json={"code": code, "code_verifier": verifier})
 
@@ -199,12 +201,12 @@ async def test_native_exchange_the_check_refuses_leaves_the_code_and_the_web_ses
     assert asked == [SignInAttempt(user_id=uuid.UUID(signup.json()["user"]["id"]))]
     assert (await client.get("/auth/2fa/status", headers=_get_auth_header(signup))).status_code == 200, "the web session still works"
 
-    install_sign_in_check(monkeypatch, allow_everyone)
+    install_sign_in_check(allow_everyone)
     exchanged = await client.post("/auth/native/exchange", json={"code": code, "code_verifier": verifier})
     assert exchanged.status_code == 200, "the code was left unspent"
 
 
-async def test_native_exchange_asks_the_check_before_locking_the_web_session(client, monkeypatch):
+async def test_native_exchange_asks_the_check_before_locking_the_web_session(client):
     """A slow check holds no lock, so the web session it came from stays free while the check waits"""
     signup = await _create_user(client)
     verifier, challenge = _pkce_pair()
@@ -215,7 +217,7 @@ async def test_native_exchange_asks_the_check_before_locking_the_web_session(cli
     async def try_locking_the_session(user_id: uuid.UUID) -> None:
         lockable.append(await _is_session_row_free(session_id))
 
-    install_sign_in_check(monkeypatch, try_locking_the_session)
+    install_sign_in_check(try_locking_the_session)
 
     resp = await client.post("/auth/native/exchange", json={"code": code, "code_verifier": verifier})
 
@@ -239,13 +241,13 @@ async def _is_session_row_free(session_id: uuid.UUID) -> bool:
         return True
 
 
-async def test_refresh_the_check_refuses_answers_403_and_stops_the_session_once_its_access_token_runs_out(client, monkeypatch):
+async def test_refresh_the_check_refuses_answers_403_and_stops_the_session_once_its_access_token_runs_out(client):
     """The refresh is refused with the sentence and its cookie removed, the access token keeps working, and the session ends with it"""
     signup = await _create_user(client)
     user_id = signup.json()["user"]["id"]
     auth = _get_auth_header(signup)
     refresh_cookie = signup.cookies["refresh_token"]
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     resp = await client.post("/auth/refresh")
 
@@ -265,14 +267,58 @@ async def test_refresh_the_check_refuses_answers_403_and_stops_the_session_once_
     client.cookies.set("refresh_token", refresh_cookie)
     assert (await client.post("/auth/refresh")).status_code == 403, "a retry is asked again while the account is refused"
 
-    install_sign_in_check(monkeypatch, allow_everyone)
+    install_sign_in_check(allow_everyone)
     client.cookies.set("refresh_token", refresh_cookie)
     retried = await client.post("/auth/refresh")
     assert retried.status_code == 401, "the refused session never renews, and says so rather than that another tab renewed it"
     assert retried.json() == {"detail": "Refresh token is not active"}
 
 
-async def test_refresh_asks_the_check_before_locking_the_session(client, monkeypatch):
+async def test_a_refused_refresh_ends_its_session_with_its_newest_access_token_and_leaves_the_others(client):
+    """A session renewed before the refusal ends with its newest access token, and the account's other session renews once allowed"""
+    signup = await _create_user(client)
+    session_id = await _only_session_id(signup.json()["user"]["id"])
+    renewed = await client.post("/auth/refresh")
+    assert renewed.status_code == 200
+    refused_cookie = renewed.cookies["refresh_token"]
+    client.cookies.clear()
+    other_cookie = (await client.post("/auth/login", json=_SIGN_IN)).cookies["refresh_token"]
+
+    install_sign_in_check(refuse_everyone)
+    client.cookies.clear()
+    client.cookies.set("refresh_token", refused_cookie)
+    assert (await client.post("/auth/refresh")).status_code == 403
+
+    async with TestSession() as session:
+        session_expiry = await session.scalar(select(AuthSession.expires_at).where(AuthSession.id == session_id))
+        newest_access_expiry = await session.scalar(
+            select(sa_func.max(AuthToken.expires_at)).where(AuthToken.session_id == session_id, AuthToken.token_kind == AuthTokenKind.ACCESS)
+        )
+    assert session_expiry == newest_access_expiry, "the session lasts as long as its newest access token"
+
+    install_sign_in_check(allow_everyone)
+    client.cookies.clear()
+    client.cookies.set("refresh_token", other_cookie)
+    assert (await client.post("/auth/refresh")).status_code == 200, "the account's other session still renews"
+
+
+async def test_native_refresh_the_check_refuses_answers_403_and_never_renews_again(client):
+    """The native app's refresh, with its token in the body, is refused the same way as the web app's"""
+    await _create_user(client)
+    client.cookies.clear()
+    token = (await client.post("/auth/login", json=_SIGN_IN, headers=_NATIVE)).json()["refresh_token"]
+    install_sign_in_check(refuse_everyone)
+
+    resp = await client.post("/auth/refresh", json={"refresh_token": token}, headers=_NATIVE)
+
+    assert resp.status_code == 403
+    assert resp.json() == _REFUSED
+    install_sign_in_check(allow_everyone)
+    retried = await client.post("/auth/refresh", json={"refresh_token": token}, headers=_NATIVE)
+    assert retried.status_code == 401
+
+
+async def test_refresh_asks_the_check_before_locking_the_session(client):
     """A slow check holds no lock, so the person's other requests on the session never wait behind it"""
     signup = await _create_user(client)
     session_id = await _only_session_id(signup.json()["user"]["id"])
@@ -281,7 +327,7 @@ async def test_refresh_asks_the_check_before_locking_the_session(client, monkeyp
     async def try_locking_the_session(user_id: uuid.UUID) -> None:
         lockable.append(await _is_session_row_free(session_id))
 
-    install_sign_in_check(monkeypatch, try_locking_the_session)
+    install_sign_in_check(try_locking_the_session)
 
     resp = await client.post("/auth/refresh")
 
@@ -289,10 +335,10 @@ async def test_refresh_asks_the_check_before_locking_the_session(client, monkeyp
     assert lockable == [True]
 
 
-async def test_an_ordinary_request_does_not_ask_the_check(client, monkeypatch):
+async def test_an_ordinary_request_does_not_ask_the_check(client):
     """Only sign-ins and refreshes ask, so a refusal takes hold once the access token runs out"""
     signup = await _create_user(client)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     resp = await client.get("/auth/2fa/status", headers=_get_auth_header(signup))
 
@@ -312,6 +358,10 @@ async def _answer_true(user_id: uuid.UUID):
     return True
 
 
+async def _refuse_without_a_sentence(user_id: uuid.UUID):
+    return Refusal("  ")
+
+
 async def _take_too_long(user_id: uuid.UUID):
     await asyncio.sleep(1)
     return None
@@ -324,8 +374,9 @@ async def _take_too_long(user_id: uuid.UUID):
         (_take_too_long, "TimeoutError"),
         (_answer_text, "of type str"),
         (_answer_true, "of type bool"),
+        (_refuse_without_a_sentence, "with no sentence"),
     ],
-    ids=["error", "timeout", "text", "true"],
+    ids=["error", "timeout", "text", "true", "blank refusal"],
 )
 async def test_a_check_that_fails_lets_the_sign_in_and_refresh_through_and_logs_only_the_failure_class(
     client, monkeypatch, caplog, answer, logged
@@ -334,7 +385,7 @@ async def test_a_check_that_fails_lets_the_sign_in_and_refresh_through_and_logs_
     signup = await _create_user(client)
     user_id = signup.json()["user"]["id"]
     monkeypatch.setattr(sign_in_check_hook, "SIGN_IN_CHECK_TIMEOUT_SECONDS", 0.05)
-    install_sign_in_check(monkeypatch, answer)
+    install_sign_in_check(answer)
 
     with caplog.at_level(logging.WARNING, logger="app.sign_in_check_hook"):
         signed_in = await client.post("/auth/login", json=_SIGN_IN)

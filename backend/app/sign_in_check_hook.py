@@ -43,8 +43,9 @@ def set_sign_in_check(check: SignInCheck) -> None:
         check: Async function taking the attempt and returning None to allow it or a Refusal to refuse
             it. A refused sign-in answers 403 with the reason and starts no session. A refused refresh
             answers 403 with the reason and ends that session once its access token runs out. An error
-            it raises, an answer taking longer than SIGN_IN_CHECK_TIMEOUT_SECONDS or any other answer
-            allows the attempt, so a broken check never locks everyone out
+            the check raises, an answer taking longer than SIGN_IN_CHECK_TIMEOUT_SECONDS, a Refusal
+            whose reason is not a sentence or any other answer allows the attempt, so a broken check
+            never locks everyone out
     """
     global _check
     _check = check
@@ -70,10 +71,16 @@ async def find_sign_in_refusal(user_id: uuid.UUID) -> Refusal | None:
         logger.warning("The sign-in check failed, so the sign-in was allowed: %s", type(error).__name__)
         return None
     if answer is not None and not isinstance(answer, Refusal):
-        # A check answering something other than None or a Refusal is a mistake in it, so it allows as
-        # an error does, and is logged the same way so its owner can find why nobody is refused
+        # A check answering something other than None or a Refusal has a mistake in its code. The answer
+        # allows as an error does and is logged like one, so the check's owner can find why nobody is
+        # refused
         logger.warning(
             "The sign-in check answered with a value of type %s, not None or a Refusal, so the sign-in was allowed", type(answer).__name__
         )
+        return None
+    if answer is not None and not (isinstance(answer.reason, str) and answer.reason.strip()):
+        # The person is shown the reason as it is, so a refusal with no sentence would sign them out
+        # without a word. It counts as a mistake in the check
+        logger.warning("The sign-in check refused with no sentence, so the sign-in was allowed")
         return None
     return answer

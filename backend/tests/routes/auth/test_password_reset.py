@@ -678,12 +678,12 @@ async def test_reset_verify_with_recovery_code_wipes_factors_and_grants_restrict
     assert login.json()["recovery_only"] is True
 
 
-async def test_reset_verify_with_recovery_code_the_sign_in_check_refuses_keeps_the_new_password_and_starts_no_session(client, monkeypatch):
+async def test_reset_verify_with_recovery_code_the_sign_in_check_refuses_keeps_the_new_password_and_starts_no_session(client):
     """The reset is done once the code proves the account, and only the session it would start is refused with the sentence"""
     signup, _, recovery_codes = await _enroll_totp(client)
     user_id = uuid.UUID(signup.json()["user"]["id"])
     raw_token, challenge = await _begin_reset_with_factor(client, user_id)
-    asked = install_sign_in_check(monkeypatch, refuse_everyone)
+    asked = install_sign_in_check(refuse_everyone)
 
     verify = await client.post(
         "/auth/password/reset/verify",
@@ -695,7 +695,7 @@ async def test_reset_verify_with_recovery_code_the_sign_in_check_refuses_keeps_t
     assert "refresh_token" not in verify.cookies
     assert [attempt.user_id for attempt in asked] == [user_id]
 
-    install_sign_in_check(monkeypatch, allow_everyone)
+    install_sign_in_check(allow_everyone)
     login = await client.post("/auth/login", json={"email": SIGNUP_PAYLOAD["email"], "password": _NEW_PASSWORD})
     assert login.status_code == 200, "the new password was kept"
 

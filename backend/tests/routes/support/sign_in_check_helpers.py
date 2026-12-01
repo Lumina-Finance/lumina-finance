@@ -3,20 +3,19 @@
 import uuid
 from collections.abc import Awaitable, Callable
 
-import pytest
-
-from app import sign_in_check_hook
 from app.allowance_hook import Refusal
-from app.sign_in_check_hook import SignInAttempt
+from app.sign_in_check_hook import SignInAttempt, set_sign_in_check
 
 PAUSED = Refusal("This account is paused. Please try again later.")
 
 
-def install_sign_in_check(monkeypatch: pytest.MonkeyPatch, answer: Callable[[uuid.UUID], Awaitable[object]]) -> list[SignInAttempt]:
-    """Install a check for this test alone and return the attempts it is asked about, in order
+def install_sign_in_check(answer: Callable[[uuid.UUID], Awaitable[object]]) -> list[SignInAttempt]:
+    """Install a check through the public setter and return the attempts it is asked about, in order
+
+    The autouse no_sign_in_check fixture removes the check when the test ends. Installing another replaces
+    this one
 
     Args:
-        monkeypatch: The test's monkeypatch, which removes the check when the test ends
         answer: Async function given the account's id, whose result the check returns
     """
     asked: list[SignInAttempt] = []
@@ -25,7 +24,7 @@ def install_sign_in_check(monkeypatch: pytest.MonkeyPatch, answer: Callable[[uui
         asked.append(attempt)
         return await answer(attempt.user_id)
 
-    monkeypatch.setattr(sign_in_check_hook, "_check", check)
+    set_sign_in_check(check)
     return asked
 
 
