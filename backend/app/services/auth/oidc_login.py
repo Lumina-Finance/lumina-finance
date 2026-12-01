@@ -307,9 +307,9 @@ async def complete_oidc_sign_in(
     # Everything past here leads to a new account, so a closed instance refuses before the profile form
     reject_closed_registration()
 
-    # Whether an unverified provider email can create an account is an operator policy. Some
+    # Whether an unverified provider email can create an account is a policy the person running the server sets. Some
     # self-hosted providers do not verify email addresses, or report them as verified without
-    # checking, so OIDC_REQUIRE_VERIFIED_EMAIL lets the operator relax it for those. Existing-account
+    # checking, so OIDC_REQUIRE_VERIFIED_EMAIL lets the person running the server relax it for those. Existing-account
     # takeover is prevented regardless, since a provider sign-in is never auto-linked by email. With
     # the policy relaxed, an unverified address that is already registered is sent no link when the
     # profile form is submitted, not refused here. The flag is recorded as the provider stated it either way

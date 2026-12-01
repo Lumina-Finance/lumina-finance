@@ -2,7 +2,7 @@
 
 The database records the key's fingerprint, written by the migration that introduced the hashes.
 The migrations and the app refuse to run under any other key, and provisioning refuses to generate
-one over a database that has a key. An operator who has lost the key accepts the cost of a new one with
+one over a database that has a key. A person running the server who has lost the key accepts the cost of a new one with
 reset-key: every statement imported again then brings back the transactions already saved from it, and
 bank sync sends the transactions it fetches again back for review and stops correcting or removing the
 ones already saved
@@ -98,7 +98,7 @@ async def ensure_key(connection: AsyncConnection) -> None:
         raise RuntimeError(f"No {env_var}, but this database's bank transaction hashes were made with one. {_way_forward()}")
 
     # Recorded by the migration but not yet used, so a new key costs nothing. It is still the
-    # operator's call, since the missing key may point at a restore that left something else behind
+    # call of the person running the server, since the missing key may point at a restore that left something else behind
     if records_key:
         raise RuntimeError(
             f"No {env_var}, but this database records the bank transaction hash key it was set up "

@@ -102,7 +102,7 @@ async def _rewrite_column(
             plaintext = current.decrypt(row.value.encode())
         except InvalidToken as error:
             # InvalidToken carries no message, so raising it as it stands would give the
-            # operator a traceback naming neither the column nor the fact that the
+            # person running the server a traceback naming neither the column nor the fact that the
             # transaction takes every other rewrite back with it
             raise RotationError(
                 f"Refusing to rotate: a value in {table}.{column} is not readable with the "
@@ -124,7 +124,7 @@ def _check_key_format(new_key: str) -> Fernet:
     depending on the deployment resolving a key at all
 
     Args:
-        new_key: The key supplied by the operator
+        new_key: The key supplied by the person running the server
 
     Returns:
         A Fernet built from the new key
@@ -190,11 +190,11 @@ async def _rotation_already_applied(connection: AsyncConnection, new_key: str) -
 
     An interrupted rotation commits and then fails to clear the stale key file, so re-running
     it finds the work done. Deciding that from the database rather than from the resolved key
-    is what lets the operator finish the cleanup after they have already set the new key
+    is what lets the person running the server finish the cleanup after they have already set the new key
 
     Args:
         connection: Open connection to the application database
-        new_key: The key the operator is rotating to
+        new_key: The key the person running the server is rotating to
 
     Returns:
         Whether there is nothing left to re-encrypt
@@ -266,7 +266,7 @@ async def rotate_encryption_key(engine: AsyncEngine, new_key: str) -> dict[tuple
 def _delete_stale_key_file() -> None:
     """Remove the persisted key, which the rotation has just made the old one
 
-    Nothing writes the new key back. The operator holds it and configures it through the
+    Nothing writes the new key back. The person running the server holds it and configures it through the
     environment, so leaving the old file behind would only conflict with what they set
     """
     try:
@@ -276,7 +276,7 @@ def _delete_stale_key_file() -> None:
         return
     except OSError as error:
         # The rotation has already committed, so a file that cannot be removed is a note for
-        # the operator rather than a failure. Raising would report the whole run as failed
+        # the person running the server rather than a failure. Raising would report the whole run as failed
         print(f"Could not remove the stale key file at {encryption.KEY_FILE}: {error}", file=sys.stderr)
         return
 
@@ -284,7 +284,7 @@ def _delete_stale_key_file() -> None:
 
 
 def _print_banner(lines: list[str]) -> None:
-    """Print lines inside a block of hashes, so what the operator must read is hard to miss
+    """Print lines inside a block of hashes, so what the person running the server must read is hard to miss
 
     The rotation prints a row count per column, and both the instruction left to act on and
     any refusal would otherwise read as one more line among them
@@ -341,7 +341,7 @@ def main() -> None:
         asyncio.run(_run_rotation(new_key))
     except RuntimeError as error:
         # RotationError and the errors raised while resolving a key are both RuntimeError,
-        # and an operator has to act on either. Framed for the same reason as the closing
+        # and the person running the server has to act on either. Framed for the same reason as the closing
         # instruction: a bare traceback among the compose output is the thing they miss
         _print_banner([str(error)])
         sys.exit(1)

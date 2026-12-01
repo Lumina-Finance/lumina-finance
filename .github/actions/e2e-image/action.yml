@@ -1,5 +1,5 @@
 name: Prepare the E2E image
-description: Loads the image built for this architecture and writes the operator env file the stack reads. The job's env supplies the DB_* values
+description: Loads the image built for this architecture and writes the server env file the stack reads. The job's env supplies the DB_* values
 
 inputs:
   platform:
@@ -35,10 +35,10 @@ runs:
         username: ${{ inputs.registry-username }}
         password: ${{ inputs.registry-token }}
 
-    # APP_URL gives passkeys their domain, as an operator's deploy does, so the passkey flows run.
+    # APP_URL gives passkeys their domain, as a deploy by the person running the server does, so the passkey flows run.
     # VALKEY_URL points the app at the stack's ValKey, as the example env file does, so the rates
     # check can read the pairs it records
-    - name: Write the operator env file
+    - name: Write the server env file
       shell: bash
       env:
         APP_URL: ${{ inputs.app-url }}

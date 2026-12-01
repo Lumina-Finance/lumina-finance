@@ -192,7 +192,7 @@ async def test_a_pending_list_in_the_wrong_shape_holds_back_the_accounts_and_log
 @pytest.mark.parametrize("path", ["/accounts", "/accounts/acc_chq/transactions", "/transactions/pending"])
 @pytest.mark.parametrize("status", [401, 404, 429, 500])
 async def test_a_refused_status_is_logged_with_the_request_path_and_nothing_private(path, status, caplog):
-    """The log says which request Akahu refused and with what status, so an operator can tell a missing account from a rejected token"""
+    """The log names the refused Akahu request and status, so the person running the server can tell a missing account from a rejected token"""
     caplog.set_level(logging.DEBUG)
     api = (
         AkahuApi()

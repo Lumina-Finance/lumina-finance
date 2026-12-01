@@ -12,6 +12,6 @@ REGISTRATION_ENABLED = optional_bool_env("REGISTRATION_ENABLED", default=True)
 # grants nothing until its holder chooses a password
 SIGNUP_CONFIRMATION_TOKEN_EXPIRE_SECONDS = 24 * 60 * 60
 
-# Cap on sign-up emails per address per rolling day, protecting the operator's mail quota from abuse. A
+# Cap on sign-up emails per address per rolling day, protecting the mail quota of the person running the server from abuse. A
 # registered address is recorded like a new one but never emailed, so reaching the cap says nothing about either
 SIGNUP_DAILY_EMAIL_LIMIT = int(os.getenv("SIGNUP_DAILY_EMAIL_LIMIT", "3"))

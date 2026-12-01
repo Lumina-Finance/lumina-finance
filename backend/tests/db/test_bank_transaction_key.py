@@ -110,7 +110,7 @@ async def test_ensure_key_refuses_to_replace_the_key_saved_hashes_were_made_with
 
 
 async def test_ensure_key_refuses_a_recorded_key_no_hash_uses_and_says_resetting_costs_nothing(key_file):
-    """The missing key may be a sign of a bad restore, so it stays the operator's call, without a false warning"""
+    """The missing key may be a sign of a bad restore, so it stays the call of the person running the server, without a false warning"""
     async with engine.begin() as connection:
         await _record(connection, generate_key())
 
