@@ -1,0 +1,43 @@
+name: Browser demo
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build the browser demo and check it in a browser
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the browser suite
+        uses: ./.github/actions/e2e-browser
+        with:
+          cache-dependency-paths: |
+            e2e/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build the demo
+        working-directory: frontend
+        run: npm run build:demo
+
+      # Against the built demo alone, with no server behind it
+      - name: Check the demo
+        working-directory: e2e
+        run: npm run test:demo
+
+      - name: Keep the failure traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-test-results
+          path: e2e/test-results/demo

@@ -44,9 +44,11 @@ jobs:
             # Workflow edits exercise the pipeline they change. Each side's lockfile sits in its own
             # folder, so a dependency bump runs that side's checks, the image build and the browser
             # suite, and leaves the other side's checks out
+            # The browser demo's recording is checked against the API's shapes by a backend test
             backend:
               - 'backend/**'
               - '.github/workflows/**'
+              - 'frontend/src/demo/recording.json'
             frontend:
               - 'frontend/**'
               - '.github/workflows/**'
@@ -129,8 +131,9 @@ jobs:
             sed "s|^$2/||" <<<"${files}" | paste -sd ' ' -
           }
 
-          # The backend's tests also read the Caddyfile and entrypoint under docker
-          backend=$(in_reach '^(backend|docker|\.github)/' \
+          # The backend's tests also read the Caddyfile and entrypoint under docker, and the browser
+          # demo's recording
+          backend=$(in_reach '^((backend|docker|\.github)/|frontend/src/demo/recording\.json$)' \
             | only_tests '^backend/tests/([a-z0-9_]+/)*test_[a-z0-9_]+\.py$' backend)
           frontend=$(in_reach '^(frontend|\.github)/' \
             | only_tests '^frontend/tests/([A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.test\.tsx?$' frontend)
@@ -210,6 +213,15 @@ jobs:
         || needs.changes.outputs.docker == 'true' }}
     uses: ./.github/workflows/_e2e-check.yml
 
+  # The demo is the frontend's own build answered from a recording, so a frontend or browser suite
+  # change can break it, and it needs no image or server
+  demo-test:
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.frontend == 'true'
+        || needs.changes.outputs.docker == 'true' }}
+    uses: ./.github/workflows/_demo-test.yml
+
   e2e-test:
     needs: [changes, docker-build, service-images]
     if: ${{ !cancelled() && needs.docker-build.result == 'success' && needs.service-images.result == 'success' }}
@@ -235,6 +247,7 @@ jobs:
       - service-images
       - e2e-check
       - e2e-test
+      - demo-test
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
