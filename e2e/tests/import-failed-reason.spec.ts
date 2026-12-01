@@ -63,21 +63,28 @@ test('shows the server\'s reason of a failed import on its own line at desktop a
   for (const size of [{ width: 1920, height: 1080 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size)
 
-    // The note starts below the reason's box, so the two never share a line
-    const [reasonBox, noteTop] = await Promise.all([
-      reason.boundingBox(),
-      message.evaluate((paragraph) => {
-        const range = document.createRange()
-        range.setStartAfter(paragraph.querySelector('span[lang="en"]')!)
-        range.setEndAfter(paragraph.lastChild!)
-        return range.getBoundingClientRect().top
-      }),
-    ])
-    expect(noteTop).toBeGreaterThanOrEqual(reasonBox!.y + reasonBox!.height - 1)
+    // The message slides up 10px as it fades in, so measuring it while it moves reads the reason and the
+    // note at different heights. Wait until the slide has ended: only its last frame leaves no transform
+    await expect.poll(() => message.evaluate((paragraph) => {
+      const { opacity, transform } = getComputedStyle(paragraph)
+      return opacity === '1' && (transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)')
+    })).toBe(true)
+
+    // The note starts below the reason's box, so the two never share a line. Both are read in one call,
+    // so no frame lands between them
+    const { reasonBottom, noteTop, reasonWidth } = await message.evaluate((paragraph) => {
+      const reasonSpan = paragraph.querySelector('span[lang="en"]')!
+      const range = document.createRange()
+      range.setStartAfter(reasonSpan)
+      range.setEndAfter(paragraph.lastChild!)
+      const reasonRect = reasonSpan.getBoundingClientRect()
+      return { reasonBottom: reasonRect.bottom, noteTop: range.getBoundingClientRect().top, reasonWidth: reasonRect.width }
+    })
+    expect(noteTop).toBeGreaterThanOrEqual(reasonBottom - 1)
 
     // The reason fills the message, which on a phone fills the card's inner width, as wide as the button under it
     const messageBox = (await message.boundingBox())!
-    expect(reasonBox!.width).toBeCloseTo(messageBox.width, 0)
+    expect(reasonWidth).toBeCloseTo(messageBox.width, 0)
     if (size.width === 390) {
       const cardInnerWidth = await overlay.locator(':scope > div').first().evaluate((card) => {
         const style = getComputedStyle(card)
