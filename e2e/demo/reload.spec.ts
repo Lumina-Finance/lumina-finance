@@ -1,20 +1,19 @@
 import { expect, test } from '@playwright/test'
 
 test('a reload starts the demo again, keeping nothing from before it', async ({ page }) => {
-  await page.goto('/')
-  const netWorth = page.locator('.app-card').filter({ hasText: 'Net Worth' }).first()
-  await expect(netWorth).toBeVisible()
-  await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
-  const figuresBefore = await netWorth.innerText()
+  await page.goto('/settings')
+  const firstName = page.getByLabel('First name')
+  await expect(firstName).toHaveValue('Demo', { timeout: 60_000 })
 
-  // Collapsing the sidebar is kept in the browser's storage in the app itself
+  // A change the server saves, and a choice the app keeps in the browser's storage
+  await firstName.fill('Visitor')
+  await page.getByRole('button', { name: 'Save' }).first().click()
+  await expect(page.getByText('Visitor').filter({ visible: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
   await expect(page.getByRole('button', { name: 'Keep sidebar expanded' })).toBeVisible()
 
   await page.reload()
 
+  await expect(page.getByLabel('First name')).toHaveValue('Demo', { timeout: 60_000 })
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible()
-  await expect(netWorth).toBeVisible()
-  await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
-  expect(await netWorth.innerText()).toBe(figuresBefore)
 })

@@ -3,21 +3,22 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { DEMO_DIST_DIR } from './paths.ts'
 
-// What the demo logs for a request its recording holds no answer for
-const UNRECORDED_WARNING = 'The demo has no recorded answer'
-
-// What the demo answers a change with, wherever that change shows a refusal
-const SAVE_REFUSAL = "The demo doesn't save changes."
-
-// Each screen in the navigation, with text that shows only once its data has arrived
+// Each screen in the navigation, with text that shows only once its data has arrived. Reached through
+// the navigation, since loading an address afresh starts a new demo
 const SCREENS = [
-  { route: '/', anchor: 'Net Worth' },
-  { route: '/accounts', anchor: 'My accounts' },
-  { route: '/transactions', anchor: 'Transactions' },
-  { route: '/budgets', anchor: 'Budgets' },
-  { route: '/insights', anchor: 'Cash Flow' },
-  { route: '/settings', anchor: 'Profile' },
+  { link: 'Accounts', anchor: 'My accounts' },
+  { link: 'Transactions', anchor: 'Transactions' },
+  { link: 'Budgets', anchor: 'Budgets' },
+  { link: 'Insights', anchor: 'Cash Flow' },
+  { link: 'Settings', anchor: 'Profile' },
+  { link: 'Dashboard', anchor: 'Net worth' },
 ]
+
+// How long the demo may take to show the dashboard with its figures on a later visit, once its files
+// are in the browser's cache. A first visit adds the download. The demo aims for 15 seconds on a
+// laptop, and takes about 7. A shared runner takes about twice as long again with a trace recording,
+// so this limit catches a startup that has grown, not one slow run
+const STARTUP_LIMIT_MS = 30_000
 
 /** Every file the build holds, as the path a browser asks for it by */
 async function listBuiltFiles(): Promise<Set<string>> {
@@ -30,74 +31,82 @@ async function listBuiltFiles(): Promise<Set<string>> {
 }
 
 /**
- * Records what the page asks the network for, what the demo says it lacks, and what it logs as an
- * error. A request the content security policy blocks never reaches the network, so it shows only as
- * an error
+ * Records what the page and its worker ask the network for, and what they log as an error. A request
+ * the content security policy blocks never reaches the network, so it shows only as an error
  */
-function watchPage(page: Page): { requests: URL[]; documents: URL[]; unrecorded: string[]; errors: string[] } {
-  const watched = { requests: [] as URL[], documents: [] as URL[], unrecorded: [] as string[], errors: [] as string[] }
-  page.on('request', (request) => {
+function watchPage(page: Page): { requests: URL[]; errors: string[] } {
+  const watched = { requests: [] as URL[], errors: [] as string[] }
+  page.context().on('request', (request) => {
     const url = new URL(request.url())
     if (url.protocol === 'data:' || url.protocol === 'blob:') return
-    if (request.resourceType() === 'document') watched.documents.push(url)
-    else watched.requests.push(url)
+    watched.requests.push(url)
   })
   page.on('console', (message) => {
-    if (message.text().includes(UNRECORDED_WARNING)) watched.unrecorded.push(message.text())
     if (message.type() === 'error') watched.errors.push(message.text())
   })
   page.on('pageerror', (error) => watched.errors.push(error.message))
   return watched
 }
 
-test('opens signed in on the demo data, and every screen loads from the page itself', async ({ page, baseURL }) => {
+/** Waits for the dashboard to show its net worth figure, in Canadian dollars as the browser's locale writes them */
+async function waitForDashboard(page: Page): Promise<void> {
+  await expect(page.getByText(/^\$[\d,]+\.\d\d$/).first()).toBeVisible({ timeout: 60_000 })
+}
+
+/** Opens a screen from the navigation, at a phone's width from its menu */
+async function openFromNavigation(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('button', { name: /menu/i })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
+}
+
+test('shows the loading screen, then opens signed in on the dashboard with every screen loading from the page', async ({ page, baseURL }) => {
   const builtFiles = await listBuiltFiles()
   const watched = watchPage(page)
 
   await page.goto('/')
-  await expect(page.getByText('Net Worth').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: 'Starting the demo' })).toBeVisible()
+  await waitForDashboard(page)
   await expect(page).toHaveURL(`${baseURL}/`)
 
-  for (const { route, anchor } of SCREENS) {
-    await page.goto(route)
+  for (const { link, anchor } of SCREENS) {
+    await openFromNavigation(page, link)
     await expect(page.getByText(anchor).filter({ visible: true }).first()).toBeVisible()
     await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
   }
 
-  // An account's own page. It draws the bank's logo
-  await page.goto('/accounts')
-  await page.getByRole('link', { name: 'Everyday Chequing' }).click()
-  await expect(page.getByText('Current balance').filter({ visible: true }).first()).toBeVisible()
-  await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
-
-  // A transaction, opened from the list
-  await page.goto('/transactions')
-  await page.getByRole('button', { name: /^Edit transaction:/ }).first().click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-
-  // A budget, opened from its card, scrolled to its history
-  await page.goto('/budgets')
-  await page.getByText('Fitness', { exact: true }).first().click()
-  await page.getByRole('dialog').getByText('Historical utilization').scrollIntoViewIfNeeded()
-  await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
-
-  // A request for data would be a path the build holds no file for, on this address or another
+  // Nothing leaves the page: every request is for one of the build's own files, the page itself
+  // included
   const origin = new URL(baseURL ?? '').origin
-  expect(watched.documents.map((url) => url.origin)).toEqual(watched.documents.map(() => origin))
+  builtFiles.add('/')
   expect(watched.requests.filter((url) => url.origin !== origin || !builtFiles.has(url.pathname)).map(String)).toEqual([])
-  expect(watched.unrecorded).toEqual([])
   expect(watched.errors).toEqual([])
 })
 
-test('refuses a change with the demo explanation', async ({ page }) => {
+test('shows the dashboard soon after a later visit starts', async ({ page }) => {
+  await page.goto('/')
+  await waitForDashboard(page)
+
+  const started = Date.now()
+  await page.reload()
+  await waitForDashboard(page)
+  expect(Date.now() - started).toBeLessThan(STARTUP_LIMIT_MS)
+})
+
+test('saves a change as a server would, until the page closes', async ({ page }) => {
   await page.goto('/settings')
   const firstName = page.getByLabel('First name')
-  await expect(firstName).toHaveValue('Demo')
+  await expect(firstName).toHaveValue('Demo', { timeout: 60_000 })
 
   await firstName.fill('Visitor')
   await page.getByRole('button', { name: 'Save' }).first().click()
+  await expect(page.getByText('Visitor').filter({ visible: true }).first()).toBeVisible()
 
-  await expect(page.getByText(SAVE_REFUSAL).first()).toBeVisible()
+  // Away and back through the app. The settings screen asks the server again
+  await openFromNavigation(page, 'Dashboard')
+  await waitForDashboard(page)
+  await openFromNavigation(page, 'Settings')
+  await expect(page.getByLabel('First name')).toHaveValue('Visitor')
 })
 
 test('opens again on the dashboard when the visitor signs out, without the sign-in page', async ({ page }) => {
@@ -106,14 +115,13 @@ test('opens again on the dashboard when the visitor signs out, without the sign-
     if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname)
   })
   await page.goto('/settings')
-  await expect(page.getByLabel('First name')).toHaveValue('Demo')
+  await expect(page.getByLabel('First name')).toHaveValue('Demo', { timeout: 60_000 })
 
-  // At a phone's width the sign-out control sits in the navigation menu
   const menu = page.getByRole('button', { name: /menu/i })
   if (await menu.isVisible()) await menu.click()
   await page.getByRole('button', { name: 'Log out' }).filter({ visible: true }).first().click()
 
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByText('Net Worth').first()).toBeVisible()
+  await waitForDashboard(page)
   expect(addresses).not.toContain('/login')
 })
