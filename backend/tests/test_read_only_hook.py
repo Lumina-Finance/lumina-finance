@@ -1,0 +1,40 @@
+"""The read-only check's answer: a link needs its label and an http address, and a wrong answer is refused"""
+
+import uuid
+
+import pytest
+
+from app.read_only_hook import ReadOnly, find_read_only, set_read_only_check
+
+
+@pytest.mark.parametrize(
+    ("label", "url"),
+    [
+        pytest.param("Help", None, id="label-without-address"),
+        pytest.param(None, "https://example.com", id="address-without-label"),
+        pytest.param("Help", "javascript:alert(1)", id="script-address"),
+        pytest.param("Help", "example.com/help", id="address-without-scheme"),
+    ],
+)
+def test_a_link_missing_a_part_or_not_an_http_address_is_refused(label, url):
+    """The browser is never handed half a link or an address it would run"""
+    with pytest.raises(ValueError, match="read-only link"):
+        ReadOnly(reason="Read only", link_label=label, link_url=url)
+
+
+@pytest.mark.parametrize("url", ["https://example.com/help", "HTTP://example.com"])
+def test_an_http_link_with_its_label_is_kept(url):
+    """Either scheme, in any case, is a link the browser opens"""
+    assert ReadOnly(reason="Read only", link_label="Help", link_url=url).link_url == url
+
+
+async def test_an_answer_that_is_neither_none_nor_read_only_raises():
+    """A mistake in the check fails the request rather than letting a change through"""
+
+    async def check(_user_id: uuid.UUID) -> bool:
+        return True
+
+    set_read_only_check(check)
+
+    with pytest.raises(TypeError, match="not None or a ReadOnly"):
+        await find_read_only(uuid.uuid4())

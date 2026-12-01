@@ -4,7 +4,7 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from app.models.base import AuthTokenKind
 from app.models.user import User
 from app.services.auth.sessions import is_session_live
 from app.services.auth.tokens import access_verification_key
+from app.services.read_only.changes import refuse_read_only_change
 
 _security = HTTPBearer()
 
@@ -156,22 +157,27 @@ async def _load_authenticated_user(credentials: HTTPAuthorizationCredentials, db
     return user
 
 
-async def get_current_user(user: Annotated[User, Depends(get_authenticated_user)]) -> User:
-    """Resolve the authenticated user and refuse a session pending second-factor re-enrolment
+async def get_current_user(request: Request, user: Annotated[User, Depends(get_authenticated_user)]) -> User:
+    """Resolve the authenticated user, refusing a session pending second-factor re-enrolment and a read-only user's change
 
     The default for protected routes, so a recovery-code login can reach only the re-enrolment
-    endpoints until a fresh second factor is confirmed
+    endpoints until a fresh second factor is confirmed, and a route that writes is refused for a
+    read-only user unless it is listed as allowed. The read-only refusal lives here rather than in
+    get_authenticated_user, so code that replaces that supported point cannot turn it off
 
     Args:
+        request: The request being answered
         user: Authenticated user from get_authenticated_user
 
     Returns:
         The authenticated user
 
     Raises:
-        HTTPException 403: The session must re-enrol a second factor first
+        HTTPException 403: The session must re-enrol a second factor first, or the user is read only
+            and the request would change their data
     """
     if user.second_factor_reenrollment_required:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Set up two-factor authentication again before you continue")
 
+    await refuse_read_only_change(request, user.id)
     return user

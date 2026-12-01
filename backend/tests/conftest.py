@@ -15,7 +15,7 @@ from sqlalchemy.pool import NullPool, Pool
 
 import app.export_ceiling_hook as export_ceiling_hook
 import app.profile_deletion_hook as profile_deletion_hook
-from app import allowance_hook, email_change_hook, request_hook, sign_in_check_hook
+from app import allowance_hook, email_change_hook, read_only_hook, request_hook, sign_in_check_hook
 from app import valkey_store as store_module
 from app.abuse_log import abuse_log
 from app.config.database import APP_DB_USER, MIGRATOR_DB_USER
@@ -221,6 +221,12 @@ def no_export_ceilings(monkeypatch):
     """Start each test with no export ceilings set, as a server nobody set any on has, and put back whatever a test sets"""
     monkeypatch.setattr(export_ceiling_hook, "_full_export_rows", None)
     monkeypatch.setattr(export_ceiling_hook, "_csv_export_rows", None)
+
+
+@pytest.fixture(autouse=True)
+def no_read_only_check(monkeypatch):
+    """Start each test with no read-only check installed, as a server nobody installed one on has, and put back whatever a test installs"""
+    monkeypatch.setattr(read_only_hook, "_check", None)
 
 
 @pytest.fixture
