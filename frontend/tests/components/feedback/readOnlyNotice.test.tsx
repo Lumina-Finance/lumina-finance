@@ -4,7 +4,11 @@
  * user may change their data
  */
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// These cases render at a phone's width, where the menu button shows
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }))
+
 import { ReadOnlyNoticeView } from '@/components/feedback/ReadOnlyNotice'
 
 const TITLE = 'Changes are paused'
@@ -38,5 +42,21 @@ describe('the read-only notice', () => {
     const markup = renderToStaticMarkup(<ReadOnlyNoticeView notice={null} />)
 
     expect(markup).toMatch(/^<div role="status"[^>]*><\/div>$/)
+  })
+})
+
+describe('the read-only notice on a phone', () => {
+  const notice = { title: TITLE, reason: REASON, link_label: null, link_url: null }
+
+  it('rises to the menu button when it is the top notice', () => {
+    const markup = renderToStaticMarkup(<ReadOnlyNoticeView notice={notice} />)
+
+    expect(markup).toContain('margin-top:-16px')
+  })
+
+  it('keeps its gap under the update notice rather than rising into it', () => {
+    const markup = renderToStaticMarkup(<ReadOnlyNoticeView notice={notice} isTop={false} />)
+
+    expect(markup).not.toContain('margin-top:-16px')
   })
 })
