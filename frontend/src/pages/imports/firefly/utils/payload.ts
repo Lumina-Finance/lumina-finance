@@ -17,6 +17,7 @@ import type {
 } from '@/pages/imports/types'
 import { FIREFLY_TYPE_DEPOSIT } from '@/pages/imports/firefly/constants'
 import type { FireflyAccountSources, FireflyImportBuildResult } from '@/pages/imports/firefly/types'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import { buildImportAccountMapping, buildImportCategoryMapping } from '@/pages/imports/utils/importMappings'
 import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildImportTagPayload, getJournalImportedTags, type ImportTagAnswers } from '@/pages/imports/utils/tagMatching'
@@ -98,6 +99,7 @@ export function buildFireflyImportPayload({
     rows: payloadRows,
     rowAccountSources,
     writtenCategorySources,
+    cutNoteCount,
   } = buildFireflyImportRows(rows, skippedRows, accountSources)
 
   // A source only skipped rows use is still answered, but the commit creates nothing for it
@@ -164,12 +166,13 @@ export function buildFireflyImportPayload({
   if (payloadRows.length === 0) addError(getImportNoRowsError('export', MIGRATE_WORDING))
 
   const writtenSources = { accounts: sentAccountSources, categories: writtenCategorySources }
-  if (errors.length > 0) return { errors, payload: null, writtenSources, archiveAccountSources }
+  if (errors.length > 0) return { errors, payload: null, writtenSources, archiveAccountSources, cutNoteCount: 0 }
   return {
     errors: [],
     payload: { accounts, categories, tags, rows: payloadRows },
     writtenSources,
     archiveAccountSources,
+    cutNoteCount,
   }
 }
 
@@ -209,7 +212,9 @@ function buildFireflyImportRows(
   rows: JournalImportPayload['rows']
   rowAccountSources: Set<string>
   writtenCategorySources: Set<string>
+  cutNoteCount: number
 } {
+  let cutNoteCount = 0
   const payloadRows: JournalImportPayload['rows'] = []
   const rowAccountSources = new Set<string>()
   const writtenCategorySources = new Set<string>()
@@ -218,7 +223,7 @@ function buildFireflyImportRows(
   const groupSizes = getFireflySplitGroupSizes(rows)
 
   for (const row of rows) {
-    if (skippedRows.has(row) || !isFireflyRowUploadable(row, groupSizes)) continue
+    if (skippedRows.has(row) || !isFireflyRowUploadable(row)) continue
 
     const sourceAccount = accountSources.find(row.source_name, row.source_type)
     const destinationAccount = accountSources.find(row.destination_name, row.destination_type)
@@ -237,6 +242,12 @@ function buildFireflyImportRows(
     if (destinationAccount) rowAccountSources.add(destinationAccount.id)
     if (category) writtenCategorySources.add(category)
 
+    // Notes over the limit are cut and the row kept, so the import says how many were cut. The commit
+    // writes the description ahead of the notes in the one stored note, so it takes its room from them
+    const description = cleanOptional(row.description)
+    const sentNotes = cutNotes(getFireflyRowSentNotes(row, groupSizes), description)
+    if (sentNotes.isCut) cutNoteCount += 1
+
     payloadRows.push({
       journal_id: row.journal_id.trim(),
       type: row.type.trim().toLowerCase(),
@@ -245,18 +256,18 @@ function buildFireflyImportRows(
       currency_code: main.currencyCode,
       foreign_amount: foreign ? toFireflyUnsignedAmount(foreign.amount) : null,
       foreign_currency_code: foreign?.currencyCode ?? null,
-      description: cleanOptional(row.description),
+      description,
       source_account: sourceAccount?.id ?? null,
       source_name: isDeposit ? merchantName : null,
       destination_account: destinationAccount?.id ?? null,
       destination_name: isDeposit ? null : merchantName,
       category,
       tag_names: splitFireflyTags(row.tags ?? ''),
-      notes: getFireflyRowSentNotes(row, groupSizes),
+      notes: sentNotes.notes,
     })
   }
 
-  return { rows: payloadRows, rowAccountSources, writtenCategorySources }
+  return { rows: payloadRows, rowAccountSources, writtenCategorySources, cutNoteCount }
 }
 
 function cleanOptional(value: string | undefined) {

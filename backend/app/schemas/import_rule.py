@@ -11,11 +11,10 @@ from app.models.import_rule import MAX_IMPORT_RULE_NAME_LENGTH
 from app.schemas.import_run import (
     MAX_IMPORT_BATCH_ROWS,
     MAX_IMPORT_MERCHANT_NAME_LENGTH,
-    MAX_IMPORT_NOTES_LENGTH,
     MAX_IMPORT_TAGS_PER_ROW,
     ImportTagName,
 )
-from app.schemas.limits import Counter
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH, Counter
 from app.schemas.names import TrimmedName
 from app.utils.money import MAX_MINOR_UNITS
 
@@ -280,7 +279,7 @@ class MatchImportRuleRow(BaseModel):
     description: str | None = Field(None, max_length=MAX_IMPORT_MERCHANT_NAME_LENGTH)
 
     # The notes column of a file, or the memo of an OFX or QIF one
-    note: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    note: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
 
     # The cell's own digits, read in the row's currency as the save reads them. Text that can't be
     # read matches no Amount or Direction condition rather than failing the request, since the save

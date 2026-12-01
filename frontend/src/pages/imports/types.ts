@@ -289,6 +289,9 @@ export interface ImportBuildResult {
    * holds them. Empty while the payload is not built
    */
   ruleRows: ImportRuleRow[]
+
+  /** How many rows of the payload had their notes cut to the most a transaction holds */
+  cutNoteCount: number
 }
 
 /**

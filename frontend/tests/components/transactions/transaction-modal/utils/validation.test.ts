@@ -6,6 +6,7 @@
  * anything if the payload built from it is the one the API expects
  */
 import { describe, expect, it } from 'vitest'
+import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from '@/api/transactions'
 import { buildCreateTransactionPayload } from '@/components/transactions/transaction-modal/utils/payloads'
 import {
   getTransactionProblems,
@@ -92,6 +93,68 @@ describe('transaction form validation', () => {
     expect(dateError('2036-06-10')).toBeUndefined()
     expect(dateError('1850-01-01')).toBe('Must be on or after Jan 1, 1900')
     expect(dateError('2040-01-01')).toBe('Must be within ten years of today')
+  })
+
+  it('refuses notes over the limit on the notes field, counted in characters and after trimming', () => {
+    const form = {
+      kind: 'expense' as const,
+      direction: 'debit' as const,
+      account_id: 'checking',
+      category_id: 'groceries',
+      merchant_id: 'store',
+      amount: '12.00',
+      currency: 'CAD',
+      notes: '',
+      date: '2026-03-15',
+      tag_ids: [],
+      symmetric_transfer: false,
+      counterparty_account_id: '',
+    }
+    const notesError = (notes: string) => validateTransactionForm({ ...form, notes }).notes
+
+    expect(notesError('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH))).toBeUndefined()
+    expect(notesError('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1))).toBe(TRANSACTION_NOTES_TOO_LONG_MESSAGE)
+
+    // An emoji is one character to the server, though two UTF-16 units to the browser
+    expect(notesError('😀'.repeat(TRANSACTION_NOTES_MAX_LENGTH))).toBeUndefined()
+
+    // The form sends its notes trimmed, so spaces around a note at the limit do not count
+    expect(notesError(` ${'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH)} `)).toBeUndefined()
+  })
+
+  // An edit sends the notes only when they changed, so a note saved before the limit stays as it is
+  it('lets an edit keep a saved note over the limit and refuses one changed to another over it', () => {
+    const form = {
+      kind: 'expense' as const,
+      direction: 'debit' as const,
+      account_id: 'checking',
+      category_id: 'groceries',
+      merchant_id: 'store',
+      amount: '12.00',
+      currency: 'CAD',
+      notes: '',
+      date: '2026-03-15',
+      tag_ids: [],
+      symmetric_transfer: false,
+      counterparty_account_id: '',
+    }
+    const saved = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 200)
+
+    expect(validateTransactionForm({ ...form, notes: saved }, { savedNotes: saved }).notes).toBeUndefined()
+    expect(validateTransactionForm({ ...form, notes: `${saved}!` }, { savedNotes: saved }).notes).toBe(
+      TRANSACTION_NOTES_TOO_LONG_MESSAGE,
+    )
+    expect(validateTransactionForm({ ...form, notes: saved }, { savedNotes: null }).notes).toBe(
+      TRANSACTION_NOTES_TOO_LONG_MESSAGE,
+    )
+    // A space typed at the end sends no notes either, since the save trims them before comparing
+    expect(validateTransactionForm({ ...form, notes: `${saved} ` }, { savedNotes: saved }).notes).toBeUndefined()
+
+    // A saved note with a line break at its end is the text the form opens with, so it is not a change either
+    const savedWithBreak = `${saved}\n`
+    expect(
+      validateTransactionForm({ ...form, notes: savedWithBreak }, { savedNotes: savedWithBreak }).notes,
+    ).toBeUndefined()
   })
 
   it('requires a counterparty-account answer on every transfer that is not Balance Adjustment', () => {

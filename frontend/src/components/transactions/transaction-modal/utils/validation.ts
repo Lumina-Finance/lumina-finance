@@ -1,4 +1,5 @@
 import type { AccountsOverview } from '@/api/accounts'
+import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from '@/api/transactions'
 import { doesTransferRecordCounterpartyAccount } from '@/utils/transfers'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { amountInputToMinorUnits } from '@/components/transactions/transaction-modal/utils/money'
@@ -29,6 +30,12 @@ interface ValidateTransactionFormOptions {
    * as the server would refuse it
    */
   refundLimit?: { minor: number; exponent: number; message: string }
+
+  /**
+   * The notes a transaction being edited is saved with, null where it has none. Left out for a new
+   * transaction, whose notes are always sent
+   */
+  savedNotes?: string | null
 }
 
 /**
@@ -38,7 +45,7 @@ export function validateTransactionForm(
   form: TransactionFormValues,
   options: ValidateTransactionFormOptions = {},
 ): TransactionFormFieldErrors {
-  const { isAmountLocked = false, isBalanceAdjustmentCategory = false, refundLimit, today } = options
+  const { isAmountLocked = false, isBalanceAdjustmentCategory = false, refundLimit, savedNotes, today } = options
   const errors: TransactionFormFieldErrors = {}
   if (!form.account_id) errors.account_id = 'Select an account'
   if (!form.category_id) errors.category_id = 'Select a category'
@@ -58,6 +65,16 @@ export function validateTransactionForm(
     }
   }
   if (!form.currency) errors.currency = 'Select a currency'
+
+  // Counted as the server counts, on the text the form sends. An edit sends the notes only when they
+  // differ from the saved ones as typed and once trimmed, so a transaction already holding a longer
+  // note saves with it untouched, even one with spaces or a line break at an end
+  const areNotesUnchanged =
+    savedNotes !== undefined &&
+    (form.notes === (savedNotes ?? '') || (form.notes.trim() || null) === (savedNotes || null))
+  if (!areNotesUnchanged && [...form.notes.trim()].length > TRANSACTION_NOTES_MAX_LENGTH) {
+    errors.notes = TRANSACTION_NOTES_TOO_LONG_MESSAGE
+  }
   if (!form.date) errors.date = 'Select a date'
   else if (today) {
     const windowError = getDateWindowError(form.date, today)

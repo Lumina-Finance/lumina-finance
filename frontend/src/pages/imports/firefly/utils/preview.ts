@@ -1,4 +1,5 @@
 import type { CsvRow, PreviewTransactionRow } from '@/pages/imports/types'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import {
   buildPreviewTransactionRow,
   getPreviewCounterpartyScope,
@@ -40,7 +41,7 @@ export function buildFireflyPreviewRows(options: BuildFireflyPreviewRowsOptions)
   // preview only renders a small sample
   for (const row of options.rows) {
     if (previewRows.length >= options.limit) break
-    if (!isFireflyRowUploadable(row, groupSizes)) continue
+    if (!isFireflyRowUploadable(row)) continue
 
     const resolution = resolveFireflyRowLegs(row, options)
     if (!resolution.legs) continue
@@ -65,11 +66,14 @@ function buildFireflyPreviewRow(
   groupSizes: FireflySplitGroupSizes,
   tagAnswers: PreviewTagAnswers,
 ): PreviewTransactionRow {
-  // The commit joins the journal description and the notes the row is sent with into the leg notes
-  const notes = [row.description, getFireflyRowSentNotes(row, groupSizes)]
-    .map((part) => part?.trim() ?? '')
-    .filter(Boolean)
-    .join('\n')
+  // The commit joins the journal description and the notes the row is sent with into the leg notes,
+  // and holds them to the most a transaction's notes take
+  const notes = cutNotes(
+    [row.description, getFireflyRowSentNotes(row, groupSizes)]
+      .map((part) => part?.trim() ?? '')
+      .filter(Boolean)
+      .join('\n') || null,
+  ).notes
 
   // An account queued for creation carries the create sentinel until the import mints its id, the
   // same stand-in the leg's own account uses. A transfer leg with no second endpoint in the export
@@ -81,7 +85,7 @@ function buildFireflyPreviewRow(
     dt: getFireflyRowDate(row.date ?? ''),
     amount: leg.amount,
     merchantName: leg.merchantName,
-    notes: notes || null,
+    notes,
     counterpartyAccount: leg.counterpartyAccount,
     counterpartyScope: getPreviewCounterpartyScope(leg.category, leg.counterpartyAccount),
     tagNames: getPreviewTagNames(splitFireflyTags(row.tags ?? ''), tagAnswers),

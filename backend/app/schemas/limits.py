@@ -46,6 +46,10 @@ MAX_OIDC_SLUG_LENGTH = 50
 # nickname within this limit
 MAX_BANK_NICKNAME_INPUT_LENGTH = 256
 
+# Characters a transaction's notes may hold when it is created, edited or imported. A note already
+# saved over it stays whole, and only a value being set is held to it
+MAX_TRANSACTION_NOTES_LENGTH = 500
+
 # The widest identifier a bank provider hands out for one of its accounts
 MAX_EXTERNAL_ACCOUNT_ID_LENGTH = 256
 

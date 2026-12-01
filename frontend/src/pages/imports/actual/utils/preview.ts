@@ -3,6 +3,7 @@ import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { Institution } from '@/api/institutions'
 import { CREATE_CATEGORY_VALUE } from '@/pages/imports/constants'
+import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import type {
   ImportAccountCreateDetails,
   ImportCategoryKind,
@@ -217,7 +218,7 @@ function buildPreviewRow(
     dt: entry.date,
     amount: leg.minorUnits,
     merchantName: leg.merchantName,
-    notes: entry.notes,
+    notes: cutNotes(entry.notes).notes,
     counterpartyAccount: leg.counterpartyAccount,
     counterpartyScope: getPreviewCounterpartyScope(leg.category, leg.counterpartyAccount),
     tagNames: getPreviewTagNames(entry.tags, tagAnswers),

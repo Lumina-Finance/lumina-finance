@@ -12,14 +12,13 @@ import {
 import {
   IMPORT_TAG_NAME_MAX_LENGTH,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
   getImportMerchantTooLongReason,
-  getRowNotesTooLongReason,
   getRowTooManyTagsReason,
 } from '@/pages/imports/constants'
 import type { ActualJournal } from '@/pages/imports/actual/types'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import { formatHundredths, normaliseActualBudget, readActualTags } from '@/pages/imports/actual/utils/normalise'
 import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildActualBudget, normaliseActualFixture as normalise } from './fixtures'
@@ -504,7 +503,7 @@ describe('pairing Actual Budget transfers', () => {
 })
 
 describe('Actual Budget rows over the import limits', () => {
-  it('leaves out and lists rows whose notes, tags or merchant name the import cannot take', () => {
+  it('leaves out and lists rows whose tags or merchant name the import cannot take, keeping long notes', () => {
     const longMerchantName = 'P'.repeat(JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName + 1)
     const longTag = 't'.repeat(IMPORT_TAG_NAME_MAX_LENGTH + 1)
     const manyTags = Array.from({ length: MAX_IMPORT_TAGS_PER_ROW + 1 }, (_, index) => `#tag${index}`).join(' ')
@@ -514,7 +513,7 @@ describe('Actual Budget rows over the import limits', () => {
         accountId: 'checking',
         date: '2026-09-01',
         amount: -100,
-        notes: 'n'.repeat(MAX_IMPORT_NOTES_LENGTH + 1),
+        notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1),
       },
       { id: 'tags', accountId: 'checking', date: '2026-09-01', amount: -100, notes: manyTags },
       { id: 'tag', accountId: 'checking', date: '2026-09-01', amount: -100, notes: `#${longTag}` },
@@ -524,9 +523,8 @@ describe('Actual Budget rows over the import limits', () => {
     budget.payees.push({ id: 'long', name: longMerchantName, transferAccountId: null })
     const journal = normaliseActualBudget(budget, '2026-09-26')
 
-    expect(journal.entries.map((entry) => entry.transactionId)).toEqual(['fine'])
+    expect(journal.entries.map((entry) => entry.transactionId)).toEqual(['notes', 'fine'])
     expect(journal.skippedRows.map((row) => [row.transactionId, row.reason])).toEqual([
-      ['notes', getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1, MIGRATE_WORDING)],
       ['tags', getRowTooManyTagsReason(MAX_IMPORT_TAGS_PER_ROW + 1)],
       ['tag', getActualTagTooLongReason(longTag)],
       ['merchant', getImportMerchantTooLongReason(JOURNAL_ROW_FIELD_MAX_LENGTHS.merchantName + 1, MIGRATE_WORDING)],

@@ -11,7 +11,6 @@ import {
   getFireflyOverlongTag,
   getFireflyRowOverLimitReason,
   getFireflyRowShapeSkipReason,
-  getFireflySplitGroupSizes,
 } from './derivation'
 import {
   getFireflyCategoryUsedByResolution,
@@ -66,7 +65,6 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
   const rowWarnings: ImportRowProblem[] = []
   let rowCount = 0
   let transactionEstimate = 0
-  const groupSizes = getFireflySplitGroupSizes(rows)
   const todayYmd = getTodayYmd(options.timeZone)
 
   // The id only has to tell the skipped rows apart, which the row index does before a file is staged too
@@ -120,7 +118,7 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
 
     // A value past what the import takes would fail the whole import, so the row is left out
     // with the value named
-    const overLimitReason = getFireflyRowOverLimitReason(row, groupSizes)
+    const overLimitReason = getFireflyRowOverLimitReason(row)
     if (overLimitReason !== null) {
       skippedRows.push(buildFireflySkippedRowDetail(rowFileId, row, index, overLimitReason))
       continue

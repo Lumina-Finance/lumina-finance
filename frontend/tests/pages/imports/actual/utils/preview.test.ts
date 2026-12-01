@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import { CREATE_ACCOUNT_VALUE, CREATE_CATEGORY_VALUE } from '@/pages/imports/constants'
 import type { ActualJournal } from '@/pages/imports/actual/types'
 import { applyActualCreditPayments } from '@/pages/imports/actual/utils/categories'
@@ -140,5 +141,15 @@ describe('Actual Budget import preview', () => {
     const rows = buildActualPreviewRows(journal, options, 500)
     expect(rows.some((row) => row.accountName === 'Checking')).toBe(false)
     expect(rows.some((row) => row.id.startsWith(`actual-preview-${firstOther.transactionId}-`))).toBe(false)
+  })
+
+  it('shows the notes the import will keep when a row carries more than a transaction holds', async () => {
+    const { journal } = await normaliseActualFixture('edges')
+    const [entry] = journal.entries
+    const long = { ...entry, notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 5) }
+    const rows = buildActualPreviewRows({ ...journal, entries: [long] }, createOptions(journal, 'CAD'), 5)
+
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.map((row) => row.transaction.notes)).toEqual(rows.map(() => 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH)))
   })
 })

@@ -1,4 +1,5 @@
 import { ACTUAL_EXPECTATIONS } from '@/pages/imports/actual/expectations'
+import { NOTES_CUT_EXPECTATION } from '@/pages/imports/constants'
 import { FIREFLY_EXPECTATIONS } from '@/pages/imports/firefly/expectations'
 import { getOfxFixedAccountExpectations, OFX_EXPECTATIONS } from '@/pages/imports/ofx/expectations'
 import { getQifFixedAccountExpectations, QIF_EXPECTATIONS } from '@/pages/imports/qif/expectations'
@@ -32,6 +33,7 @@ export function getCsvExpectations(fixedAccountName: string | null): ImportExpec
         source: 'A new account',
         lumina: 'No opening balance or credit limit until you add them',
       },
+      NOTES_CUT_EXPECTATION,
     ],
     leftBehind: [
       {

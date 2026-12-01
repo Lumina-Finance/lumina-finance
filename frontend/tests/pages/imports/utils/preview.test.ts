@@ -6,6 +6,7 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { Institution } from '@/api/institutions'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   CREATE_ACCOUNT_VALUE,
   CREATE_CATEGORY_VALUE,
@@ -224,6 +225,40 @@ describe('import preview rows', () => {
         tags: [{ name: 'food' }, { name: 'essentials' }],
       },
     })
+  })
+
+  // The import cuts a note over the limit, so the preview shows the note the transaction will hold
+  it('shows the notes the import will keep when a row carries more than a transaction holds', () => {
+    const rows = buildImportPreviewRows({
+      files: [
+        createFile([
+          {
+            Date: '06/11/2026',
+            Amount: '-12.34',
+            Category: 'Groceries',
+            Notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 5),
+          },
+        ]),
+      ],
+      columnMap: { ...EMPTY_COLUMN_MAP, dt: 'Date', amount: 'Amount', category_id: 'Category', notes: 'Notes' },
+      dateFormat: 'monthFirst',
+      dateRange: WHOLE_FILE_DATE_RANGE,
+      directionAnswers: {},
+      missingRequiredColumnLabels: [],
+      currencies,
+      accountById: new Map(),
+      accountCreateCurrencies: { 'file-1': 'USD' },
+      accountCreateInstitutions: { 'file-1': 'bank' },
+      categoryById: new Map(),
+      categoryCreateKinds: { Groceries: 'expense' },
+      categoryTypesBySource: {},
+      institutionById: new Map([[institution.id, institution]]),
+      resolvedAccountMappings: { 'file-1': CREATE_ACCOUNT_VALUE },
+      resolvedCategoryMappings: { Groceries: CREATE_CATEGORY_VALUE },
+      rowProblems: [],
+    })
+
+    expect(rows[0].transaction.notes).toBe('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH))
   })
 
   // The preview and the commit read a row the same way, so a file whose direction is a column of

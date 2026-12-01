@@ -62,15 +62,14 @@ type TransactionDetailsSectionProps = {
   currencyState: CurrencyListState
   currencyExponent: number
   notes: string
-
-  /** The most characters Notes takes, 500 unless a form for bank data lifts it */
-  notesMaxLength?: number
+  notesError?: string | false
   readOnly: boolean
   onDateChange: (value: string) => void
   onDateBlur: () => void
   onAmountChange: (value: string, typed?: string) => void
   onAmountBlur: () => void
   onNotesChange: (value: string) => void
+  onNotesBlur: () => void
 
   // The bank's value under the date and the amount of a bank-imported transaction, each in its own
   // column, so a caption under one leaves the other field where it was
@@ -101,13 +100,14 @@ export default function TransactionDetailsSection({
   currencyState,
   currencyExponent,
   notes,
-  notesMaxLength = 500,
+  notesError,
   readOnly,
   onDateChange,
   onDateBlur,
   onAmountChange,
   onAmountBlur,
   onNotesChange,
+  onNotesBlur,
   dateCaption,
   amountCaption,
   amountNote = null,
@@ -303,26 +303,31 @@ export default function TransactionDetailsSection({
       </div>
 
       <div>
-        <div className="relative mb-1.5 flex w-fit min-w-0 items-center gap-1.5">
-          <label htmlFor={ids.notes} className="app-label block shrink-0 text-[0.9375rem] leading-5">
-            Notes
-          </label>
-          {!readOnly && (
-            <ShortcutHints>
-              <ShortcutHint field="notes" />
-            </ShortcutHints>
-          )}
-        </div>
+        <CreateModalFieldLabelRow
+          htmlFor={ids.notes}
+          label="Notes"
+          accessory={
+            !readOnly && (
+              <ShortcutHints>
+                <ShortcutHint field="notes" />
+              </ShortcutHints>
+            )
+          }
+          error={notesError}
+          errorId={ids.errors.notes}
+        />
         <input
           id={ids.notes}
           type="text"
           aria-keyshortcuts={getAriaFieldShortcut('notes')}
-          className="app-input disabled:cursor-not-allowed disabled:opacity-60"
+          aria-invalid={notesError ? true : undefined}
+          aria-describedby={notesError ? ids.errors.notes : undefined}
+          className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${notesError ? 'app-input-error' : ''}`}
           placeholder="Optional"
           value={notes}
           disabled={readOnly}
           onChange={(event) => onNotesChange(event.target.value)}
-          maxLength={notesMaxLength}
+          onBlur={onNotesBlur}
         />
       </div>
     </CreateModalSectionFrame>

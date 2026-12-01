@@ -5,11 +5,9 @@ import {
   IMPORT_TAG_NAME_MAX_LENGTH,
   IMPORT_TRANSFER_CATEGORY_NAME,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
   getImportMerchantTooLongReason,
-  getRowNotesTooLongReason,
   getRowTooManyTagsReason,
 } from '@/pages/imports/constants'
 import type { AccountType } from '@/api/accounts'
@@ -95,7 +93,7 @@ export function normaliseActualBudget(budget: ActualBudgetFile, today: string): 
     const notes = joinNotes(rowParent?.notes ?? null, row.notes)
     const payee = payeeById.get(row.payeeId ?? rowParent?.payeeId ?? '') ?? null
     if (getDateWindowError(row.date, today)) return ROW_DATE_OUTSIDE_WINDOW_REASON
-    return getRowLimitReason(notes, readActualTags(notes), payee?.transferAccountId ? null : (payee?.name ?? null))
+    return getRowLimitReason(readActualTags(notes), payee?.transferAccountId ? null : (payee?.name ?? null))
   }
 
   // Rows whose split was left out
@@ -329,9 +327,7 @@ function getOneSidedAccounts(transaction: ActualTransaction, account: ActualAcco
  * Returns why a row holds a value the import endpoint cannot take, or null. The server refuses the
  * whole import for any of them, so the row is left out instead
  */
-function getRowLimitReason(notes: string | null, tags: string[], merchantName: string | null) {
-  const notesLength = [...(notes ?? '')].length
-  if (notesLength > MAX_IMPORT_NOTES_LENGTH) return getRowNotesTooLongReason(notesLength, MIGRATE_WORDING)
+function getRowLimitReason(tags: string[], merchantName: string | null) {
   if (tags.length > MAX_IMPORT_TAGS_PER_ROW) return getRowTooManyTagsReason(tags.length)
   const longTag = tags.find((tag) => [...tag].length > IMPORT_TAG_NAME_MAX_LENGTH)
   if (longTag) return getActualTagTooLongReason(longTag)

@@ -16,7 +16,7 @@ from app.schemas.budget import (
     validate_recurrence_anchor_fields,
 )
 from app.schemas.category import MAX_CATEGORY_ICON_LENGTH, MAX_CATEGORY_NAME_LENGTH
-from app.schemas.limits import MAX_ENUM_TEXT_LENGTH
+from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, MAX_TRANSACTION_NOTES_LENGTH
 from app.schemas.names import TrimmedName
 from app.utils.date_window import WindowDate
 
@@ -34,10 +34,6 @@ MAX_IMPORT_BATCH_ROWS = 5_000
 # request costs. No statement file has more than a handful of accounts or more than dozens of
 # categories
 MAX_IMPORT_MAPPINGS = 1_000
-
-# Characters of notes one row may carry, against a column that would otherwise take a megabyte a
-# row. Long enough for a full statement memo line and the reference numbers banks append to it
-MAX_IMPORT_NOTES_LENGTH = 10_000
 
 # Characters of a bank account key and of a bank transaction ID one OFX row may carry. OFX allows
 # 255 for an ID, but a bank may write more and a long ID must not leave its transaction out, so the
@@ -364,7 +360,7 @@ class _ImportRowFields(BaseModel):
     dt: WindowDate
     amount: str = Field(min_length=1, max_length=64)
     merchant_name: str | None = Field(None, max_length=MAX_IMPORT_MERCHANT_NAME_LENGTH)
-    notes: str | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
     tag_names: list[ImportTagName] = Field(default=[], max_length=MAX_IMPORT_TAGS_PER_ROW)
 
     # Counterparty account source, meaning the account the money moved to or from. A transfer row
@@ -502,7 +498,7 @@ class JournalTransactionRow(BaseModel):
         default=[],
         max_length=MAX_IMPORT_TAGS_PER_ROW,
     )
-    notes: TrimmedImportText | None = Field(None, max_length=MAX_IMPORT_NOTES_LENGTH)
+    notes: TrimmedImportText | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
 
     # The one leg of a transfer between two imported accounts that takes the row's mapped category,
     # while the other leg keeps the system Transfer category. An expense or income category makes

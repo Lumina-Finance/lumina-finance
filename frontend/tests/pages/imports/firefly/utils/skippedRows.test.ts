@@ -6,12 +6,11 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { JournalImportRunResponse } from '@/api/provider-imports'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   CREATE_ACCOUNT_VALUE,
   CREATE_CATEGORY_VALUE,
-  getRowNotesTooLongReason,
   getRowTooManyTagsReason,
-  MAX_IMPORT_NOTES_LENGTH,
   MAX_IMPORT_TAGS_PER_ROW,
   IMPORT_SAMPLE_PREVIEW_LIMIT,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
@@ -233,6 +232,7 @@ describe('getSkippedRowsDisplay after a Firefly III commit', () => {
           runId: null,
           skippedRowsAtCommit: predictionAtCommit.skippedRows,
           outsideRangeCountAtCommit: 0,
+          cutNoteCountAtCommit: 0,
           savedEarlier: false,
           answers: {},
         },
@@ -297,17 +297,15 @@ describe('forecastFireflyImport', () => {
     expect(skipped[0].reason).toBe(getRowTooManyTagsReason(MAX_IMPORT_TAGS_PER_ROW + 1))
   })
 
-  it('drops a row whose notes are longer than the importer stores, before upload', () => {
-    const notes = 'n'.repeat(MAX_IMPORT_NOTES_LENGTH + 1)
-    const { skippedRows: skipped } = forecastFireflyImport([createFireflyRow({ notes })], createOptions())
+  it('keeps a row whose notes are longer than a transaction holds, since they are cut on upload', () => {
+    const notes = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1)
 
-    expect(skipped).toHaveLength(1)
-    expect(skipped[0].reason).toBe(getRowNotesTooLongReason(MAX_IMPORT_NOTES_LENGTH + 1, MIGRATE_WORDING))
+    expect(forecastFireflyImport([createFireflyRow({ notes })], createOptions()).skippedRows).toEqual([])
   })
 
   it('keeps a row sitting exactly on both limits', () => {
     const tags = Array.from({ length: MAX_IMPORT_TAGS_PER_ROW }, (_, index) => `tag${index}`).join(',')
-    const row = createFireflyRow({ tags, notes: 'n'.repeat(MAX_IMPORT_NOTES_LENGTH) })
+    const row = createFireflyRow({ tags, notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH) })
 
     expect(forecastFireflyImport([row], createOptions()).skippedRows).toEqual([])
   })
@@ -359,7 +357,7 @@ describe('forecastFireflyImport', () => {
     const { skippedRows: skipped } = forecastFireflyImport([row], createOptions())
 
     expect(skipped.map((skippedRow) => skippedRow.reason)).toEqual(['Invalid amount "-1,234.56"'])
-    expect(isFireflyRowUploadable(row, new Map())).toBe(false)
+    expect(isFireflyRowUploadable(row)).toBe(false)
   })
 
   it('reports non-ASCII digits, grouping and invalid controls in the selected account amount', () => {
@@ -485,7 +483,7 @@ describe('forecastFireflyImport', () => {
     expect(forecastFireflyImport([row], options).skippedRows.map((skipped) => skipped.reason)).toEqual([
       'Journal type "Liability credit" is not supported, the migrator handles withdrawals, deposits, transfers, opening balances, and reconciliations',
     ])
-    expect(isFireflyRowUploadable(row, new Map())).toBe(false)
+    expect(isFireflyRowUploadable(row)).toBe(false)
   })
 
   it('reports a withdrawal without an imported source account', () => {
@@ -876,7 +874,7 @@ describe('Firefly rows past what the import endpoint takes', () => {
 
       const { skippedRows: skipped } = forecastFireflyImport([atLimit, overLimitRow], createOptions())
 
-      expect(isFireflyRowUploadable(atLimit, new Map())).toBe(true)
+      expect(isFireflyRowUploadable(atLimit)).toBe(true)
       expect(pastLimit(skipped)).toEqual([
         expect.objectContaining({
           journalId: overLimitRow.journal_id,

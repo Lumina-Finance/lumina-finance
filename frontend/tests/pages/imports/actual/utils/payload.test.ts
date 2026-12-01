@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import {
   ACTUAL_CATEGORY_RENAME_APP_NAME,
   getActualAmountPrecisionReason,
@@ -199,6 +200,37 @@ describe('Actual Budget import payload', () => {
     expect(buildActualImportPayload(effective, answers).errors).toEqual([
       'Enter a name for the new category from Car Payment (transfers in Actual).',
     ])
+  })
+
+  it('keeps a row whose notes run over the limit, cutting them and counting the cut', () => {
+    const journal = normaliseActualBudget(
+      buildActualBudget([
+        {
+          id: 'long',
+          accountId: 'checking',
+          date: '2026-09-01',
+          amount: -100,
+          notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1),
+        },
+        {
+          id: 'exact',
+          accountId: 'checking',
+          date: '2026-09-02',
+          amount: -100,
+          notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH),
+        },
+      ]),
+      '2026-09-26',
+    )
+    const build = buildActualImportPayload(journal, createAnswers(journal))
+
+    expect(build.errors).toEqual([])
+    expect(build.skippedRows).toEqual([])
+    expect(build.payload?.rows.map((row) => row.notes?.length)).toEqual([
+      TRANSACTION_NOTES_MAX_LENGTH,
+      TRANSACTION_NOTES_MAX_LENGTH,
+    ])
+    expect(build.cutNoteCount).toBe(1)
   })
 
   it('writes yen rows in whole yen', async () => {

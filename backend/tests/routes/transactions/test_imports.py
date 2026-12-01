@@ -5,10 +5,10 @@ import pytest
 from sqlalchemy import text
 
 from app.schemas.import_run import (
-    MAX_IMPORT_NOTES_LENGTH,
     MAX_IMPORT_TAG_NAME_LENGTH,
     MAX_IMPORT_TAGS_PER_ROW,
 )
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
 from app.services.importers.shared import run_locking
 from app.services.importers.shared.run_locking import load_locked_run
 from app.services.merchants.defaults import (
@@ -1364,7 +1364,7 @@ async def test_staging_a_row_whose_notes_are_too_long_is_refused(client):
     headers, account_id, category_id = await _setup_user_with_deps(client)
     run_id = await _open_run(client, headers, 1)
     batch = _batch(account_id, category_id, ["-1.00"])
-    batch["rows"][0]["notes"] = "n" * (MAX_IMPORT_NOTES_LENGTH + 1)
+    batch["rows"][0]["notes"] = "n" * (MAX_TRANSACTION_NOTES_LENGTH + 1)
 
     resp = await client.post(f"/transactions/import/runs/{run_id}/rows", json=batch, headers=headers)
 
@@ -1400,7 +1400,7 @@ async def test_staging_accepts_a_row_at_every_row_cap(client):
     headers, account_id, category_id = await _setup_user_with_deps(client)
     run_id = await _open_run(client, headers, 1)
     batch = _batch(account_id, category_id, ["-1.00"])
-    batch["rows"][0]["notes"] = "n" * MAX_IMPORT_NOTES_LENGTH
+    batch["rows"][0]["notes"] = "n" * MAX_TRANSACTION_NOTES_LENGTH
     batch["rows"][0]["tag_names"] = [f"{index}".ljust(MAX_IMPORT_TAG_NAME_LENGTH, "t") for index in range(MAX_IMPORT_TAGS_PER_ROW)]
 
     resp = await client.post(f"/transactions/import/runs/{run_id}/rows", json=batch, headers=headers)

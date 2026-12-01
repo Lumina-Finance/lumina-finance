@@ -24,7 +24,7 @@ from tests.routes.transactions._helpers import (
 # --- POST /transactions ---
 
 
-@pytest.mark.parametrize(("note_length", "expected_status"), [(10_000, 201), (10_001, 422)])
+@pytest.mark.parametrize(("note_length", "expected_status"), [(500, 201), (501, 422)])
 async def test_create_transaction_limits_note_length(client, note_length, expected_status):
     """Accept notes at the limit and reject longer notes before creating a transaction"""
     headers, account_id, category_id = await _setup_user_with_deps(client)

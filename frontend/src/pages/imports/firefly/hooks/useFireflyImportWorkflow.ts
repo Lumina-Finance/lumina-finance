@@ -608,6 +608,7 @@ export function useFireflyImportWorkflow() {
       archiveAccountSources: importBuild.archiveAccountSources,
       fileName: transactionsFile?.name,
       skippedRows: predictedSkippedRows,
+      cutNoteCount: importBuild.cutNoteCount,
     })
   }
 

@@ -17,6 +17,7 @@ from app.models.account import Account
 from app.models.bank_transaction import BankTransaction
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
 from app.services.bank_sync import manual_entries
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
@@ -120,6 +121,34 @@ async def test_approve_all_adds_a_file_row_with_its_note_import_and_bank_id_and_
         _HASH,
     )
     assert not await _still_stored(item_id)
+
+
+async def test_approve_all_adds_a_file_row_waiting_with_a_note_over_the_limit_with_the_start_of_it(client):
+    """A row staged before notes were capped is added with its first characters rather than failing the press"""
+    inbox = await _rules_inbox(client)
+    item_id = await _commit_file_row(inbox, note="n" * (MAX_TRANSACTION_NOTES_LENGTH + 100))
+
+    pressed = await client.post("/bank-review/items/approve-all", json={"account_ids": None}, headers=inbox.headers)
+
+    assert pressed.status_code == 200, pressed.text
+    assert pressed.json()["added_ids"] == [str(item_id)]
+    assert [txn.notes for txn in await _ledger()] == ["n" * MAX_TRANSACTION_NOTES_LENGTH]
+
+
+async def test_a_bulk_add_adds_a_file_row_waiting_with_a_note_over_the_limit_with_the_start_of_it(client):
+    """The same holds when the add sends no note of its own"""
+    inbox = await _rules_inbox(client)
+    item_id = await _commit_file_row(inbox, note="n" * (MAX_TRANSACTION_NOTES_LENGTH + 100))
+    version = (await _review_page(client, inbox.headers))["items"][0]["version"]
+
+    added = await client.post(
+        "/bank-review/items/bulk-add",
+        json={"items": [{"id": str(item_id), "version": version}], "merchant_id": inbox.merchant_id, "category_id": inbox.category_id},
+        headers=inbox.headers,
+    )
+
+    assert added.status_code == 200, added.text
+    assert [txn.notes for txn in await _ledger()] == ["n" * MAX_TRANSACTION_NOTES_LENGTH]
 
 
 async def test_adding_one_file_row_writes_the_ledger_row_once_and_a_repeat_finds_nothing(client):

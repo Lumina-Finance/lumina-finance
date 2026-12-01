@@ -38,6 +38,7 @@ from app.schemas.bank_review import (
 )
 from app.schemas.import_rule import ImportRuleReference
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
 from app.services.accounts.access import own_personal_account_condition
 from app.services.allowance.currency import find_session_foreign_currencies_reason
 from app.services.bank_sync import rule_fills
@@ -244,6 +245,15 @@ def is_addable(item: SavedItem, fill: ItemFill) -> bool:
     )
 
 
+def file_row_notes(record: BankTransaction) -> str | None:
+    """Return the notes a waiting file row is added with, cut to what a transaction's notes hold
+
+    A row staged before notes were capped may wait with more, and adding it keeps the start of them
+    rather than failing the add
+    """
+    return record.note[:MAX_TRANSACTION_NOTES_LENGTH] if record.note else record.note
+
+
 def file_entry_values(record: BankTransaction, fill: ItemFill) -> dict[str, Any]:
     """Return what a row of an imported file adds to the entry its ledger transaction is written from, and nothing for a bank item
 
@@ -256,7 +266,7 @@ def file_entry_values(record: BankTransaction, fill: ItemFill) -> dict[str, Any]
     """
     if record.source != ReviewItemSource.FILE:
         return {}
-    values: dict[str, Any] = {"notes": record.note}
+    values: dict[str, Any] = {"notes": file_row_notes(record)}
     file = record.file_values or {}
     if fill.category is not None and fill.category.rule is None and "counterparty_account_scope" in file:
         values["counterparty_account_scope"] = file["counterparty_account_scope"]

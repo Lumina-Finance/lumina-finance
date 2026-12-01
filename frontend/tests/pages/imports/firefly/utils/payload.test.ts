@@ -6,13 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Currency } from '@/api/currency'
 import { buildJournalStageBatches } from '@/api/provider-imports'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import type { Category } from '@/api/categories'
 import {
   CREATE_ACCOUNT_VALUE,
   CREATE_CATEGORY_VALUE,
   CREATE_TAG_VALUE,
   DEFAULT_CATEGORY_ICON,
-  MAX_IMPORT_NOTES_LENGTH,
   SKIP_TAG_VALUE,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportFileDraft } from '@/pages/imports/types'
@@ -756,7 +756,7 @@ describe('a real Firefly III export with splits, transfers and balance rows', ()
     const { options, payload } = stage(draft, rows)
     const forecast = forecastFireflyImport(rows, { fileId: draft.id, ...options })
 
-    expect(isFireflyRowUploadable(tooPrecise, new Map())).toBe(true)
+    expect(isFireflyRowUploadable(tooPrecise)).toBe(true)
     expect(forecast.skippedRows.map((row) => [row.journalId, row.reason])).toEqual([
       [
         '42',
@@ -802,19 +802,45 @@ describe('a real Firefly III export with splits, transfers and balance rows', ()
     expect(sentNotes).toEqual([null, null, null])
   })
 
-  // The endpoint takes the notes a split is sent with, so a title that would take them past its
-  // limit is left off rather than failing the batch or dropping the split
+  // A transaction holds a limited note, so a title that would take a split's notes past it is left
+  // off rather than costing the split any of its own notes
   it('leaves the title off a split whose notes would no longer fit with it', async () => {
     const draft = await readExport()
     const titleLength = 'Split transaction: Big Store run\n'.length
-    const withNotes = (notes: string) => draft.rows.map((row) => (row.journal_id === '9' ? { ...row, notes } : row))
+    // The description is blanked, since it takes room from the notes too
+    const withNotes = (notes: string) =>
+      draft.rows.map((row) => (row.journal_id === '9' ? { ...row, notes, description: '' } : row))
 
-    const fitting = 'n'.repeat(MAX_IMPORT_NOTES_LENGTH - titleLength)
-    const tooLong = 'n'.repeat(MAX_IMPORT_NOTES_LENGTH - titleLength + 1)
+    const fitting = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH - titleLength)
+    const tooLong = 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH - titleLength + 1)
     const sentNotes = (rows: CsvRow[]) => stage(draft, rows).payload.rows.find((row) => row.journal_id === '9')?.notes
 
     expect(sentNotes(withNotes(fitting))).toBe(`Split transaction: Big Store run\n${fitting}`)
     expect(sentNotes(withNotes(tooLong))).toBe(tooLong)
+  })
+
+  it('leaves the title off a split whose description leaves no room for it, keeping its own notes whole', async () => {
+    const draft = await readExport()
+    const rows = draft.rows.map((row) =>
+      row.journal_id === '9' ? { ...row, description: 'd'.repeat(400), notes: 'n'.repeat(90) } : row,
+    )
+    const build = stage(draft, rows)
+
+    expect(build.payload.rows.find((row) => row.journal_id === '9')?.notes).toBe('n'.repeat(90))
+    expect(build.cutNoteCount).toBe(0)
+  })
+
+  it('cuts notes over the limit, keeps the row and counts the cut', async () => {
+    const draft = await readExport()
+    const rows = draft.rows.map((row) =>
+      row.journal_id === '9' ? { ...row, notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1), description: '' } : row,
+    )
+    const build = stage(draft, rows)
+
+    expect(build.payload.rows.find((row) => row.journal_id === '9')?.notes).toBe(
+      'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH),
+    )
+    expect(build.cutNoteCount).toBe(1)
   })
 
   // An upload batch holds at most 5,000 rows and 650 KB, so the transfers after the spending fill

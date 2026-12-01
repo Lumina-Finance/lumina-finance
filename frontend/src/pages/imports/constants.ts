@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { formatList } from '@/utils/formatList'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import { IMPORT_WORDING, type FlowWording } from './utils/flowWording'
 import type {
@@ -213,8 +214,8 @@ export const CREATE_TAG_VALUE = '__create_tag__'
 export const SKIP_TAG_VALUE = '__skip_tag__'
 
 // What one row may carry, matching what the API accepts. Checked here so an offending row is named
-// against its row number in the preview rather than failing part-way through the upload
-export const MAX_IMPORT_NOTES_LENGTH = 10_000
+// against its row number in the preview rather than failing part-way through the upload. Notes are
+// the exception: a row with notes over the limit is kept and its notes are cut
 export const MAX_IMPORT_TAGS_PER_ROW = 32
 
 // The longest names the API takes for what an import creates. A source app can hold longer ones,
@@ -445,10 +446,17 @@ export function getImportMerchantTooLongReason(length: number, wording: FlowWord
 }
 
 /**
- * Says a row's notes are longer than the importer stores
+ * Names the notes cut to the limit, as one part of a finished import's summary, with the count
+ * written ungrouped like the summary's other counts
  */
-export function getRowNotesTooLongReason(length: number, wording: FlowWording = IMPORT_WORDING) {
-  return `The notes are ${length.toLocaleString()} characters, and the ${wording.agent} stores up to ${MAX_IMPORT_NOTES_LENGTH.toLocaleString()}.`
+export function getNotesCutSummaryPart(count: number) {
+  return `${count} note${count === 1 ? '' : 's'} cut to ${TRANSACTION_NOTES_MAX_LENGTH} characters`
+}
+
+/** The line every import's expectations card gives for a note over the limit. The import cuts it and keeps the row */
+export const NOTES_CUT_EXPECTATION = {
+  source: `A note over ${TRANSACTION_NOTES_MAX_LENGTH} characters`,
+  lumina: `Kept, cut to its first ${TRANSACTION_NOTES_MAX_LENGTH} characters. The import says how many were cut`,
 }
 
 /**
