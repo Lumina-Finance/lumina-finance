@@ -67,9 +67,12 @@ test('a refused renewal signs out to the sign-in screen with its sentence and as
 test('starting a passkey sign-in clears the sentence of a refused renewal', async ({ page, request }) => {
   await signOutThroughARefusedRenewal(page, request)
   // Left unanswered, so the passkey sign-in stays started and no answer of its own replaces the sentence
-  await page.route(`${API_BASE_URL}/auth/passkeys/authenticate/options`, () => {})
+  const optionsUrl = `${API_BASE_URL}/auth/passkeys/authenticate/options`
+  await page.route(optionsUrl, () => {})
+  const started = page.waitForRequest(optionsUrl)
 
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
 
+  await started
   await expect(page.getByText(PAUSED)).toHaveCount(0)
 })
