@@ -28,7 +28,10 @@ function EmailText({ text }: { text: string }) {
         key={index}
         href={part}
         onClick={followInApp}
-        className="app-inline-link break-words font-medium underline underline-offset-2 transition-control"
+        // One line cut short, since a long link's token would wrap into ragged lines. The link has its line
+        // to itself, so it moves back by the room the shared class leaves beside it for the ring, and its text
+        // starts level with the paragraph while the ring keeps clear of the line above
+        className="app-inline-link ml-[calc(var(--app-focus-offset)*-1)] inline-block max-w-full truncate align-bottom font-medium underline underline-offset-2 transition-control"
         style={{ color: 'var(--app-accent)' }}
       >
         {part}
@@ -39,7 +42,7 @@ function EmailText({ text }: { text: string }) {
       </span>
     )
   })
-  return <p className="mt-1 whitespace-pre-line text-sm">{parts}</p>
+  return <p className="mt-1 whitespace-pre-line text-sm text-pretty">{parts}</p>
 }
 
 /**
@@ -63,7 +66,8 @@ export function EmailNotices() {
       data-toast-keep-clear={emails.length > 0 ? '' : undefined}
       className="fixed bottom-5 right-5 z-toast flex max-h-[80vh] w-[min(26rem,calc(100vw-2.5rem))] flex-col gap-3 overflow-y-auto"
     >
-      <AnimatePresence initial={false}>
+      {/* The shown notice leaves before the next arrives, so the two never share the corner */}
+      <AnimatePresence initial={false} mode="wait">
         {emails.map((email) => (
           <motion.section
             key={email.key}
@@ -87,7 +91,7 @@ export function EmailNotices() {
                 <Mail size={14} strokeWidth={2.5} aria-hidden />
               </span>
               <div className="min-w-0 flex-1 py-0.5">
-                <h2 className="text-sm font-semibold leading-5">{email.subject}</h2>
+                <h2 className="text-sm font-semibold leading-5 text-pretty">{email.subject}</h2>
                 <p className="mt-1 text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
                   The demo sends no email. This one went to {email.recipient}
                 </p>

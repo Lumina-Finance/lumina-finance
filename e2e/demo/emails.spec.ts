@@ -29,6 +29,11 @@ test('shows an email the app sends as a notice, and its link works inside the de
   await expect(page.getByRole('heading', { name: 'Email changed' })).toBeVisible()
   expect(await page.evaluate(() => 'sameDemo' in window)).toBe(true)
 
-  await notice.getByRole('button', { name: 'Close the email' }).click()
+  // The change's notice to the old address replaces the first, so notices never stack over the page
+  const changed = page.getByRole('region', { name: 'Email to demo@example.com' })
+  await expect(changed).toContainText('Your email was changed')
   await expect(notice).toHaveCount(0)
+
+  await changed.getByRole('button', { name: 'Close the email' }).click()
+  await expect(changed).toHaveCount(0)
 })
