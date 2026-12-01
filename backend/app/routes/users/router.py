@@ -18,6 +18,7 @@ from app.models.user import User
 from app.schemas.user import (
     CacheScopeStatus,
     CacheStatus,
+    DataExportDays,
     FeatureGrants,
     RatesStatus,
     UpdateProfileRequest,
@@ -28,7 +29,7 @@ from app.services.allowance.require import list_granted_features
 from app.services.cache_state import get_shared_cache_changed_at, get_visible_cache_status, select_user_group_ids
 from app.services.csv_export import download_response
 from app.services.data_export.archive import ZIP_MEDIA_TYPE, start_data_export
-from app.services.data_export.date_range import ExportDateRange
+from app.services.data_export.date_range import ExportDateRange, find_dated_span
 from app.services.fx.rates_status import get_rates_digest, holds_other_currencies
 from app.services.tax_advantaged_categories import get_category_owner_timezones
 from app.services.users.profile import build_user_profile
@@ -101,6 +102,24 @@ async def get_rates_status(
     return RatesStatus(
         digest=await get_rates_digest(user.id, holds_other_currencies=other_currencies, withholds_conversion=withholds_conversion)
     )
+
+
+@router.get("/export/days", response_model=DataExportDays)
+async def get_export_days(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Return the first and last day among the user's dated rows, the range an export of all time covers
+
+    Args:
+        user: Authenticated user exporting their data
+        db: Active database session
+
+    Returns:
+        The two days, or none for both when the user owns no row that sits on a day
+    """
+    first, last = await find_dated_span(db, user.id)
+    return DataExportDays(first=first, last=last)
 
 
 @router.get("/export", response_class=StreamingResponse)

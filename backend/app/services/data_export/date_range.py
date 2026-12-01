@@ -61,6 +61,21 @@ def _dated_days(user_id: uuid.UUID) -> Select:
     return union_all(transactions, budget_periods, bank_items)
 
 
+async def find_dated_span(db: AsyncSession, user_id: uuid.UUID) -> tuple[date | None, date | None]:
+    """Find the earliest and latest day among the dated rows the user owns personally
+
+    Args:
+        db: Active database session
+        user_id: User exporting their data
+
+    Returns:
+        The first and last day, or None for both when the user has no dated row
+    """
+    days = _dated_days(user_id).subquery("days")
+    row = (await db.execute(select(func.min(days.c.day), func.max(days.c.day)))).one()
+    return row[0], row[1]
+
+
 async def refuse_range_over_ceiling(db: AsyncSession, user_id: uuid.UUID, date_range: ExportDateRange, ceiling: int) -> None:
     """Refuse a range holding more dated rows than the ceiling, before any row is read
 

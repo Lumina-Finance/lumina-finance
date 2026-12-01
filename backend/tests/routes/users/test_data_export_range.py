@@ -2,13 +2,15 @@
 
 import csv
 import io
+import uuid
 import zipfile
 from datetime import date
 
 import pytest
 
 from app.export_ceiling_hook import set_export_ceilings
-from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_review_item
+from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_other_users_account, _commit_review_item
+from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_base_budget, seed_group_category
 from tests.routes.support.transaction_helpers import _create_transaction
 from tests.routes.transactions._helpers import _setup_user_with_deps
 
@@ -118,6 +120,7 @@ async def test_the_file_name_carries_the_range(client, params, filename):
 
     resp = await client.get("/me/export", params=params, headers=headers)
 
+    assert resp.status_code == 200
     assert resp.headers["content-disposition"] == f'attachment; filename="{filename}"'
 
 
@@ -263,3 +266,72 @@ async def test_the_ceiling_counts_budget_periods_and_bank_items_with_transaction
 
     assert resp.status_code == 422
     assert resp.json()["detail"] == "This export is too large, so please choose an end date of Feb 28, 2026 or earlier, or a shorter range"
+
+
+async def test_the_days_an_export_of_all_time_covers_run_across_every_kind_of_dated_row(client):
+    """The earliest day is a transaction's, the latest a bank item's, and a budget period between them changes nothing."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    assert (await _create_transaction(client, headers, account_id, category_id, dt="2024-03-10")).status_code == 201
+    budget = await client.post(
+        "/base-budgets",
+        json={
+            "name": "Once",
+            "currency": "CAD",
+            "recurrence_freq": "monthly",
+            "recurrence_dom": 1,
+            "recurs": False,
+            "category_ids": [category_id],
+            "period_start": "2025-01-01",
+            "overall_limit": 100_000,
+        },
+        headers=headers,
+    )
+    assert budget.status_code in (200, 201), budget.text
+    await _commit_review_item(account_id, "TRN-late", observed_date=date(2026, 3, 1))
+    await _commit_review_item(account_id, "TRN-undated", **_DISMISSED)
+
+    resp = await client.get("/me/export/days", headers=headers)
+
+    assert resp.status_code == 200
+    assert resp.json() == {"first": "2024-03-10", "last": "2026-03-01"}, "an undated bank item gives neither end"
+
+
+async def test_a_user_with_no_dated_rows_has_no_days_to_export(client):
+    """No dated row means both ends are empty, so the page has nothing to show."""
+    headers, _, _ = await _setup_user_with_deps(client)
+
+    resp = await client.get("/me/export/days", headers=headers)
+
+    assert resp.status_code == 200
+    assert resp.json() == {"first": None, "last": None}
+
+
+async def test_the_days_of_an_export_leave_out_the_rows_of_a_group_the_user_can_read(client):
+    """Rows on a group's or another user's account are not the user's to export, so none widens the span or counts toward the ceiling."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    assert (await _create_transaction(client, headers, account_id, category_id, dt="2024-03-10")).status_code == 201
+    await _commit_review_item(account_id, "TRN-mine", observed_date=date(2025, 6, 1))
+    group = await create_group(client, headers)
+    joint = await seed_group_account(client, headers, group, name="Joint")
+    shared_category = await seed_group_category(client, headers, group, name="Shared outings")
+    await seed_group_base_budget(client, headers, group, [shared_category], name="Shared budget", period_start=date(2012, 1, 1))
+    assert (await _create_transaction(client, headers, joint, category_id, dt="2013-02-02")).status_code == 201
+    # A bank item can name this user as its owner while it sits on an account that is not theirs, so only its account keeps it out
+    user_id = uuid.UUID((await client.get("/me", headers=headers)).json()["id"])
+    theirs = await _commit_other_users_account()
+    await _commit_review_item(joint, "TRN-group", observed_date=date(2011, 5, 5), owner_id=user_id)
+    await _commit_review_item(theirs.id, "TRN-theirs", observed_date=date(2030, 5, 5), owner_id=user_id)
+    set_export_ceilings(full_export_rows=2)
+
+    days = await client.get("/me/export/days", headers=headers)
+    export = await client.get("/me/export", headers=headers)
+
+    assert days.json() == {"first": "2024-03-10", "last": "2025-06-01"}
+    assert export.status_code == 200, "only the two rows of the user's own count against a ceiling of two"
+
+
+async def test_the_days_of_an_export_need_a_signed_in_user(client):
+    """The span is the user's own data, so it is not served without a session."""
+    resp = await client.get("/me/export/days")
+
+    assert resp.status_code == 401
