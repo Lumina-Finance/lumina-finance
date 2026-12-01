@@ -24,11 +24,17 @@ function EmailText({ text }: { text: string }) {
     if (index % 2 === 0) return part
     const isOwn = part.startsWith(location.origin)
     return isOwn ? (
-      <a key={index} href={part} onClick={followInApp} className="break-all underline">
+      <a
+        key={index}
+        href={part}
+        onClick={followInApp}
+        className="app-inline-link break-words font-medium underline underline-offset-2 transition-control"
+        style={{ color: 'var(--app-accent)' }}
+      >
         {part}
       </a>
     ) : (
-      <span key={index} className="break-all">
+      <span key={index} className="break-words">
         {part}
       </span>
     )
@@ -81,10 +87,10 @@ export function EmailNotices() {
                 <Mail size={14} strokeWidth={2.5} aria-hidden />
               </span>
               <div className="min-w-0 flex-1 py-0.5">
-                <p className="text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
+                <h2 className="text-sm font-semibold leading-5">{email.subject}</h2>
+                <p className="mt-1 text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
                   The demo sends no email. This one went to {email.recipient}
                 </p>
-                <h2 className="mt-1 text-sm font-semibold">{email.subject}</h2>
                 <EmailText text={email.text} />
               </div>
               <button
