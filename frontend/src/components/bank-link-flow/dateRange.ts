@@ -9,10 +9,10 @@ import { describeEndRefusal, describeStartRefusal } from '@/components/bank-link
 import { isDateRangeCrossed } from '@/utils/date'
 
 /**
- * A date range the user types for a bank import, From and To, both included, and what is wrong with
- * each end. A From after To is said on From, since that is the end most often typed last
+ * A date range the user types for a bank import or a data export, From and To, both included, and what is
+ * wrong with each end. A From after To is said on From, since that is the end most often typed last
  *
- * @param range - Where the server allows the import to reach, undefined while it loads
+ * @param range - Where the server allows an import to reach, undefined while it loads and for an export, since an export has no such bounds
  */
 export function useBankDateRange(range: BankImportRange | undefined) {
   const [from, setFrom] = useState('')

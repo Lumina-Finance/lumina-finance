@@ -21,9 +21,9 @@ type BankDateRangeFieldsProps = {
 }
 
 /**
- * The From and To dates of a bank date range, side by side from sm up and one above the other on a
- * phone. Each date's problem is said on its own label row, and a From after To is said on From's as
- * soon as both are whole, since no import can cover it
+ * The From and To dates of a range the user types, such as a bank import's or a data export's, side by
+ * side from sm up and one above the other on a phone. Each date's problem is said on its own label row,
+ * and a From after To is said on From's as soon as both are whole, since no import or export can cover it
  */
 export function BankDateRangeFields({
   dateRange,
