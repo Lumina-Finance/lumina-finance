@@ -4,13 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchFromServer } from '@/api/server'
-import {
-  DEMO_REFUSAL_STATUS,
-  DEMO_SAVE_REFUSAL,
-  DEMO_SIGN_IN_REFUSAL,
-  DEMO_VIEW_REFUSAL,
-  installRecordedApi,
-} from '@/demo/api'
+import { DEMO_REFUSAL_STATUS, DEMO_SAVE_REFUSAL, DEMO_VIEW_REFUSAL, installRecordedApi } from '@/demo/api'
 import type { DemoRecording } from '@/demo/recording'
 
 // The page's own address. An API base without a host is read against it
@@ -42,11 +36,13 @@ const recording: DemoRecording = {
 }
 
 const networkFetch = vi.fn()
+const pageReplace = vi.fn()
 
 beforeEach(() => {
   networkFetch.mockReset()
   networkFetch.mockResolvedValue(new Response('emoji data'))
-  vi.stubGlobal('location', { origin: PAGE_ORIGIN })
+  pageReplace.mockReset()
+  vi.stubGlobal('location', { origin: PAGE_ORIGIN, replace: pageReplace })
   vi.stubGlobal('fetch', networkFetch)
   installRecordedApi(recording)
 })
@@ -90,11 +86,17 @@ describe('installRecordedApi', () => {
     ['a transaction no recorded list holds', '/transactions/groceries', 'GET', DEMO_VIEW_REFUSAL],
     ['a change', '/accounts', 'POST', DEMO_SAVE_REFUSAL],
     ['a delete', '/accounts/chequing', 'DELETE', DEMO_SAVE_REFUSAL],
-    ['signing in', '/auth/login', 'POST', DEMO_SIGN_IN_REFUSAL],
   ])('refuses %s with the demo explanation, without reaching the network', async (_label, path, method, sentence) => {
     const response = await fetchFromServer(path, { method })
 
     expect(await readAnswer(response)).toEqual({ status: DEMO_REFUSAL_STATUS, body: { detail: sentence } })
+    expect(networkFetch).not.toHaveBeenCalled()
+  })
+
+  it('opens the demo again from its first screen when the visitor signs out', async () => {
+    void fetchFromServer('/auth/logout', { method: 'POST' })
+
+    await vi.waitFor(() => expect(pageReplace).toHaveBeenCalledWith(import.meta.env.BASE_URL))
     expect(networkFetch).not.toHaveBeenCalled()
   })
 

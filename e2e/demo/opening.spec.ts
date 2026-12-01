@@ -99,3 +99,21 @@ test('refuses a change with the demo explanation', async ({ page }) => {
 
   await expect(page.getByText(SAVE_REFUSAL).first()).toBeVisible()
 })
+
+test('opens again on the dashboard when the visitor signs out, without the sign-in page', async ({ page }) => {
+  const addresses: string[] = []
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname)
+  })
+  await page.goto('/settings')
+  await expect(page.getByLabel('First name')).toHaveValue('Demo')
+
+  // At a phone's width the sign-out control sits in the navigation menu
+  const menu = page.getByRole('button', { name: /menu/i })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('button', { name: 'Log out' }).filter({ visible: true }).first().click()
+
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByText('Net Worth').first()).toBeVisible()
+  expect(addresses).not.toContain('/login')
+})
