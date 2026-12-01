@@ -1,8 +1,8 @@
 # Python minor version of the dependency and runtime images
-ARG PYTHON_VERSION=3.14
+ARG PYTHON_VERSION=3.15
 
 # Frontend build
-FROM dhi.io/node:26.13.0-debian13-sfw-dev AS frontend-builder
+FROM dhi.io/node:26.13.1-debian13-sfw-dev AS frontend-builder
 
 ARG APP_VERSION
 
@@ -25,7 +25,8 @@ RUN npm run build:app
 # Backend dependencies
 FROM dhi.io/python:${PYTHON_VERSION}-debian13-sfw-dev AS backend-deps
 
-ARG UV_VERSION=0.12.0
+# The same uv as the setup-uv steps in the backend workflows, so a relock anywhere writes one lockfile format
+ARG UV_VERSION=0.13.7
 
 WORKDIR /app/backend
 

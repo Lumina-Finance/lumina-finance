@@ -37,7 +37,7 @@ jobs:
         uses: ./.github/actions/docker-build-setup
         with:
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       # One architecture is enough here: the check is about Firefly III's export, not the image
       - name: Build image
@@ -80,7 +80,7 @@ jobs:
         uses: docker/login-action@v4
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       # A release can be tagged before its image is pushed, so the newest release with an image
       # is checked and the summary says when that is not the newest release
@@ -178,7 +178,7 @@ jobs:
           platform: amd64
           app-url: http://localhost:8080
           registry-username: ${{ vars.DOCKERHUB_USERNAME }}
-          registry-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry-token: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
 
       - name: Start the stack
         run: docker compose -f docker/compose.yml -f e2e/compose.mail.yaml up -d
@@ -192,7 +192,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "26.13.0"
+          node-version: "26.13.1"
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
