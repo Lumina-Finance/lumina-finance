@@ -1,10 +1,12 @@
 """A live link's sync status: the one state every surface shows, worked out here so they all agree
 
-The first state that applies wins: what only the user can fix, an import, the review pause, a sync,
-the review warning, a retry, and otherwise synced. An import outranks
-the pause, since an import always runs to today whatever the backlog. The pause and the warning are
-the review block's own, so the block and the status never disagree. A sync shows only while a worker
-runs it, so a Sync now still queued leaves the state as it was and marks the sync requested
+The first state that applies wins: what only the user can fix, an import, the review pause, a pause
+of the owner's syncing by the deployment, a sync, the review warning, a retry, and otherwise synced.
+An import outranks both pauses, since an import always runs to today whatever the backlog. The
+review pause outranks the deployment's, since only it refuses Sync now. The review pause and the
+warning are the review block's own, so the block and the status never disagree. A sync shows only
+while a worker runs it, so a Sync now still queued leaves the state as it was and marks the sync
+requested
 """
 
 import uuid
@@ -23,6 +25,7 @@ from app.services.bank_sync.provider_requests import RequestBudget, read_request
 from app.services.bank_sync.retries import is_waiting_to_retry
 from app.services.bank_sync.review_pause import ReviewBacklog, read_review_backlogs
 from app.services.bank_sync.windows import is_stopped
+from app.sync_interval_hook import SyncPause, find_sync_interval_or_daily
 
 _ACTION_STATES: dict[ActionNeededKind, BankSyncState] = {
     ActionNeededKind.RECONNECT: "reconnect_needed",
@@ -71,13 +74,23 @@ async def read_link_statuses(db: AsyncSession, links: Sequence[BankAccountLink],
     account_ids = [link.account_id for link in links]
     needed = await read_actions_needed(db, account_ids)
     backlogs = await read_review_backlogs(db, account_ids, actions_needed=needed)
+    owners = {connection.owner_id for connection in connections}
+    paused_owners = {owner_id for owner_id in owners if isinstance(await find_sync_interval_or_daily(owner_id), SyncPause)}
+    owner_of = {connection.id: connection.owner_id for connection in connections}
 
     statuses = {}
     for link in links:
         budget = budgets[link.connection_id]
         action = needed.get(link.account_id)
         import_state = _read_import_state(link, action, budget, syncing=link.id in syncing) if shows_import_progress(link) else None
-        state = _choose_state(link, action, import_state, backlogs[link.account_id], syncing=link.id in syncing)
+        state = _choose_state(
+            link,
+            action,
+            import_state,
+            backlogs[link.account_id],
+            syncing=link.id in syncing,
+            is_sync_paused=owner_of[link.connection_id] in paused_owners,
+        )
         sync = _describe_sync(
             link,
             state,
@@ -112,10 +125,12 @@ def _choose_state(
     backlog: ReviewBacklog,
     *,
     syncing: bool,
+    is_sync_paused: bool,
 ) -> BankSyncState:
     """Return the first state that applies to a live link
 
-    An import held by a retry shows the retry. The retry says when the import goes on
+    An import held by a retry shows the retry. The retry says when the import goes on. A pause of the
+    owner's syncing shows while no sync is fetching, since one the user asked for still runs
     """
     if action is not None:
         return _ACTION_STATES[action]
@@ -129,6 +144,8 @@ def _choose_state(
         return "import_waiting_on_budget"
     if backlog.paused:
         return "paused"
+    if is_sync_paused and not syncing:
+        return "sync_paused"
     if syncing:
         return "syncing"
     if backlog.warning:

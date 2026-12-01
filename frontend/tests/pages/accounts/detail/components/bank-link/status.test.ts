@@ -287,6 +287,11 @@ describe('describeBankSync for a live link', () => {
       },
     ],
     [
+      "a deployment's pause of automatic sync",
+      { sync: createSync({ state: 'sync_paused', next_attempt_at: null }) },
+      { label: 'Sync paused', tone: 'review', pulse: false, details: ['Automatic sync is paused'] },
+    ],
+    [
       'a sync paused for review',
       { sync: createSync({ state: 'paused', paused: true, waiting_new_count: 105, next_attempt_at: null }) },
       { label: 'Paused · 105 new to review', tone: 'review', pulse: false, details: ['Resumes at 50 or fewer'] },

@@ -23,6 +23,7 @@ from app.models.bank_connection import BankAccountLink, BankConnection, BankLink
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.models.cache_state import UserCacheState
 from app.services.bank_sync import account_link, import_range, jobs, links, sync_now
+from app.sync_interval_hook import SyncIntervalRequest, SyncPause, set_sync_interval_check
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.bank_sync_helpers import (
@@ -425,3 +426,49 @@ async def test_sync_now_on_another_users_account_does_not_start_their_waiting_im
 
     assert (refused.status_code, refused.json()["detail"]) == (404, "Account not found")
     assert [wait > timedelta(0) for wait in await _waits()] == [True]
+
+
+def _pause_every_owners_syncing() -> None:
+    """Install a sync interval check that pauses everyone's automatic syncing"""
+
+    async def check(request: SyncIntervalRequest) -> SyncPause:
+        return SyncPause()
+
+    set_sync_interval_check(check)
+
+
+@pytest.mark.parametrize(
+    ("values", "status_code", "detail"),
+    [
+        pytest.param(_SYNCED, 200, None, id="pause-alone"),
+        pytest.param(_SYNCED | {"paused": True}, 409, "Paused until 50 or fewer items wait for review", id="paused-for-review"),
+    ],
+)
+async def test_sync_now_while_the_owners_automatic_syncing_is_paused_is_held_back_only_by_the_review_pause(client, values, status_code, detail):
+    """The deployment's pause never blocks a sync by hand, and never lifts the review pause's refusal either"""
+    headers, account_id, _, link = await _link_everyday(client, **values)
+    _pause_every_owners_syncing()
+
+    response = await _sync_now(client, headers, account_id)
+
+    assert response.status_code == status_code, response.text
+    assert response.json().get("detail") == detail
+    assert await _queued_requests() == ([(BankSyncJobKind.MANUAL, {link.id})] if status_code == 200 else [])
+
+
+async def test_sync_now_while_the_sync_interval_check_fails_still_queues_the_sync(client):
+    """A check that raises is logged and read as the daily schedule, so it never blocks a sync by hand
+
+    The service tests show the queued job runs too
+    """
+    headers, account_id, _, link = await _link_everyday(client, **_SYNCED)
+
+    async def check(request: SyncIntervalRequest) -> SyncPause:
+        raise ConnectionError("The check failed")
+
+    set_sync_interval_check(check)
+
+    response = await _sync_now(client, headers, account_id)
+
+    assert response.status_code == 200, response.text
+    assert await _queued_requests() == [(BankSyncJobKind.MANUAL, {link.id})]

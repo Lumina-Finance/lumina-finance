@@ -24,8 +24,8 @@ BankImportState = Literal["running", "waiting", "waiting_on_budget"]
 
 # The one state every surface shows for a live link, in the order the first that applies wins: what
 # only the user can fix, a sync the provider refused that waits for Sync now, an import fetching or
-# waiting on the request budget, the review pause, a sync fetching, the review warning, a retry, and
-# otherwise synced
+# waiting on the request budget, a pause of the owner's automatic syncing, the review pause, a sync
+# fetching, the review warning, a retry, and otherwise synced
 BankSyncState = Literal[
     "reconnect_needed",
     "bank_signin_needed",
@@ -33,6 +33,7 @@ BankSyncState = Literal[
     "sync_stopped",
     "importing",
     "import_waiting_on_budget",
+    "sync_paused",
     "paused",
     "syncing",
     "review_warning",

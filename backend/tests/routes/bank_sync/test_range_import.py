@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.models.bank_connection import BankAccountLink, BankConnection, BankLinkState
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.services.bank_sync import account_link, range_import
+from app.sync_interval_hook import SyncIntervalRequest, SyncPause, set_sync_interval_check
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
     _changed_at,
@@ -268,3 +269,28 @@ async def test_range_import_refuses_accounts_that_arent_linked_or_arent_the_user
     assert (group.status_code, group.json()["detail"]) == (403, "Accounts shared with a group can't be linked to a bank yet"), "a group account"
     assert await _stored_range(link) == (None, None, None, None, False), "another user's link keeps its range"
     assert await _queued() == [], "nothing is queued"
+
+
+@pytest.mark.parametrize(
+    ("values", "status_code", "detail"),
+    [
+        pytest.param(_SYNCED, 200, None, id="pause-alone"),
+        pytest.param(_SYNCED | {"paused": True}, 409, "Paused until 50 or fewer items wait for review", id="paused-for-review"),
+    ],
+)
+async def test_range_import_while_the_owners_automatic_syncing_is_paused_is_held_back_only_by_the_review_pause(
+    client, values, status_code, detail
+):
+    """The deployment's pause never blocks an import the user asks for, and never lifts the review pause's refusal either"""
+    headers, account_id, _, link = await _link_everyday(client, **values)
+
+    async def check(request: SyncIntervalRequest) -> SyncPause:
+        return SyncPause()
+
+    set_sync_interval_check(check)
+
+    response = await _import_range(client, headers, account_id, **_MARCH)
+
+    assert response.status_code == status_code, response.text
+    assert response.json().get("detail") == detail
+    assert (await _stored_range(link) != (None, None, None, None, False)) == (status_code == 200)

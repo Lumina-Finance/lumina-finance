@@ -14,6 +14,7 @@ from sqlalchemy import update
 from app.models.bank_connection import BankLinkState, BankProviderRequest
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.services.bank_sync import account_link
+from app.sync_interval_hook import SyncIntervalRequest, SyncPause, set_sync_interval_check
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
     _commit_bank_balance,
@@ -129,6 +130,61 @@ async def test_sync_status_shows_the_first_state_that_applies(client, link_value
     sync = await _read_sync(client, headers, account_id)
 
     assert (sync["state"], sync["sync_running"], sync["review_warning"]) == (state, syncing, warned)
+
+
+@pytest.mark.parametrize(
+    ("link_values", "connection_values", "waiting", "syncing", "state"),
+    [
+        pytest.param(_SYNCED, {}, 0, False, "sync_paused", id="pause-over-synced"),
+        pytest.param(_SYNCED | _RETRY, {}, 0, False, "sync_paused", id="pause-over-retry"),
+        pytest.param(_SYNCED | {"paused": True}, {}, 80, False, "paused", id="review-pause-over-pause"),
+        pytest.param(_SYNCED, {}, 80, False, "sync_paused", id="pause-over-review-warning"),
+        pytest.param(_SYNCED, {}, 0, True, "syncing", id="sync-by-hand-over-pause"),
+        pytest.param({"signin_needed_since": _NOW}, {}, 0, False, "bank_signin_needed", id="bank-sign-in-over-pause"),
+        pytest.param(_SYNCED, {"credential_rejected_at": _NOW}, 0, False, "reconnect_needed", id="reconnect-over-pause"),
+    ],
+)
+async def test_sync_status_of_an_owner_whose_syncing_is_paused_shows_the_pause_under_what_only_the_user_can_fix(
+    client, link_values, connection_values, waiting, syncing, state
+):
+    """A pause shows over a retry and the review warning, and a sync by hand, the review pause and what the user must fix show over it"""
+    headers, user_id = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    connection = await _commit_listed_connection(user_id, discovered_at=_NOW)
+    link = await _commit_link(account_id, connection, **link_values)
+    if connection_values:
+        await _update_connection(connection, **connection_values)
+    await _commit_waiting_items(link, waiting)
+    if syncing:
+        await _commit_running_job(connection, link, now=_NOW)
+    await _commit_bank_balance(connection, balance=25000, balance_at=_NOW - timedelta(hours=3))
+
+    async def pause_everyone(request: SyncIntervalRequest) -> SyncPause:
+        return SyncPause()
+
+    set_sync_interval_check(pause_everyone)
+
+    assert (await _read_sync(client, headers, account_id))["state"] == state
+
+
+async def test_sync_status_with_a_check_that_answers_a_gap_or_nothing_is_never_the_pause(client):
+    """Only a pause changes the state, so a longer gap and no answer leave the link as synced"""
+    headers, user_id = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    connection = await _commit_listed_connection(user_id, discovered_at=_NOW)
+    await _commit_link(account_id, connection, **_SYNCED)
+    await _commit_bank_balance(connection, balance=25000, balance_at=_NOW - timedelta(hours=3))
+    states = []
+
+    for answer in (None, timedelta(days=3)):
+
+        async def check(request: SyncIntervalRequest, answer=answer) -> timedelta | None:
+            return answer
+
+        set_sync_interval_check(check)
+        states.append((await _read_sync(client, headers, account_id))["state"])
+
+    assert states == ["synced", "synced"]
 
 
 async def test_sync_status_reads_as_syncing_only_while_a_running_job_covers_the_link(client):

@@ -142,6 +142,9 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
       return label('working', importing(link.import!), [
         `Next part at ${formatAttemptTime(sync.next_attempt_at!, timeZone)}, once ${link.provider_name} allows another request`,
       ])
+    // Only the deployment's pause of automatic sync. Sync now follows its own refusals, so the details promise nothing about it
+    case 'sync_paused':
+      return label('review', 'Sync paused', ['Automatic sync is paused'])
     case 'paused':
       return label('review', `Paused · ${waiting} new to review`, [
         `Resumes at ${REVIEW_RESUME_COUNT} or fewer`,

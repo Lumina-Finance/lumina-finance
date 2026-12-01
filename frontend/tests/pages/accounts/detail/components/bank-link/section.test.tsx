@@ -570,6 +570,13 @@ describe('BankLinkSection', () => {
     expect(markup).toContain(escaped(reason))
   })
 
+  it("leaves Sync now to its own refusals while the deployment's pause of automatic sync shows", () => {
+    read.status = linkSynced(createSync({ state: 'sync_paused' }))
+    const markup = renderSection()
+    expect(getSyncNowButton(markup)).not.toContain('aria-disabled')
+    expect(markup).toContain('Sync paused')
+  })
+
   it('disables Sync now while the connection has spent its requests, saying when more are available', () => {
     read.status = linkSynced()
     read.connections = [

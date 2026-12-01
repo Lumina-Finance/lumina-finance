@@ -208,6 +208,12 @@ def no_sign_in_check(monkeypatch):
     monkeypatch.setattr(sign_in_check_hook, "_check", None)
 
 
+@pytest.fixture(autouse=True)
+def no_sync_interval_check(monkeypatch):
+    """Start each test with no sync interval check installed, as a server nobody installed one on has, and put back whatever a test installs"""
+    monkeypatch.setattr("app.sync_interval_hook._check", None)
+
+
 @pytest.fixture
 def environment_naming_another_service(monkeypatch):
     """Fill the environment with variables that name another service, which no code may read as the service's name"""
