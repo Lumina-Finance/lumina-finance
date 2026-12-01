@@ -9,30 +9,12 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser } from '../support/api'
 import { logInViaApi, openPage, waitForPageReady, waitPastExit } from '../support/app'
 import { checkSubmitTransition } from '../support/buttonFrames'
+import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only: the section and its dialogue behave the same at every size
 
 const DELETE_URL = `${API_BASE_URL}/auth/profile/delete`
-
-/**
- * Answers the account's linked providers, as an account that signs in without a password has them
- */
-async function stubIdentities(page: Page, providers: string[]) {
-  await page.route(`${API_BASE_URL}/auth/oidc/identities`, (route) => route.fulfill({
-    json: {
-      has_password: false,
-      identities: providers.map((slug) => ({
-        id: `identity-${slug}`,
-        provider_slug: slug,
-        provider_display_name: slug,
-        email: 'someone@example.com',
-        created_at: new Date().toISOString(),
-        last_login_at: null,
-      })),
-    },
-  }))
-}
 
 test('deletes the profile once the user types delete and confirms with the password', async ({ page, request }) => {
   const user = await signUpUser(request)
@@ -143,7 +125,7 @@ test('warns about the bank sync provider charges for a user with a connection wh
 
 test('shows the deletion under way when it returns from the provider sign-in', async ({ page, request }) => {
   const user = await signUpUser(request)
-  await stubIdentities(page, ['stub-provider'])
+  await stubLinkedProviders(page, ['stub-provider'])
   // The reauth is stubbed end to end, with the provider's page replaced by its return to the app
   await page.route(`${API_BASE_URL}/auth/oidc/reauth`, (route) => route.fulfill({
     json: { authorization_url: `${BASE_URL}/auth/oidc/callback?code=stub-code&state=stub-state` },

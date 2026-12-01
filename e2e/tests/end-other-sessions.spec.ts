@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
 import { expectSignedIn, logInViaApi, openPage, waitForPageReady, waitForRequestsSoFar } from '../support/app'
+import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only: the control and its dialogue behave the same at every size
@@ -24,25 +25,6 @@ function countEndOthersRequests(page: Page): () => number {
     if (sent.url() === END_OTHERS_URL && sent.method() === 'POST') count += 1
   })
   return () => count
-}
-
-/**
- * Answers the account's linked providers, as an account that signs in without a password has them
- */
-async function stubIdentities(page: Page, providers: string[]) {
-  await page.route(`${API_BASE_URL}/auth/oidc/identities`, (route) => route.fulfill({
-    json: {
-      has_password: false,
-      identities: providers.map((slug) => ({
-        id: `identity-${slug}`,
-        provider_slug: slug,
-        provider_display_name: slug,
-        email: 'someone@example.com',
-        created_at: new Date().toISOString(),
-        last_login_at: null,
-      })),
-    },
-  }))
 }
 
 test('confirms signing out of other devices with the password and stays signed in', async ({ page, request }) => {
@@ -88,7 +70,7 @@ test('sends no sign-out request from the held-off button for an account with no 
   const endOthersRequests = countEndOthersRequests(page)
   // Answered here in place of an account left with only a passkey. Building one takes a provider sign-in
   // and a passkey ceremony
-  await stubIdentities(page, [])
+  await stubLinkedProviders(page, [])
   await logInViaApi(page, user)
   await openPage(page, '/settings#security')
 
@@ -107,7 +89,7 @@ test('sends no sign-out request from the held-off button for an account with no 
 test('finishes a passwordless sign-out once after the provider reauth and not again on reload', async ({ page, request }) => {
   const user = await signUpUser(request)
   const endOthersRequests = countEndOthersRequests(page)
-  await stubIdentities(page, ['stub-provider'])
+  await stubLinkedProviders(page, ['stub-provider'])
 
   // The reauth is stubbed end to end, with the provider's page replaced by its return to the app
   await page.route(`${API_BASE_URL}/auth/oidc/reauth`, (route) => route.fulfill({

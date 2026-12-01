@@ -129,14 +129,18 @@ async def _seed_example_provider(**overrides) -> OidcProvider:
     return await _store(provider)
 
 
-async def _restart_with_provider(monkeypatch, issuer: str, **overrides) -> None:
+async def _restart_with_provider(monkeypatch, issuer: str, *, also: tuple[str, ...] = (), **overrides) -> None:
     """Stand in for a restart whose settings give the default provider the issuer and fields, seeding its row as startup does
 
-    The registry is emptied first, so the process holds only the new definition, as a restarted one would
+    The registry is emptied first, so the process holds only the new definitions, as a restarted one would: the
+    default provider and each slug in also, under the issuer _seed_provider gives that slug. A stored provider
+    the restart doesn't register is disabled, as startup does
     """
     monkeypatch.setattr(sign_in_providers, "_added", {})
     monkeypatch.setattr(sign_in_providers, "_is_sealed", False)
     register_provider("test-idp", issuer, **overrides)
+    for slug in also:
+        register_provider(slug, f"https://{slug}.test")
     async with TestSession() as session:
         await sync_oidc_providers(session, sign_in_providers.seal_sign_in_providers())
 

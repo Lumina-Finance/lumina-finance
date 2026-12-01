@@ -16,6 +16,10 @@ describe('getEndOtherSessionsBlockedReason', () => {
     expect(getEndOtherSessionsBlockedReason(true, 2)).toBeUndefined()
   })
 
+  it('gives no reason while the linked providers are unknown', () => {
+    expect(getEndOtherSessionsBlockedReason(false, null)).toBeUndefined()
+  })
+
   it('lets a passwordless account with a linked provider go ahead', () => {
     expect(getEndOtherSessionsBlockedReason(false, 1)).toBeUndefined()
   })

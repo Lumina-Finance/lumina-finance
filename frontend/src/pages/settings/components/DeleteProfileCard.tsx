@@ -4,6 +4,8 @@ type DeleteProfileCardProps = {
   onDelete: () => void
   /** Why the deletion can't start, such as an account with no way to confirm it's them */
   blockedReason?: string
+  /** True while the providers that can confirm the account are loading or failed to load: the button stays disabled, with no reason */
+  isWaitingForProviders?: boolean
   /** True while the browser leaves for a sign-in provider to confirm it's the user */
   leaving: boolean
   /** True while the deletion a provider sign-in resumed is on its way to the server */
@@ -17,7 +19,14 @@ type DeleteProfileCardProps = {
  * apart from every editable field, so a stray press while editing can't reach it, and its button
  * stays quiet until the pointer or keyboard focus reaches it
  */
-export function DeleteProfileCard({ onDelete, blockedReason, leaving, resuming, error }: DeleteProfileCardProps) {
+export function DeleteProfileCard({
+  onDelete,
+  blockedReason,
+  isWaitingForProviders = false,
+  leaving,
+  resuming,
+  error,
+}: DeleteProfileCardProps) {
   const busy = leaving || resuming
   return (
     <section id="delete-profile">
@@ -36,7 +45,7 @@ export function DeleteProfileCard({ onDelete, blockedReason, leaving, resuming, 
           <DisabledReasonButton
             className="app-danger-button app-danger-button-quiet shrink-0 self-start sm:self-auto"
             disabledReason={blockedReason}
-            disabled={busy}
+            disabled={busy || isWaitingForProviders}
             aria-busy={busy}
             onClick={onDelete}
           >

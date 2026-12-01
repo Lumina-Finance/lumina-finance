@@ -38,7 +38,7 @@ export function getSecuritySaveBlockedReason({
   passwordDirty: boolean
   emailDraft: string
   hasPassword: boolean
-  linkedProviderCount: number
+  linkedProviderCount: number | null
   passwordReason: string | undefined
 }): string | undefined {
   if (emailDirty && passwordDirty) return 'Save the email and the password changes one at a time'

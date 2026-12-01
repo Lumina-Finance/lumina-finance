@@ -40,6 +40,10 @@ describe('getSecuritySaveBlockedReason', () => {
     expect(getSecuritySaveBlockedReason(ready)).toBeUndefined()
   })
 
+  it('says nothing about providers while they are loading or failed to load', () => {
+    expect(getSecuritySaveBlockedReason({ ...ready, hasPassword: false, linkedProviderCount: null })).toBeUndefined()
+  })
+
   it('lets a passwordless account with a linked provider go ahead', () => {
     expect(getSecuritySaveBlockedReason({ ...ready, hasPassword: false, linkedProviderCount: 1 })).toBeUndefined()
   })
@@ -59,7 +63,7 @@ describe('getSecuritySaveBlockedReason', () => {
 
   it('holds an account with no way to confirm off, with the sign-out reason', () => {
     expect(getSecuritySaveBlockedReason({ ...ready, hasPassword: false, linkedProviderCount: 0 })).toBe(
-      "Confirming it's you needs a password or a linked sign-in provider",
+      "Confirming it's you needs a password or a linked sign-in provider this server offers",
     )
   })
 

@@ -41,7 +41,7 @@ from app.services.auth.oidc_client import (
 from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc_provider_by_id
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
 from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
-from app.services.auth.sign_in_providers import definition_for
+from app.services.auth.sign_in_providers import definition_for, registered_providers
 from app.services.auth.signup import INVALID_LINK_DETAIL, reject_missing_base_currency, send_signup_confirmation
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
@@ -761,8 +761,12 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
+    # A link signs in only through a provider the install offers, under the issuer it has now. A provider the
+    # install stopped offering keeps its disabled row and its links, so offering it again brings them back
+    registered_slugs = [provider.slug for provider in registered_providers()]
+    can_sign_in = _IS_UNDER_CURRENT_ISSUER & OidcProvider.enabled & OidcProvider.slug.in_(registered_slugs)
     other_identities_query = (
-        select(sa_func.count(), sa_func.count().filter(_IS_UNDER_CURRENT_ISSUER))
+        select(sa_func.count(), sa_func.count().filter(can_sign_in))
         .select_from(OidcIdentity)
         .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
         .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
