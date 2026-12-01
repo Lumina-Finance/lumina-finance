@@ -1,10 +1,11 @@
-"""The read-only check's answer: a link needs its label and an http address, and a wrong answer is refused"""
+"""The read-only check's answer: a link needs its label and an http address, a wrong answer is refused, and its digest follows it"""
 
 import uuid
 
 import pytest
 
 from app.read_only_hook import ReadOnly, find_read_only, set_read_only_check
+from app.services.read_only.changes import read_only_token
 
 
 @pytest.mark.parametrize(
@@ -38,3 +39,13 @@ async def test_an_answer_that_is_neither_none_nor_read_only_raises():
 
     with pytest.raises(TypeError, match="not None or a ReadOnly"):
         await find_read_only(uuid.uuid4())
+
+
+def test_the_digest_is_the_same_for_the_same_answer_and_changes_with_any_part_of_it():
+    """The browser refetches the notice only when the digest changes, so a new link alone must change it too"""
+    answer = ReadOnly(reason="Read only", link_label="Help", link_url="https://example.com/help")
+
+    assert read_only_token(ReadOnly(reason="Read only", link_label="Help", link_url="https://example.com/help")) == read_only_token(answer)
+    assert read_only_token(ReadOnly(reason="Read only", link_label="Help", link_url="https://example.com/other")) != read_only_token(answer)
+    assert read_only_token(ReadOnly(reason="Read only", link_label="Other", link_url="https://example.com/help")) != read_only_token(answer)
+    assert read_only_token(ReadOnly(reason="Read only")) != read_only_token(answer)

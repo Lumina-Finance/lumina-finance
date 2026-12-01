@@ -45,6 +45,19 @@ _MIN_REFUSED_ROUTES = 50
 
 _NEW_PASSWORD = "NewSecurePass123!"
 
+# The writing routes outside the security ones that a read-only user still reaches, spelled out so that
+# dropping one from the app's list fails here rather than refusing a lookup or a reminder's close
+_EXPECTED_ALLOWED = {
+    ("POST", "/transactions/export"),
+    ("POST", "/merchants/name-matches"),
+    ("POST", "/tags/name-matches"),
+    ("POST", "/import-rules/matches"),
+    ("POST", "/transactions/import/held-bank-transactions"),
+    ("POST", "/accounts/{account_id}/bank-link/history-reminder/dismiss"),
+    ("POST", "/accounts/{account_id}/bank-link/cut-off-day/dismiss"),
+    ("PATCH", "/me"),
+}
+
 
 async def _sign_up(client) -> tuple[dict, uuid.UUID]:
     """Sign up the default user and return their headers and id"""
@@ -73,9 +86,10 @@ async def test_every_writing_route_outside_the_allowed_ones_is_refused_for_a_rea
     headers, user_id = await _sign_up(client)
     install_read_only_check(user_id)
     writing = _writing_routes()
-    refused = sorted(route for route in writing if not route[1].startswith(_SECURITY_PREFIX) and route not in ALLOWED_CHANGES)
+    refused = sorted(route for route in writing if not route[1].startswith(_SECURITY_PREFIX) and route not in _EXPECTED_ALLOWED)
 
-    assert sorted(ALLOWED_CHANGES - writing) == [], "These allowed routes are missing"
+    assert ALLOWED_CHANGES == _EXPECTED_ALLOWED, "The allowed routes changed, so this list and the docs change with them"
+    assert sorted(_EXPECTED_ALLOWED - writing) == [], "These allowed routes are missing"
     assert len(refused) > _MIN_REFUSED_ROUTES, "The walk found too few writing routes to be the whole table"
     for method, template in refused:
         response = await client.request(method, _fill_path(template), json={}, headers=headers)
@@ -91,7 +105,7 @@ async def test_every_writing_route_outside_the_allowed_ones_is_refused_for_a_rea
 
 
 async def test_refused_changes_save_nothing(client):
-    """Adding a transaction, renaming an account and changing the main currency or timezone are refused and leave the data as it was"""
+    """Adding a transaction, renaming an account and changing a data setting are refused and leave the data as it was"""
     headers, user_id = await _sign_up(client)
     account = (await _create_account(client, headers)).json()
     category_id = await _get_system_category_id(client, headers)
@@ -101,21 +115,36 @@ async def test_refused_changes_save_nothing(client):
     renamed = await client.patch(f"/accounts/{account['id']}", json={"name": "Renamed"}, headers=headers)
     currency = await client.patch("/me", json={"base_currency": "USD"}, headers=headers)
     timezone = await client.patch("/me", json={"tz": "Europe/Paris"}, headers=headers)
+    mode = await client.patch("/me", json={"import_rules_mode": "manual"}, headers=headers)
 
-    for response in (added, renamed, currency, timezone):
+    for response in (added, renamed, currency, timezone, mode):
         assert (response.status_code, response.json()["detail"]) == (403, READ_ONLY_DETAIL)
     assert (await client.get("/transactions", headers=headers)).json() == [], "no transaction was added"
     assert (await client.get(f"/accounts/{account['id']}", headers=headers)).json()["name"] == ACCOUNT_PAYLOAD["name"], "the name stayed"
     profile = (await client.get("/me", headers=headers)).json()
-    assert (profile["base_currency"], profile["tz"]) == ("CAD", SIGNUP_PAYLOAD["tz"]), "the main currency and timezone stayed"
+    assert (profile["base_currency"], profile["tz"], profile["import_rules_mode"]) == (
+        "CAD",
+        SIGNUP_PAYLOAD["tz"],
+        "automatic",
+    ), "the main currency, timezone and import rules mode stayed"
 
 
 async def test_read_only_user_keeps_their_name_and_date_format(client):
-    """A profile change of name or date format goes through, and so does one sending the main currency the user already has"""
+    """A profile change of name or date format goes through, and so does one sending the data settings the user already has"""
     headers, user_id = await _sign_up(client)
     install_read_only_check(user_id)
 
-    response = await client.patch("/me", json={"first_name": "Robin", "date_format": "iso", "base_currency": "CAD"}, headers=headers)
+    response = await client.patch(
+        "/me",
+        json={
+            "first_name": "Robin",
+            "date_format": "iso",
+            "base_currency": "CAD",
+            "tz": SIGNUP_PAYLOAD["tz"],
+            "import_rules_mode": "automatic",
+        },
+        headers=headers,
+    )
 
     assert response.status_code == 200, response.text
     assert (response.json()["first_name"], response.json()["date_format"]) == ("Robin", "iso")
@@ -194,6 +223,23 @@ async def test_a_check_that_raises_fails_the_change_as_a_server_fault(client):
 
     assert failed.status_code == 500
     assert (await client.get("/accounts", headers=headers)).json() == [], "no account was added"
+
+
+async def test_a_check_that_raises_fails_only_a_profile_change_it_is_asked_about(client):
+    """A failing check fails a change of the main currency and saves nothing, while a change of name alone never asks it"""
+    headers, _ = await _sign_up(client)
+
+    async def failing(_user_id: uuid.UUID) -> None:
+        raise ConnectionError("The check failed")
+
+    set_read_only_check(failing)
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as failing_client:
+        currency = await failing_client.patch("/me", json={"base_currency": "USD"}, headers=headers)
+        renamed = await failing_client.patch("/me", json={"first_name": "Robin"}, headers=headers)
+
+    assert currency.status_code == 500
+    assert renamed.status_code == 200, renamed.text
+    assert (await client.get("/me", headers=headers)).json()["base_currency"] == "CAD", "the main currency stayed"
 
 
 async def test_replacing_the_sign_in_check_keeps_read_only(client):
