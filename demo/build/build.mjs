@@ -8,13 +8,14 @@
 // Run with `npm run build` in this folder, after `npm ci` here and in ../frontend. DEMO_DAY=YYYY-MM-DD
 // sets the demo's today. Without it, the demo's today is the latest 15th on or before the day of the build
 import { execFileSync } from 'node:child_process'
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { generateKeyPairSync } from 'node:crypto'
 import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { loadPyodide } from 'pyodide'
+import { download } from './download.mjs'
 import { findPureWheel, pyodidePackages, readLock, runtimePackages } from './python-packages.mjs'
 
 const demoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -73,21 +74,6 @@ function pinClock(day) {
       return realNow() + offset
     }
   }
-}
-
-/**
- * Downloads a file, failing when it doesn't match the SHA-256 given, since the page runs what the
- * build ships
- */
-async function download(url, sha256) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-  // A plain Uint8Array, since Pyodide refuses Node's Buffer
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  if (sha256 && createHash('sha256').update(bytes).digest('hex') !== sha256) {
-    throw new Error(`${url} doesn't match the hash it was expected to have`)
-  }
-  return bytes
 }
 
 /**

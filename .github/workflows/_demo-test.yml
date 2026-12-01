@@ -46,6 +46,10 @@ jobs:
         working-directory: demo
         run: npm ci
 
+      - name: Test the demo build
+        working-directory: demo
+        run: npm test
+
       # The page, the server's Python and packages, and its database, built and seeded
       - name: Build the demo
         working-directory: demo
