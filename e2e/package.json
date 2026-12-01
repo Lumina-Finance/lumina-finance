@@ -5,7 +5,7 @@
   "scripts": {
     "test": "npm run test:contracts && playwright test",
     "test:demo": "playwright test -c demo/playwright.config.ts",
-    "test:contracts":"node --experimental-strip-types --test contracts/*.test.mjs",
+    "test:contracts": "node --experimental-strip-types --test contracts/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

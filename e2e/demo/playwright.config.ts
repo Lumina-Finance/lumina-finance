@@ -19,17 +19,16 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${DEMO_PORT}`,
     locale: 'en-CA',
-    // Far from the demo user's own timezone, so the demo has to open on its own day wherever the
-    // visitor is
+    // Far from the demo user's own timezone, Toronto, where the browser's own day is already the next
+    // one. The app counts days in the user's timezone, so the demo still has to open on its own day
     timezoneId: 'Pacific/Auckland',
     trace: 'retain-on-failure',
   },
 
-  // The reload check keeps a choice only the desktop navigation offers, and bank sync's flow is the
-  // same at every size, so the phone runs the rest
+  // Each spec says at its top which sizes it runs at and why
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: ['reload.spec.ts', 'bank-sync.spec.ts'] },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: ['opening.spec.ts'] },
   ],
 
   webServer: {

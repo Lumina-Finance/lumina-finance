@@ -1,52 +1,27 @@
-import { readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { DEMO_DIST_DIR } from './paths.ts'
+import { waitForScreen, watchPage } from './watch.ts'
 
-// Each screen in the navigation, with text that shows only once its data has arrived. Reached through
+// Runs at every size: the navigation differs between the desktop and a phone, and every visitor
+// opens the demo through it
+
+// Each screen in the navigation, with something only the server's data puts on it. Reached through
 // the navigation, since loading an address afresh starts a new demo
-const SCREENS = [
-  { link: 'Accounts', anchor: 'My accounts' },
-  { link: 'Transactions', anchor: 'Transactions' },
-  { link: 'Budgets', anchor: 'Budgets' },
-  { link: 'Insights', anchor: 'Cash Flow' },
-  { link: 'Settings', anchor: 'Profile' },
-  { link: 'Dashboard', anchor: 'Net worth' },
+const SCREENS: { link: string; shows: (page: Page) => Locator }[] = [
+  { link: 'Accounts', shows: (page) => page.getByText('RRSP Investments') },
+  { link: 'Transactions', shows: (page) => page.getByRole('button', { name: /^Edit transaction:/ }) },
+  { link: 'Budgets', shows: (page) => page.getByText('Monthly Groceries') },
+  { link: 'Insights', shows: (page) => page.getByText(/^\$[\d,]+\.\d\d$/) },
+  { link: 'Settings', shows: (page) => page.getByLabel('First name') },
+  { link: 'Dashboard', shows: (page) => page.getByText(/^\$[\d,]+\.\d\d$/) },
 ]
 
-// How long the demo may take to show the dashboard with its figures on a later visit, once its files
-// are in the browser's cache. A first visit adds the download. The demo aims for 15 seconds on a
-// laptop, and takes about 7. A shared runner takes about twice as long again with a trace recording,
-// so this limit catches a startup that has grown, not one slow run
+// How long the demo may take to show the dashboard with its figures once a reload starts. The demo
+// aims for 15 seconds on a laptop, and takes about 7. A shared runner takes about twice as long again
+// with a trace recording, so this limit catches a startup that has grown, not one slow run
 const STARTUP_LIMIT_MS = 30_000
-
-/** Every file the build holds, as the path a browser asks for it by */
-async function listBuiltFiles(): Promise<Set<string>> {
-  const entries = await readdir(DEMO_DIST_DIR, { recursive: true, withFileTypes: true })
-  return new Set(
-    entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => `/${path.relative(DEMO_DIST_DIR, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')}`),
-  )
-}
-
-/**
- * Records what the page and its worker ask the network for, and what they log as an error. A request
- * the content security policy blocks never reaches the network, so it shows only as an error
- */
-function watchPage(page: Page): { requests: URL[]; errors: string[] } {
-  const watched = { requests: [] as URL[], errors: [] as string[] }
-  page.context().on('request', (request) => {
-    const url = new URL(request.url())
-    if (url.protocol === 'data:' || url.protocol === 'blob:') return
-    watched.requests.push(url)
-  })
-  page.on('console', (message) => {
-    if (message.type() === 'error') watched.errors.push(message.text())
-  })
-  page.on('pageerror', (error) => watched.errors.push(error.message))
-  return watched
-}
 
 /** Waits for the dashboard to show its net worth figure, in Canadian dollars as the browser's locale writes them */
 async function waitForDashboard(page: Page): Promise<void> {
@@ -61,29 +36,33 @@ async function openFromNavigation(page: Page, name: string): Promise<void> {
 }
 
 test('shows the loading screen, then opens signed in on the dashboard with every screen loading from the page', async ({ page, baseURL }) => {
-  const builtFiles = await listBuiltFiles()
-  const watched = watchPage(page)
+  const checkPage = watchPage(page)
 
   await page.goto('/')
   await expect(page.getByRole('progressbar', { name: 'Starting the demo' })).toBeVisible()
   await waitForDashboard(page)
   await expect(page).toHaveURL(`${baseURL}/`)
 
-  for (const { link, anchor } of SCREENS) {
+  for (const { link, shows } of SCREENS) {
     await openFromNavigation(page, link)
-    await expect(page.getByText(anchor).filter({ visible: true }).first()).toBeVisible()
-    await expect(page.locator('[aria-label^="Loading"]')).toHaveCount(0)
+    await expect(shows(page).filter({ visible: true }).first()).toBeVisible()
+    await waitForScreen(page)
   }
 
-  // Nothing leaves the page: every request is for one of the build's own files, the page itself
-  // included
-  const origin = new URL(baseURL ?? '').origin
-  builtFiles.add('/')
-  expect(watched.requests.filter((url) => url.origin !== origin || !builtFiles.has(url.pathname)).map(String)).toEqual([])
-  expect(watched.errors).toEqual([])
+  // Nothing leaves the page: every request is for one of the build's own files
+  await checkPage(baseURL)
 })
 
-test('shows the dashboard soon after a later visit starts', async ({ page }) => {
+test('opens on the day its data ends, wherever the visitor is', async ({ page }) => {
+  const manifest = JSON.parse(await readFile(path.join(DEMO_DIST_DIR, 'runtime', 'manifest.json'), 'utf8')) as { day: string }
+  await page.goto('/')
+  await waitForDashboard(page)
+
+  const today = await page.evaluate(() => new Date().toISOString().slice(0, 10))
+  expect(today).toBe(manifest.day)
+})
+
+test('shows the dashboard soon after a reload starts', async ({ page }) => {
   await page.goto('/')
   await waitForDashboard(page)
 
@@ -98,11 +77,28 @@ test('saves a change as a server would, until the page closes', async ({ page })
   const firstName = page.getByLabel('First name')
   await expect(firstName).toHaveValue('Demo', { timeout: 60_000 })
 
+  // The app's sign-in travels with each of its requests, so the check notes it to ask the server itself
+  await page.evaluate(() => {
+    const appFetch = window.fetch
+    window.fetch = (input, init) => {
+      const signIn = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('Authorization')
+      if (signIn) Object.assign(window, { demoSignIn: signIn })
+      return appFetch(input, init)
+    }
+  })
   await firstName.fill('Visitor')
   await page.getByRole('button', { name: 'Save' }).first().click()
   await expect(page.getByText('Visitor').filter({ visible: true }).first()).toBeVisible()
 
-  // Away and back through the app. The settings screen asks the server again
+  // The server holds the change: asked directly, past the app's own copy of the data
+  const saved = await page.evaluate(async () => {
+    const signIn = (window as unknown as { demoSignIn: string }).demoSignIn
+    const answer = await fetch('/api/me', { headers: { Authorization: signIn } })
+    return ((await answer.json()) as { first_name: string }).first_name
+  })
+  expect(saved).toBe('Visitor')
+
+  // Away and back through the app
   await openFromNavigation(page, 'Dashboard')
   await waitForDashboard(page)
   await openFromNavigation(page, 'Settings')

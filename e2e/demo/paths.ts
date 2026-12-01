@@ -2,7 +2,7 @@
 
 import path from 'node:path'
 
-// What npm run build:demo writes in the frontend
+// What npm run build in the demo folder writes in the frontend
 export const DEMO_DIST_DIR = path.resolve(import.meta.dirname, '../../frontend/dist-demo')
 
 // A port no other check in this folder listens on

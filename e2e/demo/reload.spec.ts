@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+// Runs on desktop only: the choice it keeps, a collapsed navigation, exists only on the desktop
+
 test('a reload starts the demo again, keeping nothing from before it', async ({ page }) => {
   await page.goto('/settings')
   const firstName = page.getByLabel('First name')
