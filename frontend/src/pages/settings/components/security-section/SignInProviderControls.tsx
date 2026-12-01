@@ -12,6 +12,7 @@ import {
 import { ProviderMark } from '@/components/ProviderMark'
 import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
+import { ProviderRowDetail } from '@/pages/settings/components/security-section/ProviderRowDetail'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { markOidcIntent } from '@/utils/oidcIntent'
 import { withMinDelay } from '@/utils/timing'
@@ -229,10 +230,7 @@ export default function SignInProviderControls() {
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                    {row.identity ? row.identity.email : 'Not linked'}
-                    {row.identity && !row.offered && ' · no longer offered by this server'}
-                  </p>
+                  <ProviderRowDetail identity={row.identity} offered={row.offered} />
                 </div>
 
                 {row.identity && (
