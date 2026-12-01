@@ -7,7 +7,7 @@ import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton
 
 // The justify side is applied separately below, since a footer drawn with the primary on the left
 // swaps it for sm:justify-between rather than adding to it
-const FOOTER_BASE_CLASS_NAME = 'grid shrink-0 grid-cols-2 gap-3 py-4 sm:flex min-[1050px]:py-5'
+export const FOOTER_BASE_CLASS_NAME = 'grid shrink-0 grid-cols-2 gap-3 py-4 sm:flex min-[1050px]:py-5'
 
 interface ModalFormFooterProps {
   submitLabel: string

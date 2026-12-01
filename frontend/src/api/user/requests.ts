@@ -1,6 +1,6 @@
 import type { User } from '@/api/auth/types'
 import { authenticatedFetch } from '@/api/client'
-import { fetchExportInParts } from '@/api/shared/exportParts'
+import { fetchExportInParts, type ExportPartsProgress } from '@/api/shared/exportParts'
 import type { StepUpPayload } from '@/api/two-factor/types'
 import { buildQueryString } from '@/api/utils/queryString'
 import { fromRunwayResultResponse, fromRunwaySettingsResponse, toRunwaySettingsPayload } from '@/api/user/mappers'
@@ -72,10 +72,16 @@ export function updateProfile(payload: UpdateProfilePayload) {
  *
  * @param range - The days to keep, or none for all time
  * @param signal - Aborts the request when the export that asked for it is abandoned
+ * @param onProgress - Told how far the export has got after each part
  */
-export function fetchDataExport(range: DataExportRange = {}, signal?: AbortSignal) {
+export function fetchDataExport(
+  range: DataExportRange = {},
+  signal?: AbortSignal,
+  onProgress?: (progress: ExportPartsProgress) => void,
+) {
   return fetchExportInParts('/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
     signal,
+    onProgress,
     headers: { Accept: 'application/zip' },
   })
 }
@@ -97,14 +103,21 @@ export function fetchDataExportDays(signal?: AbortSignal) {
  * @param range - The days to keep, or none for all time
  * @param stepUp - The password and current factor of an account that has a password
  * @param signal - Aborts the request when the export that asked for it is abandoned
+ * @param onProgress - Told how far the export has got after each part
  */
-export function fetchDataExportBeforeDeleting(range: DataExportRange = {}, stepUp?: StepUpPayload, signal?: AbortSignal) {
+export function fetchDataExportBeforeDeleting(
+  range: DataExportRange = {},
+  stepUp?: StepUpPayload,
+  signal?: AbortSignal,
+  onProgress?: (progress: ExportPartsProgress) => void,
+) {
   // Only the first part asks for the identity check, so the parts after it carry no step-up
   return fetchExportInParts('/auth/profile/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
     method: 'POST',
     body: JSON.stringify(stepUp ?? null),
     laterBody: JSON.stringify(null),
     signal,
+    onProgress,
     headers: { Accept: 'application/zip' },
   })
 }

@@ -1,5 +1,6 @@
 import csv
 import io
+import itertools
 import re
 import uuid
 import zipfile
@@ -146,6 +147,9 @@ async def test_data_export_asks_the_check_once_before_reading_a_row(client):
 async def test_data_export_in_parts_answers_each_with_its_index_and_only_the_last_with_the_last_mark(client, monkeypatch):
     """The browser saves the file only when it has seen every index in order and the mark of the last part."""
     headers, _ = await _sign_up(client)
+    # Rows in more than one file, so the count done has rows to grow by from part to part
+    for name in ("Checking", "Savings", "Spending"):
+        await _create_account(client, headers, name=name)
     monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 200)
     parts = []
     token = None
@@ -159,10 +163,14 @@ async def test_data_export_in_parts_answers_each_with_its_index_and_only_the_las
     assert len(parts) > 2
     assert [part.headers["export-part-index"] for part in parts] == [str(index) for index in range(len(parts))]
     assert [part.headers.get("export-last-part") for part in parts] == [None] * (len(parts) - 1) + ["true"]
+    # The total is every data row the archive's files hold, and the count done only grows to it
+    with zipfile.ZipFile(io.BytesIO(b"".join(part.content for part in parts))) as saved:
+        rows_in_files = sum(len(list(csv.reader(io.StringIO(saved.read(name).decode("utf-8-sig"))))) - 1 for name in saved.namelist())
     done = [int(part.headers["export-rows-done"]) for part in parts]
-    totals = {part.headers["export-rows-total"] for part in parts}
-    assert done == sorted(done) and len(totals) == 1
-    assert done[-1] == int(totals.pop()) > 0
+    assert {part.headers["export-rows-total"] for part in parts} == {str(rows_in_files)}
+    assert all(earlier <= later for earlier, later in itertools.pairwise(done))
+    assert done[0] < rows_in_files
+    assert done[-1] == rows_in_files > 0
 
 
 async def test_data_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch):

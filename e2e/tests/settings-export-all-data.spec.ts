@@ -472,6 +472,13 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
   await logInViaApi(page, user)
   await openPage(page, '/settings')
 
+  let releaseExport = () => {}
+  const held = new Promise<void>((resolve) => (releaseExport = resolve))
+  await page.route('**/me/export', async (route) => {
+    await held
+    await route.continue()
+  })
+
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
   await menuToggle.click()
   const menu = page.locator('#settings-mobile-section-menu')
@@ -481,13 +488,20 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
 
   await exportButton.click()
   const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
-  await expect(dialogue).toBeVisible()
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+
+  // The dialogue turns into the export's progress. A press anywhere outside the menu closes it, a press in
+  // the progress included, and the closed menu unmounts the button that opened the dialogue
+  const progress = page.getByRole('dialog', { name: 'Exporting your data' })
+  await expect(progress.getByRole('progressbar', { name: 'Export' })).toBeVisible()
+  await progress.getByRole('heading', { name: 'Exporting your data' }).click()
+  await expect(menu).toBeHidden()
 
   const downloadStarted = page.waitForEvent('download')
-  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  releaseExport()
   const download = await downloadStarted
   expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
-  await expect(dialogue).toBeHidden()
+  await expect(progress).toBeHidden()
 })
 
 // A refusal the server gave no words for says what the shared wording says, not what the transactions export says

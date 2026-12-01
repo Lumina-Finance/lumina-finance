@@ -2191,6 +2191,27 @@
     }
   }
 
+  /* A light band crossing an export's progress bar, so the wait reads as moving between parts (ExportProgress.tsx) */
+  .app-export-sweep {
+    animation: app-export-sweep 1600ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  @keyframes app-export-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(400%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-export-sweep {
+      animation: none;
+      opacity: 0;
+    }
+  }
+
   /* A full amount waiting to turn compact fills its container, below its usual smallest size (useFittedAmount.ts).
      Important, since the fitted size is an inline style */
   [data-fit-pending] {

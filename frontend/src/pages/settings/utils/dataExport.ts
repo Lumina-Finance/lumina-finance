@@ -27,3 +27,11 @@ export function isStepUpRefusal(error: unknown): boolean {
   // Only the first part carries the identity check, so a later part's failure never belongs to it
   return error instanceof ApiError && STEP_UP_REFUSAL_STATUSES.has(error.status) && !failedAfterFirstPart(error)
 }
+
+/**
+ * Says whether an export was refused because its range holds more than one export may carry. The range
+ * dialogue shows that reason beside its dates, so the range can be shortened
+ */
+export function isRangeRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.exportTooLarge !== undefined
+}

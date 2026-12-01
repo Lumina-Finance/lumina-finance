@@ -7,7 +7,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage, waitForPageReady, waitPastExit } from '../support/app'
+import { logInViaApi, openPage, waitForPageReady } from '../support/app'
 import { checkSubmitTransition } from '../support/buttonFrames'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL, BASE_URL } from '../support/target'
@@ -94,20 +94,19 @@ test('keeps the export dialogue over the deletion until the export has finished'
   const exportCheck = page.getByRole('dialog', { name: 'Export all data', exact: true })
   await exportCheck.getByLabel('Current password').fill(user.password)
   await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
-  await expect(exportCheck.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
-
-  // The check covers the deletion's dialogue and cannot be left while the file is made
-  await page.keyboard.press('Escape')
-  // A dialogue that began to close would still be visible at the first look, so it is read once a close would have ended
-  await waitPastExit(page)
-  await expect(exportCheck).toBeVisible()
+  // The check turns into the export's progress at once, preparing the export while the first part is on its way,
+  // and covers the deletion's dialogue until the file is made
+  const exporting = page.getByRole('dialog', { name: 'Exporting your data' })
+  await expect(exporting.getByText('Preparing your export', { exact: true })).toBeVisible()
+  await expect(exporting.getByText('Working out the time left', { exact: true })).toBeVisible()
+  await expect(exporting.getByText('Please keep this page open until the file saves.')).toBeVisible()
   const stepUp = page.getByRole('dialog', { name: 'Delete profile' })
   await expect(stepUp).toBeHidden()
 
   const downloaded = page.waitForEvent('download')
   release()
   await downloaded
-  await expect(exportCheck).toBeHidden()
+  await expect(exporting).toBeHidden()
   await dialog.getByRole('button', { name: 'Delete profile', exact: true }).click()
   await expect(stepUp).toBeVisible()
 })
@@ -123,7 +122,7 @@ test('exports the data from the delete dialogue only after the password is confi
   // The range dialogue comes first, with all time chosen, and the identity check takes its place
   await page.getByRole('dialog', { name: 'Export all data', exact: true }).getByRole('button', { name: 'Export', exact: true }).click()
   const exportCheck = page.getByRole('dialog', { name: 'Export all data' })
-  await expect(exportCheck.getByText("Please confirm it's you to export all your data.")).toBeVisible()
+  await expect(exportCheck.getByText("Please confirm it's you to export your data.")).toBeVisible()
 
   // A wrong password stays in the check, and no file is made
   await exportCheck.getByLabel('Current password').fill('not the password')
@@ -142,6 +141,35 @@ test('exports the data from the delete dialogue only after the password is confi
   await dialog.getByRole('textbox').fill('delete')
   await dialog.getByRole('button', { name: 'Delete profile', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Delete profile' })).toBeVisible()
+})
+
+// A range too large to serve sends the copy back to its dates, as the export from Settings does, rather than to a message
+test('brings back the export dialogue with the reason when the copy taken before deleting is too large', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await page.route(`${API_BASE_URL}/auth/profile/export**`, (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({ detail: 'This export is too large, so please choose a shorter range', export_too_large: { latest_end: null } }),
+    }),
+  )
+  await openPage(page, '/settings')
+
+  await page.locator('#delete-profile').getByRole('button', { name: 'Delete profile', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Delete your profile and all your data?' }).getByRole('button', { name: 'Export all data' }).click()
+  const range = page.getByRole('dialog', { name: 'Export all data', exact: true }).filter({ has: page.getByRole('checkbox', { name: 'Export all' }) })
+  await range.getByRole('checkbox', { name: 'Export all' }).click()
+  await range.getByRole('button', { name: 'Export', exact: true }).click()
+  const exportCheck = page.getByRole('dialog', { name: 'Export all data' }).filter({ has: page.getByLabel('Current password') })
+  await exportCheck.getByLabel('Current password').fill(user.password)
+  await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
+
+  await expect(range.getByText('Nothing was downloaded: this export is too large, so please choose a shorter range')).toBeVisible()
+  await expect(exportCheck).toHaveCount(0)
+  // The range chosen before stays, so it can be shortened from where it was
+  await expect(range.getByRole('checkbox', { name: 'Export all' })).not.toBeChecked()
+  await expect(page.getByText('Nothing was downloaded', { exact: false })).toHaveCount(1)
 })
 
 test('warns about the bank sync provider charges for a user with a connection where new banks cannot be linked', async ({ page, request }) => {

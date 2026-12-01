@@ -473,6 +473,20 @@ async def test_export_over_the_ceiling_is_refused_naming_the_latest_end_that_fit
     assert resp.json()["export_too_large"] == {"latest_end": {"Jun 14, 2014": "2014-06-14", "Jun 14, 2018": "2018-06-14"}[latest_end]}
 
 
+async def test_a_list_over_the_ceiling_never_asks_the_allowance_check(client):
+    """A list refused for its size is no export, so a check counting exported rows is asked only about the range that fits."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(csv_export_rows=8)
+    asked = install_check()
+
+    refused = await client.get("/transactions/export", headers=headers)
+    served = await client.get("/transactions/export", params={"to_date": "2014-06-14"}, headers=headers)
+
+    assert (refused.status_code, served.status_code) == (422, 200)
+    assert [(request.kind, request.adding) for request in asked] == [(AllowanceKind.CSV_EXPORT_ROWS, 8)]
+
+
 async def test_export_with_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
     """When even the start day holds too much, no end date helps, so the message only asks for a shorter range."""
     headers, account_id, category_id = await _setup_user_with_deps(client)

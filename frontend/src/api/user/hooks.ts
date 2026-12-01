@@ -6,7 +6,6 @@ import {
   updateRunwaySettingsCaches,
 } from '@/api/cache/updates/user'
 import type { StepUpPayload } from '@/api/two-factor/types'
-import { runWithMinimumPendingTime } from '@/api/utils/mutationFeedback'
 import {
   changePassword,
   fetchDataExport,
@@ -24,8 +23,8 @@ import {
 } from '@/api/user/requests'
 import type { DataExportRange } from '@/api/user/types'
 import { userKeys } from '@/api/cache/queryKeys'
+import { runTrackedExport, type ExportTracking } from '@/api/shared/exportParts'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
-import { useAbortOnUnmount } from '@/hooks/useAbortOnUnmount'
 import { useAuth } from '@/hooks/useAuth'
 
 const RUNWAY_FX_STALE_TIME_MS = 10 * 60 * 1000
@@ -123,10 +122,9 @@ export function useChangePassword() {
  * Downloads what the current user owns in a date range, leaving every cache alone since the export only reads
  */
 export function useDataExport({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
-  const getSignal = useAbortOnUnmount()
   return useMutation({
-    mutationFn: (range: DataExportRange) =>
-      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range, getSignal())),
+    mutationFn: ({ range, tracking }: { range: DataExportRange; tracking: ExportTracking }) =>
+      runTrackedExport(minimumPendingMs, tracking, () => fetchDataExport(range, tracking.signal, tracking.onProgress)),
   })
 }
 
@@ -159,10 +157,19 @@ export function useDataExportDays(enabled: boolean) {
  * after an identity check, leaving every cache alone since the export only reads
  */
 export function useDataExportBeforeDeleting({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
-  const getSignal = useAbortOnUnmount()
   return useMutation({
-    mutationFn: ({ range, stepUp }: { range: DataExportRange; stepUp?: StepUpPayload }) =>
-      runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExportBeforeDeleting(range, stepUp, getSignal())),
+    mutationFn: ({
+      range,
+      stepUp,
+      tracking,
+    }: {
+      range: DataExportRange
+      stepUp?: StepUpPayload
+      tracking: ExportTracking
+    }) =>
+      runTrackedExport(minimumPendingMs, tracking, () =>
+        fetchDataExportBeforeDeleting(range, stepUp, tracking.signal, tracking.onProgress),
+      ),
   })
 }
 

@@ -8,10 +8,12 @@ import {
 } from '@/api/user'
 import type { StepUpCredentials } from '@/components/two-factor/StepUpModal'
 import { useAuth } from '@/hooks/useAuth'
+import { useExportProgress } from '@/hooks/useExportProgress'
+import { useProgressHeldWhileClosing } from '@/hooks/useProgressHeldWhileClosing'
 import { useTodayYmd } from '@/hooks/useTodayYmd'
 import { useToast } from '@/hooks/useToast'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
-import { getDataExportFilename, isStepUpRefusal } from '@/pages/settings/utils/dataExport'
+import { getDataExportFilename, isRangeRefusal, isStepUpRefusal } from '@/pages/settings/utils/dataExport'
 import { getEndOtherSessionsBlockedReason } from '@/pages/settings/utils/endOtherSessions'
 import { getDownloadFailureMessage } from '@/utils/downloadFailure'
 import { saveBlobAsFile } from '@/utils/downloadFile'
@@ -53,7 +55,17 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
   const [exportStepUpOpen, setExportStepUpOpen] = useState(false)
   // The days the copy keeps, chosen in the export dialogue before the identity check asks for the password
   const [exportRange, setExportRange] = useState<DataExportRange>({})
+  // Why the copy's range was refused as too large, a fresh object each time, so the export dialogue comes back to show it
+  const [rangeRefusal, setRangeRefusal] = useState<{ reason: string } | null>(null)
   const dataExport = useDataExportBeforeDeleting({ minimumPendingMs: LOADING_ANIMATION_MIN_MS })
+  const exportProgress = useExportProgress()
+  // The identity check turns into the export's progress as soon as it is submitted, reading "Preparing your
+  // export" until the first part says how large the export is, and keeps that progress while it closes
+  const liveStepUpProgress = exportStepUpOpen ? exportProgress.progress : null
+  // The identity check closes on every ending except a refused password. So the check keeps the last progress,
+  // and its fields never flash in the render between the export ending and the check closing. A refused
+  // password clears it instead, so the check's fields come back with the refusal to be retried
+  const stepUpProgress = useProgressHeldWhileClosing(liveStepUpProgress, false)
   const { showToast } = useToast()
   const today = useTodayYmd()
 
@@ -87,14 +99,27 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
       })
   }, [location.state, location.pathname, navigate, finish])
 
-  /** Saves the copy of the user's data once the identity check has passed, rejecting with what the check or the export refused */
+  /**
+   * Saves the copy of the user's data once the identity check has passed, rejecting with what the check or
+   * the export refused. The progress shows until the file saves or the export fails or is cancelled
+   */
   const { mutateAsync: downloadExport } = dataExport
+  const { begin: beginProgress, end: endProgress } = exportProgress
   const saveExport = useCallback(
     async (range: DataExportRange, credentials?: StepUpCredentials) => {
-      const file = await downloadExport({ range, stepUp: credentials })
-      saveBlobAsFile(file, getDataExportFilename(today, range))
+      const tracking = beginProgress()
+      try {
+        const file = await downloadExport({ range, stepUp: credentials, tracking })
+        saveBlobAsFile(file, getDataExportFilename(today, range))
+      } catch (exportError) {
+        // A cancelled export ends quietly, since the person stopped it
+        if (tracking.signal.aborted) return
+        throw exportError
+      } finally {
+        endProgress(tracking)
+      }
     },
-    [downloadExport, today],
+    [beginProgress, downloadExport, endProgress, today],
   )
 
   // A passwordless reauth returns here to finish the export, then clears the state so a reload does not
@@ -107,14 +132,17 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
     resumeExportRef.current = true
     navigate(location.pathname, { replace: true, state: null })
 
-    saveExport(navState.resumeExportBeforeDeleting).catch((exportError: unknown) =>
-      showToast({ status: 'error', text: getDownloadFailureMessage(exportError) }),
-    )
+    saveExport(navState.resumeExportBeforeDeleting).catch((exportError: unknown) => {
+      const reason = getDownloadFailureMessage(exportError)
+      if (isRangeRefusal(exportError)) setRangeRefusal({ reason })
+      else showToast({ status: 'error', text: reason })
+    })
   }, [location.state, location.pathname, navigate, saveExport, showToast])
 
   const startExport = (range: DataExportRange) => {
     setExportRange(range)
     if (hasPassword) {
+      stepUpProgress.clear()
       setExportStepUpOpen(true)
     } else {
       reauth.start({ kind: 'export-before-deleting', range })
@@ -126,8 +154,14 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
       await saveExport(exportRange, credentials)
     } catch (exportError) {
       // A refused password stays in the identity check to be retried. Anything else means no file was made
-      if (isStepUpRefusal(exportError)) throw exportError
-      showToast({ status: 'error', text: getDownloadFailureMessage(exportError) })
+      if (isStepUpRefusal(exportError)) {
+        stepUpProgress.clear()
+        throw exportError
+      }
+      const reason = getDownloadFailureMessage(exportError)
+      // A range too large to serve goes back to the dates, where it can be shortened
+      if (isRangeRefusal(exportError)) setRangeRefusal({ reason })
+      else showToast({ status: 'error', text: reason })
     }
     setExportStepUpOpen(false)
   }
@@ -169,7 +203,15 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
       start: startExport,
       verify: verifyExport,
       closeStepUp: () => setExportStepUpOpen(false),
-      exporting: dataExport.isPending,
+      rangeRefusal,
+      // The progress the identity check shows in place of its fields from the moment it is submitted
+      stepUpProgress: stepUpProgress.shown,
+      // The progress of an export a provider sign-in resumed. No identity check is on screen for it
+      resumedProgress: exportStepUpOpen ? null : exportProgress.progress,
+      cancel: () => {
+        exportProgress.cancel()
+        setExportStepUpOpen(false)
+      },
     },
     reauth,
     leaving: reauth.busySlug !== null,

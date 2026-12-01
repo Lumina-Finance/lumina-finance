@@ -16,7 +16,7 @@ vi.mock('@/api/client', () => ({
   authenticatedRequest: authenticatedRequestMock,
 }))
 
-import { fetchExportInParts } from '@/api/shared/exportParts'
+import { fetchExportInParts, runTrackedExport } from '@/api/shared/exportParts'
 
 /** A part as the server answers it: its index, and either the token for the next part or the mark of the last */
 function part(text: string, index: number, next?: string) {
@@ -117,6 +117,74 @@ describe('fetchExportInParts', () => {
     expect(authenticatedRequestMock.mock.calls[0][1].signal).toBe(controller.signal)
   })
 
+  it('tells the caller after each part how many rows have arrived out of the whole', async () => {
+    const counts = (done: number) => ({ 'Export-Rows-Done': String(done), 'Export-Rows-Total': '30' })
+    authenticatedRequestMock
+      .mockResolvedValueOnce(partWith('a', { 'Export-Part-Index': '0', 'Export-Next-Part': 't1', ...counts(12) }))
+      .mockResolvedValueOnce(partWith('b', { 'Export-Part-Index': '1', 'Export-Next-Part': 't2', ...counts(24) }))
+      .mockResolvedValueOnce(partWith('c', { 'Export-Part-Index': '2', 'Export-Last-Part': 'true', ...counts(30) }))
+    const onProgress = vi.fn()
+
+    await fetchExportInParts('/me/export', { onProgress })
+
+    expect(onProgress.mock.calls).toEqual([
+      [{ rowsDone: 12, rowsTotal: 30 }],
+      [{ rowsDone: 24, rowsTotal: 30 }],
+      [{ rowsDone: 30, rowsTotal: 30 }],
+    ])
+  })
+
+  it('tells the caller nothing for a part without counts, and still gives the file', async () => {
+    authenticatedRequestMock
+      .mockResolvedValueOnce(part('a', 0, 'token-1'))
+      .mockResolvedValueOnce(
+        partWith('b', { 'Export-Part-Index': '1', 'Export-Last-Part': 'true', 'Export-Rows-Done': 'many' }),
+      )
+    const onProgress = vi.fn()
+
+    const file = await fetchExportInParts('/me/export', { onProgress })
+
+    expect(await file.text()).toBe('ab')
+    expect(onProgress).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a negative count done', { 'Export-Rows-Done': '-1', 'Export-Rows-Total': '30' }],
+    ['a fractional count done', { 'Export-Rows-Done': '1.5', 'Export-Rows-Total': '30' }],
+    ['an empty count done', { 'Export-Rows-Done': '', 'Export-Rows-Total': '30' }],
+    ['no total', { 'Export-Rows-Done': '12' }],
+    ['a negative total', { 'Export-Rows-Done': '12', 'Export-Rows-Total': '-30' }],
+    ['a total past the safe range', { 'Export-Rows-Done': '12', 'Export-Rows-Total': '9007199254740993' }],
+  ])('tells the caller nothing for a part with %s', async (_, counts) => {
+    authenticatedRequestMock.mockResolvedValueOnce(
+      partWith('a', { 'Export-Part-Index': '0', 'Export-Last-Part': 'true', ...counts }),
+    )
+    const onProgress = vi.fn()
+
+    await fetchExportInParts('/me/export', { onProgress })
+
+    expect(onProgress).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['more rows done than the total', '40', '30', { rowsDone: 30, rowsTotal: 30 }],
+    ['an export with no rows', '0', '0', { rowsDone: 0, rowsTotal: 0 }],
+  ])('tells the caller a part with %s as no more done than the total', async (_, done, total, expected) => {
+    authenticatedRequestMock.mockResolvedValueOnce(
+      partWith('a', {
+        'Export-Part-Index': '0',
+        'Export-Last-Part': 'true',
+        'Export-Rows-Done': done,
+        'Export-Rows-Total': total,
+      }),
+    )
+    const onProgress = vi.fn()
+
+    await fetchExportInParts('/me/export', { onProgress })
+
+    expect(onProgress.mock.calls).toEqual([[expected]])
+  })
+
   describe('when the parts do not carry what the protocol needs', () => {
     it('gives no file for a part with neither a next token nor the mark of the last part', async () => {
       // A proxy that strips the response headers leaves the first part looking like the whole file
@@ -174,5 +242,33 @@ describe('fetchExportInParts', () => {
       expect(failure).toBeInstanceOf(Error)
       expect(getDownloadFailureMessage(failure)).toBe(DOWNLOAD_FAILED_MESSAGE)
     })
+  })
+})
+
+describe('runTrackedExport', () => {
+  it('gives no file for an export cancelled after its file arrived but before it stopped pending', async () => {
+    vi.useFakeTimers()
+    try {
+      const controller = new AbortController()
+      const tracking = { signal: controller.signal, onProgress: vi.fn() }
+      const running = runTrackedExport(800, tracking, async () => new Blob(['a']))
+      const settled = running.catch((error: unknown) => error)
+
+      await vi.advanceTimersByTimeAsync(400)
+      controller.abort(new DOMException('Cancelled', 'AbortError'))
+      await vi.advanceTimersByTimeAsync(400)
+
+      expect(await settled).toMatchObject({ name: 'AbortError' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives the file of an export nobody cancelled', async () => {
+    const tracking = { signal: new AbortController().signal, onProgress: vi.fn() }
+
+    const file = await runTrackedExport(0, tracking, async () => new Blob(['a']))
+
+    expect(await file.text()).toBe('a')
   })
 })

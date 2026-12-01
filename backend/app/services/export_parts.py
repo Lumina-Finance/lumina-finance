@@ -90,8 +90,11 @@ class ExportState:
 
 @dataclass(frozen=True)
 class ExportPart:
-    """One part of an export: its bytes, how to name the download, its place, the token for the part after it, and
-    how many rows this and the earlier parts hold out of the export's total"""
+    """One part of an export, with what its response carries.
+
+    Those are its bytes, how to name the download, its place, the token for the part after it, and how many rows
+    this and the earlier parts hold out of the export's total.
+    """
 
     body: bytes
     filename: str
@@ -117,7 +120,7 @@ def hash_request(request: Any) -> str:
 
 
 def part_response(part: ExportPart) -> Response:
-    """Wrap a part as the response that is never cached, with its place, its rows so far and the token for the next part, or the mark of the last"""
+    """Wrap a part as the response that is never cached, with its place, rows so far and the token for the next part, or the mark of the last"""
     headers = {
         "Content-Disposition": f'attachment; filename="{part.filename}"',
         "Cache-Control": "no-store",
