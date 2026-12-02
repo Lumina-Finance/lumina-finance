@@ -4,18 +4,10 @@ import json
 
 import pytest
 
-from app.abuse_log import SOURCE_ADDRESS_ALWAYS_ROUTES, SOURCE_ADDRESS_ON_FAILURE_ROUTES, log_source_address
-from app.main import app
+from app.abuse_log import log_source_address
 from app.request_hook import RequestRecord
 
 _CLIENT = ("203.0.113.9", 51000)
-
-
-def test_every_listed_route_exists():
-    """A route renamed without its entry here would silently stop feeding the ban"""
-    served = set(app.openapi()["paths"])
-
-    assert (SOURCE_ADDRESS_ALWAYS_ROUTES | SOURCE_ADDRESS_ON_FAILURE_ROUTES) <= served
 
 
 def _record(route: str, status: int, client=_CLIENT) -> RequestRecord:

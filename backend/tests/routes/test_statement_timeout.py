@@ -42,8 +42,12 @@ async def _count_statements_waiting_for_a_lock() -> int:
         )
 
 
-async def test_a_request_statement_past_the_cap_is_stopped_by_the_database_and_answers_503(client, caplog, monkeypatch):
-    """The cap cancels the statement while the lock is still held, so nothing keeps running, and the next request succeeds"""
+@pytest.mark.parametrize("route_after_id", [pytest.param("", id="accounts-router"), pytest.param("/permissions", id="permissions-router")])
+async def test_a_request_statement_past_the_cap_is_stopped_by_the_database_and_answers_503(client, caplog, monkeypatch, route_after_id):
+    """The cap cancels the statement while the lock is still held, so nothing keeps running, and the next request succeeds
+
+    Run for a route the accounts router holds and for one its permissions router holds. The log line names each by its full template
+    """
     headers = _get_auth_header(await _create_user(client))
 
     # An id in the path, so the log can be seen to name the route without it
@@ -55,7 +59,7 @@ async def test_a_request_statement_past_the_cap_is_stopped_by_the_database_and_a
         monkeypatch.setattr(database, "REQUEST_STATEMENT_TIMEOUT_SECONDS", _CAP_SECONDS)
         started = time.monotonic()
         with caplog.at_level(logging.WARNING):
-            capped = await client.get(f"/accounts/{account_id}", headers=headers)
+            capped = await client.get(f"/accounts/{account_id}{route_after_id}", headers=headers)
         waited = time.monotonic() - started
 
         assert await _count_statements_waiting_for_a_lock() == 0, "the cancelled statement is gone while the lock is still held"
@@ -66,7 +70,7 @@ async def test_a_request_statement_past_the_cap_is_stopped_by_the_database_and_a
 
     # The test role carries the 60-second limit too, so only the time shows which limit stopped it
     assert waited < _CAP_NOT_THE_ROLES_LIMIT_SECONDS, "the cap stopped the statement, not the role's limit"
-    assert "GET /accounts/{account_id} ran past the statement timeout" in caplog.text
+    assert f"GET /accounts/{{account_id}}{route_after_id} ran past the statement timeout" in caplog.text
     assert str(account_id) not in caplog.text, "no value from the path reaches the log"
     assert "FROM accounts" in caplog.text, "the log names the statement that ran too long"
 

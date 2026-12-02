@@ -1,3 +1,7 @@
+import logging
+import uuid
+
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
@@ -6,6 +10,8 @@ from app.request_security import MAX_REQUEST_BODY_BYTES
 from tests.routes.support import SIGNUP_PAYLOAD, _create_account, _create_user, _get_auth_header
 
 _SERVER_ERROR_PATH = "/test/server-error"
+
+_ACCOUNT_ID = uuid.UUID("5b0c6d52-3f7a-4a39-9d1c-0c2e8d9f1a47")
 
 _OVERSIZED_BODY = b"x" * (MAX_REQUEST_BODY_BYTES + 1)
 
@@ -71,3 +77,25 @@ async def test_request_refused_before_routing_still_reaches_observers(client, re
 
     assert response.status_code == 413
     assert request_records[0].status == 413
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "route"),
+    [
+        ("POST", "/auth/profile/delete", "/auth/profile/delete"),
+        ("POST", "/auth/email/change", "/auth/email/change"),
+        ("GET", "/auth/passkeys", "/auth/passkeys"),
+        ("GET", f"/accounts/{_ACCOUNT_ID}/permissions", "/accounts/{account_id}/permissions"),
+        ("POST", "/auth/login", "/auth/login"),
+        ("GET", f"/accounts/{_ACCOUNT_ID}", "/accounts/{account_id}"),
+    ],
+)
+async def test_a_route_is_named_by_its_full_template_through_every_router_it_sits_in(client, request_records, caplog, method, path, route):
+    """Observers and the request log read the path a client calls, with every router's prefix and no path value"""
+    with caplog.at_level(logging.DEBUG, logger="app.request_log"):
+        response = await client.request(method, path)
+
+    assert len(request_records) == 1
+    assert request_records[0].route == route
+    assert f"{method} {route} answered {response.status_code} in" in caplog.text
+    assert str(_ACCOUNT_ID) not in caplog.text

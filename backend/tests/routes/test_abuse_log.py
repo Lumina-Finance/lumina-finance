@@ -7,6 +7,7 @@ import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.abuse_log import SOURCE_ADDRESS_ALWAYS_ROUTES, SOURCE_ADDRESS_ON_FAILURE_ROUTES
 from app.main import app
 from tests.routes.support import SIGNUP_PAYLOAD, _create_user, _seed_currency, _seed_reset_token
 
@@ -125,3 +126,15 @@ async def test_a_forged_forwarding_header_does_not_change_the_logged_address(abu
 
     assert json.loads(abuse_log_lines[0])["ip"] == _CLIENT_ADDRESS
     assert _FORGED_ADDRESS not in abuse_log_lines[0]
+
+
+@pytest.mark.parametrize("route", sorted(SOURCE_ADDRESS_ALWAYS_ROUTES | SOURCE_ADDRESS_ON_FAILURE_ROUTES))
+async def test_every_listed_route_logs_the_address_whatever_router_it_sits_in(abuse_log_lines, route):
+    """A request from one address to each listed route, nested or not, writes one line the filter reads, so a ban sees them all"""
+    async with _client_from(_CLIENT_ADDRESS) as client:
+        response = await client.post(route, json={})
+
+    assert 400 <= response.status_code < 500
+    assert len(abuse_log_lines) == 1
+    assert json.loads(abuse_log_lines[0])["route"] == route
+    assert _filter_regex().search(_as_docker_log_line(abuse_log_lines[0])).group("address") == _CLIENT_ADDRESS
