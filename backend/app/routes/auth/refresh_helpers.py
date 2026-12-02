@@ -20,8 +20,12 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
+from app.services.auth.provider_access import find_provider_that_withdrew_access
 from app.services.auth.sessions import stop_session_renewing
 from app.sign_in_check_hook import find_sign_in_refusal
+
+# Shown on the sign-in screen once a provider's daily check finds the person's access withdrawn
+PROVIDER_WITHDREW_ACCESS_DETAIL = "You've been signed out. {provider} no longer gives you access to this account"
 
 
 @dataclass(frozen=True)
@@ -92,18 +96,16 @@ async def _refresh(
     current_user_id_ctx.set(claims.user_id)
 
     # Asked before any query, so the session row the allowlist check locks is never held while the
-    # check waits. A refusal stops the session renewing, and the access token already issued works
-    # until it runs out. It is 403, never 401, so the web app shows the sentence rather than signing
-    # out without one
+    # check waits
     refusal = await find_sign_in_refusal(claims.user_id)
     if refusal is not None:
-        await stop_session_renewing(db, claims.session_id, claims.user_id)
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=refusal.reason,
-            headers={"set-cookie": build_cookie_removal_header(request, clear_refresh_cookie)},
-        )
+        await _refuse_renewal(db, request, claims, refusal.reason)
+
+    # Also asked before the session lock, since it may wait on the provider. Only a provider's clear refusal
+    # ends the session, and one that can't be asked leaves the person signed in
+    withdrawn_by = await find_provider_that_withdrew_access(db, claims.session_id, claims.user_id)
+    if withdrawn_by is not None:
+        await _refuse_renewal(db, request, claims, PROVIDER_WITHDREW_ACCESS_DETAIL.format(provider=withdrawn_by))
 
     await _verify_refresh_token_allowlist(db, request, claims)
 
@@ -120,6 +122,21 @@ async def _refresh(
         refresh_in_body=refresh_in_body,
     )
     return auth_response
+
+
+async def _refuse_renewal(db: AsyncSession, request: Request, claims: _RefreshTokenClaims, reason: str) -> NoReturn:
+    """Stop the session renewing and answer with the reason, removing the refresh cookie
+
+    The access token already issued works until it runs out. It is 403, never 401, so the web app shows
+    the sentence rather than signing out without one
+    """
+    await stop_session_renewing(db, claims.session_id, claims.user_id)
+    await db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=reason,
+        headers={"set-cookie": build_cookie_removal_header(request, clear_refresh_cookie)},
+    )
 
 
 def _get_refresh_token_claims(request: Request, refresh_token: str) -> _RefreshTokenClaims:
