@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react'
 import { Plus } from 'lucide-react'
+import { IconLabel } from '@/components/IconLabel'
 import { getDesktopControlsClearanceClassName } from '@/components/list-controls/toolbarStyles'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { joinClassNames } from '@/utils/classNames'
@@ -69,8 +70,10 @@ export function DesktopToolbarControls({
         disabled={createDisabled}
         disabledReason={createDisabled ? createDisabledReason : undefined}
       >
-        <Plus size={18} aria-hidden />
-        <span>{createLabel}</span>
+        <IconLabel>
+          <Plus size={18} aria-hidden />
+          <span>{createLabel}</span>
+        </IconLabel>
       </DisabledReasonButton>
       <button
         ref={createMeasureRef}
@@ -79,8 +82,10 @@ export function DesktopToolbarControls({
         tabIndex={-1}
         aria-hidden
       >
-        <Plus size={18} aria-hidden />
-        <span>{createLabel}</span>
+        <IconLabel>
+          <Plus size={18} aria-hidden />
+          <span>{createLabel}</span>
+        </IconLabel>
       </button>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Layers } from 'lucide-react'
+import { IconLabel } from '@/components/IconLabel'
 import { MobileFilterSheet } from '@/components/list-controls/MobileFilterSheet'
 import { GroupingPanelBody, type AccountGroupingSettings } from '@/pages/accounts/components/toolbar/GroupingPanel'
 import { getGroupingSummary } from '@/pages/accounts/utils/accountGroups'
@@ -27,10 +28,10 @@ export function MobileGroupingPanel({ settings }: { settings: AccountGroupingSet
         aria-haspopup="dialog"
         onClick={open}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <IconLabel className="min-w-0">
           <Layers size={17} aria-hidden />
           <span>Group by</span>
-        </span>
+        </IconLabel>
       </button>
 
       {isMounted && (

@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { AnimatePresence, motion, useIsPresent, usePresence } from 'motion/react'
+import { fitIconLabelsWithin } from '@/components/iconLabelFit'
 import { useEasedWidth } from '@/hooks/useEasedWidth'
 import { CONTENT_EASE_CURVE, CONTENT_EASE_MS, getWordSwapShares, prefersReducedMotion } from '@/utils/widthEase'
 
@@ -187,6 +188,10 @@ function EasedWidthAnchor({ swapKey, easeRef }: { swapKey: string; easeRef: Muta
     }),
     [],
   )
+  // Declared ahead of the ease, so the width it eases to already has each icon's gap in it
+  useLayoutEffect(() => {
+    if (container.current) fitIconLabelsWithin(container.current)
+  }, [container, swapKey])
   useEasedWidth(container, swapKey, (from, to) => {
     easeRef.current = { from, to }
   })

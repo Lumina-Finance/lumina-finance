@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Plus, SlidersHorizontal } from 'lucide-react'
+import { IconLabel } from '@/components/IconLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 
 type MobileToolbarActionsProps = {
@@ -32,10 +33,10 @@ export function MobileToolbarActions({
   return (
     <div className="flex w-full items-center gap-3 min-[750px]:hidden">
       <button type="button" className="app-glass-button h-11 min-w-0 flex-1 justify-between" onClick={onOpenFilters}>
-        <span className="flex min-w-0 items-center gap-2">
+        <IconLabel className="min-w-0">
           <SlidersHorizontal size={17} aria-hidden />
           <span>Filters</span>
-        </span>
+        </IconLabel>
         {activeFilterCount > 0 && (
           <span
             className="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold"

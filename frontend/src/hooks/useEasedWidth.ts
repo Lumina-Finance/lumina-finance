@@ -4,6 +4,21 @@ import { CONTENT_EASE_CURVE, CONTENT_EASE_MS, getWidthEaseKeyframes, prefersRedu
 const EASE_ANIMATION_ID = 'eased-width'
 
 /**
+ * The width the element is laid out at, with its fraction. `offsetWidth` rounds to a whole pixel, so an ease to
+ * a width of 159.5 would aim at 160 and step back half a pixel when it ended
+ */
+export function laidOutWidth(element: HTMLElement): number {
+  // An element that is not drawn has no width, though its styles may still say `40px`
+  if (element.getClientRects().length === 0) return element.offsetWidth
+  const style = getComputedStyle(element)
+  const width = parseFloat(style.width)
+  if (!style.width.endsWith('px') || !Number.isFinite(width)) return element.offsetWidth
+  if (style.boxSizing === 'border-box') return width
+  const sides = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
+  return sides.reduce((sum, side) => sum + (parseFloat(side) || 0), width)
+}
+
+/**
  * Eases an element to its new width whenever `changeKey` changes, from the width it was drawn at
  *
  * The element takes its new width from its own styles at once, whatever they say, `auto` included,
@@ -33,9 +48,9 @@ export function useEasedWidth(
   useEffect(() => {
     const element = ref.current
     if (!element) return
-    drawnWidth.current = element.offsetWidth
+    drawnWidth.current = laidOutWidth(element)
     const observer = new ResizeObserver(() => {
-      drawnWidth.current = element.offsetWidth
+      drawnWidth.current = laidOutWidth(element)
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -48,10 +63,10 @@ export function useEasedWidth(
     lastKey.current = changeKey
 
     const playing = element.getAnimations().filter((animation) => animation.id === EASE_ANIMATION_ID)
-    const from = playing.length > 0 ? element.offsetWidth : drawnWidth.current
+    const from = playing.length > 0 ? laidOutWidth(element) : drawnWidth.current
     for (const animation of playing) animation.cancel()
 
-    const to = element.offsetWidth
+    const to = laidOutWidth(element)
     drawnWidth.current = to
     onEaseRef.current?.(from, to)
     const keyframes = getWidthEaseKeyframes(from, to, prefersReducedMotion())
