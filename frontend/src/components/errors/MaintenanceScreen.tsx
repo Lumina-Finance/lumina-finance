@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { MAINTENANCE_HEADING, MaintenanceMessage } from '@/components/errors/MaintenanceMessage'
+import { MAINTENANCE_HEADING, MaintenanceWindow } from '@/components/errors/MaintenanceMessage'
 
 const SCREEN_FADE_SECONDS = 0.3
 
@@ -11,9 +11,8 @@ let shownLayer: HTMLElement | null = null
 // Inert stops focus and clicks, not the key listeners a dialogue or a shortcut puts on the window, so
 // Escape would still close a dialogue under the screen and a save shortcut would still press Save.
 // Listeners on the window run in the order they were added, so this one is added when the app's code
-// loads, ahead of every other, and stops every key while the screen shows. Tab stays on Reload, the
-// screen's only control, and Enter or Space on it still presses it, since that is the button's own
-// default action
+// loads, ahead of every other, and stops every key while the screen shows. The screen has no control,
+// so Tab keeps the focus on the screen itself
 window.addEventListener(
   'keydown',
   (event) => {
@@ -21,17 +20,18 @@ window.addEventListener(
     event.stopImmediatePropagation()
     if (event.key !== 'Tab') return
     event.preventDefault()
-    shownLayer.querySelector('button')?.focus()
+    shownLayer.focus()
   },
   true,
 )
 
 /**
- * Covers the whole app while the server is in maintenance, for a signed-in user
+ * Covers the whole app while the server is in maintenance, for anyone, signed in or not
  *
- * The app stays mounted underneath, so a half-filled form keeps its input, and the screen leaves by
- * itself once the server answers again. Everything else in the page is made inert while it shows, a
- * dialogue included, so the keyboard and a screen reader stay on the screen
+ * The app stays mounted underneath, so a half-filled form keeps its input. The screen stays until the
+ * person refreshes the page, since nothing in the app asks the server again on its own. Everything
+ * else in the page is made inert while it shows, a dialogue included, so the keyboard and a screen
+ * reader stay on the screen
  */
 export function MaintenanceScreen({ shown }: { shown: boolean }) {
   const shouldReduceMotion = useReducedMotion() ?? false
@@ -79,16 +79,14 @@ export function MaintenanceScreen({ shown }: { shown: boolean }) {
           aria-label={MAINTENANCE_HEADING}
           aria-describedby="maintenance-screen-message"
           tabIndex={-1}
-          className="fixed inset-0 z-maintenance-screen flex items-center justify-center overflow-y-auto px-4 outline-none"
+          className="fixed inset-0 z-maintenance-screen overflow-y-auto outline-none"
           style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: shouldReduceMotion ? 0 : SCREEN_FADE_SECONDS }}
         >
-          <div id="maintenance-screen-message" className="w-full max-w-md">
-            <MaintenanceMessage size="screen" />
-          </div>
+          <MaintenanceWindow messageId="maintenance-screen-message" />
         </motion.div>
       )}
     </AnimatePresence>,

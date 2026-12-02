@@ -5,10 +5,11 @@ export { fetchAppVersion } from '@/api/version/requests'
 export { useAppVersion } from '@/api/version/hooks'
 export { isMaintenanceFailure } from '@/api/version/maintenanceFailure'
 export {
+  beginPageLoad,
   getServerNotice,
+  isMaintenanceReported,
   reportMaintenance,
   reportServerVersion,
-  subscribeToMaintenance,
   useServerNotice,
   type ServerNotice,
 } from '@/api/version/serverState'

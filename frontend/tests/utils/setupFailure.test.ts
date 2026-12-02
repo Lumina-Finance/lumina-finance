@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildApiError, MAINTENANCE_MESSAGE } from '@/api/auth'
 import { explainRequestFailure, SERVER_UNREACHABLE_MESSAGE } from '@/api/server'
-import { reportMaintenance } from '@/api/version'
+import { beginPageLoad, reportMaintenance } from '@/api/version'
 import { getSetupRetryMessage, isSetupRefused } from '@/utils/setupFailure'
 
 describe('reading a failed final setup step', () => {
@@ -31,7 +31,7 @@ describe('reading a failed final setup step', () => {
 // maintenance
 describe('the message a failed final setup step shows for another try', () => {
   afterEach(() => {
-    reportMaintenance(false)
+    beginPageLoad()
   })
 
   it('says the server is in maintenance when its answer carries the marker', () => {
@@ -42,13 +42,13 @@ describe('the message a failed final setup step shows for another try', () => {
     const lost = explainRequestFailure(new TypeError('Failed to fetch'))
     expect(getSetupRetryMessage(lost)).toBe(SERVER_UNREACHABLE_MESSAGE)
 
-    reportMaintenance(true)
+    reportMaintenance()
 
     expect(getSetupRetryMessage(lost)).toBe(MAINTENANCE_MESSAGE)
   })
 
   it('says the server could not be reached for a server error during a maintenance', () => {
-    reportMaintenance(true)
+    reportMaintenance()
 
     expect(getSetupRetryMessage(buildApiError(500, { detail: 'Internal error' }))).toBe(SERVER_UNREACHABLE_MESSAGE)
   })

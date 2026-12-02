@@ -9,20 +9,18 @@ import { API_BASE_URL } from '../support/target'
 // offer for a server of another version needs a page built with a release number. This suite's dev
 // instance builds none and CI builds the page and the server with the same one, so unit tests cover it
 
-const MAINTENANCE_NOTICE = 'Lumina Finance is down for maintenance. Please try again in a few minutes.'
+const MAINTENANCE_NOTICE = 'Lumina Finance is currently undergoing maintenance. We will be back online very soon.'
 const MAINTENANCE_HEADING = "We'll be back soon"
 
-test('covers the app with a maintenance screen, keeps the page under it, and leaves once the server answers', AT_EVERY_SIZE, async ({
+test('covers the app with a maintenance screen, keeps the page under it, and leaves only when the page is refreshed', AT_EVERY_SIZE, async ({
   page,
   request,
 }) => {
   const user = await signUpUser(request)
   await createAccount(request, user, { name: 'Everyday Chequing' })
 
-  // A maintenance refuses every request, so the screen is not cleared by a request that slips through.
-  // The change check asks again every minute during one, and the clock below runs through that minute
-  // at once. A fake clock stops an eased fade halfway and this test is not about that fade, so it asks
-  // for reduced motion and the screen leaves at once
+  // A fake clock lets the test run through minutes of waiting at once, and an eased fade would stop
+  // halfway on it, so the test asks for reduced motion and the screen shows at once
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
   let isInMaintenance = false
@@ -32,13 +30,6 @@ test('covers the app with a maintenance screen, keeps the page under it, and lea
       return
     }
     await route.fulfill({ status: 503, json: { detail: 'Back soon', maintenance: true } })
-  })
-
-  // Built from the server's address, since a server under a path prefix puts it in front
-  const cacheStatusPath = new URL(`${API_BASE_URL}/me/cache-status`).pathname
-  let cacheChecks = 0
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === cacheStatusPath) cacheChecks += 1
   })
 
   await logInViaApi(page, user)
@@ -53,37 +44,34 @@ test('covers the app with a maintenance screen, keeps the page under it, and lea
   const screen = page.getByRole('alertdialog', { name: MAINTENANCE_HEADING })
   await expect(screen).toBeVisible()
   await expect(screen.getByText(MAINTENANCE_NOTICE, { exact: true })).toBeVisible()
-  await expect(screen.getByRole('button', { name: 'Reload', exact: true })).toBeVisible()
-  await expect(screen.getByRole('button', { name: 'Copy error details' })).toHaveCount(0)
+  await expect(screen.getByRole('button')).toHaveCount(0)
   await expect(page.getByText(/reach the server/)).toHaveCount(0)
 
   // Nothing of the app under the screen can be reached by the keyboard or a screen reader
   expect(await page.evaluate(() => document.getElementById('root')?.inert)).toBe(true)
   await page.keyboard.press('Tab')
-  await expect(screen.getByRole('button', { name: 'Reload', exact: true })).toBeFocused()
+  await expect(screen).toBeFocused()
 
-  // The page asks again by itself a minute after the maintenance began, with no tab focus or
-  // navigation to cause a check. The clock keeps running in real time, so the first jump stops at
-  // half a minute, well short of the minute whatever the real time spent since. The server answers
-  // again from here, so a check made too early would end the maintenance, and the count of checks
-  // proves none was made before the minute
+  // The server answers again from here, and nothing in the app asks it, however long the page waits or
+  // however often the window is focused. The screen stays until the person refreshes
   isInMaintenance = false
-  const checksBeforeJump = cacheChecks
-  await page.clock.fastForward(30_000)
-  // A check made by the jump is sent before this request, so its count is in by the time this one
-  // is answered. The request bypasses the app, so its answer leaves the screen as it was
-  await page.evaluate(async (url) => {
-    await fetch(url)
-  }, `${API_BASE_URL}/version`)
-  expect(cacheChecks).toBe(checksBeforeJump)
+  const requestsAfterwards: string[] = []
+  page.on('request', (sent) => {
+    if (sent.url().startsWith(API_BASE_URL)) requestsAfterwards.push(sent.url())
+  })
+  await page.clock.fastForward(10 * 60_000)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(screen).toBeVisible()
-  await page.clock.fastForward(31_000)
-  await expect.poll(() => cacheChecks).toBeGreaterThan(checksBeforeJump)
+  // A request of the test's own marks the end of the wait, so a request the app sent before it would show
+  // in the log ahead of it
+  await page.evaluate((url) => fetch(url).catch(() => null), `${API_BASE_URL}/version`)
+  expect(requestsAfterwards).toEqual([`${API_BASE_URL}/version`])
+  await expect(search).toHaveValue('Everyday')
+
+  await page.reload()
 
   await expect(screen).toHaveCount(0)
   expect(await page.evaluate(() => document.getElementById('root')?.inert)).toBe(false)
-  await expect(search).toHaveValue('Everyday')
-  await expect(search).toBeFocused()
   await expect(page.getByText('Everyday Chequing').first()).toBeVisible()
 })
 
@@ -118,15 +106,11 @@ test('keeps the keyboard off an open dialogue under the maintenance screen', asy
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+Enter')
   await page.keyboard.press('Tab')
-  await expect(screen.getByRole('button', { name: 'Reload', exact: true })).toBeFocused()
+  await expect(screen).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(screen.getByRole('button', { name: 'Reload', exact: true })).toBeFocused()
+  await expect(screen).toBeFocused()
   expect(await page.evaluate(() => (window as unknown as { shortcutKeys: string[] }).shortcutKeys)).toEqual([])
-
-  isInMaintenance = false
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(screen).toHaveCount(0)
-  await expect(dialogue).toBeVisible()
+  await expect(dialogue).toBeAttached()
 })
 
 test('says the server is in maintenance when the app is opened during one', async ({ page, request }) => {
@@ -141,8 +125,7 @@ test('says the server is in maintenance when the app is opened during one', asyn
   await expect(page.getByRole('heading', { name: MAINTENANCE_HEADING })).toBeVisible()
   await expect(page.getByText(MAINTENANCE_NOTICE, { exact: true })).toBeVisible()
   await expect(page.getByText(/reach the server/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Copy error details' })).toHaveCount(0)
+  await expect(page.getByRole('button')).toHaveCount(0)
 })
 
 test('says the server is in maintenance from the maintenance file when the app is opened and nothing answers', async ({
@@ -165,15 +148,12 @@ test('says the server is in maintenance from the maintenance file when the app i
   await expect(page.getByText(/reach the server/)).toHaveCount(0)
 })
 
-test('holds sign-in during a maintenance and gives it back once the server answers', async ({ page }) => {
-  // The sign-in page asks again every minute during a maintenance, and the clock runs through that
-  // minute at once. Nothing answers until then, and the maintenance file says the server is in one
+test('shows a signed-out visitor the maintenance screen, and gives the sign-in form back on a refresh once the server answers', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.clock.install()
   let isDown = true
-  let signInRequests = 0
   await page.route(`${API_BASE_URL}/**`, async (route) => {
-    if (new URL(route.request().url()).pathname.endsWith('/auth/login')) signInRequests += 1
     if (isDown) await route.abort('connectionrefused')
     else await route.continue()
   })
@@ -182,55 +162,53 @@ test('holds sign-in during a maintenance and gives it back once the server answe
   })
 
   await page.goto('/login')
-  // Filled in, so the only thing holding the button is the maintenance
-  await page.getByLabel('Email').fill('someone@example.com')
-  await page.getByLabel('Password').fill('a long enough password')
 
-  const banner = page.getByRole('alert').getByText(MAINTENANCE_NOTICE, { exact: true })
-  const logIn = page.getByRole('button', { name: 'Log in', exact: true })
-  await expect(banner).toBeVisible()
-  await expect(logIn).toBeDisabled()
-  // Neither a click on the held button nor Enter in a field sends the sign-in
-  await logIn.click({ force: true })
-  await page.getByLabel('Password').press('Enter')
-  await page.evaluate(async (url) => {
-    await fetch(url).catch(() => undefined)
-  }, `${API_BASE_URL}/version`)
-  expect(signInRequests).toBe(0)
+  await expect(page.getByRole('heading', { name: MAINTENANCE_HEADING })).toBeVisible()
+  await expect(page.getByText(MAINTENANCE_NOTICE, { exact: true })).toBeVisible()
+  // The sign-in form stays in the page under the screen, so only the screen is counted
+  await expect(page.getByRole('alertdialog', { name: MAINTENANCE_HEADING }).getByRole('button')).toHaveCount(0)
 
   isDown = false
-  await page.clock.fastForward(61_000)
+  await page.reload()
 
-  await expect(banner).toHaveCount(0)
-  await expect(logIn).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: MAINTENANCE_HEADING })).toHaveCount(0)
 })
 
-test('gives sign-up one maintenance message, and loads its currencies once the server answers', async ({ page }) => {
+test('shows the screen without asking the server once a browser has refreshed ten times in a minute', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.clock.install()
-  let isDown = true
+  // The limit counts a minute, so the clock stands still and all eleven loads fall inside one, however
+  // slowly the machine loads a page
+  await page.clock.setFixedTime(new Date('2026-06-01T12:00:00Z'))
+  let serverRequests = 0
   await page.route(`${API_BASE_URL}/**`, async (route) => {
-    if (isDown) await route.abort('connectionrefused')
-    else await route.continue()
+    serverRequests += 1
+    await route.abort('connectionrefused')
   })
   await page.route('**/maintenance.json', async (route) => {
-    await route.fulfill({ status: 200, json: { maintenance: isDown } })
+    await route.fulfill({ status: 200, json: { maintenance: true } })
   })
+  const heading = page.getByRole('heading', { name: MAINTENANCE_HEADING })
 
-  await page.goto('/signup')
+  // The load that finds the maintenance is not counted, and each of the ten refreshes after it asks
+  await page.goto('/login')
+  await expect(heading).toBeVisible()
+  for (let refresh = 1; refresh <= 10; refresh += 1) {
+    const requestsBefore = serverRequests
+    await page.reload()
+    await expect(heading).toBeVisible()
+    await expect.poll(() => serverRequests).toBeGreaterThan(requestsBefore)
+  }
+  await page.waitForLoadState('networkidle')
+  const requestsOfTenLoads = serverRequests
 
-  await expect(page.getByRole('alert').getByText(MAINTENANCE_NOTICE, { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign up', exact: true })).toBeDisabled()
-  // A retry offer would fail the same way until the maintenance ends
-  await expect(page.getByText('Unable to load currencies.')).toHaveCount(0)
-  // The page's own retries ran when the list failed, so only the reload when the maintenance ends
-  // can replace this
-  await expect(page.getByText('Failed to load currencies')).toBeVisible()
+  await page.reload()
 
-  isDown = false
-  await page.clock.fastForward(61_000)
-
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  // The picker fills in a currency only once the list has arrived
-  await expect(page.getByRole('combobox', { name: 'Base currency' })).toContainText(' · ')
+  await expect(heading).toBeVisible()
+  // A request of the test's own marks the end of the wait, so a request the held load sent would count
+  // ahead of it
+  await page.evaluate((url) => fetch(url).catch(() => null), `${API_BASE_URL}/version`)
+  expect(serverRequests).toBe(requestsOfTenLoads + 1)
 })

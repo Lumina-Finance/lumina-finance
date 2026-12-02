@@ -3,12 +3,11 @@ import { focusManager, useQueryClient, type QueryClient } from '@tanstack/react-
 import type { User } from '@/api/auth'
 import { fetchCacheStatus, fetchProfile, fetchRatesStatus } from '@/api/user'
 import { applyCheckAnswer, applyRatesDigest, getCheckRecord, toCheckAnswer } from '@/api/cache/cacheCheck'
-import { invalidateAppData } from '@/api/cache/invalidation'
 import { QUERY_CACHE_STORAGE_KEY, readEntryObservedAt } from '@/api/cache/persistence'
-import { reportServerVersion, subscribeToMaintenance } from '@/api/version'
+import { isMaintenanceReported, reportServerVersion } from '@/api/version'
 
 const RATES_RECHECK_INTERVAL_MS = 12 * 60 * 60 * 1000
-export const CACHE_STATUS_RETRY_INTERVAL_MS = 60 * 1000
+const CACHE_STATUS_RETRY_INTERVAL_MS = 60 * 1000
 
 type CheckResult = { changed: boolean; nextBoundaryAt: string }
 
@@ -96,30 +95,6 @@ export function createHeldRunner(gate: ReturnType<typeof createHoldGate>, task: 
   }
 }
 
-/**
- * What the check does as a maintenance starts and ends. While one lasts it asks the server again on
- * its own, since a user left on a screen has no other reason to cause a check. What failed meanwhile
- * stays failed until asked again, so the end of it fetches the app data once more, waiting for any
- * dialogue that holds the checks back as a check does
- *
- * @param gate - The hold gate whose holds delay the fetch
- * @param actions - `retry` schedules the next check, `refetch` fetches the app data again
- */
-export function createMaintenanceReaction(
-  gate: ReturnType<typeof createHoldGate>,
-  { refetch, retry }: { refetch: () => void; retry: () => void },
-) {
-  const heldRefetch = createHeldRunner(gate, refetch)
-
-  return {
-    onChange(isMaintenance: boolean) {
-      if (isMaintenance) retry()
-      else if (heldRefetch.attempt()) refetch()
-    },
-    dispose: heldRefetch.dispose,
-  }
-}
-
 // Shared by every mounted component, since the dialogues that hold the check sit far below the
 // app shell that runs it
 const cacheValidationGate = createHoldGate()
@@ -202,7 +177,9 @@ export function useCacheValidation(
     }
 
     const scheduleRetry = () => {
-      if (!active) return
+      // Once the screen shows, nothing asks the server until the page loads again, so a retry would
+      // only start a check that is turned away
+      if (!active || isMaintenanceReported()) return
       clearTimeout(midnightTimer)
       midnightTimer = setTimeout(() => {
         void validate()
@@ -287,16 +264,9 @@ export function useCacheValidation(
       toldObservedAt = readEntryObservedAt(event.newValue)
       void validate()
     }
-    const maintenance = createMaintenanceReaction(cacheValidationGate, {
-      retry: scheduleRetry,
-      refetch: () => invalidateAppData(queryClient),
-    })
-    const unsubscribeMaintenance = subscribeToMaintenance(maintenance.onChange)
     window.addEventListener('focus', onWindowFocus)
     window.addEventListener('storage', onStorageChange)
     return () => {
-      unsubscribeMaintenance()
-      maintenance.dispose()
       active = false
       clearTimeout(midnightTimer)
       heldRunner.dispose()

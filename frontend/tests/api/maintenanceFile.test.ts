@@ -4,9 +4,10 @@
  * else leaves what the page says as it was
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubLocalStorage } from '@tests/utils/stubLocalStorage'
 import { fetchFromServer } from '@/api/server'
 import { MAINTENANCE_FILE_MIN_INTERVAL_MS, MAINTENANCE_FILE_TIMEOUT_MS } from '@/api/version/maintenanceFile'
-import { getServerNotice, reportMaintenance } from '@/api/version'
+import { beginPageLoad, getServerNotice } from '@/api/version'
 import { MAINTENANCE_MESSAGE } from '@/api/auth/errors'
 import { getAuthErrorMessage } from '@/pages/auth/utils/authForm'
 import { getSetupRetryMessage } from '@/utils/setupFailure'
@@ -48,11 +49,13 @@ beforeEach(() => {
   vi.setSystemTime(now)
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  stubLocalStorage()
+  beginPageLoad()
 })
 
 afterEach(() => {
-  reportMaintenance(false)
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('a request the server never answered', () => {

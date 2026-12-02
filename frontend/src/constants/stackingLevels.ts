@@ -68,7 +68,7 @@ export const STACKING_LEVELS = {
 
   /**
    * The screen covering the whole app while the server is in maintenance, above everything, since
-   * nothing under it works until the server is back
+   * nothing under it works until the page is loaded again
    */
   maintenanceScreen: 125,
 } as const
