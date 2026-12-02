@@ -6,13 +6,13 @@ import { FormError } from '@/components/forms/FormError'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { MODAL_INSET_CLASS_NAME } from '@/components/modal/inset'
 import { PasskeyRow } from '@/components/passkeys/PasskeyRow'
-import { ModalContentPanel } from '@/components/modal/ContentPanel'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { RecoveryCodesModal } from '@/components/two-factor/RecoveryCodesModal'
 import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
 import { TotpEnrollmentModal } from '@/components/two-factor/TotpEnrollmentModal'
 import { WarningCallout } from '@/components/WarningCallout'
+import { PasskeyAddedModal } from '@/pages/settings/components/security-section/PasskeyAddedModal'
 import { usePasskeyManagement } from '@/pages/settings/hooks/usePasskeyManagement'
 import { useTwoFactorManagement } from '@/pages/settings/hooks/useTwoFactorManagement'
 import { ApiError } from '@/api/auth'
@@ -415,24 +415,7 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         }}
       />
 
-      <ModalContentPanel
-        open={passkey.reuseReminder}
-        onClose={passkey.dismissReuseReminder}
-        titleId="passkey-added-title"
-        level="stacked"
-      >
-        <div className="space-y-1">
-          <h3 id="passkey-added-title" className="text-base font-semibold">
-            Passkey added
-          </h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            Your existing recovery codes also cover it, so there are no new codes to save.
-          </p>
-        </div>
-        <button type="button" onClick={passkey.dismissReuseReminder} className="app-primary-button w-full">
-          Done
-        </button>
-      </ModalContentPanel>
+      <PasskeyAddedModal open={passkey.reuseReminder} onClose={passkey.dismissReuseReminder} />
 
       <StepUpModal
         level="stacked"
