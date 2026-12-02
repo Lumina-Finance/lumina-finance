@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { BELOW_MOBILE_NAVIGATION_TOGGLE_ROOT_MARGIN } from '@/components/navigation/constants/data'
 import { buildImportOriginState } from '@/utils/importOrigin'
 import { SETTINGS_SECTIONS, type SettingsSection, type SettingsSectionId } from '@/pages/settings/settingsNavigation'
+import { pickActiveSection } from '@/pages/settings/utils/activeSection'
 import { ignoreFirstReport } from '@/pages/settings/utils/ignoreFirstReport'
 
 const PROGRAMMATIC_SCROLL_SETTLE_MS = 600
@@ -13,6 +14,9 @@ const COMPACT_MENU_QUERY = '(max-width: 1199.98px)'
 const HOLD_LINKED_SECTION_QUIET_MS = 3000
 const HOLD_LINKED_SECTION_LIMIT_MS = 15000
 const READER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
+
+// How near the end of the page counts as the end, since a scroll position can fall a fraction of a pixel short
+const PAGE_END_TOLERANCE_PX = 1
 
 // Space left above a section the page scrolls to: below the pinned section menu where it shows, or
 // from the top of the window beside the side list
@@ -38,6 +42,11 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
   const mobileSettingsMenuRef = useRef<HTMLDivElement>(null)
   const skipScrollSpyRef = useRef(false)
 
+  // The section whose entry was chosen. It stays current while the page is scrolled as far as it goes and
+  // cannot bring that section up to the line where the scroll spy counts one as reached. The reader
+  // scrolling themselves ends the choice
+  const chosenSectionRef = useRef<SettingsSectionId | null>(null)
+
   /**
    * Scrolls a section to just below whatever stays pinned above it, measured rather than fixed since the
    * section menu sits lower in the wider layouts
@@ -60,6 +69,7 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
     if (!element) return
 
     skipScrollSpyRef.current = true
+    chosenSectionRef.current = id
     setActiveSection(id)
     scrollToSection(element)
     window.setTimeout(() => {
@@ -124,6 +134,7 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
       if (!element) return
 
       skipScrollSpyRef.current = true
+      chosenSectionRef.current = linkedId
       setActiveSection(linkedId)
       scrollToSection(element)
       observer = new ResizeObserver(
@@ -159,25 +170,35 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
         const isCompactMenu = window.matchMedia(COMPACT_MENU_QUERY).matches
         const compactMenuBottom = mobileSettingsMenuRef.current?.getBoundingClientRect().bottom ?? 0
         const activationLine = isCompactMenu ? compactMenuBottom + 24 : Math.min(window.innerHeight * 0.32, 240)
-        let nextActiveSection = SETTINGS_SECTIONS[0].id
+        const root = document.documentElement
+        const isAtPageEnd =
+          root.scrollHeight > root.clientHeight &&
+          window.scrollY + root.clientHeight >= root.scrollHeight - PAGE_END_TOLERANCE_PX
 
-        for (const section of SETTINGS_SECTIONS) {
+        const sections = SETTINGS_SECTIONS.flatMap((section) => {
           const element = document.getElementById(section.id)
-          if (!element) continue
-          if (element.getBoundingClientRect().top > activationLine) break
-          nextActiveSection = section.id
-        }
+          return element ? [{ id: section.id, top: element.getBoundingClientRect().top }] : []
+        })
+        const nextActiveSection =
+          pickActiveSection(sections, activationLine, isAtPageEnd, chosenSectionRef.current) ?? SETTINGS_SECTIONS[0].id
 
         setActiveSection((current) => (current === nextActiveSection ? current : nextActiveSection))
       })
+    }
+
+    // The reader scrolling themselves ends the choice, so a wheel scroll to the end shows the last section
+    function forgetChosenSection() {
+      chosenSectionRef.current = null
     }
 
     syncActiveSection()
     window.addEventListener('scroll', syncActiveSection, { passive: true })
     window.addEventListener('resize', syncActiveSection)
     window.addEventListener('orientationchange', syncActiveSection)
+    for (const type of READER_SCROLL_EVENTS) window.addEventListener(type, forgetChosenSection, { passive: true })
 
     return () => {
+      for (const type of READER_SCROLL_EVENTS) window.removeEventListener(type, forgetChosenSection)
       if (frameId !== null) window.cancelAnimationFrame(frameId)
       window.removeEventListener('scroll', syncActiveSection)
       window.removeEventListener('resize', syncActiveSection)

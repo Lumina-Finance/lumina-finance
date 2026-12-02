@@ -62,7 +62,7 @@ describe('the navigation', () => {
     onExportSelect: () => {},
     onSectionSelect: () => {},
   }
-  const entry = '<button type="button" class="app-nav-link app-nav-link-active">'
+  const entry = '<button type="button" class="app-nav-link app-nav-link-active" aria-current="true">'
 
   it('lists the section as a button in the sidebar, last among the sections', () => {
     const sidebar = renderToStaticMarkup(<SettingsDesktopSectionSidebar {...props} />)

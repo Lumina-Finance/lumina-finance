@@ -47,6 +47,7 @@ function SettingsSectionButton({ section, activeSection, onSelect }: SettingsSec
       type="button"
       onClick={() => onSelect(section.id)}
       className={`app-nav-link ${isActive ? 'app-nav-link-active' : ''}`}
+      aria-current={isActive ? 'true' : undefined}
     >
       <IconLabel>
         <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="shrink-0" aria-hidden />
