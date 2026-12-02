@@ -27,7 +27,7 @@ from app.services.allowance.currency import find_foreign_currencies_reason, find
 from app.services.allowance.require import list_granted_features
 from app.services.cache_state import get_shared_cache_changed_at, get_visible_cache_status, select_user_group_ids
 from app.services.data_export.archive import export_data_part
-from app.services.data_export.date_range import ExportDateRange, find_dated_span
+from app.services.data_export.date_range import ExportDateRange, find_export_days
 from app.services.export_parts import EXPORT_PART_HEADER, part_response
 from app.services.fx.rates_status import get_rates_digest, holds_other_currencies
 from app.services.read_only.changes import find_read_only_for_display, read_only_token
@@ -110,16 +110,16 @@ async def get_export_days(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Return the first and last day among the user's dated rows, the range an export of all time covers
+    """Return the first and last day an export of all time covers, from the profile's creation to today with no dated rows
 
     Args:
         user: Authenticated user exporting their data
         db: Active database session
 
     Returns:
-        The two days, or none for both when the user owns no row that sits on a day
+        The two days
     """
-    first, last = await find_dated_span(db, user.id)
+    first, last = await find_export_days(db, user)
     return DataExportDays(first=first, last=last)
 
 

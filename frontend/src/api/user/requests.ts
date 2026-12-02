@@ -87,7 +87,7 @@ export function fetchDataExport(
 }
 
 /**
- * Fetches the first and last day among the current user's dated rows, the range an export of all time covers
+ * Fetches the first and last day an export of all time covers: the current user's dated rows, or sign-up day to today
  */
 export function fetchDataExportDays(signal?: AbortSignal) {
   return authenticatedFetch<DataExportDays>('/me/export/days', { signal })

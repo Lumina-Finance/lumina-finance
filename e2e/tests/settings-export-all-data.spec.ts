@@ -16,6 +16,12 @@ const EXPORT_ALL = { name: 'Export all', exact: true } as const
 /** Whether a request is the download itself, not the read of the days its dates are locked to */
 const isExportRequest = (url: string) => new URL(url).pathname.endsWith('/me/export')
 
+/** Empties one of the dialogue's two date fields. A profile with no dated data starts them at its sign-up day and today */
+async function clearDate(page: Page, label: 'From' | 'To') {
+  const field = page.getByRole('group', { name: label, exact: true })
+  for (const part of ['Year', 'Month', 'Day']) await field.getByRole('textbox', { name: part, exact: true }).fill('')
+}
+
 /** Opens the dialogue from the settings sidebar, or from the compact menu on a phone */
 async function openExportDialogue(page: Page) {
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
@@ -125,6 +131,7 @@ test('exports from a start with no end when the end is left empty', async ({ pag
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await typeDate(page, 'From', '2024-01-01')
+  await clearDate(page, 'To')
 
   const requested = page.waitForRequest((sent) => isExportRequest(sent.url()))
   const downloadStarted = page.waitForEvent('download')
@@ -150,6 +157,7 @@ test('holds the export while an end date is begun and not finished, and runs onc
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await typeDate(page, 'From', '2024-01-01')
   const to = page.getByRole('group', { name: 'To', exact: true })
+  await clearDate(page, 'To')
   await to.getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
@@ -175,6 +183,7 @@ test('holds the export while a start date is begun and not finished, and when th
   })
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
+  await clearDate(page, 'From')
   await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   await expect(dialogue.getByRole('alert').filter({ hasText: 'Enter the whole date, or clear it' })).toBeVisible()
@@ -199,20 +208,30 @@ test('forgets a date begun and not finished when Export all is ticked again', as
   await openPage(page, '/settings')
   const dialogue = await openExportDialogue(page)
 
+  // A profile with no dated data yet shows the days since it began. On sign-up day both ends are today
+  const [year, month, day] = todayInTestTimezone().split('-')
+  for (const label of ['From', 'To'] as const) {
+    const field = page.getByRole('group', { name: label, exact: true })
+    await expect(field.getByRole('textbox', { name: 'Year', exact: true })).toHaveValue(year)
+    await expect(field.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(month)
+    await expect(field.getByRole('textbox', { name: 'Day', exact: true })).toHaveValue(day)
+  }
+
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
-  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
+  // Clearing the day leaves the start date begun and not finished
+  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Day', exact: true }).fill('')
   await dialogue.getByRole('checkbox', EXPORT_ALL).check()
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await expect(page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true })).toHaveValue('')
 
-  // The date begun was forgotten, so nothing is left unfinished and Export runs with no limit, even unticked
+  // The date begun was forgotten, so nothing is left unfinished and Export runs with no start, ending today
   const requested = page.waitForRequest((sent) => isExportRequest(sent.url()))
   const downloadStarted = page.waitForEvent('download')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
-  expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect(url.searchParams.get('to_date')).toBe(todayInTestTimezone())
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-until-${todayInTestTimezone()}.zip`)
 })
 
 /** The Year box of one of the dialogue's two date fields */

@@ -49,7 +49,8 @@ type ExportAllDataDialogueProps = {
 /**
  * Asks which days of the user's data to export. Export all is ticked on opening, and the dates then sit
  * greyed and locked at the first and last day of the user's dated rows, the days an export of all time
- * covers. Unticking it unlocks them, starting from those days, so a range keeps only the rows that sit on
+ * covers. With no dated row yet, they run from the day the profile was created to today. Unticking it
+ * unlocks them, starting from those days, so a range keeps only the rows that sit on
  * a day, such as transactions, budget periods and bank items. Everything else is always exported, so each
  * file of a long history split into ranges stands on its own. The server says when a range is too large
  * to serve, and its reason shows beside the buttons so the range can be shortened. Once Export is pressed,
@@ -102,8 +103,8 @@ export function ExportAllDataDialogue({
   function toggleExportAll() {
     // Unlocked for the first time, the fields start from the days all time covers
     if (exportsAll && !dateRange.from && !dateRange.to && days) {
-      dateRange.setFrom(days.first ?? '')
-      dateRange.setTo(days.last ?? '')
+      dateRange.setFrom(days.first)
+      dateRange.setTo(days.last)
     }
     setExportsAll((all) => !all)
     // A date begun and not finished is lost when the fields change hands, though a whole date is kept

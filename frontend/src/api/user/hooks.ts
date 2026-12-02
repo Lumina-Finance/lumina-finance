@@ -139,7 +139,7 @@ export function dataExportDaysQueryOptions(enabled: boolean) {
 }
 
 /**
- * Reads the first and last day among the current user's dated rows, nothing until an answer has been read
+ * Reads the first and last day an export of all time covers for the current user, nothing until an answer has been read
  * successfully since this component mounted. An answer cached from an earlier opening is left out, even when
  * the new read fails and the query keeps the old data, so the dialogue never shows or starts from days the
  * data has moved past

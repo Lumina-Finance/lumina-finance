@@ -91,11 +91,11 @@ class RatesStatus(BaseModel):
 
 
 class DataExportDays(BaseModel):
-    """The days the dated rows of the user's data export run from and to"""
+    """The days an export of all the user's data covers"""
 
-    # None for both when the user owns no row that sits on a day
-    first: date | None
-    last: date | None
+    # From the profile's creation to today when the user owns no row that sits on a day
+    first: date
+    last: date
 
 
 class FeatureGrants(BaseModel):
