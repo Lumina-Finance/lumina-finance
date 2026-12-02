@@ -39,12 +39,21 @@ class _ClaimedCheck:
 
     provider: OidcProvider
     definition: SignInProvider
+    identity_id: uuid.UUID
     refresh_token: str = field(repr=False)
     previous_checked_at: datetime
     claimed_at: datetime
 
 
-async def find_provider_that_withdrew_access(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> str | None:
+@dataclass(frozen=True)
+class WithdrawnAccess:
+    """A provider's refusal of a person's access, naming the provider and the linked sign-in it withdrew"""
+
+    provider_name: str
+    identity_id: uuid.UUID
+
+
+async def find_provider_that_withdrew_access(db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID) -> WithdrawnAccess | None:
     """Ask a session's provider whether the person still has access, when the check is due
 
     The check is due only for a live session signed in through a linked sign-in that can still sign in, whose
@@ -59,8 +68,8 @@ async def find_provider_that_withdrew_access(db: AsyncSession, session_id: uuid.
         user_id: User who owns the session
 
     Returns:
-        The display name of the provider that withdrew the person's access, or None when it hasn't or wasn't asked.
-        The caller ends the session
+        The provider that withdrew the person's access and the link it withdrew, or None when it hasn't or wasn't
+        asked. The caller ends the session
     """
     claimed = await _claim_due_check(db, session_id, user_id)
     if claimed is None:
@@ -80,7 +89,7 @@ async def find_provider_that_withdrew_access(db: AsyncSession, session_id: uuid.
         check = ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)
 
     if check.answer == ProviderGrantAnswer.WITHDRAWN:
-        return claimed.definition.display_name
+        return WithdrawnAccess(provider_name=claimed.definition.display_name, identity_id=claimed.identity_id)
 
     if check.answer == ProviderGrantAnswer.UNKNOWN:
         # Put back only the claim this renewal made, so the next renewal asks again
@@ -103,7 +112,7 @@ async def _claim_due_check(db: AsyncSession, session_id: uuid.UUID, user_id: uui
     claimed_at = datetime.now(UTC)
     row = (
         await db.execute(
-            select(AuthSession.provider_refresh_token, AuthSession.provider_checked_at, OidcProvider)
+            select(AuthSession.provider_refresh_token, AuthSession.provider_checked_at, AuthSession.oidc_identity_id, OidcProvider)
             .join(OidcIdentity, AuthSession.oidc_identity_id == OidcIdentity.id)
             .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
             .where(
@@ -127,6 +136,7 @@ async def _claim_due_check(db: AsyncSession, session_id: uuid.UUID, user_id: uui
     claimed = _ClaimedCheck(
         provider=row.OidcProvider,
         definition=definition,
+        identity_id=row.oidc_identity_id,
         refresh_token=decrypt(row.provider_refresh_token),
         previous_checked_at=row.provider_checked_at,
         claimed_at=claimed_at,

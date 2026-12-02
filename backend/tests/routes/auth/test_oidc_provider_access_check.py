@@ -8,15 +8,17 @@ renews the session
 """
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from app.encryption import decrypt
 from app.models.auth_session import AuthSession
+from app.models.user import User
 from app.services.auth import provider_access
 from app.services.auth.oidc_client import ProviderGrantAnswer, ProviderGrantCheck
 from tests.conftest import TestSession
@@ -101,6 +103,12 @@ async def _provider_session(client, provider_protocol, *, checks_access_daily: b
     return _session_of(resp)
 
 
+async def _signed_in_user_id() -> uuid.UUID:
+    """Return the user the test's sessions belong to"""
+    async with TestSession() as db:
+        return (await db.scalars(select(AuthSession.user_id).distinct())).one()
+
+
 async def _stored_grants() -> list[tuple[str | None, datetime | None]]:
     """Return each session's provider refresh token, decrypted, and last check time, oldest session first"""
     async with TestSession() as session:
@@ -128,12 +136,16 @@ async def _renew(client, cookie: str) -> str:
     return resp.cookies["refresh_token"]
 
 
-async def test_a_withdrawn_person_is_signed_out_at_the_next_renewal(client, provider_protocol, provider_answers):
-    """Example 1: the provider refuses the grant, so the renewal is refused with the sentence and the session can't renew again"""
+async def test_a_withdrawn_persons_profile_is_deleted_as_their_own_request_would_delete_it(
+    client, provider_protocol, provider_answers, profile_deletions
+):
+    """Example 1, with no deletion wait set: the renewal is refused with the sentence and the profile goes at once"""
     session = await _provider_session(client, provider_protocol)
+    user_id = await _signed_in_user_id()
     assert [token for token, _ in await _stored_grants()] == ["provider-rt-1"], "the sign-up link's sign-in keeps the token"
     await _age_last_check()
     provider_answers.answers = [WITHDRAWN]
+    emails_before = len(mailbox.sent)
 
     refused = await _refresh_session(client, session[1])
 
@@ -142,9 +154,36 @@ async def test_a_withdrawn_person_is_signed_out_at_the_next_renewal(client, prov
     assert 'refresh_token=""' in refused.headers["set-cookie"], "the refresh cookie is removed"
     assert provider_answers.asked == ["provider-rt-1"]
     assert provider_answers.held_while_asked == [False], "the provider is asked with no session row held and no transaction open"
+    assert [deletion.user_id for deletion in profile_deletions] == [user_id], "the profile is deleted"
+    assert mailbox.sent[emails_before:] == [], "a deletion with no wait sends no email, as the person's own does"
     again = await _refresh_session(client, session[1])
     assert again.status_code == 401
-    assert again.json()["detail"] == "Refresh token is not active"
+
+
+async def test_a_withdrawn_persons_profile_waits_the_deletion_wait_as_their_own_request_would(
+    client, provider_protocol, provider_answers, profile_deletion_wait, profile_deletions
+):
+    """Example 1, with a deletion wait set: the profile is marked with its due time, every session ends and the date is emailed"""
+    profile_deletion_wait(timedelta(days=7))
+    session = await _provider_session(client, provider_protocol)
+    user_id = await _signed_in_user_id()
+    await _age_last_check()
+    provider_answers.answers = [WITHDRAWN]
+    emails_before = len(mailbox.sent)
+    asked_at = datetime.now(UTC)
+
+    refused = await _refresh_session(client, session[1])
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == WITHDRAWN_DETAIL
+    async with TestSession() as db:
+        user = await db.get(User, user_id)
+        sessions_left = await db.scalar(select(func.count()).select_from(AuthSession).where(AuthSession.user_id == user_id))
+    assert user is not None and user.deletion_requested_at >= asked_at, "the profile is marked"
+    assert user.deletion_due_at == user.deletion_requested_at + timedelta(days=7), "it waits the deletion wait"
+    assert sessions_left == 0, "every session ends"
+    assert profile_deletions == [], "nothing is deleted yet"
+    assert [email.message.subject.startswith("Your profile will be deleted on") for email in mailbox.sent[emails_before:]] == [True]
 
 
 async def test_a_person_the_provider_still_grants_renews_and_keeps_any_new_token(client, provider_protocol, provider_answers):
@@ -193,6 +232,45 @@ async def test_a_password_session_on_the_same_account_is_never_asked_about_the_p
 
     assert provider_answers.asked == []
     assert [token for token, _ in await _stored_grants()] == [None], "linking keeps no refresh token"
+
+
+async def test_an_account_with_a_password_loses_only_the_withdrawn_link_and_its_sessions(
+    client, provider_protocol, provider_answers, profile_deletions
+):
+    """Example 5: the link and the sessions through it go, the password session and the profile stay"""
+    await _seed_currency()
+    signup = await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": _claims()["email"]})
+    password_session = _session_of(signup)
+    await _seed_example_provider(checks_access_daily=True)
+    provider_protocol["claims"] = _claims()
+    linked = await client.post(
+        "/auth/oidc/link/callback",
+        headers=password_session[0],
+        json={"code": "any", "state": await _start_link(client, password_session[0], EXAMPLE_SLUG)},
+    )
+    assert linked.status_code == 200, linked.text
+    provider_protocol["token_response"] = _token_response("provider-rt-1")
+    through_provider = await client.post("/auth/oidc/callback", json={"code": "any", "state": await _start_sign_in(client, EXAMPLE_SLUG)})
+    assert through_provider.status_code == 200, through_provider.text
+    other_device_through_provider = await client.post(
+        "/auth/oidc/callback", json={"code": "any", "state": await _start_sign_in(client, EXAMPLE_SLUG)}
+    )
+    assert other_device_through_provider.status_code == 200, other_device_through_provider.text
+    await _age_last_check()
+    provider_answers.answers = [WITHDRAWN]
+
+    refused = await _refresh_session(client, through_provider.cookies["refresh_token"])
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == WITHDRAWN_DETAIL
+    links = await client.get("/auth/oidc/identities", headers=password_session[0])
+    assert links.status_code == 200, links.text
+    assert links.json()["identities"] == [], "the withdrawn link is removed"
+    assert (await client.get("/auth/2fa/status", headers=_get_auth_header(other_device_through_provider))).status_code == 401, (
+        "another session through the provider ends"
+    )
+    await _renew(client, password_session[1])
+    assert profile_deletions == [], "the profile stays"
 
 
 @pytest.mark.parametrize("cause", ["unknown answer", "slow answer"])

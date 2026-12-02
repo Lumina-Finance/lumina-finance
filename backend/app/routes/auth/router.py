@@ -2,7 +2,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -593,6 +594,8 @@ async def refresh_route(
     request: Request,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
+    background_tasks: BackgroundTasks,
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)],
     body: Annotated[NativeRefreshTokenRequest | None, Body()] = None,
     refresh_token: Annotated[str | None, Depends(read_refresh_cookie)] = None,
 ):
@@ -602,19 +605,26 @@ async def refresh_route(
         request: FastAPI request object
         response: FastAPI response object for setting the new refresh cookie
         db: Active database session
+        background_tasks: Runs a deletion the renewal starts, or the email of its date, once the answer is out
+        session_factory: Opens the sessions that deletion runs in
         body: A native app's refresh token, which wins over any cookie
         refresh_token: Refresh token read from the cookie by FastAPI
 
     Returns:
-        Auth response with user info and a new access token
+        Auth response with user info and a new access token, or the refusal of a renewal that started a deletion
 
     Raises:
         HTTPException: Refresh token is missing, invalid, expired, or inactive
     """
-    if body is not None:
-        return await refresh_auth_tokens(db, request, response, body.refresh_token, from_body=True)
-    auth_response = await refresh_auth_tokens(db, request, response, refresh_token)
-    return auth_response
+    token, from_body = (body.refresh_token, True) if body is not None else (refresh_token, False)
+    try:
+        return await refresh_auth_tokens(db, request, response, token, background_tasks, session_factory, from_body=from_body)
+    except HTTPException as exc:
+        # A refusal raised as an exception drops the background tasks, so a renewal that handed the profile to
+        # its deletion answers with the refusal itself and keeps the deletion's tasks
+        if not background_tasks.tasks:
+            raise
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers, background=background_tasks)
 
 
 @router.post("/logout")

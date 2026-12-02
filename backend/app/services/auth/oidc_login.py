@@ -43,6 +43,7 @@ from app.services.auth.registration import reject_closed_registration, reject_re
 from app.services.auth.sessions import (
     ProviderGrant,
     delete_other_user_auth_sessions,
+    delete_sessions_through_link,
     forget_provider_refresh_token,
     lock_user_for_session_changes,
 )
@@ -781,23 +782,45 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
-    other_identities_query = (
-        select(sa_func.count(), sa_func.count().filter(identity_can_sign_in()))
-        .select_from(OidcIdentity)
-        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
-    )
-    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
-
-    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link that can't
-    # sign in doesn't count
-    has_password = await get_password_credential(db, user.id) is not None
-    if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
+    # The account must keep at least one way to sign in, otherwise this unlink is a lockout
+    other_identity_count, has_another_way_in = await _other_ways_in(db, user.id, identity_id)
+    if not has_another_way_in:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Set a password before removing the only way to sign in",
         )
     return identity, other_identity_count
+
+
+async def _other_ways_in(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> tuple[int, bool]:
+    """Return how many other links the account has, those that can't sign in included, and whether it has a way in besides this link
+
+    A password, a passkey or another link that can sign in is a way in. A link that can't sign in isn't
+    """
+    other_identities_query = (
+        select(sa_func.count(), sa_func.count().filter(identity_can_sign_in()))
+        .select_from(OidcIdentity)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == user_id, OidcIdentity.id != identity_id)
+    )
+    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
+    has_another_way_in = (
+        other_signing_in_count > 0 or await get_password_credential(db, user_id) is not None or await is_passkey_registered(db, user_id)
+    )
+    return other_identity_count, has_another_way_in
+
+
+async def _delete_identity(db: AsyncSession, user_id: uuid.UUID, identity: OidcIdentity, other_identity_count: int) -> None:
+    """Delete a linked sign-in, and the record of OIDC as a sign-in method when it was the last link
+
+    A link under an old issuer still counts as another link, since changing the issuer back makes it sign in again
+    """
+    await db.delete(identity)
+    if other_identity_count == 0:
+        auth_identity_query = select(AuthIdentity).where(AuthIdentity.user_id == user_id, AuthIdentity.auth_provider == AuthProvider.OIDC)
+        auth_identity = (await db.execute(auth_identity_query)).scalar_one_or_none()
+        if auth_identity is not None:
+            await db.delete(auth_identity)
 
 
 async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id: uuid.UUID, identity_id: uuid.UUID) -> None:
@@ -838,19 +861,37 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     # This runs before the delete. The delete clears the session's link, and with it the way to tell which session
     # signed in through this one
     await forget_provider_refresh_token(db, current_session_id, identity_id)
-    await db.delete(identity)
-
-    # The auth identity records OIDC as a sign-in method, so it goes when the last link does. A link under an
-    # old issuer still counts here, since changing the issuer back makes it sign in again
-    if other_identity_count == 0:
-        auth_identity_query = select(AuthIdentity).where(AuthIdentity.user_id == user.id, AuthIdentity.auth_provider == AuthProvider.OIDC)
-        auth_identity = (await db.execute(auth_identity_query)).scalar_one_or_none()
-        if auth_identity is not None:
-            await db.delete(auth_identity)
+    await _delete_identity(db, user.id, identity, other_identity_count)
 
     # A device that signed in through the removed provider must not stay signed in
     await delete_other_user_auth_sessions(db, user.id, current_session_id)
     await db.commit()
+
+
+async def remove_withdrawn_link(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> bool:
+    """Remove a linked sign-in whose provider withdrew access, with the sessions that signed in through it
+
+    The provider already withdrew the access, so the unlink check isn't asked. The account keeps its password,
+    passkeys and other links, and the sessions that signed in through them. When the link was the account's
+    only way in, nothing is removed and the caller hands the profile to its deletion
+
+    Args:
+        db: Active database session, acting as the user
+        user_id: User whose link the provider withdrew
+        identity_id: The withdrawn link
+
+    Returns:
+        Whether the account keeps a way in. False when the link was its only one, and the link stays
+    """
+    await lock_user_for_session_changes(db, user_id)
+    other_identity_count, has_another_way_in = await _other_ways_in(db, user_id, identity_id)
+    # The link is read again under the lock, since the person may have removed it meanwhile
+    identity = await db.get(OidcIdentity, identity_id, populate_existing=True)
+    if identity is not None and has_another_way_in:
+        await delete_sessions_through_link(db, user_id, identity_id)
+        await _delete_identity(db, user_id, identity, other_identity_count)
+    await db.commit()
+    return has_another_way_in
 
 
 async def _consume_authorization_request(db: AsyncSession, state: str, purpose: str) -> OidcAuthorizationRequest:

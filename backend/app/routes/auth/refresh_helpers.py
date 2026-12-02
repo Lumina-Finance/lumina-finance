@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 import jwt
-from fastapi import HTTPException, Request, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import BackgroundTasks, HTTPException, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import current_user_id_ctx
 from app.models.base import AuthTokenKind
@@ -20,8 +20,10 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
+from app.services.auth.oidc_login import remove_withdrawn_link
 from app.services.auth.provider_access import find_provider_that_withdrew_access
 from app.services.auth.sessions import stop_session_renewing
+from app.services.profile_deletion import request_profile_deletion
 from app.sign_in_check_hook import find_sign_in_refusal
 
 # Shown on the sign-in screen once a provider's daily check finds the person's access withdrawn
@@ -42,6 +44,8 @@ async def refresh_auth_tokens(
     request: Request,
     response: Response,
     refresh_token: str | None,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
     *,
     from_body: bool = False,
 ) -> AuthResponse:
@@ -55,6 +59,8 @@ async def refresh_auth_tokens(
         request: FastAPI request object
         response: FastAPI response object for setting the new refresh cookie
         refresh_token: Refresh token from the body, or else from the cookie
+        background_tasks: Runs a deletion this renewal starts, or the email of its date, once the answer is out
+        session_factory: Opens the sessions that deletion runs in
         from_body: Whether the token came from a native app's request body
 
     Returns:
@@ -62,13 +68,13 @@ async def refresh_auth_tokens(
 
     Raises:
         HTTPException: Refresh token is missing, invalid, expired, or inactive, or 403 when the
-            sign-in check refused the account
+            sign-in check refused the account or the provider withdrew access
     """
     if not from_body:
-        return await _refresh(db, request, response, refresh_token, refresh_in_body=False)
+        return await _refresh(db, request, response, refresh_token, background_tasks, session_factory, refresh_in_body=False)
 
     try:
-        return await _refresh(db, request, response, refresh_token, refresh_in_body=True)
+        return await _refresh(db, request, response, refresh_token, background_tasks, session_factory, refresh_in_body=True)
     except HTTPException as exc:
         # A body token failing says nothing about any cookie the same client holds, so the error
         # leaves that cookie alone
@@ -82,6 +88,8 @@ async def _refresh(
     request: Request,
     response: Response,
     refresh_token: str | None,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
     *,
     refresh_in_body: bool,
 ) -> AuthResponse:
@@ -103,9 +111,11 @@ async def _refresh(
 
     # Also asked before the session lock, since it may wait on the provider. Only a provider's clear refusal
     # ends the session, and one that can't be asked leaves the person signed in
-    withdrawn_by = await find_provider_that_withdrew_access(db, claims.session_id, claims.user_id)
-    if withdrawn_by is not None:
-        await _refuse_renewal(db, request, claims, PROVIDER_WITHDREW_ACCESS_DETAIL.format(provider=withdrawn_by))
+    withdrawn = await find_provider_that_withdrew_access(db, claims.session_id, claims.user_id)
+    if withdrawn is not None:
+        if not await remove_withdrawn_link(db, claims.user_id, withdrawn.identity_id):
+            await _delete_profile_left_without_access(db, claims.user_id, background_tasks, session_factory)
+        await _refuse_renewal(db, request, claims, PROVIDER_WITHDREW_ACCESS_DETAIL.format(provider=withdrawn.provider_name))
 
     await _verify_refresh_token_allowlist(db, request, claims)
 
@@ -122,6 +132,23 @@ async def _refresh(
         refresh_in_body=refresh_in_body,
     )
     return auth_response
+
+
+async def _delete_profile_left_without_access(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Hand a profile whose only way in was the withdrawn provider to the same deletion its owner's Delete profile starts
+
+    It waits the time set for every deletion, none by default, and its owner is emailed as for their own
+    request. A profile already marked keeps its due time, so a second withdrawal never pushes it back
+    """
+    user = await get_user_by_id(db, user_id)
+    if user is None or user.deletion_requested_at is not None:
+        return
+    await request_profile_deletion(db, user, background_tasks, session_factory)
 
 
 async def _refuse_renewal(db: AsyncSession, request: Request, claims: _RefreshTokenClaims, reason: str) -> NoReturn:

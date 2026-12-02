@@ -305,6 +305,25 @@ async def end_sessions_without_a_way_in(db: AsyncSession) -> None:
     await db.execute(delete(AuthSession).where(AuthSession.id == any_(ended_ids)))
 
 
+async def delete_sessions_through_link(db: AsyncSession, user_id: uuid.UUID, oidc_identity_id: uuid.UUID) -> None:
+    """Delete the user's sessions that signed in through one linked sign-in, and rotate their saved copy key
+
+    The caller deletes the link afterwards in the same unit of work, since deleting it first clears each
+    session's record of it
+
+    Args:
+        db: Active database session
+        user_id: User whose sessions through the link end
+        oidc_identity_id: The linked sign-in
+    """
+    # The rotation's update takes the user's row before any session row, in the order
+    # lock_user_for_session_changes describes
+    await _rotate_saved_copy_key(db, user_id)
+
+    # Removing the sessions cascades to their token allowlist rows
+    await db.execute(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.oidc_identity_id == oidc_identity_id))
+
+
 async def end_other_sessions(db: AsyncSession, user_id: uuid.UUID, current_session_id: uuid.UUID) -> None:
     """Sign a user out of every device but the one asking, as its own unit of work
 
