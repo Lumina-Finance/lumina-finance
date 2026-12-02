@@ -42,6 +42,7 @@ export function TotpEnrollmentModal({
         onRestart={onRestart}
         initialSetup={initialSetup}
         titleClassName={MODAL_TITLE_CLASS_NAME}
+        fillPhone
       />
     </ModalContentPanel>
   )
