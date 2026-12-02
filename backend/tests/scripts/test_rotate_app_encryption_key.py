@@ -516,7 +516,7 @@ async def test_rotation_refuses_a_schema_missing_an_encrypted_table(current_key)
 async def test_a_key_file_that_cannot_be_removed_still_reports_the_rotation(current_key, key_file, monkeypatch):
     """A rotation that committed is reported even when the stale key file survives
 
-    Raising instead would lose the row counts and the closing instruction, and tell the
+    Raising instead would lose the row counts and the closing instruction, and tell
     the person running the server the run failed when the data has already moved
     """
     await _store_secrets(current_key)
