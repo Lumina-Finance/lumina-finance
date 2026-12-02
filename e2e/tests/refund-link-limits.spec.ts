@@ -924,7 +924,11 @@ for (const [name, side, moved] of [
 
     await page.reload()
     const reopened = await openRow(page, anchorId)
-    await expect(reopened.getByTestId('linked-transaction')).toHaveCount(1)
-    await expect(reopened.getByTestId('linked-transaction')).toContainText(relinkedAmount)
+    // After a reload the linked row is first a Loading placeholder with the same test ID. The placeholder stays beside
+    // the loaded row while it eases out. Both asserts read the loaded row, and the count is read once the placeholder
+    // has gone
+    const reopenedLinked = reopened.getByTestId('linked-transaction')
+    await expect(reopenedLinked.filter({ hasText: relinkedAmount })).toHaveCount(1)
+    await expect(reopenedLinked).toHaveCount(1)
   })
 }
