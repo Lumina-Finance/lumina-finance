@@ -53,7 +53,7 @@ test.describe('390x844', () => {
     const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
     const cancel = chooser.getByRole('button', { name: 'Cancel' })
     await expect(cancel).toBeVisible()
-    expect(await footerGapToPanelBottom(cancel)).toBe(0)
+    await expect.poll(() => footerGapToPanelBottom(cancel)).toBeCloseTo(0, 0)
   })
 
   // Set a password, opened once the provider confirms, holds its footer inside a form
@@ -67,20 +67,23 @@ test.describe('390x844', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
     })
 
-    const cancel = page.getByRole('dialog', { name: 'Set a password' }).getByRole('button', { name: 'Cancel' })
-    await expect(cancel).toBeVisible()
-    expect(await footerGapToPanelBottom(cancel)).toBe(0)
+    const submit = page.getByRole('dialog', { name: 'Set a password' }).getByRole('button', { name: 'Set password' })
+    await expect(submit).toBeVisible()
+    await expect.poll(() => footerGapToPanelBottom(submit)).toBeCloseTo(0, 0)
   })
 })
 
-/** Measured to the inside of the dialogue's own bottom border, since the footer can't cover that border */
-async function footerGapToPanelBottom(inFooter: Locator): Promise<number | null> {
+/**
+ * Measured to the inside of the dialogue's own bottom border, since the footer can't cover that border.
+ * Polled, since the dialogue slides in as it opens
+ */
+async function footerGapToPanelBottom(inFooter: Locator): Promise<number> {
   return inFooter.evaluate((element) => {
     const footer = element.closest('.app-modal-footer')
     const panel = element.closest('[role="dialog"]')
-    if (!footer || !panel) return null
+    if (!footer || !panel) return Number.NaN
     const inside = panel.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).borderBottomWidth)
-    return Math.round(inside - footer.getBoundingClientRect().bottom)
+    return inside - footer.getBoundingClientRect().bottom
   })
 }
 
