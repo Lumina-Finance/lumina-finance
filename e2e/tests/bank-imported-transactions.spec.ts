@@ -290,12 +290,18 @@ async function scrollBankIconUnderBars(page: Page, request: APIRequestContext): 
   // where they now end, so the gap is read once the bars have stuck, nothing in them is easing and
   // the heading sticks where the app places it under them
   await expect(bars).toHaveAttribute('data-stuck', 'true')
+  // The poll reads what it measured, so a run that never settles shows whether a transition, the bars' height or the
+  // heading's top held it
   await expect.poll(() => bars.evaluate((element, { stuckHeading, headingGap }) => {
-    const isEasing = element.getAnimations({ subtree: true })
-      .some((animation) => animation instanceof CSSTransition && animation.playState === 'running')
-    const placed = Math.ceil(element.getBoundingClientRect().height) + parseFloat(getComputedStyle(element).top) + headingGap
-    return !isEasing && parseFloat(getComputedStyle(stuckHeading).top) === placed
-  }, { stuckHeading: heading, headingGap: HEADING_GAP_UNDER_BARS_PX })).toBe(true)
+    const easing = element.getAnimations({ subtree: true })
+      .filter((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.playState === 'running')
+      .map((animation) => animation.transitionProperty)
+    const barsHeight = element.getBoundingClientRect().height
+    const placed = Math.ceil(barsHeight) + parseFloat(getComputedStyle(element).top) + headingGap
+    const headingTop = parseFloat(getComputedStyle(stuckHeading).top)
+    const headingIsSticky = getComputedStyle(stuckHeading).position === 'sticky'
+    return { settled: easing.length === 0 && headingTop === placed, easing, barsHeight, placed, headingTop, headingIsSticky }
+  }, { stuckHeading: heading, headingGap: HEADING_GAP_UNDER_BARS_PX })).toMatchObject({ settled: true })
   const gap = await marker.evaluate((icon, element) => icon.getBoundingClientRect().top - element.getBoundingClientRect().bottom, heading)
   // Within a pixel, since the page scrolls by whole pixels and the icon can sit on a half one
   expect(gap).toBeGreaterThanOrEqual(ICON_UNDER_BARS_PX - 1)

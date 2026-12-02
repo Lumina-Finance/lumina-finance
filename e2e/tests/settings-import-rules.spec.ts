@@ -2690,7 +2690,10 @@ test('holds the grips and both moves off with the reason while a search is on, a
   }
   await expect(menu.getByRole('menuitem', { name: 'Edit', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
-  await page.keyboard.press('Escape')
+  // A reason on show takes the first Escape and leaves the menu open, so the menu is closed by its own button. That
+  // works whatever is on show. The closing menu keeps its name while it fades, and is gone before the next one opens
+  await section.getByRole('button', { name: 'Actions for Reimbursements', exact: true }).click()
+  await expect(menu).toBeHidden()
 
   await search.fill('')
   await expect.poll(() => shownNames(section)).toHaveLength(4)

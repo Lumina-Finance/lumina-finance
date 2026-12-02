@@ -13,14 +13,17 @@ test.use({ reducedMotion: 'reduce' })
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-// The wait the page sets after a check that failed. No other setTimeout of the page waits exactly this long
+// The wait the page sets after a check that failed
 const RETRY_INTERVAL_MS = 60_000
 
 // A failed check is not reported to the app shell until the page has read the maintenance file, so the
 // retry is set a little after the failure, not with it. A slow connection makes that gap long
 const MAINTENANCE_FILE_DELAY_MS = 1000
 
-type TimerLog = { retriesSet: number }
+// How far the clock moves at a time while waiting for the retry. The retry is set a moment after the page reads the
+// maintenance file and seen at the next step, so it may come this many steps later than a minute after that read
+const RETRY_STEP_MS = 5000
+const RETRY_LATEST_STEPS = 2
 
 test('refreshes calculated amounts when the date token changes at midnight, trying again a minute after a failed check', async ({ page, request }) => {
   const user = await signUpUser(request)
@@ -64,25 +67,27 @@ test('refreshes calculated amounts when the date token changes at midnight, tryi
   const readsBeforeMidnight = accountReads
   expect(readsBeforeMidnight).toBeGreaterThan(0)
 
-  // Counts the waits of exactly a retry's length that the page asks its clock for from here on
-  await page.evaluate((interval) => {
-    const log = window as unknown as TimerLog
-    log.retriesSet = 0
-    const setTimer = window.setTimeout
-    window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
-      if (timeout === interval) log.retriesSet += 1
-      return setTimer(handler, timeout, ...args)
-    }) as typeof window.setTimeout
-  }, RETRY_INTERVAL_MS)
-
   const failedCheck = page.waitForEvent('requestfailed', (failed) => failed.url().endsWith('/me/cache-status'))
+  const maintenanceRead = page.waitForResponse((response) => response.url().endsWith('/maintenance.json'))
   await page.clock.fastForward('01:30')
   await failedCheck
   expect(checks).toBe(2)
+  const failedAt = await page.evaluate(() => Date.now())
 
-  // The clock moves past a wait only if the page set that wait before the jump, so the jump waits for the retry
-  await expect.poll(() => page.evaluate(() => (window as unknown as TimerLog).retriesSet)).toBe(1)
-  await page.clock.fastForward('01:30')
-  await expect.poll(() => checks).toBe(3)
+  // The clock moves past a wait only if the page set that wait before the move, and the page sets its retry just
+  // after it reads the maintenance file. So the clock stays until that read is done and then moves in steps until the
+  // page asks again. The page's own wait can't be told by its length among the others it sets, since the library under
+  // its queries sets waits of the same length
+  await maintenanceRead
+  const readAt = await page.evaluate(() => Date.now())
+  await expect.poll(async () => {
+    await page.clock.fastForward(RETRY_STEP_MS)
+    return checks
+  }, { intervals: [100] }).toBe(3)
+
+  // The page asks again a minute after the failure at the soonest, and within two steps of a minute after the read
+  const retriedAt = await page.evaluate(() => Date.now())
+  expect(retriedAt - failedAt).toBeGreaterThanOrEqual(RETRY_INTERVAL_MS)
+  expect(retriedAt - readAt).toBeLessThanOrEqual(RETRY_INTERVAL_MS + RETRY_LATEST_STEPS * RETRY_STEP_MS)
   await expect.poll(() => accountReads).toBeGreaterThan(readsBeforeMidnight)
 })

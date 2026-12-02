@@ -46,9 +46,15 @@ test('a refused renewal signs out to the sign-in screen with its sentence and as
   await test.step('leaving for the sign-up form and coming back clears the sentence without a reload', async () => {
     await page.getByRole('button', { name: 'Sign up', exact: true }).click()
     await expect(page).toHaveURL(/\/signup$/)
+    // The address changes a frame before the form does, and until then the only button named Log in is the
+    // sign-in form's own submit. That button does not leave for the sign-in screen. The sign-up form's name field
+    // is there only once the form has changed, and its link to sign-in with it
+    await expect(page.getByRole('textbox', { name: 'First name' })).toBeVisible()
     await page.getByRole('button', { name: 'Log in', exact: true }).click()
 
     await expect(page).toHaveURL(/\/login$/)
+    // Absence is read once the sign-in form is back, since the sign-up form never showed the sentence
+    await expect(page.getByRole('button', { name: 'Forgot password?', exact: true })).toBeVisible()
     await expect(logInButton).toBeEnabled()
     await expect(page.getByText(PAUSED)).toHaveCount(0)
   })
