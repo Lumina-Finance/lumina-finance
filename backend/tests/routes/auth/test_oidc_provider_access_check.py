@@ -387,6 +387,32 @@ async def test_a_profile_already_marked_for_deletion_keeps_its_times_when_its_pr
     assert mailbox.sent[emails_before:] == [], "no second email announces a date"
 
 
+async def test_a_marked_profile_with_another_way_in_still_loses_the_withdrawn_link(
+    client, provider_protocol, provider_answers, profile_deletion_wait, profile_deletions
+):
+    """The person may cancel the deletion, and the link the provider withdrew must not come back with the profile"""
+    profile_deletion_wait(timedelta(days=7))
+    session = await _provider_session(client, provider_protocol)
+    user_id = await _signed_in_user_id()
+    await _seed_passkey(str(user_id), b"seeded-credential")
+    requested_at = datetime.now(UTC) - timedelta(days=2)
+    due_at = requested_at + timedelta(days=7)
+    async with TestSession() as db:
+        await db.execute(update(User).where(User.id == user_id).values(deletion_requested_at=requested_at, deletion_due_at=due_at))
+        await db.commit()
+    await _age_last_check()
+    provider_answers.answers = [WITHDRAWN]
+
+    refused = await _refresh_session(client, session[1])
+
+    assert refused.status_code == 403
+    assert await _linked_slugs() == [], "the withdrawn link goes"
+    async with TestSession() as db:
+        user = await db.get(User, user_id)
+    assert (user.deletion_requested_at, user.deletion_due_at) == (requested_at, due_at), "both times are unchanged"
+    assert profile_deletions == []
+
+
 @pytest.mark.parametrize("cause", ["unknown answer", "slow answer"])
 async def test_a_provider_that_cant_be_asked_leaves_the_person_signed_in_and_is_asked_next_renewal(
     client, provider_protocol, provider_answers, monkeypatch, cause

@@ -43,7 +43,6 @@ from app.services.auth.registration import reject_closed_registration, reject_re
 from app.services.auth.sessions import (
     ProviderGrant,
     delete_other_user_auth_sessions,
-    delete_sessions_through_link,
     forget_provider_refresh_token,
     lock_user_for_session_changes,
 )
@@ -53,7 +52,6 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
-from app.services.profile_deletion import request_profile_deletion
 from app.signup_check_hook import SignupKind, is_signup_allowed
 from app.unlink_check_hook import ProviderUnlink, find_unlink_refusal
 
@@ -784,7 +782,7 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
     # The account must keep at least one way to sign in, otherwise this unlink is a lockout
-    other_identity_count, has_another_way_in = await _other_ways_in(db, user.id, identity_id)
+    other_identity_count, has_another_way_in = await other_ways_in(db, user.id, identity_id)
     if not has_another_way_in:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -793,7 +791,7 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
     return identity, other_identity_count
 
 
-async def _other_ways_in(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> tuple[int, bool]:
+async def other_ways_in(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> tuple[int, bool]:
     """Return how many other links the account has, those that can't sign in included, and whether it has a way in besides this link
 
     A password, a passkey or another link that can sign in is a way in. A link that can't sign in isn't
@@ -811,7 +809,7 @@ async def _other_ways_in(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid
     return other_identity_count, has_another_way_in
 
 
-async def _delete_identity(db: AsyncSession, user_id: uuid.UUID, identity: OidcIdentity, other_identity_count: int) -> None:
+async def delete_identity(db: AsyncSession, user_id: uuid.UUID, identity: OidcIdentity, other_identity_count: int) -> None:
     """Delete a linked sign-in, and the record of OIDC as a sign-in method when it was the last link
 
     A link under an old issuer still counts as another link, since changing the issuer back makes it sign in again
@@ -862,50 +860,11 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     # This runs before the delete. The delete clears the session's link, and with it the way to tell which session
     # signed in through this one
     await forget_provider_refresh_token(db, current_session_id, identity_id)
-    await _delete_identity(db, user.id, identity, other_identity_count)
+    await delete_identity(db, user.id, identity, other_identity_count)
 
     # A device that signed in through the removed provider must not stay signed in
     await delete_other_user_auth_sessions(db, user.id, current_session_id)
     await db.commit()
-
-
-async def end_withdrawn_access(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    identity_id: uuid.UUID,
-    background_tasks: BackgroundTasks,
-    session_factory: async_sessionmaker[AsyncSession],
-) -> None:
-    """Act on a provider withdrawing a person's access, as one unit of work under the user's row
-
-    An account with a password, a passkey or another link that can sign in loses only the withdrawn link and
-    the sessions that signed in through it. The provider already withdrew the access, so the unlink check isn't
-    asked. An account whose only way in was that link goes through the same deletion its owner's Delete profile
-    starts, waiting the time set for every deletion, none by default. A profile already marked keeps its due
-    time. Deciding and acting under one lock means two devices refused at once, or the person's own Delete
-    profile, never mark the profile twice
-
-    Args:
-        db: Active database session, acting as the user
-        user_id: User whose link the provider withdrew
-        identity_id: The withdrawn link
-        background_tasks: Runs the deletion, or the email of its date, once the answer is out
-        session_factory: Opens the sessions the deletion runs in
-    """
-    await lock_user_for_session_changes(db, user_id)
-    user = await db.get(User, user_id, populate_existing=True)
-    other_identity_count, has_another_way_in = await _other_ways_in(db, user_id, identity_id)
-    # The link is read again under the lock, since the person may have removed it meanwhile
-    identity = await db.get(OidcIdentity, identity_id, populate_existing=True)
-    if user is None or user.deletion_requested_at is not None:
-        await db.commit()
-    elif has_another_way_in:
-        if identity is not None:
-            await delete_sessions_through_link(db, user_id, identity_id)
-            await _delete_identity(db, user_id, identity, other_identity_count)
-        await db.commit()
-    else:
-        await request_profile_deletion(db, user, background_tasks, session_factory)
 
 
 async def _consume_authorization_request(db: AsyncSession, state: str, purpose: str) -> OidcAuthorizationRequest:

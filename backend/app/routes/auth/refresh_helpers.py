@@ -20,9 +20,9 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
-from app.services.auth.oidc_login import end_withdrawn_access
 from app.services.auth.provider_access import find_provider_that_withdrew_access
 from app.services.auth.sessions import stop_session_renewing
+from app.services.provider_withdrawal import end_withdrawn_access
 from app.sign_in_check_hook import find_sign_in_refusal
 
 # Shown on the sign-in screen once a provider's daily check finds the person's access withdrawn
