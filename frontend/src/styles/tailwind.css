@@ -3641,6 +3641,13 @@
     scroll-padding-bottom: calc(var(--app-modal-footer-height, 0px) + 1.5rem);
   }
 
+  /* A footer inside a form, as Set a password has, needs the form to fill the body's height the same way */
+  .app-modal-body > :has(> .app-modal-footer) {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+  }
+
   .app-modal-body .app-modal-footer {
     margin-top: auto;
     position: sticky;

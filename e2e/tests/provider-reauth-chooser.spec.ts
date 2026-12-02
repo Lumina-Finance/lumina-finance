@@ -3,7 +3,7 @@
  * provider the server no longer offers stays listed and marked, and is never offered as a way to confirm,
  * since it can't sign anyone in
  */
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Route } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
 import { logInViaApi, openPage, waitForScrollToRest } from '../support/app'
@@ -53,13 +53,36 @@ test.describe('390x844', () => {
     const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
     const cancel = chooser.getByRole('button', { name: 'Cancel' })
     await expect(cancel).toBeVisible()
-    const bottomGap = await cancel.evaluate((button) => {
-      const footer = button.closest('.app-modal-footer')
-      return footer ? Math.round(window.innerHeight - footer.getBoundingClientRect().bottom) : null
+    expect(await footerGapToPanelBottom(cancel)).toBe(0)
+  })
+
+  // Set a password, opened once the provider confirms, holds its footer inside a form
+  test('keeps Set a password\'s footer at the bottom of a phone screen', async ({ page, request }) => {
+    const user = await signUpUser(request)
+    await stubLinkedProviders(page, ['work-idp'])
+    await logInViaApi(page, user)
+    await openPage(page, '/budgets')
+    await page.evaluate(() => {
+      window.history.pushState({ usr: { setPassword: true }, key: 'set-password', idx: 1 }, '', '/settings#security')
+      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
     })
-    expect(bottomGap).toBe(0)
+
+    const cancel = page.getByRole('dialog', { name: 'Set a password' }).getByRole('button', { name: 'Cancel' })
+    await expect(cancel).toBeVisible()
+    expect(await footerGapToPanelBottom(cancel)).toBe(0)
   })
 })
+
+/** Measured to the inside of the dialogue's own bottom border, since the footer can't cover that border */
+async function footerGapToPanelBottom(inFooter: Locator): Promise<number | null> {
+  return inFooter.evaluate((element) => {
+    const footer = element.closest('.app-modal-footer')
+    const panel = element.closest('[role="dialog"]')
+    if (!footer || !panel) return null
+    const inside = panel.getBoundingClientRect().bottom - parseFloat(getComputedStyle(panel).borderBottomWidth)
+    return Math.round(inside - footer.getBoundingClientRect().bottom)
+  })
+}
 
 test('holds off setting a password, saying why, when no linked provider is offered by the server any more', async ({ page, request }) => {
   const user = await signUpUser(request)
