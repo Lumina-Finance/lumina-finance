@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+from app.models.types import EncryptedText
 
 
 class AuthSession(Base):
@@ -25,6 +26,14 @@ class AuthSession(Base):
     # False only for a session from before the sign-in was recorded, whose empty link says nothing. Every
     # new session is true, so its empty link always means it came another way
     is_sign_in_recorded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    # The refresh token the provider issued at this session's sign-in, kept only for a provider that checks
+    # access daily, since asking the provider with it is the only way to learn the person lost access. Encrypted
+    # at rest so a leaked table can't act for the person at the provider, and removed with the session
+    provider_refresh_token: Mapped[str | None] = mapped_column(EncryptedText)
+
+    # When the provider last confirmed the person's access, at sign-in and then at most daily on renewal
+    provider_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Indexed so the scheduled cleanup finds expired sessions without reading every row
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

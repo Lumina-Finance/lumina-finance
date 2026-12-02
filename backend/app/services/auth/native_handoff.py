@@ -11,11 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func as sa_func
 
+from app.encryption import decrypt
 from app.models.auth import MfaChallenge
 from app.models.auth_session import AuthSession
 from app.models.user import User
 from app.services.auth.mfa_challenge import consume_mfa_challenge
-from app.services.auth.sessions import delete_auth_session, lock_user_for_session_changes
+from app.services.auth.sessions import ProviderGrant, delete_auth_session, lock_user_for_session_changes
 from app.services.auth.tokens import create_native_handoff_token
 
 # The handoff's single use rides on the challenge table, under a purpose no other flow accepts
@@ -33,6 +34,7 @@ class HandedOffSession:
     user: User
     oidc_identity_id: uuid.UUID | None
     is_sign_in_recorded: bool
+    provider_grant: ProviderGrant | None
 
 
 async def issue_native_handoff_code(db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID, code_challenge: str) -> str | None:
@@ -103,9 +105,20 @@ async def redeem_native_handoff_code(
     # The lock above already found this row
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
 
+    # The provider's refresh token moves to the app's session with the rest of the sign-in, so only one live
+    # session ever holds it
+    provider_grant = None
+    if web_session.provider_refresh_token is not None and web_session.provider_checked_at is not None:
+        provider_grant = ProviderGrant(decrypt(web_session.provider_refresh_token), web_session.provider_checked_at)
+
     # The web session only existed to carry the sign-in to the app, so it ends as the app's begins
     await delete_auth_session(db, session_id)
-    return HandedOffSession(user=user, oidc_identity_id=web_session.oidc_identity_id, is_sign_in_recorded=web_session.is_sign_in_recorded)
+    return HandedOffSession(
+        user=user,
+        oidc_identity_id=web_session.oidc_identity_id,
+        is_sign_in_recorded=web_session.is_sign_in_recorded,
+        provider_grant=provider_grant,
+    )
 
 
 def _s256_challenge(code_verifier: str) -> str:

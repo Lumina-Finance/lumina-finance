@@ -1,6 +1,7 @@
 """Auth session service helpers"""
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import ColumnElement, Uuid, and_, any_, bindparam, delete, or_, select, text, union, update
@@ -10,6 +11,7 @@ from sqlalchemy.sql import func as sa_func
 
 from app.config.jwt import SESSION_MAX_AGE_SECONDS
 from app.db.rls.functions import ROTATE_SAVED_COPY_KEY
+from app.encryption import encrypt
 from app.models.auth import PasswordCredential, WebauthnCredential
 from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
@@ -17,6 +19,15 @@ from app.models.base import AuthTokenKind
 from app.models.oidc import OidcIdentity, OidcProvider
 from app.models.user import User, UserLastSignIn
 from app.services.auth.sign_in_providers import identity_can_sign_in
+
+
+@dataclass(frozen=True)
+class ProviderGrant:
+    """The refresh token a provider issued for a session's sign-in, and when the provider last confirmed access"""
+
+    refresh_token: str = field(repr=False)
+    checked_at: datetime
+
 
 # The most rotated refresh tokens one token issue removes, so a backlog never slows a sign-in. Each
 # refresh leaves one and every refresh issues tokens, so ordinary traffic clears them all as they end
@@ -381,6 +392,7 @@ def create_auth_session(
     expires_at: datetime,
     oidc_identity_id: uuid.UUID | None = None,
     is_sign_in_recorded: bool = True,
+    provider_grant: ProviderGrant | None = None,
 ) -> AuthSession:
     """Return a new auth session allowlist row
 
@@ -390,6 +402,7 @@ def create_auth_session(
         expires_at: Timestamp when the session expires
         oidc_identity_id: Linked sign-in the session signed in through, none when it came another way
         is_sign_in_recorded: Whether the session knows how it signed in
+        provider_grant: The provider refresh token the session checks access with, none when it doesn't
 
     Returns:
         Unsaved auth session model
@@ -400,8 +413,25 @@ def create_auth_session(
         expires_at=expires_at,
         oidc_identity_id=oidc_identity_id,
         is_sign_in_recorded=is_sign_in_recorded,
+        provider_refresh_token=encrypt(provider_grant.refresh_token) if provider_grant is not None else None,
+        provider_checked_at=provider_grant.checked_at if provider_grant is not None else None,
     )
     return auth_session
+
+
+async def forget_provider_refresh_token(db: AsyncSession, session_id: uuid.UUID, oidc_identity_id: uuid.UUID) -> None:
+    """Drop the provider refresh token a session holds, when the session signed in through the given link
+
+    Args:
+        db: Active database session, acting as the user
+        session_id: Session that stays signed in
+        oidc_identity_id: Link about to be removed
+    """
+    await db.execute(
+        update(AuthSession)
+        .where(AuthSession.id == session_id, AuthSession.oidc_identity_id == oidc_identity_id)
+        .values(provider_refresh_token=None, provider_checked_at=None)
+    )
 
 
 def create_auth_token(

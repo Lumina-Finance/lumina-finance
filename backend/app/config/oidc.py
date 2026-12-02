@@ -71,7 +71,11 @@ class SignInProvider:
     of the issuer the provider's discovery document and ID tokens may carry. The organisation claim names the
     ID token claim that places a user in an organisation of the provider, kept with the identity when it is
     created. The logo path names a PNG or WebP file of at most 64 KB that is checked when the provider is
-    added and served as the provider's mark
+    added and served as the provider's mark. A provider that checks access daily has the refresh token it
+    issues at sign-in kept with the session, and is asked with it about once a day, as the session renews,
+    whether the person still has access. Only a provider whose refresh tokens last longer than a day and
+    stay valid when one is used twice can check access, since the provider refusing an expired or reused
+    token ends the session
     """
 
     slug: str
@@ -85,6 +89,7 @@ class SignInProvider:
     issuer_aliases: frozenset[str] = frozenset()
     organisation_claim: str | None = None
     logo_path: Path | None = None
+    checks_access_daily: bool = False
 
 
 def _oidc_env_key(slug: str, field: str) -> str:

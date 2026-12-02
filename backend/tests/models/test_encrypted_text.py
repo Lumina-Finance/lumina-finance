@@ -8,6 +8,7 @@ from app.models.types import EncryptedText, find_encrypted_columns
 
 # The columns holding a Fernet token today. A new one belongs here and in the model
 _EXPECTED_ENCRYPTED_COLUMNS = [
+    ("auth_sessions", "provider_refresh_token"),
     ("bank_authorizations", "credentials_encrypted"),
     ("bank_connections", "credential_encrypted"),
     ("oidc_authorization_requests", "signup_token"),
