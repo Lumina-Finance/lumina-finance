@@ -1,4 +1,5 @@
 import type { OidcLinkedIdentity } from '@/api/oidc'
+import { IconLabel } from '@/components/IconLabel'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { ProviderMark } from '@/components/ProviderMark'
 import { ModalContentPanel } from '@/components/modal/ContentPanel'
@@ -33,7 +34,7 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
             <button
               key={identity.id}
               type="button"
-              className={`app-secondary-button flex items-center gap-2 ${
+              className={`app-secondary-button flex items-center ${
                 busySlug === identity.provider_slug ? 'app-primary-button-loading' : ''
               }`}
               disabled={busySlug !== null}
@@ -42,13 +43,15 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
               <PendingLabel
                 pending={busySlug === identity.provider_slug}
                 name={identity.provider_display_name}
-                className="min-w-0 gap-2"
+                className="min-w-0"
               >
-                <ProviderMark name={identity.provider_display_name} logoUrl={identity.provider_logo_url} />
-                {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
-                <span className="min-w-0 truncate" title={identity.provider_display_name}>
-                  {identity.provider_display_name}
-                </span>
+                <IconLabel className="min-w-0">
+                  <ProviderMark name={identity.provider_display_name} logoUrl={identity.provider_logo_url} />
+                  {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
+                  <span className="min-w-0 truncate" title={identity.provider_display_name}>
+                    {identity.provider_display_name}
+                  </span>
+                </IconLabel>
               </PendingLabel>
             </button>
           ))}
