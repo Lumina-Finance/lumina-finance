@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect
 import { createPortal } from 'react-dom'
 import { MoreVertical } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { IconLabel } from '@/components/IconLabel'
 import { getMenuItemTarget } from '@/components/passkeys/menuKeyboard'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { FLOATING_LAYER_PROPS, markFloatingLayer } from '@/utils/floatingLayer'
@@ -46,7 +47,7 @@ const DEFAULT_TRIGGER_CLASS_NAME =
 // unavailable item draws the same whole ring inside its edge as an available one does. The classes sit in whole
 // strings of their own so the stylesheet finds each one
 const ITEM_CLASS_NAME =
-  'app-focus-inset group first:rounded-t-lg last:rounded-b-lg flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-control not-aria-disabled:hover:bg-[color:var(--app-hover-soft)] aria-disabled:focus-visible:[outline-offset:calc(var(--app-focus-offset)*-1)]'
+  'app-focus-inset group first:rounded-t-lg last:rounded-b-lg flex w-full items-center px-3 py-2 text-left text-sm transition-control not-aria-disabled:hover:bg-[color:var(--app-hover-soft)] aria-disabled:focus-visible:[outline-offset:calc(var(--app-focus-offset)*-1)]'
 const PRESSED_ITEM_CLASS_NAME = 'active:bg-[color:var(--app-accent-soft)] aria-disabled:active:bg-transparent'
 
 // Grow the menu out of the trigger corner it is anchored to, rather than snapping it in
@@ -225,10 +226,10 @@ export function OverflowMenu({
                   style={{ color: item.danger ? 'var(--app-negative)' : 'var(--app-text)' }}
                 >
                   {/* The faded label stands for unavailable, and the item itself stays whole so its focus ring does not fade */}
-                  <span className="flex items-center gap-2.5 group-aria-disabled:opacity-60">
+                  <IconLabel className="group-aria-disabled:opacity-60">
                     {item.icon}
                     {item.label}
-                  </span>
+                  </IconLabel>
                 </DisabledReasonButton>
               ))}
             </motion.div>
