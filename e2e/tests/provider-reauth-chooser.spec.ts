@@ -6,7 +6,7 @@
 import { expect, test, type Route } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { logInViaApi, openPage, waitForScrollToRest } from '../support/app'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL } from '../support/target'
 
@@ -24,21 +24,17 @@ test('offers only the linked providers the server still offers when an account w
 
   const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
   await expect(chooser.getByRole('button', { name: /idp/ })).toHaveText(['work-idp', 'home-idp'])
-})
 
-test('closes the chooser with Cancel and leaves the provider linked', async ({ page, request }) => {
-  const user = await signUpUser(request)
-  await stubLinkedProviders(page, ['work-idp', 'home-idp'])
-  await logInViaApi(page, user)
-  await openPage(page, '/settings#security')
+  await test.step('Cancel closes the chooser without confirming or unlinking', async () => {
+    const authRequests: string[] = []
+    page.on('request', (sent) => {
+      if (sent.url().includes('/auth/oidc/') && sent.method() !== 'GET') authRequests.push(`${sent.method()} ${sent.url()}`)
+    })
+    await chooser.getByRole('button', { name: 'Cancel' }).click()
 
-  const unlink = page.locator('#security').getByRole('listitem').filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' })
-  await unlink.click()
-  const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
-  await chooser.getByRole('button', { name: 'Cancel' }).click()
-
-  await expect(chooser).toBeHidden()
-  await expect(unlink).toBeVisible()
+    await expect(chooser).toBeHidden()
+    expect(authRequests).toEqual([])
+  })
 })
 
 test('holds off setting a password, saying why, when no linked provider is offered by the server any more', async ({ page, request }) => {
@@ -83,12 +79,20 @@ for (const [state, answer] of [
     await page.route(`${API_BASE_URL}/auth/oidc/providers`, answer)
     await logInViaApi(page, user)
     await openPage(page, '/settings#security')
+    // The link to Security scrolls there smoothly, and on a loaded host that can land after a hover below
+    // scrolled to another control, carrying it out of view
+    await expect(page.locator('#security')).toBeInViewport()
+    await waitForScrollToRest(page)
 
     for (const name of ['Set up a password', 'Sign out of all other devices', 'Delete profile']) {
       const button = page.getByRole('button', { name, exact: true })
       await expect(button).toBeDisabled()
       // A held-off control with a reason is marked aria-disabled and stays hoverable, so this one has none
       await expect(button).not.toHaveAttribute('aria-disabled', 'true')
+      // The page scrolls smoothly, so the button is brought into view and the scroll left to finish first,
+      // as a hover's own scroll can still be moving when it checks the button is in view
+      await button.scrollIntoViewIfNeeded()
+      await waitForScrollToRest(page)
       await button.hover({ force: true })
       await expect(page.getByRole('tooltip')).toHaveCount(0)
     }

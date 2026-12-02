@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
-import { loadEveryTransaction, logInViaApi, openPage } from '../support/app'
+import { loadEveryTransaction, logInViaApi, openPage, waitForScrollToRest } from '../support/app'
 import { getTransactionRowButton } from '../support/selectors'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
@@ -35,22 +35,6 @@ test('keeps the pinned settings section menu clear of the menu button just below
   await expect(menu).toBeInViewport()
   await expect.poll(() => overlapWithMenuButton(page, menu)).toBeLessThanOrEqual(-8)
 })
-
-/** Resolve once the page has held still for ten frames, so a smooth scroll has come to rest */
-async function waitForScrollToRest(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    let last = window.scrollY
-    let stillFrames = 0
-    const tick = () => {
-      if (window.scrollY === last) stillFrames += 1
-      else stillFrames = 0
-      last = window.scrollY
-      if (stillFrames >= 10) resolve()
-      else requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }))
-}
 
 test('brings each chosen settings section to rest below the pinned section menu', AT_EVERY_SIZE, async ({ page, request }) => {
   const user = await signUpUser(request)
