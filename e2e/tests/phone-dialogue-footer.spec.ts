@@ -30,7 +30,8 @@ test('keeps the authenticator setup\'s recovery codes footer at the bottom of a 
   await setup.getByLabel('One-time code').pressSequentially('123456')
   await setup.getByRole('button', { name: 'Confirm' }).click()
 
-  const footer = setup.locator('.app-modal-footer')
+  // The dialogue takes its name from the step's title
+  const footer = page.getByRole('dialog', { name: 'Save your recovery codes' }).locator('.app-modal-footer')
   await expect(footer).toBeVisible()
   // Measured to the inside of the dialogue's own bottom border, and polled while the step eases to its height
   await expect.poll(() => footer.evaluate((element) => {
