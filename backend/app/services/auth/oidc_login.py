@@ -53,6 +53,7 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
+from app.services.profile_deletion import request_profile_deletion
 from app.signup_check_hook import SignupKind, is_signup_allowed
 from app.unlink_check_hook import ProviderUnlink, find_unlink_refusal
 
@@ -868,30 +869,43 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     await db.commit()
 
 
-async def remove_withdrawn_link(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> bool:
-    """Remove a linked sign-in whose provider withdrew access, with the sessions that signed in through it
+async def end_withdrawn_access(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    identity_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Act on a provider withdrawing a person's access, as one unit of work under the user's row
 
-    The provider already withdrew the access, so the unlink check isn't asked. The account keeps its password,
-    passkeys and other links, and the sessions that signed in through them. When the link was the account's
-    only way in, nothing is removed and the caller hands the profile to its deletion
+    An account with a password, a passkey or another link that can sign in loses only the withdrawn link and
+    the sessions that signed in through it. The provider already withdrew the access, so the unlink check isn't
+    asked. An account whose only way in was that link goes through the same deletion its owner's Delete profile
+    starts, waiting the time set for every deletion, none by default. A profile already marked keeps its due
+    time. Deciding and acting under one lock means two devices refused at once, or the person's own Delete
+    profile, never mark the profile twice
 
     Args:
         db: Active database session, acting as the user
         user_id: User whose link the provider withdrew
         identity_id: The withdrawn link
-
-    Returns:
-        Whether the account keeps a way in. False when the link was its only one, and the link stays
+        background_tasks: Runs the deletion, or the email of its date, once the answer is out
+        session_factory: Opens the sessions the deletion runs in
     """
     await lock_user_for_session_changes(db, user_id)
+    user = await db.get(User, user_id, populate_existing=True)
     other_identity_count, has_another_way_in = await _other_ways_in(db, user_id, identity_id)
     # The link is read again under the lock, since the person may have removed it meanwhile
     identity = await db.get(OidcIdentity, identity_id, populate_existing=True)
-    if identity is not None and has_another_way_in:
-        await delete_sessions_through_link(db, user_id, identity_id)
-        await _delete_identity(db, user_id, identity, other_identity_count)
-    await db.commit()
-    return has_another_way_in
+    if user is None or user.deletion_requested_at is not None:
+        await db.commit()
+    elif has_another_way_in:
+        if identity is not None:
+            await delete_sessions_through_link(db, user_id, identity_id)
+            await _delete_identity(db, user_id, identity, other_identity_count)
+        await db.commit()
+    else:
+        await request_profile_deletion(db, user, background_tasks, session_factory)
 
 
 async def _consume_authorization_request(db: AsyncSession, state: str, purpose: str) -> OidcAuthorizationRequest:

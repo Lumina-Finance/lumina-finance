@@ -20,10 +20,9 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
-from app.services.auth.oidc_login import remove_withdrawn_link
+from app.services.auth.oidc_login import end_withdrawn_access
 from app.services.auth.provider_access import find_provider_that_withdrew_access
 from app.services.auth.sessions import stop_session_renewing
-from app.services.profile_deletion import request_profile_deletion
 from app.sign_in_check_hook import find_sign_in_refusal
 
 # Shown on the sign-in screen once a provider's daily check finds the person's access withdrawn
@@ -113,8 +112,7 @@ async def _refresh(
     # ends the session, and one that can't be asked leaves the person signed in
     withdrawn = await find_provider_that_withdrew_access(db, claims.session_id, claims.user_id)
     if withdrawn is not None:
-        if not await remove_withdrawn_link(db, claims.user_id, withdrawn.identity_id):
-            await _delete_profile_left_without_access(db, claims.user_id, background_tasks, session_factory)
+        await end_withdrawn_access(db, claims.user_id, withdrawn.identity_id, background_tasks, session_factory)
         await _refuse_renewal(db, request, claims, PROVIDER_WITHDREW_ACCESS_DETAIL.format(provider=withdrawn.provider_name))
 
     await _verify_refresh_token_allowlist(db, request, claims)
@@ -132,23 +130,6 @@ async def _refresh(
         refresh_in_body=refresh_in_body,
     )
     return auth_response
-
-
-async def _delete_profile_left_without_access(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    background_tasks: BackgroundTasks,
-    session_factory: async_sessionmaker[AsyncSession],
-) -> None:
-    """Hand a profile whose only way in was the withdrawn provider to the same deletion its owner's Delete profile starts
-
-    It waits the time set for every deletion, none by default, and its owner is emailed as for their own
-    request. A profile already marked keeps its due time, so a second withdrawal never pushes it back
-    """
-    user = await get_user_by_id(db, user_id)
-    if user is None or user.deletion_requested_at is not None:
-        return
-    await request_profile_deletion(db, user, background_tasks, session_factory)
 
 
 async def _refuse_renewal(db: AsyncSession, request: Request, claims: _RefreshTokenClaims, reason: str) -> NoReturn:
