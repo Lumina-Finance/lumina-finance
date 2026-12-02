@@ -3,7 +3,7 @@ import type { OidcLinkedIdentity } from '@/api/oidc'
 import { IconLabel } from '@/components/IconLabel'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { ProviderMark } from '@/components/ProviderMark'
-import { ModalContentPanel } from '@/components/modal/ContentPanel'
+import { ModalContentFooter, ModalContentPanel } from '@/components/modal/ContentPanel'
 import { MODAL_TITLE_CLASS_NAME } from '@/components/modal/Rail'
 
 interface ProviderReauthModalProps {
@@ -76,6 +76,14 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
           ))}
         </div>
       </div>
+      {/* The provider buttons are this dialogue's actions, so its footer holds only the way out */}
+      <ModalContentFooter>
+        <div className="flex justify-center">
+          <button type="button" className="app-secondary-button w-full" onClick={onClose} disabled={busySlug !== null}>
+            Cancel
+          </button>
+        </div>
+      </ModalContentFooter>
     </ModalContentPanel>
   )
 }

@@ -26,6 +26,21 @@ test('offers only the linked providers the server still offers when an account w
   await expect(chooser.getByRole('button', { name: /idp/ })).toHaveText(['work-idp', 'home-idp'])
 })
 
+test('closes the chooser with Cancel and leaves the provider linked', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await stubLinkedProviders(page, ['work-idp', 'home-idp'])
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const unlink = page.locator('#security').getByRole('listitem').filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' })
+  await unlink.click()
+  const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
+  await chooser.getByRole('button', { name: 'Cancel' }).click()
+
+  await expect(chooser).toBeHidden()
+  await expect(unlink).toBeVisible()
+})
+
 test('holds off setting a password, saying why, when no linked provider is offered by the server any more', async ({ page, request }) => {
   const user = await signUpUser(request)
   await stubLinkedProviders(page, ['retired-idp'], ['retired-idp'])
