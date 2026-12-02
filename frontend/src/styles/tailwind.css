@@ -3629,7 +3629,11 @@
     display: none;
   }
 
+  /* A column, so the footer's auto top margin takes the spare height and a short dialogue still has its
+     footer at the bottom of a phone's screen, as a form dialogue's footer is */
   .app-modal-body:has(.app-modal-footer) {
+    display: flex;
+    flex-direction: column;
     padding-bottom: 0;
 
     /* The footer is drawn over the end of the body, so a control that focus scrolls to the body's edge would

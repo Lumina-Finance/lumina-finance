@@ -10,7 +10,8 @@ import { logInViaApi, openPage, waitForScrollToRest } from '../support/app'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL } from '../support/target'
 
-// Runs on desktop only: the list and the chooser offer the same providers at every size
+// Runs on desktop, since the list and the chooser offer the same providers at every size, except where a
+// phone lays the chooser out differently
 
 test('offers only the linked providers the server still offers when an account with no password confirms', async ({ page, request }) => {
   const user = await signUpUser(request)
@@ -34,6 +35,29 @@ test('offers only the linked providers the server still offers when an account w
 
     await expect(chooser).toBeHidden()
     expect(authRequests).toEqual([])
+  })
+})
+
+test.describe('390x844', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  // The chooser has little in it, and a phone draws it over the whole screen, so its footer must not sit
+  // under the provider buttons with the rest of the screen empty below
+  test('keeps the chooser\'s Cancel footer at the bottom of a phone screen', async ({ page, request }) => {
+    const user = await signUpUser(request)
+    await stubLinkedProviders(page, ['work-idp', 'home-idp'])
+    await logInViaApi(page, user)
+    await openPage(page, '/settings#security')
+    await page.locator('#security').getByRole('listitem').filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' }).click()
+
+    const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
+    const cancel = chooser.getByRole('button', { name: 'Cancel' })
+    await expect(cancel).toBeVisible()
+    const bottomGap = await cancel.evaluate((button) => {
+      const footer = button.closest('.app-modal-footer')
+      return footer ? Math.round(window.innerHeight - footer.getBoundingClientRect().bottom) : null
+    })
+    expect(bottomGap).toBe(0)
   })
 })
 
