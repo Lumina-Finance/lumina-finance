@@ -15,6 +15,7 @@ import {
   CREATE_MERCHANT_NAME_REQUIRED_MESSAGE,
   NO_DEFAULT_CATEGORY_VALUE,
 } from '@/components/reference-modals/createMerchantConstants'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
@@ -56,6 +57,7 @@ export default function CreateMerchantModal({
   const isCreating = createMerchant.isPending || createInProgress
   const isSecondary = level === 'stacked'
   const name = form.name.trim()
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(
     { name: name ? undefined : CREATE_MERCHANT_NAME_REQUIRED_MESSAGE },
     CREATE_MERCHANT_FIELDS,
@@ -70,25 +72,26 @@ export default function CreateMerchantModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isCreating || !refusal.guard()) return
+    if (isCreating || readOnlyReason !== null || !refusal.guard()) return
 
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
 
-    void createMerchant.mutateAsync(
-      {
+    void createMerchant
+      .mutateAsync({
         name,
         default_category_id: form.default_category_id === NO_DEFAULT_CATEGORY_VALUE ? null : form.default_category_id,
         group_id: null,
-      },
-    ).then(async (merchant) => {
-      await minimumLoading
-      onCreated(merchant)
-    }).catch(async (error) => {
-      await minimumLoading
-      setFormError(error instanceof ApiError ? error.message : 'Failed to create merchant.')
-      setCreateInProgress(false)
-    })
+      })
+      .then(async (merchant) => {
+        await minimumLoading
+        onCreated(merchant)
+      })
+      .catch(async (error) => {
+        await minimumLoading
+        setFormError(error instanceof ApiError ? error.message : 'Failed to create merchant.')
+        setCreateInProgress(false)
+      })
   }
 
   const railLabel = isSecondary ? 'Linked' : 'Merchant'
@@ -112,6 +115,7 @@ export default function CreateMerchantModal({
         <ModalFormFooter
           submitLabel={submitLabel}
           submitDisabled={isCreating}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName={submitWidth}
           level={level}
@@ -122,9 +126,15 @@ export default function CreateMerchantModal({
       <div className="space-y-5">
         <CreateModalSectionFrame step="01">
           <div className="min-w-0 space-y-3">
-            <CreateModalSectionHeadingRow label="Merchant name" error={nameError} errorId={CREATE_MERCHANT_FIELD_IDS.nameError} />
+            <CreateModalSectionHeadingRow
+              label="Merchant name"
+              error={nameError}
+              errorId={CREATE_MERCHANT_FIELD_IDS.nameError}
+            />
             <div>
-              <label htmlFor={CREATE_MERCHANT_FIELD_IDS.name} className="sr-only">Merchant name</label>
+              <label htmlFor={CREATE_MERCHANT_FIELD_IDS.name} className="sr-only">
+                Merchant name
+              </label>
               <input
                 id={CREATE_MERCHANT_FIELD_IDS.name}
                 className={`app-input ${nameError ? 'app-input-error' : ''}`}
@@ -144,13 +154,20 @@ export default function CreateMerchantModal({
         <CreateModalSectionFrame step="02">
           <div className="min-w-0 space-y-3">
             <div>
-              <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>Default category</p>
+              <p
+                className="flex h-4 items-center text-base font-bold leading-none"
+                style={{ color: 'var(--app-accent)' }}
+              >
+                Default category
+              </p>
               <p className="mt-2 text-sm leading-5" style={{ color: 'var(--app-text-muted)' }}>
                 Used to prefill the category when this merchant is selected when creating a new transaction.
               </p>
             </div>
             <div>
-              <label htmlFor={CREATE_MERCHANT_FIELD_IDS.defaultCategory} className="sr-only">Default category</label>
+              <label htmlFor={CREATE_MERCHANT_FIELD_IDS.defaultCategory} className="sr-only">
+                Default category
+              </label>
               <Dropdown
                 id={CREATE_MERCHANT_FIELD_IDS.defaultCategory}
                 options={categoryOptions}

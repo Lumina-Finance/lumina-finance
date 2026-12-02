@@ -6,6 +6,7 @@ import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import Dropdown from '@/components/dropdown/Dropdown'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useCreateTaxAdvantagedCategoryForm } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/hooks/useCreateCategoryForm'
 import { TAX_TREATMENT_OPTIONS } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/constants'
 import {
@@ -32,6 +33,7 @@ export default function CreateTaxAdvantagedCategoryModal({
   onClose: () => void
   userBaseCurrency?: string
 }) {
+  const readOnlyReason = useReadOnlyReason()
   const {
     blockedReason,
     createError,
@@ -48,7 +50,7 @@ export default function CreateTaxAdvantagedCategoryModal({
     <ModalTitledPanel
       open={open}
       onClose={onClose}
-      onSubmit={handleCreatePlan}
+      onSubmit={readOnlyReason === null ? handleCreatePlan : (event) => event.preventDefault()}
       titleId="create-tax-advantaged-category-title"
       title="Create category"
       eyebrow="Tax-advantaged category"
@@ -56,32 +58,38 @@ export default function CreateTaxAdvantagedCategoryModal({
       railLabel="TAC"
       widthClassName="max-w-3xl"
       closeDisabled={isCreating}
-      footer={(
+      footer={
         <ModalFormFooter
           submitLabel="Create category"
           submitDisabled={isCreating}
+          submitReason={readOnlyReason}
           submitBlockedReason={blockedReason}
           submitWidthClassName="w-full sm:w-40"
           error={createError}
           onCancel={onClose}
         />
-      )}
+      }
     >
       <div className="space-y-5">
         <section className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 min-[1050px]:gap-x-3">
           <div className="flex min-h-0 flex-col items-center">
-            <span className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none" style={{ color: 'var(--app-accent)' }} aria-hidden>
+            <span
+              className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+              aria-hidden
+            >
               01
             </span>
-            <span
-              className="mt-1 w-px flex-1"
-              style={{ backgroundColor: 'var(--app-border-strong)' }}
-              aria-hidden
-            />
+            <span className="mt-1 w-px flex-1" style={{ backgroundColor: 'var(--app-border-strong)' }} aria-hidden />
           </div>
 
           <div className="min-w-0 space-y-3">
-            <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>Identity</p>
+            <p
+              className="flex h-4 items-center text-base font-bold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              Identity
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <CreateModalFieldLabelRow
@@ -103,7 +111,12 @@ export default function CreateTaxAdvantagedCategoryModal({
                 />
               </div>
               <div>
-                <label htmlFor={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.taxTreatment} className="app-label mb-1.5 block text-[0.9375rem] leading-5">Category type</label>
+                <label
+                  htmlFor={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.taxTreatment}
+                  className="app-label mb-1.5 block text-[0.9375rem] leading-5"
+                >
+                  Category type
+                </label>
                 <Dropdown
                   id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.taxTreatment}
                   options={TAX_TREATMENT_OPTIONS}
@@ -117,18 +130,23 @@ export default function CreateTaxAdvantagedCategoryModal({
 
         <section className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 min-[1050px]:gap-x-3">
           <div className="flex min-h-0 flex-col items-center">
-            <span className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none" style={{ color: 'var(--app-accent)' }} aria-hidden>
+            <span
+              className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+              aria-hidden
+            >
               02
             </span>
-            <span
-              className="mt-1 w-px flex-1"
-              style={{ backgroundColor: 'var(--app-border-strong)' }}
-              aria-hidden
-            />
+            <span className="mt-1 w-px flex-1" style={{ backgroundColor: 'var(--app-border-strong)' }} aria-hidden />
           </div>
 
           <div className="min-w-0 space-y-3">
-            <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>Limits</p>
+            <p
+              className="flex h-4 items-center text-base font-bold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              Limits
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <CreateModalFieldLabelRow
@@ -192,18 +210,23 @@ export default function CreateTaxAdvantagedCategoryModal({
 
         <section className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 min-[1050px]:gap-x-3">
           <div className="flex min-h-0 flex-col items-center">
-            <span className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none" style={{ color: 'var(--app-accent)' }} aria-hidden>
+            <span
+              className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+              aria-hidden
+            >
               03
             </span>
-            <span
-              className="mt-1 w-px flex-1"
-              style={{ backgroundColor: 'var(--app-border-strong)' }}
-              aria-hidden
-            />
+            <span className="mt-1 w-px flex-1" style={{ backgroundColor: 'var(--app-border-strong)' }} aria-hidden />
           </div>
 
           <div className="min-w-0 space-y-3">
-            <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>Transfers</p>
+            <p
+              className="flex h-4 items-center text-base font-bold leading-none"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              Transfers
+            </p>
             <label
               htmlFor={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.countsInternalTransfers}
               className="flex cursor-pointer items-center justify-between gap-4 rounded-xl p-4"

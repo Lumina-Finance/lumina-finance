@@ -5,7 +5,7 @@
  * Commit that stays off while the answers are refused. The steps are rendered on the state the workflow's own build produces
  */
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
@@ -65,7 +65,7 @@ describe('the files step', () => {
       lastModified: index,
       file,
     }))
-    return renderToStaticMarkup(
+    return renderWithProfile(
       createElement(OfxFilesStep, {
         format: OFX_FORMAT,
         readingChoices: null,
@@ -105,7 +105,7 @@ describe('the files step', () => {
   // A finished import's files are its record, and the card that starts the next import comes after them
   it('puts the upload card after the notice once the import has finished', async () => {
     const file = await readStatements([CHECKING], [buildInvestmentMessageSet(1)])
-    const markup = renderToStaticMarkup(
+    const markup = renderWithProfile(
       createElement(OfxFilesStep, {
         format: OFX_FORMAT,
         readingChoices: null,
@@ -136,7 +136,7 @@ describe('the files step', () => {
 
   it('says no files are staged only while none is being read', () => {
     const render = (isProcessingFile: boolean) =>
-      renderToStaticMarkup(
+      renderWithProfile(
         createElement(OfxFilesStep, {
           format: OFX_FORMAT,
           readingChoices: null,
@@ -175,10 +175,10 @@ describe('the account step and the preview', () => {
   }
 
   const renderMismatchNotice = (state: Awaited<ReturnType<typeof buildState>>) =>
-    renderToStaticMarkup(createElement(OfxCurrencyMismatchNotice, { mismatches: state.importBuild.currencyMismatches }))
+    renderWithProfile(createElement(OfxCurrencyMismatchNotice, { mismatches: state.importBuild.currencyMismatches }))
 
   function renderPreviewStep(state: Awaited<ReturnType<typeof buildState>>, fileCount = 1) {
-    return renderToStaticMarkup(
+    return renderWithProfile(
       createElement(OfxPreviewStep, {
         format: OFX_FORMAT,
         stagedFiles: Array.from({ length: fileCount }, (_, index) => ({ id: String(index) })),

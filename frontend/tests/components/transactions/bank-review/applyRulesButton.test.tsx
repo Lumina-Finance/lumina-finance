@@ -15,6 +15,8 @@ import { ApplyRulesButton } from '@/components/transactions/bank-review/ApplyRul
 
 const screen = vi.hoisted(() => ({ sharesLine: true }))
 vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => screen.sharesLine }))
+// A press calls the button as a function, outside any render, so the read-only reason it reads is fixed here
+vi.mock('@/hooks/useReadOnlyReason', () => ({ useReadOnlyReason: () => null }))
 
 beforeEach(() => {
   screen.sharesLine = true

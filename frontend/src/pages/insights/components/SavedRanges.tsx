@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { BookmarkPlus, X } from 'lucide-react'
-import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import type { SavedInsightsRange } from '@/api/insights'
 import LoadFailure from '@/components/errors/LoadFailure'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
@@ -56,6 +56,7 @@ export function SavedRanges({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const shouldReduceMotion = useReducedMotion()
+  const readOnlyReason = useReadOnlyReason()
 
   const trimmedName = name.trim()
   const rowTransition = shouldReduceMotion ? { duration: 0 } : savedRangeSpring
@@ -64,7 +65,7 @@ export function SavedRanges({
    * Says why Save is unavailable, or returns undefined while it can run
    */
   function getSaveBlockedReason() {
-    return getSaveRangeBlockedReason({ isSaving, draftRangeTooLong, name: trimmedName }) ?? undefined
+    return readOnlyReason ?? getSaveRangeBlockedReason({ isSaving, draftRangeTooLong, name: trimmedName }) ?? undefined
   }
 
   /**
@@ -72,7 +73,7 @@ export function SavedRanges({
    */
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (trimmedName === '' || isSaving || draftRangeTooLong) return
+    if (trimmedName === '' || isSaving || draftRangeTooLong || readOnlyReason !== null) return
 
     setIsSaving(true)
     setSaveError(null)
@@ -151,14 +152,15 @@ export function SavedRanges({
                     {getRelativeRangeLabel(range.amount, range.unit, range.qualifier)}
                   </span>
                 </DisabledReasonButton>
-                <HintButton
+                <DisabledReasonButton
                   className="app-icon-button h-8 w-8 shrink-0"
                   onClick={() => onDeleteSavedRange(range.id)}
                   hint={`Delete ${range.name}`}
                   aria-label={`Delete ${range.name}`}
+                  disabledReason={readOnlyReason}
                 >
                   <X size={15} aria-hidden />
-                </HintButton>
+                </DisabledReasonButton>
               </div>
             </motion.li>
           ))}

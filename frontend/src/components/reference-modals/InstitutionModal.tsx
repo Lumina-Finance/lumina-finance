@@ -19,6 +19,7 @@ import {
   type InstitutionForm,
 } from '@/components/reference-modals/institutionForm'
 import { COUNTRY_OPTIONS } from '@/constants/countries'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
 
@@ -66,6 +67,7 @@ export default function InstitutionModal({ open, initialName, institution, onClo
   const [submitError, setSubmitError] = useState('')
   const [saveInProgress, setSaveInProgress] = useState(false)
   const isSaving = createMutation.isPending || updateMutation.isPending || saveInProgress
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(validateInstitutionForm(form), INSTITUTION_FIELDS, INSTITUTION_CONTROL_IDS)
   const errors = refusal.errors
 
@@ -76,7 +78,7 @@ export default function InstitutionModal({ open, initialName, institution, onClo
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSaving || !refusal.guard()) return
+    if (isSaving || readOnlyReason !== null || !refusal.guard()) return
 
     setSaveInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
@@ -121,6 +123,7 @@ export default function InstitutionModal({ open, initialName, institution, onClo
         <ModalFormFooter
           submitLabel={isCorrection ? 'Save' : 'Create'}
           submitDisabled={isSaving}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName="w-full sm:w-32"
           level="stacked"

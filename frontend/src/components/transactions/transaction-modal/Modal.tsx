@@ -36,6 +36,7 @@ import {
   getTransactionFieldLayout,
   orderAccountFields,
 } from '@/components/transactions/transaction-modal/utils/accountFields'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { usePendingLinks } from '@/components/transactions/transaction-modal/hooks/usePendingLinks'
@@ -200,7 +201,12 @@ export default function CreateTransactionModal({
     () => accounts.find((account) => account.id === form.counterparty_account_id),
     [accounts, form.counterparty_account_id],
   )
-  const readOnly = editing && (readOnlyProp || getAccountWriteBlockReason(selectedAccount) !== undefined)
+
+  // While the user may only read their data, a transaction opens read-only as an archived account's does,
+  // and a form for a new one or a bank item can't be sent, with this reason on its submit
+  const personReadOnlyReason = useReadOnlyReason()
+  const accountWriteBlockReason = getAccountWriteBlockReason(selectedAccount)
+  const readOnly = editing && (readOnlyProp || personReadOnlyReason !== null || accountWriteBlockReason !== undefined)
 
   // A restored bank value is already saved, so the transaction as the restore answered it is the one a
   // save compares the form with, and its bank source says which fields are still edited. The form
@@ -434,7 +440,7 @@ export default function CreateTransactionModal({
     resetRefusal: refusal.reset,
     setSubmitError,
     setSubmitErrorTitle,
-    readOnly: reviewHold.submitReadOnly,
+    readOnly: reviewHold.submitReadOnly || personReadOnlyReason !== null,
     accounts,
     selectedAccount,
     selectedCurrencyExponent,
@@ -592,7 +598,7 @@ export default function CreateTransactionModal({
     <TransactionReviewFooter
       isPending={isPending}
       submitLoading={submitLoading}
-      submitBlockedReason={reviewHold.submitBlockedReason}
+      submitBlockedReason={personReadOnlyReason ?? reviewHold.submitBlockedReason}
       dismissLoading={dismissLoading}
       keepOpen={keepOpenAfterCreate}
       onKeepOpenChange={setKeepOpenAfterCreate}
@@ -629,7 +635,13 @@ export default function CreateTransactionModal({
                     : `${KIND_LABELS[form.kind]} transaction`
             }
             // An account the server keeps read-only isn't archived, so the header says read-only instead
-            headerStatus={readOnly ? describeReadOnlyAccount(selectedAccount) : undefined}
+            headerStatus={
+              readOnly
+                ? personReadOnlyReason !== null && accountWriteBlockReason === undefined
+                  ? 'Read-only'
+                  : describeReadOnlyAccount(selectedAccount)
+                : undefined
+            }
             headerAction={
               canOfferRefund ? (
                 <RefundButton
@@ -678,7 +690,7 @@ export default function CreateTransactionModal({
                   isPending={isPending || restoring}
                   readOnly={readOnly}
                   submitLoading={submitLoading}
-                  submitBlockedReason={refusal.blockedReason}
+                  submitBlockedReason={personReadOnlyReason ?? refusal.blockedReason}
                   deleteLoading={deleteLoading}
                   deleteDisabledReason={bankDeleteRefusal}
                   keepOpenAfterCreate={keepOpenAfterCreate}

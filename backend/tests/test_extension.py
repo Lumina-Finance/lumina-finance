@@ -83,6 +83,8 @@ EXPECTED_SHAPES: dict[str, str] = {
     "SyncIntervalRequest": "SyncIntervalRequest(user_id: UUID)",
     "SyncPause": "SyncPause()",
     "set_export_ceilings": "set_export_ceilings(*, full_export_rows: int | None = ..., csv_export_rows: int | None = ...) -> None",
+    "set_read_only_check": "set_read_only_check(check: Callable[[UUID], Awaitable[ReadOnly | None]]) -> None",
+    "ReadOnly": "ReadOnly(title: str, reason: str, link_label: str | None = ..., link_url: str | None = ...)",
     "verify_ready_to_sync": "async verify_ready_to_sync() -> None",
     "enqueue_due_work": "async enqueue_due_work() -> None",
     "run_jobs": "async run_jobs(max_jobs: int, deadline: datetime | None = ...) -> int",

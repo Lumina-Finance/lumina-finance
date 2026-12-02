@@ -3,6 +3,7 @@ import { PendingLabel } from '@/components/loading/PendingLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { ARIA_SUBMIT_SHORTCUT } from '@/components/transactions/transaction-modal/utils/shortcuts'
 import { useConfirmingClick } from '@/hooks/useConfirmingClick'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 
 const TONE_CLASS_NAMES = {
   primary: 'app-primary-button',
@@ -53,6 +54,9 @@ export function ReviewDecisionButton({
   testId,
 }: ReviewDecisionButtonProps) {
   const pressRef = useRef<HTMLButtonElement | null>(null)
+
+  // Every decision on a bank item changes the ledger or the review, so each waits while the user may only read
+  const readOnlyReason = useReadOnlyReason()
   const [confirming, setConfirming] = useConfirmingClick(pressRef, loading)
   const shownLabel = confirming && confirm ? confirm.label : label
 
@@ -81,7 +85,7 @@ export function ReviewDecisionButton({
         onClick={onClick ? handleClick : undefined}
         onBlur={() => setConfirming(false)}
         disabled={disabled}
-        disabledReason={disabled ? undefined : disabledReason}
+        disabledReason={disabled ? undefined : (readOnlyReason ?? disabledReason)}
         className={`${TONE_CLASS_NAMES[tone]} relative shrink-0 overflow-hidden whitespace-nowrap ${loading ? 'app-primary-button-loading justify-self-center sm:justify-self-auto' : 'w-full sm:w-auto'}`}
       >
         {/* One crossfade for the label and the spinner, so the width eases with whichever comes in. The

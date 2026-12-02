@@ -4,7 +4,7 @@
  * with that reason. The edit button stays, since archiving and deleting are in the dialogue it opens
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
@@ -42,7 +42,7 @@ const TOAST: ToastValue = { showToast: vi.fn(), dismissToast: vi.fn() }
 const REASON = 'Records in USD are read-only. They can be archived or deleted'
 
 function renderCard(account: Account): string {
-  return renderToStaticMarkup(
+  return renderWithProfile(
     <QueryClientProvider client={new QueryClient()}>
       <ToastContext.Provider value={TOAST}>
         <AccountIdentityCard

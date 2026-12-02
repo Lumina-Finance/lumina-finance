@@ -1,4 +1,6 @@
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 
 type ApplyRulesButtonProps = {
   /** Set while this press runs. The control is held off and dims, and a screen reader hears it is busy */
@@ -39,10 +41,23 @@ export function ApplyRulesButton({ isApplying, isHeldOff, onApply, label = LABEL
   // on the control while it works, and the block can hand focus on once the offer goes
   const sharesLine = useMediaQuery(SHARES_LINE_QUERY)
   const heldOff = isApplying || isHeldOff
+  const readOnlyReason = useReadOnlyReason()
+  const className = `${sharesLine ? LINK_CLASS : PHONE_BUTTON_CLASS} focus-visible:outline-(--app-accent-nav-focus-border)`
+
+  // The reason shows in the shared tooltip, so it takes the button that carries one. The busy hold below has no
+  // reason to show, and the two never overlap, since nothing runs while the user may only read
+  if (readOnlyReason !== null) {
+    return (
+      <DisabledReasonButton className={className} disabledReason={readOnlyReason}>
+        {label}
+      </DisabledReasonButton>
+    )
+  }
+
   return (
     <button
       type="button"
-      className={`${sharesLine ? LINK_CLASS : PHONE_BUTTON_CLASS} focus-visible:outline-(--app-accent-nav-focus-border)`}
+      className={className}
       aria-busy={isApplying}
       aria-disabled={heldOff}
       onClick={() => {

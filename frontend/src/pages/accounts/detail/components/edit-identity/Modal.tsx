@@ -4,6 +4,7 @@ import { useDeleteAccount, useUpdateAccount, type Account } from '@/api/accounts
 import { useCurrencies } from '@/api/currency'
 import { FormError } from '@/components/forms/FormError'
 import { useCurrencyListState } from '@/hooks/useCurrencyListState'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useRestoreOnceWhenReady } from '@/hooks/useRestoreOnceWhenReady'
 import type { Institution } from '@/api/institutions'
@@ -140,7 +141,12 @@ export default function EditAccountIdentityModal({
     EDIT_ACCOUNT_IDENTITY_FIELDS,
     EDIT_ACCOUNT_IDENTITY_CONTROL_IDS,
   )
-  const readOnlySaveReason = getReadOnlySaveReason(account, form)
+
+  // A user who may only read their data holds back every field, Save, archiving and deleting. An account
+  // that is read-only for its own reason holds back its fields and Save, but still archives and deletes
+  const personReason = useReadOnlyReason()
+  const fieldsReason = personReason ?? account.read_only_reason ?? null
+  const readOnlySaveReason = personReason ?? getReadOnlySaveReason(account, form)
   const canDelete = deleteNameInput === account.name
   const deleteRefusal = useRefusedSubmit(
     { deleteName: canDelete ? undefined : DELETE_ACCOUNT_NAME_MISMATCH_MESSAGE },
@@ -362,12 +368,12 @@ export default function EditAccountIdentityModal({
             <div className="space-y-5">
               {/* A read-only account keeps its details as they are, with each field held back in the
                   transaction form's muted look. Archiving and deleting stay open below */}
-              {account.read_only_reason && (
+              {fieldsReason && (
                 <span className="flex min-w-0">
-                  <ReadOnlyReasonPill reason={account.read_only_reason} focusable />
+                  <ReadOnlyReasonPill reason={fieldsReason} focusable />
                 </span>
               )}
-              <fieldset disabled={Boolean(account.read_only_reason)} className="contents">
+              <fieldset disabled={fieldsReason !== null} className="contents">
                 <AccountIdentitySection
                   form={form}
                   fieldErrors={refusal.errors}
@@ -375,7 +381,7 @@ export default function EditAccountIdentityModal({
                   setField={setField}
                   onCreateInstitution={institutionModal.openForCreate}
                   onCorrectInstitution={institutionModal.openForCorrection}
-                  readOnly={Boolean(account.read_only_reason)}
+                  readOnly={fieldsReason !== null}
                 />
 
                 {hasEditableAccountContext && (
@@ -385,7 +391,7 @@ export default function EditAccountIdentityModal({
                     canLinkTaxAdvantagedCategory={canLinkTaxAdvantagedCategory}
                     isRevolving={isRevolving}
                     isCreditLimitLocked={isCreditLimitLocked}
-                    readOnly={Boolean(account.read_only_reason)}
+                    readOnly={fieldsReason !== null}
                     currencyState={currencyState}
                     selectedCurrencySymbol={selectedCurrencySymbol}
                     creditLimitExponent={knownCreditLimitExponent ?? DEFAULT_MINOR_UNIT_EXPONENT}
@@ -453,6 +459,7 @@ export default function EditAccountIdentityModal({
             isBusy={isBusy}
             saveLoading={saveLoading}
             saveBlockedReason={readOnlySaveReason ?? refusal.blockedReason}
+            deleteBlockedReason={personReason}
             onCancel={requestClose}
             onStartDelete={handleStartDeleteAccount}
             keepsToastClear={showsBankLinkSection}

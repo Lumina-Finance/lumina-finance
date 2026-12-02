@@ -12,6 +12,9 @@ type EditModalFooterProps = {
 
   /** Why the form can't be saved, once a press found a problem, which fades Save until it is fixed */
   saveBlockedReason?: string
+
+  /** Why deleting the account is unavailable while the user may only read their data. It comes before any other reason */
+  deleteBlockedReason?: string | null
   onCancel: () => void
   onStartDelete: () => void
 
@@ -27,6 +30,7 @@ export function EditModalFooter({
   isBusy,
   saveLoading,
   saveBlockedReason,
+  deleteBlockedReason,
   onCancel,
   onStartDelete,
   keepsToastClear,
@@ -47,7 +51,7 @@ export function EditModalFooter({
         className="app-danger-button h-10 w-10 shrink-0 px-0"
         onClick={onStartDelete}
         disabled={isBusy}
-        disabledReason={deleteInProgressReason}
+        disabledReason={deleteBlockedReason ?? deleteInProgressReason}
         aria-label="Delete account"
         hint="Delete account"
       >

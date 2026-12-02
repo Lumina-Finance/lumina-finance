@@ -4,6 +4,7 @@ import type { Currency } from '@/api/currency'
 import type { ImportRule } from '@/api/import-rules'
 import LoadFailure from '@/components/errors/LoadFailure'
 import ScrollableListMoreButton from '@/components/list-controls/MoreButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import {
   RULE_ACTIONS_SLOT_CLASS_NAME,
   RULE_COLUMNS_CLASS_NAME,
@@ -91,8 +92,10 @@ export default function ImportRulesList({
   const { ref: contentRef, height: contentHeight } = useMeasuredHeight<HTMLDivElement>()
   const entries = useMemo(() => rules.map((rule) => ({ id: rule.id, label: rule.name })), [rules])
   const searching = activeSearch.trim() !== ''
-  // The search's reason leads, since a move can't be saved either way while rules are hidden between the shown ones
-  const movingReason = searching ? SEARCH_ORDER_REASON : isMoving ? SAVING_ORDER_REASON : null
+  const readOnlyReason = useReadOnlyReason()
+  // The person's reason leads, since no move is saved while they may only read their data. The search's reason
+  // follows, since a move can't be saved either way while rules are hidden between the shown ones
+  const movingReason = readOnlyReason ?? (searching ? SEARCH_ORDER_REASON : isMoving ? SAVING_ORDER_REASON : null)
 
   const rows =
     rules.length === 0 && !showInitialRuleLoading ? (

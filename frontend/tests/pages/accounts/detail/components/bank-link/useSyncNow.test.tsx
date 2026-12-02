@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BankConnection } from '@/api/bank-sync'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
 import { useSyncNow } from '@/pages/accounts/detail/components/bank-link/useSyncNow'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 import { createConnection, createLink, createProviders } from './fixtures'
 
 const TOAST: ToastValue = { showToast: vi.fn(), dismissToast: vi.fn() }
@@ -26,11 +27,13 @@ function Probe({ connection, readOnlyReason }: { connection: BankConnection; rea
 
 function blockFor(connection: BankConnection, readOnlyReason?: string | null): string {
   return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      <ToastContext.Provider value={TOAST}>
-        <Probe connection={connection} readOnlyReason={readOnlyReason} />
-      </ToastContext.Provider>
-    </QueryClientProvider>,
+    withReadOnlyProfile(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastContext.Provider value={TOAST}>
+          <Probe connection={connection} readOnlyReason={readOnlyReason} />
+        </ToastContext.Provider>
+      </QueryClientProvider>,
+    ),
   )
     .replace(/^<output>|<\/output>$/g, '')
     .replaceAll('&#x27;', "'")

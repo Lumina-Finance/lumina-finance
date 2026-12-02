@@ -15,6 +15,7 @@ import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton
 import { useAuth } from '@/hooks/useAuth'
 import { useCurrencyGuard } from '@/hooks/useCurrencyGuard'
 import { useMinimumVisibleFlag } from '@/hooks/useMinimumVisibleFlag'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import BudgetCardsSection from '@/pages/budgets/components/budget-cards/Section'
 import BudgetArchivedSection from '@/pages/budgets/components/budget-cards/ArchivedSection'
 import BudgetCreateModal from '@/pages/budgets/components/budget-editor-modal/CreateModal'
@@ -39,6 +40,7 @@ export default function BudgetsPage() {
   const latestUtilizationsQuery = useLatestBudgetUtilizations()
   const createBackfillBudget = useCreateBudgetInstance()
   const requireCurrencies = useCurrencyGuard()
+  const readOnlyReason = useReadOnlyReason()
   const [createOpen, setCreateOpen] = useState(false)
   const budgetParam = searchParams.get('budget')
   const [budgetDetailsSnapshot, setBudgetDetailsSnapshot] = useState<BudgetCardViewModel | null>(null)
@@ -113,8 +115,9 @@ export default function BudgetsPage() {
 
   useRecurringBudgetBackfill({
     // Wait for both budget queries to settle so backfill never acts on the stale pre-archive periods that
-    // linger between an unarchive and its refetch, which would otherwise recreate the suppressed gap periods
-    enabled: Boolean(user) && !baseBudgetsQuery.isFetching && !latestPeriodsQuery.isFetching,
+    // linger between an unarchive and its refetch. Acting on them would recreate the suppressed gap periods.
+    // A user who may only read their data gets no new periods, since the server refuses each one
+    enabled: Boolean(user) && !readOnlyReason && !baseBudgetsQuery.isFetching && !latestPeriodsQuery.isFetching,
     budgetCards,
     today,
     createBudgetInstance,
@@ -130,7 +133,7 @@ export default function BudgetsPage() {
         </header>
         <DisabledReasonButton
           className="app-primary-button w-full min-[750px]:w-auto"
-          disabledReason={getBudgetCountLimitReason(countOwnedBaseBudgets(baseBudgetsQuery.data))}
+          disabledReason={readOnlyReason ?? getBudgetCountLimitReason(countOwnedBaseBudgets(baseBudgetsQuery.data))}
           onClick={() => requireCurrencies(() => setCreateOpen(true))}
         >
           <Plus size={18} aria-hidden />

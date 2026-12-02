@@ -18,6 +18,7 @@ import { ModalFormFooter } from '@/components/modal/FormFooter'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { useAuth } from '@/hooks/useAuth'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useMoneyInput } from '@/hooks/useMoneyInput'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import {
@@ -65,6 +66,7 @@ type NewAccountPromptModalProps = {
 export default function NewAccountPromptModal({ open, account, onClose, onExitComplete }: NewAccountPromptModalProps) {
   const navigate = useNavigate()
   const { user } = useAuth()
+  const readOnlyReason = useReadOnlyReason()
   const { currencies } = useMoneyFormatters()
   const recordStartingBalance = useRecordStartingBalance()
   const { data: providers, isPending: providersPending, failureCount: providersFailures } = useBankProviders()
@@ -137,7 +139,7 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
   // the reason and focusing the field, rather than record what the field held before
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!refusal.guard()) return
+    if (readOnlyReason !== null || !refusal.guard()) return
 
     if (choice === 'bank') {
       onClose()
@@ -209,6 +211,7 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
         <ModalFormFooter
           submitLabel="Continue"
           submitDisabled={recordStartingBalance.isPending}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName="w-full sm:w-32"
           error={submitError}

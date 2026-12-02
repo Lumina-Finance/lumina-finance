@@ -7,7 +7,9 @@ import {
   COLLAPSIBLE_SECTION_EASE,
   COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
 } from '@/components/collapsible-section/motion'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useAuth } from '@/hooks/useAuth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { IMPORT_INSET_STYLE } from '@/pages/imports/constants'
 import { useFlashWhenVisible } from '@/pages/imports/hooks/useFlashWhenVisible'
 import { useUndoableEntry } from '@/pages/imports/hooks/useUndoableEntry'
@@ -158,6 +160,7 @@ function LastImportRow({
   onUndo: () => void
 }) {
   const isFlashing = useFlashWhenVisible(flashKey)
+  const readOnlyReason = useReadOnlyReason()
   const fileName = entry.file_name ?? UNNAMED_IMPORT_FILE
   const { noun } = getSavedImportWording(entry.source)
   const details = [
@@ -188,14 +191,15 @@ function LastImportRow({
             Last {noun}
           </h2>
         </div>
-        <button
+        <DisabledReasonButton
           type="button"
           className="app-secondary-button h-8 shrink-0 px-3 text-sm"
+          disabledReason={readOnlyReason}
           onClick={onUndo}
           aria-label={`Undo ${noun} of ${fileName}`}
         >
           Undo {noun}
-        </button>
+        </DisabledReasonButton>
       </div>
       <div className="mt-2 min-w-0">
         <p className="truncate text-sm font-medium" style={{ color: 'var(--app-text)' }} title={fileName}>

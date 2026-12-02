@@ -3,6 +3,7 @@ import { PendingLabel } from '@/components/loading/PendingLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { getApproveAllReason } from '@/components/transactions/utils/bankReview'
 import { useFittedButtonWidth } from '@/hooks/useFittedButtonWidth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 
 type ApproveAllButtonProps = {
   /** What the saved values hold, from the first page of the list */
@@ -27,6 +28,7 @@ export function ApproveAllButton({ rules, isApproving, isHeldOff, onApprove }: A
   // let the line beside it wrap again in the middle of a press
   const { buttonRef, style, measure } = useFittedButtonWidth(LABEL)
   const isBusy = isApproving || isHeldOff
+  const readOnlyReason = useReadOnlyReason()
 
   // The label fades out in a layer set 1rem inside each end of the button. With less padding than this
   // the layer is narrower than the label and cuts the label's ends for the length of the fade
@@ -38,7 +40,7 @@ export function ApproveAllButton({ rules, isApproving, isHeldOff, onApprove }: A
       style={style}
       aria-busy={isApproving}
       disabled={isBusy}
-      disabledReason={isBusy ? null : getApproveAllReason(rules)}
+      disabledReason={isBusy ? null : (readOnlyReason ?? getApproveAllReason(rules))}
       onClick={onApprove}
     >
       {measure}

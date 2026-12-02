@@ -19,6 +19,7 @@ import { ModalWorkspacePanel } from '@/components/modal/WorkspacePanel'
 import IconTooltip from '@/components/tooltips/IconTooltip'
 import { LabelWithHint } from '@/components/tooltips/LabelWithHint'
 import { useAuth } from '@/hooks/useAuth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useConfirmingClick } from '@/hooks/useConfirmingClick'
 import { useRelativeTimeRefresh } from '@/hooks/useRelativeTimeRefresh'
 import { useToast } from '@/hooks/useToast'
@@ -147,6 +148,7 @@ export function ConnectionModal({
   const prefersReducedMotion = useReducedMotion()
   const { showToast } = useToast()
   const { user } = useAuth()
+  const readOnlyReason = useReadOnlyReason()
   const disconnect = useDisconnectBankConnection()
   const rename = useRenameBankConnection()
   const { data: providers } = useBankProviders()
@@ -309,8 +311,9 @@ export function ConnectionModal({
       {/* The two share the pane's width equally. Beside the pane the column's narrow width leaves them
           less padding, since Disconnect's label needs the room. Rename shrinks to its icon while the
           disconnect asks for confirmation, so the longer confirming label fits beside it */}
-      <button
+      <DisabledReasonButton
         ref={renameButtonRef}
+        disabledReason={readOnlyReason}
         type="button"
         aria-label="Rename"
         className={`app-secondary-button h-9 justify-center overflow-hidden whitespace-nowrap text-sm ${confirmingDisconnect ? 'flex-[0_0_2.25rem] px-0' : 'flex-1 px-3 min-[1050px]:px-1.5'}`}
@@ -325,9 +328,10 @@ export function ConnectionModal({
         >
           Rename
         </span>
-      </button>
-      <button
+      </DisabledReasonButton>
+      <DisabledReasonButton
         ref={disconnectButtonRef}
+        disabledReason={readOnlyReason}
         type="button"
         aria-label={confirmingDisconnect ? 'Yes, disconnect' : 'Disconnect'}
         aria-busy={disconnect.isPending}
@@ -351,7 +355,7 @@ export function ConnectionModal({
           {confirmingDisconnect ? <Check size={15} aria-hidden /> : <Unplug size={15} aria-hidden />}
           {confirmingDisconnect ? 'Yes, disconnect' : 'Disconnect'}
         </PendingLabel>
-      </button>
+      </DisabledReasonButton>
     </>
   )
 
@@ -450,7 +454,7 @@ export function ConnectionModal({
                 type="button"
                 className="app-primary-button mt-4 h-9 justify-center px-4 text-sm"
                 disabled={isUnavailable || disconnect.isPending}
-                disabledReason={isUnavailable ? PROVIDER_UNAVAILABLE_DETAIL : null}
+                disabledReason={readOnlyReason ?? (isUnavailable ? PROVIDER_UNAVAILABLE_DETAIL : null)}
                 onClick={onReconnect}
               >
                 <RefreshCw size={14} aria-hidden />

@@ -19,22 +19,27 @@ vi.mock('@/hooks/useMoneyFormatters', async () => {
   }
 })
 
+import type { ReadOnlyNotice } from '@/api/user/types'
 import { RunwayAccountTile } from '@/pages/settings/components/runway-section/AccountTiles'
+import { READ_ONLY_NOTICE, withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
-function renderTile(balance: number, selected: boolean) {
+function renderTile(balance: number, selected: boolean, notice: ReadOnlyNotice | null = null) {
   return renderToStaticMarkup(
-    createElement(RunwayAccountTile, {
-      // Only the fields the tile reads
-      account: {
-        name: 'Chequing',
-        institution: null,
-        current_balance: balance,
-        currency: 'USD',
-        credit_limit: null,
-      } as AccountsOverview,
-      selected,
-      onToggle: () => {},
-    }),
+    withReadOnlyProfile(
+      createElement(RunwayAccountTile, {
+        // Only the fields the tile reads
+        account: {
+          name: 'Chequing',
+          institution: null,
+          current_balance: balance,
+          currency: 'USD',
+          credit_limit: null,
+        } as AccountsOverview,
+        selected,
+        onToggle: () => {},
+      }),
+      notice,
+    ),
   )
 }
 
@@ -45,6 +50,19 @@ function getBalanceColours(markup: string) {
     underPointer: /--balance-tinted-text:([^;"]*)/.exec(markup)?.[1],
   }
 }
+
+describe('runway account tile while the user may only read', () => {
+  it('is held off with the read-only reason and stays focusable', () => {
+    const markup = renderTile(5_000, false, READ_ONLY_NOTICE)
+
+    expect(markup).toContain('aria-disabled="true"')
+    expect(markup).toContain('Your data is read-only')
+  })
+
+  it('is live while the user may change their data', () => {
+    expect(renderTile(5_000, false)).not.toContain('aria-disabled="true"')
+  })
+})
 
 describe('runway account tile balance colour', () => {
   it.each([

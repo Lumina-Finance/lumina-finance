@@ -4,7 +4,7 @@
  * beside the tables they render, since each screen only has to name its amount columns
  */
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it } from 'vitest'
 import { ActualSkippedRowsTable } from '@/pages/imports/actual/components/ActualSkippedRowsTable'
 import { ActualBudgetImportStep } from '@/pages/imports/actual/sections/ActualBudgetImportStep'
@@ -37,7 +37,7 @@ const CSV_WORTH_A_LOOK: ImportRowProblem = {
  * look, mapped as given
  */
 function renderCsvPreview(columnMap: ColumnMap) {
-  return renderToStaticMarkup(
+  return renderWithProfile(
     createElement(ImportPreviewStep, {
       files: [],
       previewGroups: [],
@@ -99,7 +99,7 @@ describe("the CSV import's Preview and commit step", () => {
 
 describe('the Firefly III import', () => {
   it("right-aligns the amount and foreign amount columns in both of the preview's tables", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderWithProfile(
       createElement(FireflyPreviewStep, {
         importEstimate: { rowCount: 2, transactionEstimate: 1, skippedRows: [], rowWarnings: [] },
         previewGroups: [],
@@ -159,7 +159,7 @@ describe('the Firefly III import', () => {
   })
 
   it("right-aligns a skipped budget's Latest amount", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderWithProfile(
       createElement(FireflyBudgetImportStep, {
         importResult: null,
         budgetsFile: {
@@ -225,7 +225,7 @@ const ACTUAL_BUDGET: ActualBudgetFile = {
 
 describe('the Actual Budget import', () => {
   it("right-aligns a skipped transaction's Amount", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderWithProfile(
       createElement(ActualSkippedRowsTable, {
         title: '1 transaction skipped',
         decimals: ACTUAL_BUDGET.budgetDecimals,
@@ -252,7 +252,7 @@ describe('the Actual Budget import', () => {
   })
 
   it("right-aligns a skipped budget's Latest amount", () => {
-    const markup = renderToStaticMarkup(
+    const markup = renderWithProfile(
       createElement(ActualBudgetImportStep, {
         budget: ACTUAL_BUDGET,
         importResult: null,

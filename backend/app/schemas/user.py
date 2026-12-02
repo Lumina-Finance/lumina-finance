@@ -22,6 +22,17 @@ RUNWAY_DEFAULT_RISKY_BELOW_MONTHS = 1
 RUNWAY_DEFAULT_HEALTHY_AT_MONTHS = 3
 
 
+class ReadOnlyNotice(BaseModel):
+    """What the installed read-only check gave for the notice a read-only user sees on every page"""
+
+    title: str
+    reason: str
+
+    # Given together or not at all, with the address an http or https one
+    link_label: str | None
+    link_url: str | None
+
+
 class UserProfile(ProfilePreferences):
     """Full user profile returned by /users/me."""
 
@@ -38,6 +49,10 @@ class UserProfile(ProfilePreferences):
     # The sentence the installed allowance check gave when it refuses records in a currency other
     # than the main one, or None. Filled by build_user_profile, since the user row holds no such column
     foreign_currencies_refusal: str | None = None
+
+    # The installed read-only check's answer when the user may only read their data, or None.
+    # Filled by build_user_profile, since the user row holds no such column
+    read_only: ReadOnlyNotice | None = None
 
 
 class CacheScopeStatus(BaseModel):
@@ -57,6 +72,10 @@ class CacheStatus(BaseModel):
     # A short digest of the sentence the installed allowance check gave when it refuses records in a
     # currency other than the main one, or None, so the browser refetches when the answer changes
     foreign_currencies_token: str | None
+
+    # A short digest of the read-only check's answer, or None when the user is not read only, so the
+    # browser refetches the profile when the answer is set, changed or lifted
+    read_only_token: str | None
     next_calculation_boundary_at: datetime
     personal: CacheScopeStatus
     groups: dict[uuid.UUID, CacheScopeStatus] = Field(default_factory=dict)

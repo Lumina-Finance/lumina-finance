@@ -3,7 +3,7 @@
  * submit shortcut and carries the key cap shown while the action key is held, as every dialogue's
  * submit does, and Dismiss does not. The keep open choice is main's native checkbox, named by both lines
  */
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TransactionReviewFooter from '@/components/transactions/transaction-modal/layout/ReviewFooter'
 import { ARIA_SUBMIT_SHORTCUT } from '@/components/transactions/transaction-modal/utils/shortcuts'
@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 function render(submitBlockedReason?: string): string {
   // The buttons' label crossfade asks the window whether motion is reduced
   vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
-  return renderToStaticMarkup(
+  return renderWithProfile(
     <TransactionReviewFooter
       submitBlockedReason={submitBlockedReason}
       isPending={false}

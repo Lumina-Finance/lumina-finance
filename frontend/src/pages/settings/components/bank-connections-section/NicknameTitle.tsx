@@ -7,6 +7,7 @@ import { FieldLabelRow } from '@/components/forms/FieldLabelRow'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useToast } from '@/hooks/useToast'
 import { CONTENT_EASE_CURVE } from '@/utils/widthEase'
@@ -34,6 +35,7 @@ function NicknameField({
   onDone: () => void
 }) {
   const { showToast } = useToast()
+  const readOnlyReason = useReadOnlyReason()
   const [draft, setDraft] = useState(connection.nickname ?? '')
   const inputId = useId()
   const errorId = `${inputId}-error`
@@ -137,7 +139,7 @@ function NicknameField({
           hint={isSaving ? null : 'Save nickname'}
           aria-busy={isSaving}
           disabled={rename.isPending}
-          disabledReason={rename.isPending ? undefined : refusal.blockedReason}
+          disabledReason={rename.isPending ? undefined : (readOnlyReason ?? refusal.blockedReason)}
           onClick={save}
         >
           <PendingLabel pending={isSaving} name="Save nickname">

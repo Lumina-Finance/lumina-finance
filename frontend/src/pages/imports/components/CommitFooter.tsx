@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useFlowWording } from '@/pages/imports/utils/flowWording'
 
 /** A check the server runs before the import can be committed, which holds the button while it runs or has failed */
@@ -68,6 +69,7 @@ export function ImportCommitFooter({
   className: string
 }) {
   const wording = useFlowWording()
+  const readOnlyReason = useReadOnlyReason()
   const reasonId = useId()
   // The answers come first: a check is said only once they leave nothing to fix
   const shownCheck = buildError ? null : check
@@ -126,8 +128,10 @@ export function ImportCommitFooter({
         className="app-primary-button"
         onClick={onCommit}
         disabled={!canCommit}
-        disabledReason={canCommit ? undefined : imported ? `This ${wording.noun} is already done` : reason}
-        reasonShownById={reasonIsPrinted ? reasonId : undefined}
+        disabledReason={
+          readOnlyReason ?? (canCommit ? undefined : imported ? `This ${wording.noun} is already done` : reason)
+        }
+        reasonShownById={reasonIsPrinted && readOnlyReason === null ? reasonId : undefined}
       >
         <CommitLabel imported={imported} />
       </DisabledReasonButton>

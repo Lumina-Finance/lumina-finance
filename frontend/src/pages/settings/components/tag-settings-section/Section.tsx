@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import LoadingRegion from '@/components/loading/Region'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { ApiError } from '@/api/auth'
 import { useDeleteTag, useForgetTag, useMergeTag, type Tag } from '@/api/tags'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
@@ -26,6 +28,7 @@ export default function TagSettingsSection() {
   const deleteTag = useDeleteTag()
   const forgetTag = useForgetTag()
   const mergeTag = useMergeTag()
+  const readOnlyReason = useReadOnlyReason()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createModalKey, setCreateModalKey] = useState(0)
   const [editingTagId, setEditingTagId] = useState<string | null>(null)
@@ -110,9 +113,9 @@ export default function TagSettingsSection() {
               placeholder="Search tags..."
               wrapperClassName="flex-1"
             />
-            <button
-              type="button"
+            <DisabledReasonButton
               className="app-primary-button shrink-0"
+              disabledReason={readOnlyReason}
               onClick={() => {
                 setCreateModalKey((key) => key + 1)
                 setShowCreateModal(true)
@@ -120,7 +123,7 @@ export default function TagSettingsSection() {
             >
               <Plus size={16} aria-hidden />
               Create tag
-            </button>
+            </DisabledReasonButton>
           </div>
 
           {deleteError && (

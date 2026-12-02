@@ -1,6 +1,8 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { motion } from 'motion/react'
 import type { Category } from '@/api/categories'
 import type { Merchant } from '@/api/merchants'
@@ -50,6 +52,7 @@ export default function MerchantRow({
   onEdit: (merchant: Merchant) => void
   onEditCancel: () => void
 }) {
+  const readOnlyReason = useReadOnlyReason()
   if (isEditing) {
     return (
       <InlineMerchantEdit
@@ -105,22 +108,24 @@ export default function MerchantRow({
             </>
           ) : (
             <>
-              <HintButton
+              <DisabledReasonButton
                 className="app-icon-button"
                 onClick={() => onEdit(merchant)}
                 aria-label={`Edit ${merchant.name}`}
                 hint="Edit merchant"
+                disabledReason={readOnlyReason}
               >
                 <Pencil size={16} aria-hidden />
-              </HintButton>
-              <HintButton
+              </DisabledReasonButton>
+              <DisabledReasonButton
                 className="app-icon-button"
                 onClick={() => onDeleteRequest(merchant)}
                 aria-label={`Delete ${merchant.name}`}
                 hint="Delete merchant"
+                disabledReason={readOnlyReason}
               >
                 <Trash2 size={16} aria-hidden />
-              </HintButton>
+              </DisabledReasonButton>
             </>
           )}
         </div>

@@ -1,6 +1,8 @@
 import { Check, Lock, Pencil, Trash2, X } from 'lucide-react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import type { Category } from '@/api/categories'
 import InlineCategoryEdit from '@/pages/settings/components/category-settings-section/editors/InlineEdit'
 import { displayEmoji } from '@/pages/settings/components/category-settings-section/utils'
@@ -35,6 +37,7 @@ export default function CategorySettingsRow({
   onEdit: (category: Category) => void
   onEditCancel: () => void
 }) {
+  const readOnlyReason = useReadOnlyReason()
   const systemCategory = category.is_system
   const scopeLabel = category.is_system ? 'System category' : category.group_id ? 'Group category' : 'Personal category'
   if (isEditing) {
@@ -103,22 +106,24 @@ export default function CategorySettingsRow({
               </>
             ) : (
               <>
-                <HintButton
+                <DisabledReasonButton
                   className="app-icon-button"
                   onClick={() => onEdit(category)}
                   aria-label={`Edit ${category.name}`}
                   hint="Edit category"
+                  disabledReason={readOnlyReason}
                 >
                   <Pencil size={16} aria-hidden />
-                </HintButton>
-                <HintButton
+                </DisabledReasonButton>
+                <DisabledReasonButton
                   className="app-icon-button"
                   onClick={() => onDeleteRequest(category)}
                   aria-label={`Delete ${category.name}`}
                   hint="Delete category"
+                  disabledReason={readOnlyReason}
                 >
                   <Trash2 size={16} aria-hidden />
-                </HintButton>
+                </DisabledReasonButton>
               </>
             )}
           </>

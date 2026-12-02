@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SavedInsightsRange } from '@/api/insights'
 import { SavedRanges } from '@/pages/insights/components/SavedRanges'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
 function savedRange(overrides: Partial<SavedInsightsRange>): SavedInsightsRange {
   return {
@@ -21,18 +22,20 @@ function savedRange(overrides: Partial<SavedInsightsRange>): SavedInsightsRange 
 
 function drawList(ranges: SavedInsightsRange[], hasMore = false, loadingMore = false) {
   return renderToStaticMarkup(
-    <SavedRanges
-      savedRanges={ranges}
-      savedRangesError={null}
-      savedRangesFailed={false}
-      hasMore={hasMore}
-      loadingMore={loadingMore}
-      onLoadMore={() => undefined}
-      draftRangeTooLong={false}
-      onSaveCurrentRange={async () => undefined}
-      onApplySavedRange={() => undefined}
-      onDeleteSavedRange={() => undefined}
-    />,
+    withReadOnlyProfile(
+      <SavedRanges
+        savedRanges={ranges}
+        savedRangesError={null}
+        savedRangesFailed={false}
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        onLoadMore={() => undefined}
+        draftRangeTooLong={false}
+        onSaveCurrentRange={async () => undefined}
+        onApplySavedRange={() => undefined}
+        onDeleteSavedRange={() => undefined}
+      />,
+    ),
   )
 }
 

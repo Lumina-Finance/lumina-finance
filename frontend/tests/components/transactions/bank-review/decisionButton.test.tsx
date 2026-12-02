@@ -7,20 +7,23 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ReviewDecisionButton } from '@/components/transactions/bank-review/DecisionButton'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
 // The crossfade needs a browser to mount, so the button's content is drawn without its animated layers
 vi.mock('@/components/loading/Crossfade', () => ({ Crossfade: ({ children }: { children: unknown }) => children }))
 
 function render(confirm?: { label: string; announcement: string }): string {
   return renderToStaticMarkup(
-    createElement(ReviewDecisionButton, {
-      label: 'Dismiss',
-      tone: 'danger',
-      loading: false,
-      disabled: false,
-      onClick: () => {},
-      confirm,
-    }),
+    withReadOnlyProfile(
+      createElement(ReviewDecisionButton, {
+        label: 'Dismiss',
+        tone: 'danger',
+        loading: false,
+        disabled: false,
+        onClick: () => {},
+        confirm,
+      }),
+    ),
   )
 }
 

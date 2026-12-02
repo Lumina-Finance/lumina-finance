@@ -31,6 +31,7 @@ from app.services.csv_export import download_response
 from app.services.data_export.archive import ZIP_MEDIA_TYPE, start_data_export
 from app.services.data_export.date_range import ExportDateRange, find_dated_span
 from app.services.fx.rates_status import get_rates_digest, holds_other_currencies
+from app.services.read_only.changes import find_read_only_for_display, read_only_token
 from app.services.tax_advantaged_categories import get_category_owner_timezones
 from app.services.users.profile import build_user_profile
 from app.services.users.profile_update import update_user_profile
@@ -61,6 +62,7 @@ async def get_cache_status(
         current_date=current_date,
         calculation_date_token=date_token,
         foreign_currencies_token=await find_foreign_currencies_token(user.id),
+        read_only_token=read_only_token(await find_read_only_for_display(user.id)),
         next_calculation_boundary_at=next_boundary,
         personal=CacheScopeStatus(
             changed_at=status.personal.changed_at,

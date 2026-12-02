@@ -6,6 +6,8 @@ import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import { useCategories, useDeleteCategory, useForgetCategory, useMergeCategory, type Category } from '@/api/categories'
 import CreateCategoryModal from '@/components/reference-modals/CreateCategoryModal'
 import LoadingRegion from '@/components/loading/Region'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import CategorySettingsGroup from '@/pages/settings/components/category-settings-section/list/Group'
 import MergeDeleteCategoryModal from '@/pages/settings/components/category-settings-section/modals/MergeDeleteModal'
 import { useCategorySettingsGroups } from '@/pages/settings/components/category-settings-section/hooks/useGroups'
@@ -27,6 +29,7 @@ export default function CategorySettingsSection() {
   const deleteCategory = useDeleteCategory()
   const forgetCategory = useForgetCategory()
   const mergeCategory = useMergeCategory()
+  const readOnlyReason = useReadOnlyReason()
   const [search, setSearch] = useState('')
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -97,9 +100,9 @@ export default function CategorySettingsSection() {
               wrapperClassName="flex-1"
               disabled={categories.length === 0}
             />
-            <button
-              type="button"
+            <DisabledReasonButton
               className="app-primary-button shrink-0"
+              disabledReason={readOnlyReason}
               onClick={() => {
                 setCreateModalKey((key) => key + 1)
                 setShowCreateModal(true)
@@ -107,7 +110,7 @@ export default function CategorySettingsSection() {
             >
               <Plus size={16} aria-hidden />
               Create category
-            </button>
+            </DisabledReasonButton>
           </div>
           {deleteError && (
             <p className="text-sm" style={{ color: 'var(--app-negative)' }}>

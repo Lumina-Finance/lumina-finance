@@ -12,6 +12,7 @@ import { ModalFormFooter } from '@/components/modal/FormFooter'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useAuth } from '@/hooks/useAuth'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { ConditionRow } from '@/pages/settings/components/import-rules-section/modal/ConditionRow'
 import { GroupBlock } from '@/pages/settings/components/import-rules-section/modal/GroupBlock'
@@ -64,6 +65,8 @@ type RuleModalProps = {
  */
 export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleModalProps) {
   const { user } = useAuth()
+  // The editor still opens on a click, with its fields held and the save held back
+  const readOnlyReason = useReadOnlyReason()
   const { data: currencies = [], error: currenciesError, isError: currenciesFailed } = useCurrencies()
   const { data: accounts = [] } = useAccounts()
   const { data: budget } = useImportRuleBudget()
@@ -141,6 +144,7 @@ export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleM
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (readOnlyReason !== null) return
     if (!refusal.guard()) return
 
     const handleError = (error: unknown) => {
@@ -195,6 +199,7 @@ export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleM
         <ModalFormFooter
           submitLabel={rule ? 'Save' : 'Create rule'}
           submitDisabled={isPending}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName="w-full sm:w-40"
           error={submitError}
@@ -203,7 +208,10 @@ export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleM
       }
     >
       {/* Wrapping a message so its last line never holds a word alone */}
-      <div className="space-y-5 [&_[role=alert]]:text-pretty">
+      <fieldset
+        disabled={readOnlyReason !== null}
+        className="m-0 min-w-0 space-y-5 border-0 p-0 [&_[role=alert]]:text-pretty"
+      >
         <CreateModalSectionFrame step="01">
           <div className="min-w-0 space-y-3">
             <CreateModalSectionHeadingRow label="Name" error={errors.name} errorId={RULE_ERROR_IDS.name} />
@@ -340,7 +348,7 @@ export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleM
             />
           </div>
         </CreateModalSectionFrame>
-      </div>
+      </fieldset>
     </ModalTitledPanel>
   )
 }

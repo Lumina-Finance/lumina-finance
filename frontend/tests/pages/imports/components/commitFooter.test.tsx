@@ -5,22 +5,30 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { ReadOnlyNotice } from '@/api/user/types'
 import { ImportCommitFooter, type ImportCommitCheck } from '@/pages/imports/components'
+import { READ_ONLY_NOTICE, withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 import { OFX_HELD_CHECK_FAILED_MESSAGE, OFX_HELD_CHECK_RUNNING_MESSAGE } from '@/pages/imports/ofx/constants'
 
 const RUNNING: ImportCommitCheck = { state: 'running', message: OFX_HELD_CHECK_RUNNING_MESSAGE, onRetry: () => {} }
 const FAILED: ImportCommitCheck = { state: 'failed', message: OFX_HELD_CHECK_FAILED_MESSAGE, onRetry: () => {} }
 
-function render(props: { check?: ImportCommitCheck | null; buildError?: string | null; canCommit?: boolean }) {
+function render(
+  props: { check?: ImportCommitCheck | null; buildError?: string | null; canCommit?: boolean },
+  notice: ReadOnlyNotice | null = null,
+) {
   return renderToStaticMarkup(
-    <ImportCommitFooter
-      importError={null}
-      canCommit={props.canCommit ?? false}
-      imported={false}
-      onCommit={() => {}}
-      className=""
-      {...props}
-    />,
+    withReadOnlyProfile(
+      <ImportCommitFooter
+        importError={null}
+        canCommit={props.canCommit ?? false}
+        imported={false}
+        onCommit={() => {}}
+        className=""
+        {...props}
+      />,
+      notice,
+    ),
   )
 }
 
@@ -72,6 +80,16 @@ describe('Commit import while the held-rows check runs', () => {
   })
 })
 
+describe('Commit import while the user may only read their data', () => {
+  it('is held off with the read-only reason, though the answers are ready, and stays focusable', () => {
+    const { button } = readButton(render({ check: null, canCommit: true }, READ_ONLY_NOTICE))
+
+    expect(button).toContain('aria-disabled="true"')
+    expect(button).not.toMatch(/ disabled=""/)
+    expect(render({ check: null, canCommit: true }, READ_ONLY_NOTICE)).toContain('Your data is read-only')
+  })
+})
+
 describe('Commit import after the server refused the import', () => {
   it("marks the server's English reason with its language only when it is told to", () => {
     const props = {
@@ -82,10 +100,10 @@ describe('Commit import after the server refused the import', () => {
       className: '',
     }
 
-    expect(renderToStaticMarkup(<ImportCommitFooter {...props} importErrorLang="en" />)).toContain(
+    expect(renderToStaticMarkup(withReadOnlyProfile(<ImportCommitFooter {...props} importErrorLang="en" />))).toContain(
       '<span lang="en">Account is archived</span>',
     )
-    expect(renderToStaticMarkup(<ImportCommitFooter {...props} />)).not.toContain('lang=')
+    expect(renderToStaticMarkup(withReadOnlyProfile(<ImportCommitFooter {...props} />))).not.toContain('lang=')
   })
 })
 
@@ -93,8 +111,8 @@ describe('Commit import label', () => {
   const props = { importError: null, canCommit: false, onCommit: () => {}, className: '' }
 
   it('hides the label it does not show from a screen reader, so the button is named by the one it shows', () => {
-    const commit = renderToStaticMarkup(<ImportCommitFooter {...props} imported={false} />)
-    const finished = renderToStaticMarkup(<ImportCommitFooter {...props} imported />)
+    const commit = renderToStaticMarkup(withReadOnlyProfile(<ImportCommitFooter {...props} imported={false} />))
+    const finished = renderToStaticMarkup(withReadOnlyProfile(<ImportCommitFooter {...props} imported />))
 
     expect(commit).toMatch(/aria-hidden="true"[^>]*>Imported</)
     expect(commit).toMatch(/aria-hidden="false"[^>]*>Commit import</)

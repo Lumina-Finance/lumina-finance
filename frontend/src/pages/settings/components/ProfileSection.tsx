@@ -4,6 +4,7 @@ import Dropdown from '@/components/dropdown/Dropdown'
 import SettingsField from '@/pages/settings/components/Field'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { buildDateFormatOptions } from '@/pages/settings/formatOptions'
 import type { ProfileFormState } from '@/pages/settings/profileForm'
 import type { DateFormatSetting } from '@/utils/dateFormat'
@@ -43,6 +44,10 @@ export default function ProfileSection({
   userInformationActions,
 }: ProfileSectionProps) {
   const { data: currencies } = useCurrencies()
+
+  // The timezone decides which day is today for the user's data, so the server refuses it while they may only
+  // read it. The name, picture and date format stay open
+  const readOnlyReason = useReadOnlyReason()
   const initials = user ? `${user.first_name[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() : ''
   const displayName = user ? `${user.first_name}${user.last_name ? ` ${user.last_name}` : ''}` : ''
 
@@ -107,6 +112,8 @@ export default function ProfileSection({
                   onChange={(v) => onFieldChange('tz', v)}
                   searchable
                   searchPlaceholder="Search timezones..."
+                  disabled={readOnlyReason !== null}
+                  disabledReason={readOnlyReason ?? undefined}
                 />
               </SettingsField>
               <SettingsField label="Date format" htmlFor={PROFILE_DATE_FORMAT_FIELD_ID}>

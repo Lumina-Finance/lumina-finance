@@ -3,7 +3,9 @@ import { PendingLabel } from '@/components/loading/PendingLabel'
 import { motion } from 'motion/react'
 import type { Tag } from '@/api/tags'
 import MarqueeText from '@/components/display/MarqueeText'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import InlineTagEdit from '@/pages/settings/components/tag-settings-section/editors/InlineEdit'
 import {
   TAG_ROW_ANIMATE,
@@ -45,6 +47,7 @@ export default function TagRow({
   onEdit: (tag: Tag) => void
   onEditCancel: () => void
 }) {
+  const readOnlyReason = useReadOnlyReason()
   if (isEditing) {
     return <InlineTagEdit tag={tag} isLast={isLast} onCancel={onEditCancel} />
   }
@@ -94,22 +97,24 @@ export default function TagRow({
             </>
           ) : (
             <>
-              <HintButton
+              <DisabledReasonButton
                 className="app-icon-button"
                 onClick={() => onEdit(tag)}
                 aria-label={`Edit ${tag.name}`}
                 hint="Edit tag"
+                disabledReason={readOnlyReason}
               >
                 <Pencil size={16} aria-hidden />
-              </HintButton>
-              <HintButton
+              </DisabledReasonButton>
+              <DisabledReasonButton
                 className="app-icon-button"
                 onClick={() => onDeleteRequest(tag)}
                 aria-label={`Delete ${tag.name}`}
                 hint="Delete tag"
+                disabledReason={readOnlyReason}
               >
                 <Trash2 size={16} aria-hidden />
-              </HintButton>
+              </DisabledReasonButton>
             </>
           )}
         </div>

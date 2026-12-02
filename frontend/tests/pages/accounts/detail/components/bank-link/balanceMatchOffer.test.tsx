@@ -40,17 +40,20 @@ vi.mock('@/api/bank-sync', async (importOriginal) => ({
 
 import { BalanceMatchOffer } from '@/pages/accounts/detail/components/bank-link/BalanceMatchOffer'
 import { formatMovedCurrency } from '@/utils/formatCurrency'
+import { withReadOnlyProfile } from '@tests/hooks/readOnlyFixtures'
 
 /** Static rendering marks where one text node meets the next and escapes apostrophes */
 function renderOffer(offer: BalanceMatch, currency = 'CAD'): string {
   return renderToStaticMarkup(
-    <BalanceMatchOffer
-      accountId="account-1"
-      offer={offer}
-      currency={currency}
-      providerName="SimpleFIN"
-      onFolded={vi.fn()}
-    />,
+    withReadOnlyProfile(
+      <BalanceMatchOffer
+        accountId="account-1"
+        offer={offer}
+        currency={currency}
+        providerName="SimpleFIN"
+        onFolded={vi.fn()}
+      />,
+    ),
   )
     .replaceAll('<!-- -->', '')
     .replaceAll('&#x27;', "'")

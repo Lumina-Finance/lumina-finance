@@ -907,6 +907,7 @@ describe('what the saved copy keeps of the last check', () => {
       sharedChangedAt: null,
       calculationDateToken: 'secret-date-token',
       foreignCurrenciesToken: 'secret-currency-token',
+      readOnlyToken: 'secret-read-only-token',
       serverVersion: '1.2.3',
     },
     observedAt: 1_700_000_000_000,
@@ -1005,6 +1006,13 @@ describe('what the saved copy keeps of the last check', () => {
       'a check with no answer about other currencies',
       (check: Record<string, unknown>) => ({
         check: { ...check, answer: { ...(check.answer as object), foreignCurrenciesToken: undefined } },
+        observedAt: RECORD.observedAt,
+      }),
+    ],
+    [
+      'a check with no answer about read only',
+      (check: Record<string, unknown>) => ({
+        check: { ...check, answer: { ...(check.answer as object), readOnlyToken: undefined } },
         observedAt: RECORD.observedAt,
       }),
     ],

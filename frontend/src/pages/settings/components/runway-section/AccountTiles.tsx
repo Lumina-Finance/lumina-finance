@@ -2,7 +2,9 @@ import type { CSSProperties } from 'react'
 import { Archive, Check } from 'lucide-react'
 import type { AccountsOverview } from '@/api/accounts'
 import MarqueeText from '@/components/display/MarqueeText'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { getColorOnAccentTint, getSignedAmountColor } from '@/utils/negativeAmount'
 
 interface ArchivedRunwayAccountTileProps {
@@ -63,6 +65,7 @@ export function ArchivedRunwayAccountTile({ account }: ArchivedRunwayAccountTile
  */
 export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccountTileProps) {
   const { formatCurrency } = useMoneyFormatters()
+  const readOnlyReason = useReadOnlyReason()
   const institutionName = account.institution?.name ?? 'Cash'
   // A chosen tile rests in the soft accent tint and any tile takes it under the pointer, where the plain
   // positive green falls under 4.5:1, as on the Accounts page's rows
@@ -74,10 +77,10 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
   } as CSSProperties
 
   return (
-    <button
-      type="button"
+    <DisabledReasonButton
       role="checkbox"
       aria-checked={selected}
+      disabledReason={readOnlyReason}
       onClick={onToggle}
       className={`group/tile app-marquee-trigger flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[var(--app-hover-border)] ${
         selected
@@ -116,6 +119,6 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
           </span>
         )}
       </span>
-    </button>
+    </DisabledReasonButton>
   )
 }

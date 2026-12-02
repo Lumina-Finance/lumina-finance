@@ -70,6 +70,7 @@ async def test_cache_status_initially_null(client):
         "current_date": resp.json()["current_date"],
         "calculation_date_token": resp.json()["calculation_date_token"],
         "foreign_currencies_token": None,
+        "read_only_token": None,
         "next_calculation_boundary_at": resp.json()["next_calculation_boundary_at"],
         "personal": {
             "changed_at": None,
@@ -226,6 +227,7 @@ async def test_a_members_cache_status_reports_a_groups_change(client):
         "current_date": before_resp.json()["current_date"],
         "calculation_date_token": before_resp.json()["calculation_date_token"],
         "foreign_currencies_token": None,
+        "read_only_token": None,
         "next_calculation_boundary_at": before_resp.json()["next_calculation_boundary_at"],
         "personal": {
             "changed_at": None,

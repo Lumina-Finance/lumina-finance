@@ -6,7 +6,9 @@ import { FormError } from '@/components/forms/FormError'
 import MarqueeText from '@/components/display/MarqueeText'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import ScrollableListMoreButton from '@/components/list-controls/MoreButton'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { ReadOnlyReasonPill } from '@/components/tooltips/ReadOnlyReasonPill'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import ArchivedPill from '@/pages/budgets/components/shared/ArchivedPill'
 import BudgetAttentionIcon from '@/pages/budgets/components/shared/AttentionIcon'
 import BudgetFxStatusBadge from '@/pages/budgets/components/shared/FxStatusBadge'
@@ -66,6 +68,7 @@ export default function BudgetDetailsSidebar({
 }: BudgetDetailsSidebarProps) {
   const trackedCategoryListRef = useRef<HTMLDivElement | null>(null)
   const { formatCurrency } = useMoneyFormatters()
+  const readOnlyReason = useReadOnlyReason()
   const [trackedCategoryListScrollable, setTrackedCategoryListScrollable] = useState(false)
   const [trackedCategoryListAtBottom, setTrackedCategoryListAtBottom] = useState(false)
 
@@ -296,17 +299,17 @@ export default function BudgetDetailsSidebar({
             <Pencil size={16} aria-hidden />
             Edit
           </button>
-          <button
-            type="button"
+          <DisabledReasonButton
             className={`app-danger-button overflow-hidden whitespace-nowrap${isDeleting ? ' app-primary-button-loading shrink-0' : ' flex-1'}`}
             onClick={onDelete}
             disabled={isDeleting}
+            disabledReason={isDeleting ? undefined : readOnlyReason}
           >
             <PendingLabel pending={isDeleting} name="Deleting" className="gap-2">
               <Trash2 size={16} aria-hidden />
               {confirmDelete ? 'Confirm' : 'Delete'}
             </PendingLabel>
-          </button>
+          </DisabledReasonButton>
         </div>
       </div>
     </aside>

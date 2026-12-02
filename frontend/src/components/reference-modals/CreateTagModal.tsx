@@ -12,9 +12,9 @@ import {
   CREATE_TAG_FIELDS,
   CREATE_TAG_NAME_REQUIRED_MESSAGE,
 } from '@/components/reference-modals/createTagConstants'
+import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
-
 
 interface CreateTagModalProps {
   open: boolean
@@ -51,6 +51,7 @@ export default function CreateTagModal({
   const isSubmitting = createTag.isPending || createInProgress
   const isSecondary = level === 'stacked'
   const trimmed = name.trim()
+  const readOnlyReason = useReadOnlyReason()
   const refusal = useRefusedSubmit(
     { name: takenNameError ?? (trimmed ? undefined : CREATE_TAG_NAME_REQUIRED_MESSAGE) },
     CREATE_TAG_FIELDS,
@@ -60,12 +61,13 @@ export default function CreateTagModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (isSubmitting || !refusal.guard()) return
+    if (isSubmitting || readOnlyReason !== null || !refusal.guard()) return
 
     setCreateInProgress(true)
     const minimumLoading = waitForMilliseconds(LOADING_ANIMATION_MIN_MS)
 
-    void createTag.mutateAsync({ name: trimmed, group_id: groupId })
+    void createTag
+      .mutateAsync({ name: trimmed, group_id: groupId })
       .then(async (tag) => {
         await minimumLoading
         onCreated(tag)
@@ -105,6 +107,7 @@ export default function CreateTagModal({
         <ModalFormFooter
           submitLabel={submitLabel}
           submitDisabled={isSubmitting}
+          submitReason={readOnlyReason}
           submitBlockedReason={refusal.blockedReason}
           submitWidthClassName={submitWidth}
           error={formError}
@@ -117,7 +120,9 @@ export default function CreateTagModal({
         <div className="min-w-0 space-y-3">
           <CreateModalSectionHeadingRow label="Tag name" error={nameError} errorId={CREATE_TAG_FIELD_IDS.nameError} />
           <div>
-            <label htmlFor={CREATE_TAG_FIELD_IDS.name} className="sr-only">Tag name</label>
+            <label htmlFor={CREATE_TAG_FIELD_IDS.name} className="sr-only">
+              Tag name
+            </label>
             <input
               id={CREATE_TAG_FIELD_IDS.name}
               className={`app-input ${nameError ? 'app-input-error' : ''}`}
