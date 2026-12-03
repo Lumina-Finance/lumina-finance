@@ -22,7 +22,8 @@ async function expectIconBesideLabel(entry: Locator, state: string) {
 async function expectEveryEntry(page: Page, state: string) {
   const entries = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button')
   const count = await entries.count()
-  expect(count).toBeGreaterThan(8)
+  // The list has one entry fewer where no bank provider is set up
+  expect(count).toBeGreaterThanOrEqual(8)
   for (let index = 0; index < count; index += 1) await expectIconBesideLabel(entries.nth(index), state)
   await expectIconBesideLabel(page.getByRole('button', { name: 'Migrate', exact: true }), state)
   await expectIconBesideLabel(page.getByRole('button', { name: 'Export all data', exact: true }), state)
