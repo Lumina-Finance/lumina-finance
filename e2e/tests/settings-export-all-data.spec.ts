@@ -99,6 +99,19 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect(from).toBeFocused()
   await expect.poll(shownCount).toBe(1)
 
+  // Only the date's contents fade, so its focus border shows at full strength, and alone, with no outline
+  await expect(from).toHaveCSS('opacity', '1')
+  await expect(from).toHaveCSS('outline-style', 'none')
+  const focusRing = await from.evaluate((node) => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--app-focus-ring)'
+    node.appendChild(probe)
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
+  await expect(from).toHaveCSS('border-top-color', focusRing)
+
   await dialogue.getByRole('checkbox', EXPORT_ALL).click()
   await expect(from).not.toHaveAttribute('aria-disabled')
   await expect(from).not.toHaveAccessibleDescription(reason)
