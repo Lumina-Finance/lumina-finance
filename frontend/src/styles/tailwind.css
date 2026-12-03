@@ -1007,6 +1007,11 @@
     border-color: var(--app-input-border-hover);
   }
 
+  /* A date held off for a reason does nothing when pressed, so it takes no hover look and answers with the reason alone */
+  .app-date-field[aria-disabled="true"]:not(.app-input-error):not(:focus-within):hover {
+    border-color: var(--app-input-border);
+  }
+
   /* The calendar opens outside the field and takes focus, so the button that opened it keeps the
      field looking focused until it closes. A change made from another field lights the date with this
      same look while focus stays where it is, and the field's own transition fades it in and out like focus */
