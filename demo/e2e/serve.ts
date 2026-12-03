@@ -1,8 +1,8 @@
 // Serve the built browser demo the way any static web server would, for the demo's own checks
 //
-//     node demo/serve.ts
+//     node e2e/serve.ts
 //
-// Each file in frontend/dist-demo is served as it is, and any other address gets index.html, since
+// Each file in demo/dist is served as it is, and any other address gets index.html, since
 // the app reads its own address to choose the screen. Listens on the loopback only
 
 import { readFile, stat } from 'node:fs/promises'

@@ -83,7 +83,8 @@ export function EmailNotices() {
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
           >
-            <div className="flex items-start gap-3">
+            {/* The app sets an icon 8px from its text */}
+            <div className="flex items-start gap-2">
               <span
                 className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
                 style={{ background: 'var(--app-accent)', color: 'var(--app-bg)' }}

@@ -1,6 +1,7 @@
-// Builds the browser demo into frontend/dist-demo, a folder of static files any host can serve
+// Builds the browser demo into demo/dist, a folder of static files any host can serve
 //
-// The page is the app's own frontend, built in its demo mode. Beside it, under runtime/, go what its
+// The page is the app's own frontend, unchanged, built with the demo's page code in front of it by
+// vite.config.ts in this folder. Beside it, under runtime/, go what its
 // server needs to run in the visitor's browser: Python (Pyodide), the server's packages, the app's
 // server code with the demo's stand-ins, and a database already set up and seeded. The database is
 // made here by that same runtime, in Node, so the page loads one its own runtime made
@@ -21,7 +22,7 @@ import { findPureWheel, pyodidePackages, readLock, runtimePackages } from './pyt
 const demoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(demoRoot, '..')
 const frontendRoot = path.join(repoRoot, 'frontend')
-const outRoot = path.join(frontendRoot, 'dist-demo')
+const outRoot = path.join(demoRoot, 'dist')
 const runtimeRoot = path.join(outRoot, 'runtime')
 const require = createRequire(import.meta.url)
 const pyodideRoot = path.dirname(require.resolve('pyodide/package.json'))
@@ -168,9 +169,9 @@ const appVersion =
     }
   })()
 
-// The page itself. Its build empties dist-demo first
-execFileSync('npm', ['run', 'build:demo'], {
-  cwd: frontendRoot,
+// The page itself, built with the Vite the frontend installs. Its build empties dist first
+execFileSync(path.join(frontendRoot, 'node_modules', '.bin', 'vite'), ['build', '--config', path.join(demoRoot, 'vite.config.ts')], {
+  cwd: demoRoot,
   stdio: 'inherit',
   env: { ...process.env, VITE_APP_VERSION: appVersion },
 })

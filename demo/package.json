@@ -4,10 +4,16 @@
   "type": "module",
   "scripts": {
     "build": "node build/build.mjs",
-    "test": "node --test build/*.test.mjs"
+    "test": "node --test build/*.test.mjs && LC_ALL=en-US ../frontend/node_modules/.bin/vitest run --config vite.config.ts",
+    "typecheck": "../frontend/node_modules/.bin/tsc -p tsconfig.json --noEmit && ../frontend/node_modules/.bin/tsc -p e2e/tsconfig.json",
+    "lint": "../frontend/node_modules/.bin/eslint .",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
     "pyodide": "314.0.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
   }
 }

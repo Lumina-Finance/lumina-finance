@@ -5,8 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchFromServer } from '@/api/server'
-import { installServerApi, startServer, type DemoServer } from '@/demo/bridge'
-import type { FromWorker, ToWorker } from '@/demo/protocol'
+import { installServerApi, startServer, type DemoServer } from '@demo/bridge'
+import type { FromWorker, ToWorker } from '@demo/protocol'
 
 // The page's own address. An API base without a host is read against it
 const PAGE_ORIGIN = 'http://demo.test'

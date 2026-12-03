@@ -7,7 +7,6 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:app": "tsc -b tsconfig.app.json tsconfig.node.json && vite build",
-    "build:demo": "tsc -b tsconfig.app.json tsconfig.node.json && vite build --mode demo",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "LC_ALL=en-US vitest run",
@@ -16,7 +15,6 @@
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
-    "@electric-sql/pglite": "0.6.1",
     "@emoji-mart/data": "^1.2.1",
     "@fontsource-variable/cormorant-garamond": "^5.3.0",
     "@fontsource-variable/dm-sans": "^5.3.0",

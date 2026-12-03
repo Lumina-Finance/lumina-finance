@@ -67,8 +67,9 @@ jobs:
               - 'backend/app/**'
               - 'backend/alembic/**'
               - 'backend/uv.lock'
+              - 'backend/pyproject.toml'
               - 'frontend/**'
-              - 'e2e/**'
+              - 'e2e/package-lock.json'
               - '.github/workflows/**'
               - '.github/actions/**'
 

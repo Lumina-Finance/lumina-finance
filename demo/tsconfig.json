@@ -1,0 +1,16 @@
+{
+  // The demo's page by the app's own type rules. Its packages, and the app's files it imports, come
+  // from the frontend, as the demo's build finds them
+  "extends": "../frontend/tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.page.tsbuildinfo",
+    "typeRoots": ["../frontend/node_modules/@types", "../frontend/node_modules"],
+    "paths": {
+      "@/*": ["../frontend/src/*"],
+      "@tests/*": ["../frontend/tests/*"],
+      "@demo/*": ["./page/*"],
+      "*": ["../frontend/node_modules/@types/*", "../frontend/node_modules/*", "./node_modules/*"]
+    }
+  },
+  "include": ["page"]
+}

@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { DEMO_PORT } from './paths.ts'
 
 // The browser demo's own checks, run against the built demo with no server behind it, unlike the
-// main suite. Build it first with npm run build in demo
+// app's browser suite. Build it first with npm run build in this folder's parent
 export default defineConfig({
   testDir: '.',
   fullyParallel: true,
@@ -11,7 +11,7 @@ export default defineConfig({
   workers: 2,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? 'github' : 'list',
-  outputDir: '../test-results/demo',
+  outputDir: '../test-results',
   // As the main suite allows, since every screen opens behind the app's own loading screen
   timeout: 120_000,
   expect: { timeout: 15_000 },
@@ -32,7 +32,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'node demo/serve.ts',
+    command: 'node e2e/serve.ts',
     cwd: '..',
     url: `http://127.0.0.1:${DEMO_PORT}`,
     reuseExistingServer: false,

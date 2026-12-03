@@ -7,10 +7,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clockOffsetFor, pinClock } from '@/demo/clock'
-import type { ShownEmail } from '@/demo/bridge'
-import { DemoLoadingScreen } from '@/demo/LoadingScreen'
-import { forwardOnly } from '@/demo/steps'
+import type { ShownEmail } from '@demo/bridge'
+import { clockOffsetFor, pinClock } from '@demo/clock'
+import { DemoLoadingScreen } from '@demo/LoadingScreen'
+import { forwardOnly } from '@demo/steps'
 
 // The brand needs the app's theme and routing around it. The loading screen's text needs neither
 vi.mock('@/components/navigation/parts/Brand', () => ({ NavigationBrand: () => null }))
@@ -67,7 +67,7 @@ describe('canDrawLogo', () => {
     ['one of the page’s own files', '/assets/bank.png', true],
     ['one of the page’s own files by its full address', `${PAGE_ORIGIN}/assets/bank.png`, true],
   ])('%s: %s', async (_case, src, expected) => {
-    const { canDrawLogo } = await import('@/demo/logoSource')
+    const { canDrawLogo } = await import('@demo/logos')
 
     expect(canDrawLogo(src)).toBe(expected)
   })
@@ -108,7 +108,7 @@ describe('the email hand-off', () => {
   // Each test loads the module afresh, since it keeps the waiting emails between calls
   async function loadEmails() {
     vi.resetModules()
-    return import('@/demo/emails')
+    return import('@demo/emails')
   }
 
   it('keeps an email sent before the notices listen, and gives it to them first', async () => {
