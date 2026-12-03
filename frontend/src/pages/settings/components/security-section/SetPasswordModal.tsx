@@ -82,18 +82,12 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
     submitHadFocus.current = false
   }, [submitting])
 
-  // The modal stays mounted while closed, so a refusal from this visit is put away once it has gone
-  const handleExitComplete = () => {
-    refusal.reset()
-    onExitComplete?.()
-  }
-
   return (
     <ModalContentPanel
       open={open}
       onClose={onClose}
       closeDisabled={submitting}
-      onExitComplete={handleExitComplete}
+      onExitComplete={onExitComplete}
       titleId="set-password-title"
       RailIcon={LockKeyhole}
       railLabel="Password"
@@ -169,7 +163,8 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
 
         {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that.
             A failure shows in the footer just above the buttons, so it stays beside the press even where a phone
-            pushes the footer to the bottom of the screen */}
+            pushes the footer to the bottom of the screen. ModalFormFooter can't stand in, since it draws its own
+            border and inset and isn't the sticky footer a content dialogue pins to the bottom of a phone */}
         <ModalContentFooter>
           <FormError message={error} className="mb-3 text-center" />
           <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
@@ -188,6 +183,7 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
                 submitHadFocus.current = true
               }}
               disabled={submitting}
+              aria-busy={submitting}
               disabledReason={submitting ? undefined : refusal.blockedReason}
               className={`app-primary-button ${submitting ? 'app-primary-button-loading justify-self-center sm:justify-self-auto' : 'w-full sm:w-auto'}`}
             >
