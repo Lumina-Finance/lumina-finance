@@ -77,7 +77,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   // How far the reason on show runs into the dates and their labels. The reason explains both dates, so both
   // must stay readable beside it
   const dates = from.locator('xpath=ancestor::div[contains(@class, "grid")][1]')
-  const overlapWithLabel = async () => {
+  const overlapWithDates = async () => {
     const box = (await dates.boundingBox())!
     return tooltips.evaluateAll((nodes, edges) => {
       const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
@@ -95,7 +95,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
 
   await from.hover()
   await expect.poll(shownCount).toBe(1)
-  await expect.poll(overlapWithLabel).toBe(0)
+  await expect.poll(overlapWithDates).toBe(0)
   await page.mouse.move(0, 0)
   await expect.poll(shownCount).toBe(0)
 
@@ -113,7 +113,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await page.keyboard.press('Shift+Tab')
   await expect(from).toBeFocused()
   await expect.poll(shownCount).toBe(1)
-  await expect.poll(overlapWithLabel).toBe(0)
+  await expect.poll(overlapWithDates).toBe(0)
 
   // Only the date's contents fade, so its focus border shows at full strength, and alone, with no outline
   await expect(from).toHaveCSS('opacity', '1')
@@ -134,7 +134,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await page.setViewportSize({ width: 390, height: 844 })
   await from.hover()
   await expect.poll(shownCount).toBe(1)
-  await expect.poll(overlapWithLabel).toBe(0)
+  await expect.poll(overlapWithDates).toBe(0)
   await page.mouse.move(0, 0)
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).click()
@@ -142,6 +142,32 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect(from).not.toHaveAccessibleDescription(reason)
   await expect(from.getByRole('textbox', { name: 'Year', exact: true })).toBeEnabled()
 })
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+  test(`eases the dates between locked and open only after a toggle, and not at all with reduced motion: ${motion}`, async ({ page, request }) => {
+    await page.emulateMedia({ reducedMotion: motion })
+    const user = await signUpUser(request)
+    await logInViaApi(page, user)
+    await openPage(page, '/settings')
+    const dialogue = await openExportDialogue(page)
+    // The ease each date's year runs as it is drawn, read from the date shown now
+    const ease = () =>
+      dialogue.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).evaluate((node) => getComputedStyle(node.parentElement!).animationName)
+    const exportAll = dialogue.getByRole('checkbox', EXPORT_ALL)
+
+    // The dialogue opens already locked, with no ease
+    await expect(exportAll).toBeChecked()
+    expect(await ease()).toBe('none')
+
+    await exportAll.click()
+    await expect(exportAll).not.toBeChecked()
+    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
+
+    await exportAll.click()
+    await expect(exportAll).toBeChecked()
+    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
+  })
+}
 
 test('locks the dates at the first and last day of the user\'s data, and unlocks them from there', async ({ page, request }) => {
   const user = await signUpUser(request)
