@@ -54,6 +54,39 @@ test('shows the loading screen, then opens signed in on the dashboard with every
   await checkPage(baseURL)
 })
 
+test('sets the brand over the loading bar halfway between centring its edges and its word', { tag: '@every-size' }, async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('progressbar', { name: 'Starting the demo' })).toBeVisible()
+
+  // The logo picture has clear space at its sides, so its drawn edge is found from its opaque pixels
+  const { edges, word } = await page.evaluate(async () => {
+    const logo = document.querySelector('main img') as HTMLImageElement
+    await logo.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = logo.naturalWidth
+    canvas.height = logo.naturalHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(logo, 0, 0)
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    let firstColumn = canvas.width
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = 0; x < firstColumn; x += 1) if (pixels[(y * canvas.width + x) * 4 + 3] > 16) firstColumn = x
+    }
+    const logoBox = logo.getBoundingClientRect()
+    const left = logoBox.left + (firstColumn / canvas.width) * logoBox.width
+    const name = document.createRange()
+    name.selectNodeContents(document.querySelector('main h1')!)
+    const nameBox = name.getBoundingClientRect()
+    const bar = document.querySelector('[role="progressbar"]')!.getBoundingClientRect()
+    const barCentre = (bar.left + bar.right) / 2
+    return { edges: (left + nameBox.right) / 2 - barCentre, word: (nameBox.left + nameBox.right) / 2 - barCentre }
+  })
+
+  // The drawn edges sit left of the bar's centre by as much as the word sits right of it
+  expect(Math.abs(edges + word)).toBeLessThanOrEqual(2)
+  expect(edges).toBeLessThan(0)
+})
+
 test('opens on the day its data ends, wherever the visitor is', async ({ page }) => {
   const manifest = JSON.parse(await readFile(path.join(DEMO_DIST_DIR, 'runtime', 'manifest.json'), 'utf8')) as { day: string }
   await page.goto('/')

@@ -45,7 +45,12 @@ export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenPro
       className="fixed inset-0 flex flex-col items-center justify-center gap-8 px-6 text-center"
       style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
     >
-      <NavigationBrand />
+      {/* The eye centres on the word more than on the brand's drawn edges, since the logo beside it is small.
+          So the brand moves left until it sits halfway between the two: centred by its edges, it would
+          move 5px, and centred by its word, 22px */}
+      <div className="-translate-x-3.5">
+        <NavigationBrand />
+      </div>
       {failed ? (
         <div role="alert" className="flex max-w-sm flex-col items-center gap-4">
           <p className="text-sm text-pretty" style={{ color: 'var(--app-text-muted)' }}>
@@ -56,7 +61,7 @@ export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenPro
           </button>
         </div>
       ) : (
-        <div className="flex w-64 max-w-full flex-col items-center gap-3">
+        <div className="flex w-72 max-w-full flex-col items-center gap-3">
           <div
             className="h-1.5 w-full overflow-hidden rounded-full"
             style={{ background: 'var(--app-border)' }}
