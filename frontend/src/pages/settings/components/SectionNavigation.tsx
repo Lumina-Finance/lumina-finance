@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import { ChevronDown, Upload } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { IconLabel } from '@/components/IconLabel'
 import ExportAllDataButton from '@/pages/settings/components/ExportAllDataButton'
 import type { SettingsSection, SettingsSectionId } from '@/pages/settings/settingsNavigation'
 
@@ -46,9 +47,12 @@ function SettingsSectionButton({ section, activeSection, onSelect }: SettingsSec
       type="button"
       onClick={() => onSelect(section.id)}
       className={`app-nav-link ${isActive ? 'app-nav-link-active' : ''}`}
+      aria-current={isActive ? 'true' : undefined}
     >
-      <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="shrink-0" aria-hidden />
-      {section.label}
+      <IconLabel>
+        <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="shrink-0" aria-hidden />
+        {section.label}
+      </IconLabel>
     </button>
   )
 }
@@ -91,7 +95,7 @@ export function SettingsMobileSectionMenu({
         >
           <button
             type="button"
-            className="relative flex h-11 w-full items-center gap-3 rounded-xl border bg-[var(--app-surface-soft)] px-4 text-left font-medium shadow-sm transition-colors hover:bg-[var(--app-accent-soft)]"
+            className="relative flex h-11 w-full items-center gap-2 rounded-xl border bg-[var(--app-surface-soft)] px-4 text-left font-medium shadow-sm transition-colors hover:bg-[var(--app-accent-soft)]"
             style={{
               borderColor: 'var(--app-border)',
               color: 'var(--app-text)',
@@ -100,8 +104,10 @@ export function SettingsMobileSectionMenu({
             aria-controls="settings-mobile-section-menu"
             onClick={onMenuToggle}
           >
-            <ActiveSettingsIcon size={18} aria-hidden className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate">{activeSettingsSection.label}</span>
+            <IconLabel className="min-w-0 flex-1">
+              <ActiveSettingsIcon size={18} aria-hidden className="shrink-0" />
+              <span className="min-w-0 truncate">{activeSettingsSection.label}</span>
+            </IconLabel>
             <ChevronDown
               size={18}
               aria-hidden
@@ -133,8 +139,10 @@ export function SettingsMobileSectionMenu({
                     />
                   ))}
                   <button type="button" onClick={onMigrateSelect} className="app-nav-link">
-                    <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                    Migrate
+                    <IconLabel>
+                      <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
+                      Migrate
+                    </IconLabel>
                   </button>
                   <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
                 </nav>
@@ -172,8 +180,10 @@ export function SettingsDesktopSectionSidebar({
       </nav>
       <div className="sticky bottom-6 row-start-3 space-y-0.5">
         <button type="button" onClick={onMigrateSelect} className="app-nav-link">
-          <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-          Migrate
+          <IconLabel>
+            <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
+            Migrate
+          </IconLabel>
         </button>
         <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
       </div>

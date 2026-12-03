@@ -16,6 +16,7 @@ import {
   type FilterPanelDirection,
   type FilterPanelHorizontalPlacement,
 } from '@/components/list-controls/filterPanelPlacement'
+import { IconLabel } from '@/components/IconLabel'
 import { useFocusHeadOnClose } from '@/hooks/useFocusHeadOnClose'
 import { joinClassNames } from '@/utils/classNames'
 import { isFloatingLayerOpen, isInsideFloatingLayer } from '@/utils/floatingLayer'
@@ -338,8 +339,10 @@ export function FilterGlassPanel({
           onClick={() => (open ? dismiss() : handleOpen())}
         >
           <span ref={headContentRef} className="app-range-glass-cur">
-            <PillIcon size={18} aria-hidden className="shrink-0" />
-            <span>{label}</span>
+            <IconLabel>
+              <PillIcon size={18} aria-hidden className="shrink-0" />
+              <span>{label}</span>
+            </IconLabel>
             {activeFacetCount > 0 && (
               <span
                 className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium"

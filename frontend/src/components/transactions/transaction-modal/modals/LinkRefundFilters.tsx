@@ -1,6 +1,7 @@
 import { useMemo, useState, type RefObject } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import type { Category } from '@/api/categories'
+import { IconLabel } from '@/components/IconLabel'
 import { MobileFilterPanel } from '@/components/transactions/toolbar/MobileFilterPanel'
 import { TransactionFilterPanel } from '@/components/transactions/toolbar/FilterPanel'
 import type { TransactionFilterSetter } from '@/components/transactions/toolbar/types'
@@ -65,8 +66,10 @@ export default function TransactionModalLinkRefundFilters({
         }}
         aria-label={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'}
       >
-        <SlidersHorizontal size={17} aria-hidden />
-        <span aria-hidden>Filters</span>
+        <IconLabel>
+          <SlidersHorizontal size={17} aria-hidden />
+          <span aria-hidden>Filters</span>
+        </IconLabel>
         {activeFilterCount > 0 && (
           <span
             aria-hidden

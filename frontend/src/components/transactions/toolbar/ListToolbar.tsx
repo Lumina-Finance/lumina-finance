@@ -11,6 +11,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
+import { IconLabel } from '@/components/IconLabel'
 import { DesktopToolbarControls } from '@/components/list-controls/DesktopToolbarControls'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import { MobileToolbarActions } from '@/components/list-controls/MobileToolbarActions'
@@ -38,7 +39,8 @@ import {
 
 // The phone's selection row, worked out from the room each word needs: every control at 44px with a
 // 12px gap, then Edit's word (88px wide with it), Done's (97px) and Filters' (103px), in the order the
-// words drop as the row narrows. Dismiss adds one more square control, so with it each word comes in
+// words drop as the row narrows. Each width includes the gap an icon had before it was fitted, so a word
+// drops a few pixels before it has to. Dismiss adds one more square control, so with it each word comes in
 // 3.5rem later, and below 20.25rem its six squares fit only with the gaps cut to 4px. The classes are
 // written out whole, since Tailwind finds them only as they appear in the source
 const PHONE_SELECTION_ROW = {
@@ -141,11 +143,13 @@ export default function TransactionListToolbar({
       disabledReason={readOnlyReason ?? (importDisabled ? importDisabledReason : undefined)}
       aria-label={showAccountFilter ? 'Import transactions' : 'Import transactions into this account'}
     >
-      <Upload size={18} aria-hidden />
+      <IconLabel>
+        <Upload size={18} aria-hidden />
 
-      {/* The word is dropped on a phone, where the row is three controls wide and the filters button
-          needs the space it would take. The accessible name carries it at both widths */}
-      <span className="hidden min-[750px]:inline">Import</span>
+        {/* The word is dropped on a phone, where the row is three controls wide and the filters button
+            needs the space it would take. The accessible name carries it at both widths */}
+        <span className="hidden min-[750px]:inline">Import</span>
+      </IconLabel>
     </DisabledReasonButton>
   ) : undefined
 
@@ -171,15 +175,17 @@ export default function TransactionListToolbar({
       aria-label={exportLabel}
       aria-haspopup={exportScope === 'all' ? 'dialog' : undefined}
     >
-      <Crossfade swapKey={showsExportWord ? exportScope : 'icon'} className="gap-2" fitToWidth>
-        {exportPending ? (
-          <LoaderCircle size={18} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
-        ) : (
-          <Download size={18} className="shrink-0" aria-hidden />
-        )}
-        <span data-crossfade-word className="hidden min-[750px]:inline">
-          {exportLabel}
-        </span>
+      <Crossfade swapKey={showsExportWord ? exportScope : 'icon'} fitToWidth>
+        <IconLabel>
+          {exportPending ? (
+            <LoaderCircle size={18} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+          ) : (
+            <Download size={18} className="shrink-0" aria-hidden />
+          )}
+          <span data-crossfade-word className="hidden min-[750px]:inline">
+            {exportLabel}
+          </span>
+        </IconLabel>
       </Crossfade>
     </DisabledReasonButton>
   ) : undefined
@@ -197,8 +203,10 @@ export default function TransactionListToolbar({
       >
         {Object.values(EXPORT_LABELS).map((word) => (
           <span key={word} className="app-glass-button h-11 px-4">
-            <Download size={18} className="shrink-0" />
-            <span>{word}</span>
+            <IconLabel>
+              <Download size={18} className="shrink-0" />
+              <span>{word}</span>
+            </IconLabel>
           </span>
         ))}
       </span>
@@ -223,16 +231,18 @@ export default function TransactionListToolbar({
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={isSelecting ? 'done' : 'select'}
-          className="flex items-center gap-2"
+          className="flex items-center"
           initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 7 }}
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -7 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: TRANSACTION_LIST_EASE }}
         >
-          {isSelecting ? <Check size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}
-          <span className={`hidden text-center ${phoneRow.doneWord} min-[750px]:inline min-[750px]:w-10`}>
-            {isSelecting ? 'Done' : 'Select'}
-          </span>
+          <IconLabel>
+            {isSelecting ? <Check size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}
+            <span className={`hidden text-center ${phoneRow.doneWord} min-[750px]:inline min-[750px]:w-10`}>
+              {isSelecting ? 'Done' : 'Select'}
+            </span>
+          </IconLabel>
         </motion.span>
       </AnimatePresence>
     </button>
@@ -249,8 +259,10 @@ export default function TransactionListToolbar({
         disabledReason={reason}
         aria-label="Edit the selected transactions"
       >
-        <PencilLine size={18} className="shrink-0" aria-hidden />
-        <span className={labelClassName}>Edit</span>
+        <IconLabel>
+          <PencilLine size={18} className="shrink-0" aria-hidden />
+          <span className={labelClassName}>Edit</span>
+        </IconLabel>
       </DisabledReasonButton>
     )
   }
@@ -269,8 +281,10 @@ export default function TransactionListToolbar({
         disabledReason={reason}
         aria-label="Delete the selected transactions"
       >
-        <Trash2 size={18} aria-hidden />
-        <span className="hidden min-[1050px]:inline">Delete</span>
+        <IconLabel>
+          <Trash2 size={18} aria-hidden />
+          <span className="hidden min-[1050px]:inline">Delete</span>
+        </IconLabel>
       </DisabledReasonButton>
     )
   }
@@ -285,8 +299,10 @@ export default function TransactionListToolbar({
         disabledReason={readOnlyReason ?? dismissDisabledReason}
         aria-label="Dismiss the selected items"
       >
-        <CircleX size={18} aria-hidden />
-        <span className="hidden min-[1050px]:inline">Dismiss</span>
+        <IconLabel>
+          <CircleX size={18} aria-hidden />
+          <span className="hidden min-[1050px]:inline">Dismiss</span>
+        </IconLabel>
       </DisabledReasonButton>
     )
   }
@@ -355,8 +371,10 @@ export default function TransactionListToolbar({
                 onClick={shell.openMobileSheet}
                 aria-label={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'}
               >
-                <SlidersHorizontal size={17} aria-hidden />
-                <span className={`hidden ${phoneRow.filtersWord}`}>Filters</span>
+                <IconLabel>
+                  <SlidersHorizontal size={17} aria-hidden />
+                  <span className={`hidden ${phoneRow.filtersWord}`}>Filters</span>
+                </IconLabel>
                 {activeFilterCount > 0 && (
                   <span
                     aria-hidden
@@ -368,7 +386,7 @@ export default function TransactionListToolbar({
                 )}
               </button>
               {renderEditAction(
-                `app-glass-button h-11 min-w-11 flex-1 gap-2 px-0 ${phoneRow.edit}`,
+                `app-glass-button h-11 min-w-11 flex-1 px-0 ${phoneRow.edit}`,
                 `hidden ${phoneRow.editWord}`,
               )}
               {renderDeleteAction('app-glass-button h-11 w-11 shrink-0 px-0')}

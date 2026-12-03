@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { beginOidcSignIn, type OidcProvider } from '@/api/oidc'
+import { IconLabel } from '@/components/IconLabel'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { ProviderMark } from '@/components/ProviderMark'
 import { withMinDelay } from '@/utils/timing'
@@ -58,21 +59,21 @@ export function OidcProviderButtons({ providers, autoStartSlug }: OidcProviderBu
             onClick={() => handleProviderClick(provider.slug)}
             disabled={pendingSlug !== null}
             className={`app-secondary-button ${
-              pendingSlug === provider.slug
-                ? 'app-primary-button-loading'
-                : 'flex w-full items-center justify-center gap-2'
+              pendingSlug === provider.slug ? 'app-primary-button-loading' : 'flex w-full items-center justify-center'
             }`}
           >
             <PendingLabel
               pending={pendingSlug === provider.slug}
               name={`Continue with ${provider.display_name}`}
-              className="min-w-0 gap-2"
+              className="min-w-0"
             >
-              <ProviderMark name={provider.display_name} logoUrl={provider.logo_url} />
-              {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
-              <span className="min-w-0 truncate" title={`Continue with ${provider.display_name}`}>
-                Continue with {provider.display_name}
-              </span>
+              <IconLabel className="min-w-0">
+                <ProviderMark name={provider.display_name} logoUrl={provider.logo_url} />
+                {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
+                <span className="min-w-0 truncate" title={`Continue with ${provider.display_name}`}>
+                  Continue with {provider.display_name}
+                </span>
+              </IconLabel>
             </PendingLabel>
           </button>
         </div>

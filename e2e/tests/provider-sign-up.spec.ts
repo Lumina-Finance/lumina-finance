@@ -48,10 +48,10 @@ test('keeps the mark and the label of a long provider name inside its button on 
         return box.width > 0 && (box.left < bounds.left - 1 || box.right > bounds.right + 1)
       })
       .map((element) => element.tagName.toLowerCase())
-    const label = [...node.querySelectorAll('span')].find((element) => element.textContent?.startsWith('Continue with'))
+    const label = node.querySelector<HTMLElement>('span[title]')
     return {
       outside,
-      ellipsis: label !== undefined && getComputedStyle(label).textOverflow === 'ellipsis' && label.scrollWidth > label.clientWidth,
+      ellipsis: label !== null && getComputedStyle(label).textOverflow === 'ellipsis' && label.scrollWidth > label.clientWidth,
       title: label?.title ?? null,
     }
   })

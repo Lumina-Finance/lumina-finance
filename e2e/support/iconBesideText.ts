@@ -1,7 +1,10 @@
 import type { Locator } from '@playwright/test'
 
-/** The room the app leaves between text and the drawing of an icon after it */
+/** The room the bank screens leave between text and the drawing of an icon after it */
 export const ICON_GAP_PX = 4
+
+/** The room between the drawing of an icon and the label beside it, for labels that `IconLabel` places */
+export const ICON_LABEL_GAP_PX = 8
 
 /** How far an icon's drawing may sit from where it belongs beside text, less than a pixel's quarter at 2x */
 export const ICON_ALIGNMENT_TOLERANCE_PX = 0.15
@@ -27,16 +30,20 @@ export async function measureIconBesideText(
   side: 'after' | 'before' = 'after',
 ): Promise<{ offCentre: number; gap: number }> {
   return icon.evaluate((iconElement, [textElement, iconSide]) => {
-    const svg = iconElement instanceof SVGSVGElement ? iconElement : iconElement.querySelector('svg')!
-    const shapes = [...svg.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect')].map((shape) =>
-      shape.getBoundingClientRect(),
-    )
-    const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width
-    const halfStroke = (parseFloat(getComputedStyle(svg).strokeWidth) * scale) / 2
-    const drawnTop = Math.min(...shapes.map((box) => box.top)) - halfStroke
-    const drawnBottom = Math.max(...shapes.map((box) => box.bottom)) + halfStroke
-    const drawnLeft = Math.min(...shapes.map((box) => box.left)) - halfStroke
-    const drawnRight = Math.max(...shapes.map((box) => box.right)) + halfStroke
+    // An image, such as a provider's logo, is drawn over its whole box
+    const image = iconElement instanceof HTMLImageElement ? iconElement.getBoundingClientRect() : null
+    const svg = image ? null : iconElement instanceof SVGSVGElement ? iconElement : iconElement.querySelector('svg')!
+    const shapes = svg
+      ? [...svg.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect')].map((shape) =>
+          shape.getBoundingClientRect(),
+        )
+      : []
+    const scale = svg ? svg.getBoundingClientRect().width / svg.viewBox.baseVal.width : 1
+    const halfStroke = svg ? (parseFloat(getComputedStyle(svg).strokeWidth) * scale) / 2 : 0
+    const drawnTop = image ? image.top : Math.min(...shapes.map((box) => box.top)) - halfStroke
+    const drawnBottom = image ? image.bottom : Math.max(...shapes.map((box) => box.bottom)) + halfStroke
+    const drawnLeft = image ? image.left : Math.min(...shapes.map((box) => box.left)) - halfStroke
+    const drawnRight = image ? image.right : Math.max(...shapes.map((box) => box.right)) + halfStroke
 
     const walker = document.createTreeWalker(textElement, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => (/\S/.test(node.textContent ?? '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),

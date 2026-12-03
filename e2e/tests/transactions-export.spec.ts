@@ -436,14 +436,14 @@ async function readToolbar(page: Page) {
       // between them, the padding and the border. Taken from the layer on show, not one fading out
       const exportNode = named(/^Export /)!
       const layer = exportNode.querySelector(':scope > div:not([aria-hidden="true"])')!
-      const word = layer.querySelector('span')!
+      const word = layer.querySelector('[data-crossfade-word]')!
       const range = document.createRange()
       range.selectNodeContents(word)
       const style = getComputedStyle(exportNode)
       const needed =
         range.getBoundingClientRect().width +
         layer.querySelector('svg')!.getBoundingClientRect().width +
-        (parseFloat(getComputedStyle(layer).columnGap) || 0) +
+        (parseFloat(getComputedStyle(layer.querySelector('[data-icon-label]')!).columnGap) || 0) +
         parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) +
         parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
       return {
@@ -627,7 +627,7 @@ async function scrubExportEase(page: Page, trigger: () => Promise<void>, times: 
         const edges = button.getBoundingClientRect()
         const layers = [...button.querySelectorAll(':scope > div')].map((layer) => {
           const box = layer.getBoundingClientRect()
-          const parts = [layer.querySelector('svg')!, layer.querySelector('span')!].map((part) => {
+          const parts = [layer.querySelector('svg')!, layer.querySelector('[data-crossfade-word]')!].map((part) => {
             const range = document.createRange()
             range.selectNodeContents(part)
             return part.tagName === 'svg' ? part.getBoundingClientRect() : range.getBoundingClientRect()
@@ -640,7 +640,7 @@ async function scrubExportEase(page: Page, trigger: () => Promise<void>, times: 
           return {
             outgoing: layer.getAttribute('aria-hidden') === 'true',
             // What the eye gets of the word: its own opacity and its layer's multiplied
-            opacity: Number(getComputedStyle(layer.querySelector('span')!).opacity) * Number(getComputedStyle(layer).opacity),
+            opacity: Number(getComputedStyle(layer.querySelector('[data-crossfade-word]')!).opacity) * Number(getComputedStyle(layer).opacity),
             iconOpacity: iconStyle.visibility === 'hidden' ? 0 : Number(iconStyle.opacity) * Number(getComputedStyle(layer).opacity),
             iconLeft: icon.getBoundingClientRect().left,
             pastButton: Math.max(edges.left - left, right - edges.right),
