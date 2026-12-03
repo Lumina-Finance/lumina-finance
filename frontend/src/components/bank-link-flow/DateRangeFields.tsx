@@ -43,8 +43,8 @@ export function BankDateRangeFields({
   lockSwap,
 }: BankDateRangeFieldsProps) {
   const fromError = errors.from ?? (dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined)
-  // Each date's label row. A date's disabled reason never covers its label
-  const labelRows = { from: useRef<HTMLDivElement>(null), to: useRef<HTMLDivElement>(null) }
+  // Both dates with their labels. A date's disabled reason explains both dates, so it never covers either
+  const datesRef = useRef<HTMLDivElement>(null)
   const fields = [
     {
       end: 'from',
@@ -67,14 +67,14 @@ export function BankDateRangeFields({
   ] as const
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div ref={datesRef} className="grid gap-3 sm:grid-cols-2">
       {fields.map((field) => {
         const id = ids[field.end]
         const errorId = `${id}-error`
         return (
           <div key={field.end} className="flex min-w-0 flex-col gap-1">
             {/* The label takes the line height of a message beside it, so both labels and dates stay level whether or not either end shows one */}
-            <div ref={labelRows[field.end]} className="flex items-baseline justify-between gap-3">
+            <div className="flex items-baseline justify-between gap-3">
               <label htmlFor={id} className="shrink-0 text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
                 {field.label}
               </label>
@@ -86,7 +86,7 @@ export function BankDateRangeFields({
               ariaLabel={field.label}
               disabled={disabled}
               disabledReason={disabledReason}
-              keepReasonClearOf={labelRows[field.end]}
+              keepReasonClearOf={datesRef}
               lockSwap={lockSwap}
               error={Boolean(field.error)}
               describedById={field.error ? errorId : undefined}

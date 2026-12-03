@@ -74,10 +74,11 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
   const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
   const from = dialogue.getByRole('group', { name: 'From', exact: true })
-  // How far the reason on show runs into the From label. The label must stay readable
-  const label = dialogue.locator('label', { hasText: /^From$/ })
+  // How far the reason on show runs into the dates and their labels. The reason explains both dates, so both
+  // must stay readable beside it
+  const dates = from.locator('xpath=ancestor::div[contains(@class, "grid")][1]')
   const overlapWithLabel = async () => {
-    const box = (await label.boundingBox())!
+    const box = (await dates.boundingBox())!
     return tooltips.evaluateAll((nodes, edges) => {
       const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
       const panel = shown?.firstElementChild?.getBoundingClientRect()
@@ -126,6 +127,15 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
     return colour
   })
   await expect(from).toHaveCSS('border-top-color', focusRing)
+
+  // On a phone the dates stand one above the other, and From's reason still leaves To readable
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
+  await expect.poll(shownCount).toBe(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await from.hover()
+  await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithLabel).toBe(0)
+  await page.mouse.move(0, 0)
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).click()
   await expect(from).not.toHaveAttribute('aria-disabled')
