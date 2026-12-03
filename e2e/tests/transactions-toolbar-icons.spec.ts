@@ -23,6 +23,16 @@ async function gapOffTarget(button: Locator) {
   return Math.abs((await measureIconBesideText(button.locator('svg').first(), button, 'before')).gap - ICON_LABEL_GAP_PX)
 }
 
+/**
+ * Waits until a button whose word has just changed holds one icon placed beside its word. The layer of the old word
+ * leaves as the layer of the new one arrives and each draws its own icon until the leaving one is removed, so an
+ * icon measured sooner may be the one about to be removed
+ */
+async function waitForIconBesideWord(button: Locator) {
+  await expect(button.locator('svg')).toHaveCount(1)
+  await expect.poll(() => gapOffTarget(button)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+}
+
 /** How far the middle of a square button's icon sits from the middle of the button */
 async function iconOffButtonMiddle(button: Locator) {
   return button.evaluate((node) => {
@@ -67,7 +77,7 @@ test("keeps Export's icon 8px from its word as the word changes on a desktop", a
   const filtered = page.getByRole('button', { name: 'Export filtered', exact: true })
   await expect(filtered).toBeVisible()
   // The width eases to the new word, and the icon is measured once the word is on show
-  await expect.poll(() => gapOffTarget(filtered)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+  await waitForIconBesideWord(filtered)
   await expectIconBesideWord(filtered, 'Export filtered')
 })
 
@@ -82,7 +92,7 @@ test("draws each of a selection's buttons 8px from its word on a desktop", async
   await expectIconBesideWord(page.getByRole('button', { name: 'Delete the selected transactions', exact: true }), 'Delete')
   // Ticking a row changes Export's word, so the icon is measured once the new word is on show
   const exportSelected = page.getByRole('button', { name: 'Export selected', exact: true })
-  await expect.poll(() => gapOffTarget(exportSelected)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+  await waitForIconBesideWord(exportSelected)
   await expectIconBesideWord(exportSelected, 'Export selected')
 })
 
@@ -152,7 +162,7 @@ test('keeps the icon where it belongs as the window narrows to a phone and widen
 
   // The word returns, and the icon is 8px from it again
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await expect.poll(() => exportAll.evaluate((button) => (button as HTMLElement).innerText)).toContain('Export all')
+  await waitForIconBesideWord(exportAll)
   await expectIconBesideWord(exportAll, 'Export all on a desktop again')
 })
 
