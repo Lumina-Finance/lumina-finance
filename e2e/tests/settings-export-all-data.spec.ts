@@ -73,7 +73,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   // Each date draws its own copy of the reason, and only the one it shows is opaque
   const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
   const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
-  const from = page.getByRole('group', { name: 'From', exact: true })
+  const from = dialogue.getByRole('group', { name: 'From', exact: true })
   await expect(dialogue.getByRole('checkbox', EXPORT_ALL)).toBeChecked()
   await expect(from).toHaveAttribute('aria-disabled', 'true')
   await expect(from).toHaveAccessibleDescription(reason)
@@ -82,6 +82,14 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await from.hover()
   await expect.poll(shownCount).toBe(1)
   await page.mouse.move(0, 0)
+  await expect.poll(shownCount).toBe(0)
+
+  // A press shows the reason too, and leaves the date unfocused, since nothing in it can change
+  await from.click({ force: true })
+  await expect.poll(shownCount).toBe(1)
+  await expect(from).not.toBeFocused()
+  // A press elsewhere in the dialogue puts the reason away
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
   await expect.poll(shownCount).toBe(0)
 
   // The locked dates stay in the keyboard order, so the keyboard reaches the reason too

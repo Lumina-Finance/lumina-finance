@@ -298,7 +298,8 @@ export default function DateField({
         aria-label={ariaLabel}
         onMouseDown={handleContainerMouseDown}
         data-step-highlight={stepHighlight ?? undefined}
-        className={`app-date-field ${error ? 'app-input-error' : ''} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+        // A field held for a reason stays focusable, so only its contents fade, and its border alone shows focus at full strength
+        className={`app-date-field ${error ? 'app-input-error' : ''} ${disabled ? 'cursor-not-allowed' : ''} ${disabled && !reason.isUnavailable ? 'opacity-60' : ''} ${reason.isUnavailable ? 'outline-none' : ''}`}
         {...(reason.isUnavailable
           ? {
               // The parts inside take no pointer, so the whole field answers it with the reason
@@ -309,7 +310,7 @@ export default function DateField({
           : { onBlur: handleContainerBlur })}
       >
         {SEGMENT_ORDER.map((segment, index) => (
-          <div key={segment} className="flex items-center">
+          <div key={segment} className={`flex items-center ${reason.isUnavailable ? 'opacity-60' : ''}`}>
             {index > 0 && (
               <span className="app-date-field-separator px-0.5 select-none" aria-hidden>
                 -
@@ -352,7 +353,7 @@ export default function DateField({
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setPopoverOpen((open) => !open)}
-          className={`ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed ${reason.isUnavailable ? 'pointer-events-none' : ''}`}
+          className={`ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed ${reason.isUnavailable ? 'pointer-events-none opacity-60' : ''}`}
           style={{ color: 'var(--app-text-subtle)' }}
         >
           <Calendar size={15} aria-hidden className="block" />
