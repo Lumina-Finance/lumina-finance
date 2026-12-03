@@ -25,6 +25,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       frontend-image: ${{ steps.image-filter.outputs.frontend }}
       docker: ${{ steps.filter.outputs.docker }}
+      demo: ${{ steps.filter.outputs.demo }}
       api-elsewhere: ${{ steps.filter.outputs.api-elsewhere }}
       backend-tests: ${{ steps.tests.outputs.backend }}
       frontend-tests: ${{ steps.tests.outputs.frontend }}
@@ -56,6 +57,19 @@ jobs:
               - 'docker/**'
               - 'e2e/**'
               - 'backend/tests/fake_*/**'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+
+            # The browser demo runs the backend's app and its packages in the page, beside the
+            # frontend, as demo/ builds them
+            demo:
+              - 'demo/**'
+              - 'backend/app/**'
+              - 'backend/alembic/**'
+              - 'backend/uv.lock'
+              - 'backend/pyproject.toml'
+              - 'frontend/**'
+              - 'e2e/package-lock.json'
               - '.github/workflows/**'
               - '.github/actions/**'
 
@@ -210,6 +224,13 @@ jobs:
         || needs.changes.outputs.docker == 'true' }}
     uses: ./.github/workflows/_e2e-check.yml
 
+  # The demo runs the frontend and the backend's app in the page, so a change to either, to the
+  # backend's packages or to the demo's own build can break it. It needs no image or server
+  demo-test:
+    needs: changes
+    if: ${{ needs.changes.outputs.demo == 'true' }}
+    uses: ./.github/workflows/_demo-test.yml
+
   e2e-test:
     needs: [changes, docker-build, service-images]
     if: ${{ !cancelled() && needs.docker-build.result == 'success' && needs.service-images.result == 'success' }}
@@ -235,6 +256,7 @@ jobs:
       - service-images
       - e2e-check
       - e2e-test
+      - demo-test
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,84 @@
+name: Browser demo
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build the browser demo and check it in a browser
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build names the newest release tag as the app's version in the navigation
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          # The same uv as UV_VERSION in docker/Dockerfile
+          version: "0.13.7"
+          enable-cache: true
+
+      # The demo's server and seed, by the backend's rules as demo/ruff.toml extends them
+      - name: Lint the demo's Python
+        working-directory: demo
+        run: uvx ruff check . && uvx ruff format --check .
+
+      # The app's own browser setup, for the system packages and the browser the checks launch
+      - name: Set up the browser suite
+        uses: ./.github/actions/e2e-browser
+        with:
+          cache-dependency-paths: |
+            e2e/package-lock.json
+            frontend/package-lock.json
+            demo/package-lock.json
+
+      # The demo's page builds with the frontend's own tools and packages
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install the demo's dependencies
+        working-directory: demo
+        run: npm ci
+
+      - name: Lint the demo's page
+        working-directory: demo
+        run: npm run lint
+
+      - name: Check the demo's types
+        working-directory: demo
+        run: npm run typecheck
+
+      - name: Test the demo's page and build
+        working-directory: demo
+        run: npm test
+
+      # The page, the server's Python and packages, and its database, built and seeded
+      - name: Build the demo
+        working-directory: demo
+        run: npm run build
+
+      # The browser the demo's own Playwright expects, since its version can move apart from the
+      # browser suite's
+      - name: Install the demo's browser
+        working-directory: demo
+        run: npx playwright install --only-shell chromium
+
+      # Against the built demo alone, with no server behind it
+      - name: Check the demo
+        working-directory: demo
+        run: npm run test:e2e
+
+      - name: Keep the failure traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-test-results
+          path: demo/test-results
