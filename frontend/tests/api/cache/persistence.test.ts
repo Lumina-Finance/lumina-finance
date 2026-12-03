@@ -685,7 +685,9 @@ describe('saving the query cache', () => {
 
   it("never saves whether an action is open, so a reload doesn't grey a control from a limit that has lifted", async () => {
     const page = loadPage({ [SESSION_KEY]: USER_A })
-    const closedAnswer = { actions: { add_transaction: { open: false, reason: 'Adding is paused until 3 January', reopens_at: null } } }
+    const closedAnswer = {
+      actions: { add_transaction: { open: false, reason: 'Adding is paused until 3 January', reopens_at: null } },
+    }
     page.client.setQueryData(['accounts'], [{ id: 'account-kept' }])
     page.client.setQueryData(actionStatusKeys.action('add_transaction'), closedAnswer)
 

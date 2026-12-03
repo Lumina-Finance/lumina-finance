@@ -353,7 +353,11 @@ export default function CreateTransactionModal({
   if (suppliedDays.message && !problems.date) problems.date = suppliedDays.message
   // So is a bank transaction moved out of its linked account. The account field shows it at once
   if (bankMoveRefusal && !problems.account_id) problems.account_id = bankMoveRefusal
-  const refusedSubmit = useRefusedSubmit(problems, fieldLayout.order, suffixControlIds(fieldLayout.controlIds, idSuffix))
+  const refusedSubmit = useRefusedSubmit(
+    problems,
+    fieldLayout.order,
+    suffixControlIds(fieldLayout.controlIds, idSuffix),
+  )
 
   // Saving a change to a stored transaction adds nothing, so only a new transaction, a refund and an
   // approved bank item are held back, whatever the form says. Every way to submit goes through the

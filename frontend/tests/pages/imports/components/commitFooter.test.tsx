@@ -119,7 +119,11 @@ describe('Commit import while the user may only read their data', () => {
 
   it("gives the read-only reason before a limit's sentence, since it holds back every action", () => {
     const ready = { importError: null, canCommit: true, imported: false, onCommit: () => {}, className: '' }
-    const markup = renderPage(<ImportCommitFooter {...ready} />, { import_bank_file: PAUSED_BY_A_LIMIT }, READ_ONLY_NOTICE)
+    const markup = renderPage(
+      <ImportCommitFooter {...ready} />,
+      { import_bank_file: PAUSED_BY_A_LIMIT },
+      READ_ONLY_NOTICE,
+    )
 
     expect(markup).toContain('Your data is read-only')
     expect(markup).not.toContain(PAUSED_BY_A_LIMIT)
