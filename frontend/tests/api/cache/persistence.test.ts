@@ -26,7 +26,7 @@ import {
   takeSavedCopyKey,
 } from '@/api/cache/persistence'
 import { getCheckRecord, setCheckRecord } from '@/api/cache/cacheCheck'
-import { authKeys, importRuleKeys, twoFactorKeys } from '@/api/cache/queryKeys'
+import { actionStatusKeys, authKeys, importRuleKeys, twoFactorKeys } from '@/api/cache/queryKeys'
 import { clearUserScopedCache } from '@/api/cache/session'
 import { importSavedCopyKey, openSavedCopy, sealSavedCopy } from '@/api/cache/savedCopyCipher'
 import type { TotpSetupResponse } from '@/api/two-factor'
@@ -681,6 +681,24 @@ describe('saving the query cache', () => {
     page.hide()
     await settleSaves()
     expect((await readSavedCopy(page)) ?? '').not.toContain(resetToken)
+  })
+
+  it("never saves whether an action is open, so a reload doesn't grey a control from a limit that has lifted", async () => {
+    const page = loadPage({ [SESSION_KEY]: USER_A })
+    const closedAnswer = {
+      actions: { add_transaction: { open: false, reason: 'Adding is paused until 3 January', reopens_at: null } },
+    }
+    page.client.setQueryData(['accounts'], [{ id: 'account-kept' }])
+    page.client.setQueryData(actionStatusKeys.action('add_transaction'), closedAnswer)
+
+    await runTimedSave()
+    const timedCopy = (await readSavedCopy(page)) ?? ''
+    expect(timedCopy).toContain('account-kept')
+    expect(timedCopy).not.toContain('Adding is paused until 3 January')
+
+    page.hide()
+    await settleSaves()
+    expect((await readSavedCopy(page)) ?? '').not.toContain('Adding is paused until 3 January')
   })
 
   it('never saves what the import rules give a file, which names what the file says', async () => {

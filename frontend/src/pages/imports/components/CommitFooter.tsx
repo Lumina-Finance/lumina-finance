@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useActionClosedReason } from '@/api/action-status'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useFlowWording } from '@/pages/imports/utils/flowWording'
@@ -47,7 +48,7 @@ export function ImportCommitFooter({
   check = null,
   importError,
   importErrorLang,
-  canCommit,
+  canCommit: answersComplete,
   imported,
   onCommit,
   className,
@@ -73,9 +74,14 @@ export function ImportCommitFooter({
   const reasonId = useId()
   // The answers come first: a check is said only once they leave nothing to fix
   const shownCheck = buildError ? null : check
-  const reason = buildError ?? shownCheck?.message ?? null
+  const printedReason = buildError ?? shownCheck?.message ?? null
+  // What the server says while a limit pauses this kind of import. It holds the button whatever the answers
+  // hold, so the answers being complete is no longer enough to commit
+  const pausedReason = useActionClosedReason(wording.action)
+  const canCommit = answersComplete && !pausedReason
+  const reason = pausedReason ?? printedReason
   // Only a reason held the button off is printed above it, so only then does that line describe it
-  const reasonIsPrinted = !canCommit && !imported && Boolean(reason)
+  const reasonIsPrinted = !canCommit && !imported && !pausedReason && Boolean(printedReason)
 
   return (
     <div data-toast-keep-clear className={`flex flex-col items-end gap-3 ${className}`}>

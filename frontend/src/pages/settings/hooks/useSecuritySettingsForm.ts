@@ -158,6 +158,7 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
     hasPassword,
     linkedProviderCount: email.reauth.linkedProviderCount,
     passwordReason: passwordSaveBlockedReason,
+    emailPausedReason: email.pausedReason,
   })
   const securitySaveStatus = passwordFeedback.status !== 'idle' ? passwordFeedback.status : email.status
 

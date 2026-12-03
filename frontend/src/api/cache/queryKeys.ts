@@ -114,6 +114,12 @@ export const userKeys = {
   exportDays: () => ['me', 'export-days'] as const,
 }
 
+// Whether an action is open to the signed-in user, one answer for each action the server names
+export const actionStatusKeys = {
+  all: ['me', 'action-status'] as const,
+  action: (action: string) => ['me', 'action-status', action] as const,
+}
+
 // Keyed by the frontend build, so the first load after an update asks the server again rather
 // than showing the version and update notice an older build saved while still fresh
 export const appVersionKeys = {

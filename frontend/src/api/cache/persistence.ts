@@ -11,7 +11,7 @@ import {
 import { SESSION_KEY } from '@/api/auth/session'
 import type { AuthResponse } from '@/api/auth/types'
 import { getCheckRecord, setCheckRecord, subscribeToCheckRecord, type SavedCheck } from '@/api/cache/cacheCheck'
-import { authKeys, importRuleKeys, twoFactorKeys } from '@/api/cache/queryKeys'
+import { actionStatusKeys, authKeys, importRuleKeys, twoFactorKeys } from '@/api/cache/queryKeys'
 import { importSavedCopyKey, openSavedCopy, sealSavedCopy, type SealedCopy } from '@/api/cache/savedCopyCipher'
 import { hasUncacheableFxStatus } from '@/api/shared/fxCache'
 import { readStoredValue, removeStoredValue, writeStoredValue } from '@/utils/browserStorage'
@@ -81,7 +81,9 @@ type SessionKey = {
 
 /**
  * Persists successful query data while leaving failed FX responses, the authenticator setup
- * response, reset link checks and what the import rules give a file's rows out of the saved copy
+ * response, reset link checks, what the import rules give a file's rows and whether an action is open
+ * out of the saved copy. An action's answer says whether a limit holds it now, so a reload asks again
+ * rather than greying a control from a limit that has since lifted
  *
  * The setup response holds a new authenticator secret and its setup link, which would otherwise be
  * saved and left there by a tab closed mid-setup. Setup mints a fresh secret each time it opens, so
@@ -95,7 +97,8 @@ function shouldDehydrateQuery(query: Query) {
     !hasUncacheableFxStatus(query.state.data) &&
     !matchQuery({ queryKey: twoFactorKeys.setup(), exact: true }, query) &&
     !matchQuery({ queryKey: authKeys.resetLinks() }, query) &&
-    !matchQuery({ queryKey: importRuleKeys.matchesAll }, query)
+    !matchQuery({ queryKey: importRuleKeys.matchesAll }, query) &&
+    !matchQuery({ queryKey: actionStatusKeys.all }, query)
   )
 }
 

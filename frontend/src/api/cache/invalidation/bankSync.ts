@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { actionStatusTargets } from '@/api/cache/invalidation/actionStatus'
 import { bankSyncKeys } from '@/api/cache/queryKeys'
 import { invalidateTargets, type InvalidationTarget } from '@/api/cache/invalidation/types'
 
@@ -34,6 +35,9 @@ export function invalidateBankSyncStatus(queryClient: QueryClient) {
     { queryKey: bankSyncKeys.accountAll },
     connectionsTarget,
     { queryKey: bankSyncKeys.providers(), exact: true },
+
+    // A sync pressed or refused may have changed whether the next one is open
+    ...actionStatusTargets,
   ])
 }
 

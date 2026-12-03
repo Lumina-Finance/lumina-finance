@@ -9,6 +9,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import {
+  invalidateActionStatuses,
   invalidateInsightsMerchants,
   invalidateMerchantLookupPages,
   invalidateTransactions,
@@ -228,6 +229,9 @@ export function useCreateTransaction({
     mutationFn: createTransaction,
     onSuccess: (transaction) => {
       const accountIds = [transaction.account_id]
+
+      // Asked again even while the rest waits for the window to close, since the next press may be refused
+      invalidateActionStatuses(queryClient)
       if (!deferTransactionInvalidation) invalidateTransactions(queryClient)
       invalidateFinancialTransactionData(queryClient, accountIds, {
         deferAccountInvalidation,

@@ -36,8 +36,9 @@ import {
   getTransactionFieldLayout,
   orderAccountFields,
 } from '@/components/transactions/transaction-modal/utils/accountFields'
+import { useActionClosedReason } from '@/api/action-status'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
-import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
+import { useHeldSubmit, useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { usePendingLinks } from '@/components/transactions/transaction-modal/hooks/usePendingLinks'
 import { useRefundRoom } from '@/components/transactions/transaction-modal/hooks/useRefundRoom'
@@ -352,7 +353,17 @@ export default function CreateTransactionModal({
   if (suppliedDays.message && !problems.date) problems.date = suppliedDays.message
   // So is a bank transaction moved out of its linked account. The account field shows it at once
   if (bankMoveRefusal && !problems.account_id) problems.account_id = bankMoveRefusal
-  const refusal = useRefusedSubmit(problems, fieldLayout.order, suffixControlIds(fieldLayout.controlIds, idSuffix))
+  const refusedSubmit = useRefusedSubmit(
+    problems,
+    fieldLayout.order,
+    suffixControlIds(fieldLayout.controlIds, idSuffix),
+  )
+
+  // Saving a change to a stored transaction adds nothing, so only a new transaction, a refund and an
+  // approved bank item are held back, whatever the form says. Every way to submit goes through the
+  // guard, so the shortcut and Enter in a field stop where the button does
+  const addPausedReason = useActionClosedReason('add_transaction', !editing)
+  const refusal = useHeldSubmit(refusedSubmit, addPausedReason)
   const reviewHold = getReviewSubmitHold(reviewAccount, refusal.blockedReason, readOnly)
   const showError = (field: keyof TransactionFormFieldErrors) => refusal.errors[field]
 

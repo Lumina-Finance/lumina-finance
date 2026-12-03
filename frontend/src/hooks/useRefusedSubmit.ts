@@ -82,3 +82,21 @@ export function useRefusedSubmit<F extends string>(
     markRefused,
   }
 }
+
+/**
+ * Holds a modal's action off for a reason the form's own problems don't give, such as a limit the server
+ * has reached, so its button shows that reason from the start and no press goes ahead
+ *
+ * @param refusal - What `useRefusedSubmit` returned
+ * @param heldReason - The reason the action is held off, or nothing while it is open
+ */
+export function useHeldSubmit<F extends string>(
+  refusal: ReturnType<typeof useRefusedSubmit<F>>,
+  heldReason: string | undefined,
+) {
+  return {
+    ...refusal,
+    blockedReason: heldReason ?? refusal.blockedReason,
+    guard: () => !heldReason && refusal.guard(),
+  }
+}

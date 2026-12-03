@@ -28,7 +28,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
 import type { AccountBankStatus, BankConnection, BankProvidersResponse } from '@/api/bank-sync'
-import { bankSyncKeys, currencyKeys } from '@/api/cache/queryKeys'
+import type { ActionStatus } from '@/api/action-status'
+import { actionStatusKeys, bankSyncKeys, currencyKeys } from '@/api/cache/queryKeys'
 import type { Currency } from '@/api/currency'
 import {
   BANK_CONNECTIONS_SETTINGS_PATH,
@@ -99,6 +100,9 @@ const read = {
   statusError: null as Error | null,
   providers: undefined as BankProvidersResponse | undefined,
   connections: [] as BankConnection[],
+
+  // What the server last said of Sync now, or nothing before it has answered
+  syncNowStatus: undefined as ActionStatus | undefined,
 }
 
 // The notices name what each state stops or waits on
@@ -153,6 +157,9 @@ function renderSection(account: Account = createAccount(), autoFocus = false): s
   client.setQueryData(bankSyncKeys.providers(), read.providers)
   client.setQueryData(bankSyncKeys.connections(), read.connections)
   client.setQueryData(bankSyncKeys.accountStatus(account.id), read.status)
+  if (read.syncNowStatus) {
+    client.setQueryData(actionStatusKeys.action('sync_now'), { actions: { sync_now: read.syncNowStatus } })
+  }
   if (read.statusError) {
     client
       .getQueryCache()
@@ -206,6 +213,7 @@ beforeEach(() => {
   read.statusError = null
   read.providers = createProviders()
   read.connections = [createConnection()]
+  read.syncNowStatus = undefined
 })
 
 afterEach(() => {
@@ -575,6 +583,26 @@ describe('BankLinkSection', () => {
     const markup = renderSection()
     expect(getSyncNowButton(markup)).not.toContain('aria-disabled')
     expect(markup).toContain('Sync paused')
+  })
+
+  it("greys out Sync now with the server's own sentence while a limit has paused it, ahead of every other reason", () => {
+    read.status = linkSynced(createSync({ state: 'paused', paused: true, waiting_new_count: 105 }))
+    read.syncNowStatus = { open: false, reason: 'Sync now is paused for this account', reopens_at: null }
+    const markup = renderSection()
+    const button = getSyncNowButton(markup)
+
+    expect(button).toContain('aria-disabled="true"')
+    expect(button).not.toContain('disabled=""')
+    expect(markup).toContain('Sync now is paused for this account')
+  })
+
+  it('shows no limit, count or date while Sync now is open, though the server has answered', () => {
+    read.status = linkSynced()
+    read.syncNowStatus = { open: true, reason: null, reopens_at: null }
+    const markup = renderSection()
+
+    expect(getSyncNowButton(markup)).not.toContain('aria-disabled')
+    expect(markup).not.toContain('Sync now is paused')
   })
 
   it('disables Sync now while the connection has spent its requests, saying when more are available', () => {

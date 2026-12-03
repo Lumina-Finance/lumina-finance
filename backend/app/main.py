@@ -21,6 +21,7 @@ from app.request_log import log_request
 from app.request_security import RequestBodySizeLimitMiddleware, SignInNoStoreMiddleware
 from app.request_validation import handle_request_validation_error
 from app.routes.accounts import router as account_router
+from app.routes.action_status import router as action_status_router
 from app.routes.app_version import router as app_version_router
 from app.routes.auth import router as auth_router
 from app.routes.bank_sync import bank_link_router, review_router
@@ -140,6 +141,7 @@ observe_requests(log_request)
 app.include_router(auth_router)
 app.include_router(app_version_router)
 app.include_router(user_router)
+app.include_router(action_status_router)
 app.include_router(runway_router)
 app.include_router(currency_router)
 app.include_router(institution_router)

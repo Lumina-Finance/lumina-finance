@@ -873,11 +873,24 @@
     cursor: default;
   }
 
+  /* An item unavailable for a reason stays focusable so the reason shows, faded and with no hover look */
+  .app-nav-link[aria-disabled="true"] {
+    cursor: not-allowed;
+    color: color-mix(in srgb, var(--app-text-muted) 50%, transparent);
+  }
+
   @media (hover: hover) {
     .app-nav-link:not(:disabled):hover {
       color: var(--app-accent-nav-text);
       background: var(--app-accent-soft);
       border-color: var(--app-accent-border);
+    }
+
+    /* Weighs the same as the rule above and comes after it, so an item held off for a reason takes no hover look */
+    .app-nav-link[aria-disabled="true"]:hover {
+      color: color-mix(in srgb, var(--app-text-muted) 50%, transparent);
+      background: transparent;
+      border-color: transparent;
     }
 
     /* Guarded like the rule above, so it outranks that rule and the selected item's border still strengthens */

@@ -18,6 +18,9 @@ const HOVER_WITHOUT_FOCUS_PAIR = [
   '.app-dropdown-glass:hover',
   '.app-dropdown-row:hover .app-dropdown-row-edit',
   '.group:hover .app-tag-tooltip-glass',
+  // A menu item held off for a reason rests faded under the pointer, so it only undoes the hover look
+  // above. Its keyboard focus keeps the focus look, so the focus stays visible
+  '.app-nav-link[aria-disabled="true"]:hover',
   // A toggle switch's input is hidden, so its focus is the input's and its track is the sibling, which the
   // toggle switch tests below pair with this rule
   'label:hover .app-switch-input:not(:disabled):not([aria-disabled="true"]) + .app-switch-track',
@@ -236,6 +239,20 @@ describe('button keyboard focus', () => {
   it('leaves a disabled menu item untinted under the pointer', () => {
     expect(rulesListing('.app-nav-link:hover')).toHaveLength(0)
     expect(rulesListing('.app-nav-link:not(:disabled):hover').length).toBeGreaterThan(0)
+  })
+
+  // A menu item held off for a reason, such as Migrate while a limit has paused it, stays focusable but is
+  // faded and takes no accent look under the pointer. Its rule comes after the hover look so it wins
+  it('leaves a menu item held off for a reason faded and untinted under the pointer', () => {
+    const [item] = rulesListing('.app-nav-link:not(:disabled):hover')
+    const [resting] = rulesListing('.app-nav-link[aria-disabled="true"]')
+    const [hover] = rulesListing('.app-nav-link[aria-disabled="true"]:hover')
+
+    expect(declared(resting, 'color')).toBe(declared(hover, 'color'))
+    expect(declared(hover, 'background')).toBe('transparent')
+    expect(declared(hover, 'border-color')).toBe('transparent')
+    expect(isHoverOnlyMedia(hover)).toBe(true)
+    expect(hover.source!.start!.offset).toBeGreaterThan(item.source!.start!.offset)
   })
 
   // Hover looks added by this change, which a touch screen would otherwise keep showing after a tap

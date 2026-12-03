@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { useActionClosedReason } from '@/api/action-status'
 import { ApiError } from '@/api/auth'
 import { useRequestEmailChange } from '@/api/user'
 import type { StepUpCredentials } from '@/components/two-factor/StepUpModal'
@@ -41,7 +42,10 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
   const formatError = isDirty && touched ? getEmailAddressError(address) : undefined
   const canConfirm = hasPassword || reauth.linkedProviders.length > 0
   const isPending = feedback.isPending || requestEmailChange.isPending || reauth.busySlug !== null
-  const canSave = isDirty && !isPending && !getEmailAddressError(address) && canConfirm
+
+  // The server's sentence while it refuses another request, so Save is held off before it is pressed
+  const pausedReason = useActionClosedReason('change_email')
+  const canSave = isDirty && !isPending && !getEmailAddressError(address) && canConfirm && !pausedReason
 
   // Mutate through a stable reference so the resume effect below does not rerun with the mutation's state
   const { mutateAsync: sendRequest } = requestEmailChange
@@ -158,6 +162,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
     isPending,
     canSave,
     canConfirm,
+    pausedReason,
     setEmail,
     touch,
     save,

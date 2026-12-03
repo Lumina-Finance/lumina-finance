@@ -372,11 +372,13 @@ test('settles the restore when the renewal lost a rotation to another tab', asyn
 
 // What a load that finds nothing changed may still ask for: the session renewal, the two checks and
 // the answers no check covers (they fetch as before). Bank sync data is among them, since a screen
-// reads it again whenever it mounts
+// reads it again whenever it mounts. Each action's status is also among them: a screen holding a
+// limited action asks for it on opening, so a pause that began meanwhile shows at once
 const ALLOWED_ON_UNCHANGED_OPEN = new Set([
   '/auth/refresh',
   '/me/cache-status',
   '/me/rates-status',
+  '/me/action-status',
   '/version',
   '/currencies',
   '/bank-sync/links',
