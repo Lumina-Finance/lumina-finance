@@ -82,12 +82,8 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
     submitHadFocus.current = false
   }, [submitting])
 
-  // The modal stays mounted while closed, so this visit's passwords, error and refusal are put away once it
-  // has gone, and the next visit starts empty
+  // The modal stays mounted while closed, so a refusal from this visit is put away once it has gone
   const handleExitComplete = () => {
-    setNewPassword('')
-    setConfirmPassword('')
-    setError(null)
     refusal.reset()
     onExitComplete?.()
   }

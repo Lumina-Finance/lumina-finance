@@ -95,7 +95,7 @@ async function openSetPassword(page: Page) {
   return dialogue
 }
 
-test('shows a failed Set a password beside its buttons, gives focus back and starts the next visit empty', async ({ page, request }) => {
+test('shows a failed Set a password beside its buttons and gives focus back', async ({ page, request }) => {
   const user = await signUpUser(request)
   await stubLinkedProviders(page, ['work-idp'])
   await page.route(`${API_BASE_URL}/auth/password/set`, (route) =>
@@ -117,15 +117,6 @@ test('shows a failed Set a password beside its buttons, gives focus back and sta
     expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(footerBox!.y)
     expect(footerBox!.y - (alertBox!.y + alertBox!.height)).toBeLessThan(48)
     await expect(submit).toBeFocused()
-  })
-
-  await test.step('closing and opening again starts with empty fields and no error', async () => {
-    await page.keyboard.press('Escape')
-    await expect(dialogue).toBeHidden()
-    const reopened = await openSetPassword(page)
-    await expect(reopened.getByLabel('New password', { exact: true })).toHaveValue('')
-    await expect(reopened.getByLabel('Confirm new password', { exact: true })).toHaveValue('')
-    await expect(reopened.getByRole('alert').filter({ hasText: /Could not set/ })).toHaveCount(0)
   })
 })
 
