@@ -12,6 +12,7 @@ from sqlalchemy import func as sa_func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.account_creation_hook import AccountCreation, notify_account_creation
 from app.config.registration import SIGNUP_CONFIRMATION_TOKEN_EXPIRE_SECONDS, SIGNUP_DAILY_EMAIL_LIMIT
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
@@ -309,6 +310,7 @@ async def confirm_signup(db: AsyncSession, confirmation_token: str, password: st
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL) from error
 
+    notify_account_creation(AccountCreation(user_id=user_id, email=claims.email))
     await db.refresh(user)
     return user
 

@@ -56,6 +56,8 @@ def _describe(label: str, callable_) -> str:
 EXPECTED_SHAPES: dict[str, str] = {
     "observe_requests": "observe_requests(observer: Callable[[RequestRecord], None]) -> None",
     "RequestRecord": "RequestRecord(scope: Mapping[str, Any], method: str, route: str, status: int, duration_seconds: float)",
+    "observe_account_creations": "observe_account_creations(observer: Callable[[AccountCreation], None]) -> None",
+    "AccountCreation": "AccountCreation(user_id: UUID, email: str)",
     "observe_email_changes": "observe_email_changes(observer: Callable[[EmailChange], None]) -> None",
     "EmailChange": "EmailChange(user_id: UUID, old_email: str, new_email: str)",
     "observe_profile_deletions": "observe_profile_deletions(observer: Callable[[ProfileDeletion], None]) -> None",

@@ -1,11 +1,15 @@
 """A provider sign-up is confirmed by the emailed link and then through the provider, and every guard on that path"""
 
+import uuid
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import signup_check_hook
+from app.account_creation_hook import AccountCreation
 from app.config.registration import SIGNUP_DAILY_EMAIL_LIMIT
 from app.encryption import decrypt, encrypt
 from app.models.oidc import OidcAuthorizationRequest, OidcIdentity, OidcProvider
@@ -170,8 +174,8 @@ async def test_a_link_for_a_provider_that_is_off_starts_nothing(client, example)
     assert resp.json()["detail"] == "Unknown sign-in provider"
 
 
-async def test_the_returning_identity_the_link_names_gets_the_account_and_is_signed_in(client, example):
-    """The account has the link's profile and address, one provider identity and no password"""
+async def test_the_returning_identity_the_link_names_gets_the_account_and_is_signed_in(client, example, account_creations):
+    """The account has the link's profile and address, one provider identity and no password, and code built on the app hears of it"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
 
     resp = await _confirm_with_provider(client, token, EXAMPLE_SLUG)
@@ -182,6 +186,7 @@ async def test_the_returning_identity_the_link_names_gets_the_account_and_is_sig
     (identity,) = await _identities()
     assert (identity.user_id, identity.subject, identity.email) == (user.id, "subject-1", ADDRESS)
     assert resp.json()["user"]["id"] == str(user.id)
+    assert account_creations == [AccountCreation(user_id=user.id, email=ADDRESS)]
 
 
 async def test_another_identity_of_the_provider_gets_no_account(client, example, provider_protocol):
@@ -213,7 +218,7 @@ async def test_a_link_spent_on_another_provider_roundtrip_gets_no_account(client
     assert await _users() == []
 
 
-async def test_a_spent_link_signs_the_linked_identity_in_as_usual(client, example):
+async def test_a_spent_link_signs_the_linked_identity_in_as_usual(client, example, account_creations):
     """Opening a link again once its identity is linked is an ordinary sign-in and creates nothing more"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
     first = await _confirm_with_provider(client, token, EXAMPLE_SLUG)
@@ -224,9 +229,10 @@ async def test_a_spent_link_signs_the_linked_identity_in_as_usual(client, exampl
     assert again.json()["user"]["id"] == first.json()["user"]["id"]
     assert len(await _users()) == 1
     assert len(await _identities()) == 1
+    assert account_creations == [AccountCreation(user_id=uuid.UUID(first.json()["user"]["id"]), email=ADDRESS)]
 
 
-async def test_a_link_for_a_closed_instance_creates_no_account(client, example, monkeypatch):
+async def test_a_link_for_a_closed_instance_creates_no_account(client, example, monkeypatch, account_creations):
     """A link sent while registration was open outlives a change of setting only as far as signing in"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
     monkeypatch.setattr(registration, "REGISTRATION_ENABLED", False)
@@ -236,9 +242,10 @@ async def test_a_link_for_a_closed_instance_creates_no_account(client, example, 
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
     assert await _users() == []
+    assert account_creations == []
 
 
-async def test_an_address_registered_since_the_link_was_sent_gets_no_second_account(client, example):
+async def test_an_address_registered_since_the_link_was_sent_gets_no_second_account(client, example, account_creations):
     """Someone who registered the address meanwhile keeps it, and the link answers as an invalid one"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
     await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": ADDRESS})
@@ -247,11 +254,15 @@ async def test_an_address_registered_since_the_link_was_sent_gets_no_second_acco
 
     assert resp.status_code == 400
     assert resp.json()["detail"] == INVALID_LINK_DETAIL
-    assert len(await _users()) == 1
+    (registered,) = await _users()
     assert await _identities() == []
+    # The account made by the password sign-up is the only one announced
+    assert account_creations == [AccountCreation(user_id=registered.id, email=ADDRESS)]
 
 
-async def test_an_address_registered_in_the_instant_before_the_insert_is_a_refusal_not_an_error(client, example, monkeypatch):
+async def test_an_address_registered_in_the_instant_before_the_insert_is_a_refusal_not_an_error(
+    client, example, monkeypatch, account_creations
+):
     """When the lookup misses an account created in parallel, the unique index turns the race into the same refusal"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
     await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": ADDRESS})
@@ -265,7 +276,9 @@ async def test_an_address_registered_in_the_instant_before_the_insert_is_a_refus
 
     assert resp.status_code == 400
     assert resp.json()["detail"] == INVALID_LINK_DETAIL
-    assert len(await _users()) == 1
+    (registered,) = await _users()
+    # The refused insert is not announced, only the account that won the race
+    assert account_creations == [AccountCreation(user_id=registered.id, email=ADDRESS)]
 
 
 async def test_a_provider_address_that_differs_from_the_links_gets_no_account(client, example, provider_protocol):
@@ -280,7 +293,9 @@ async def test_a_provider_address_that_differs_from_the_links_gets_no_account(cl
     assert await _users() == []
 
 
-async def test_the_links_address_in_other_capitals_is_the_same_mailbox_and_gets_the_account(client, example, provider_protocol):
+async def test_the_links_address_in_other_capitals_is_the_same_mailbox_and_gets_the_account(
+    client, example, provider_protocol, account_creations
+):
     """Addresses compare as the accounts do, so a provider that now capitalises the address still finishes the sign-up"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
     provider_protocol["claims"] = _claims(email="SSO-User@Example.COM")
@@ -290,6 +305,8 @@ async def test_the_links_address_in_other_capitals_is_the_same_mailbox_and_gets_
     assert resp.status_code == 200
     (user,) = await _users()
     assert user.email == ADDRESS
+    # Code built on the app is told the address as stored, not as the provider spelled it
+    assert account_creations == [AccountCreation(user_id=user.id, email=ADDRESS)]
 
 
 async def test_the_links_address_with_another_accented_capital_is_another_mailbox_and_gets_no_account(client, example, provider_protocol):
@@ -376,7 +393,7 @@ async def test_an_address_the_provider_no_longer_verifies_gets_no_account_under_
     assert await _users() == []
 
 
-async def test_the_sign_up_check_refusing_when_the_link_is_used_creates_no_account(client, example, monkeypatch):
+async def test_the_sign_up_check_refusing_when_the_link_is_used_creates_no_account(client, example, monkeypatch, account_creations):
     """The installed sign-up check is asked again, so a refusal after the link was sent stops the account"""
     token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
 
@@ -390,6 +407,32 @@ async def test_the_sign_up_check_refusing_when_the_link_is_used_creates_no_accou
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
     assert await _users() == []
+    assert account_creations == []
+
+
+async def test_a_database_refusal_at_commit_announces_no_account(client, example, monkeypatch, account_creations):
+    """The announcement follows the commit, so a refusal that comes only when the rows are committed announces nothing"""
+    token = await _request_provider_sign_up(client, mailbox, EXAMPLE_SLUG)
+    commit = AsyncSession.commit
+    refusals = 0
+
+    async def refuse_the_identity(self: AsyncSession) -> None:
+        """Refuse the commit that would save the new account's provider identity, as a constraint checked at commit would"""
+        nonlocal refusals
+        if any(isinstance(row, OidcIdentity) for row in self.new):
+            refusals += 1
+            raise IntegrityError("commit", {}, Exception("refused"))
+        await commit(self)
+
+    monkeypatch.setattr(AsyncSession, "commit", refuse_the_identity)
+
+    resp = await _confirm_with_provider(client, token, EXAMPLE_SLUG)
+
+    assert refusals == 1
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == INVALID_LINK_DETAIL
+    assert await _users() == []
+    assert account_creations == []
 
 
 async def test_the_sign_up_check_is_told_the_provider_kind_and_slug_at_each_step(client, example, monkeypatch):

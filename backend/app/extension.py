@@ -17,6 +17,8 @@ SUPPORTED_POINTS: dict[str, str] = {
     "app": "app.main:app",
     "observe_requests": "app.request_hook:observe_requests",
     "RequestRecord": "app.request_hook:RequestRecord",
+    "observe_account_creations": "app.account_creation_hook:observe_account_creations",
+    "AccountCreation": "app.account_creation_hook:AccountCreation",
     "observe_email_changes": "app.email_change_hook:observe_email_changes",
     "EmailChange": "app.email_change_hook:EmailChange",
     "observe_profile_deletions": "app.profile_deletion_hook:observe_profile_deletions",
