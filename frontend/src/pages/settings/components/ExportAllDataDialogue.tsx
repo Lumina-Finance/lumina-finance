@@ -73,6 +73,9 @@ export function ExportAllDataDialogue({
   const descriptionId = useId()
   const { shown: progress, clear } = useProgressHeldWhileClosing(liveProgress, open)
   const [exportsAll, setExportsAll] = useState(true)
+  // Whether Export all has been toggled since the dialogue opened, so the dates ease into each new look but open
+  // already locked
+  const [toggled, setToggled] = useState(false)
   const dateRange = useBankDateRange(undefined)
   const days = useDataExportDays(open)
   // A date begun but not finished reads as empty, so the date field's flag tells it from a cleared field
@@ -110,6 +113,7 @@ export function ExportAllDataDialogue({
       dateRange.setTo(days.last)
     }
     setExportsAll((all) => !all)
+    setToggled(true)
     // A date begun and not finished is lost when the fields change hands, though a whole date is kept
     setPartlyTyped({ from: false, to: false })
     // Ticking makes the range all time, so a reason given for another range goes, and so does one given for all
@@ -170,6 +174,7 @@ export function ExportAllDataDialogue({
             }}
             disabled={exportsAll}
             disabledReason={LOCKED_RANGE_REASON}
+            lockSwap={toggled ? (exportsAll ? 'to-locked' : 'to-open') : null}
           />
           <CheckboxOption checked={exportsAll} disabled={false} label={EXPORT_ALL_LABEL} onToggle={toggleExportAll} />
         </div>

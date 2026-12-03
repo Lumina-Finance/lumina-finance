@@ -1042,6 +1042,33 @@
     color: var(--app-text-subtle);
   }
 
+  /* A date drawn afresh as it locks or unlocks eases its contents from the look it had into the one it has now */
+  .app-date-field[data-lock-swap="to-locked"] .app-date-field-part {
+    animation: app-date-field-to-locked var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .app-date-field[data-lock-swap="to-open"] .app-date-field-part {
+    animation: app-date-field-to-open var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  @keyframes app-date-field-to-locked {
+    from {
+      opacity: 1;
+    }
+  }
+
+  @keyframes app-date-field-to-open {
+    from {
+      opacity: 0.6;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-date-field[data-lock-swap] .app-date-field-part {
+      animation: none;
+    }
+  }
+
   .app-calendar-day {
     @apply flex h-8 w-full items-center justify-center rounded-md text-sm tabular-nums transition-colors;
     color: var(--app-text);

@@ -22,6 +22,9 @@ type BankDateRangeFieldsProps = {
 
   /** Why both dates are disabled. Each date shows it under the pointer, on a tap and on keyboard focus */
   disabledReason?: string | null
+
+  /** Eases both dates into their look as they are drawn afresh on locking or unlocking */
+  lockSwap?: 'to-locked' | 'to-open' | null
 }
 
 /**
@@ -37,6 +40,7 @@ export function BankDateRangeFields({
   onPartlyTyped,
   disabled,
   disabledReason,
+  lockSwap,
 }: BankDateRangeFieldsProps) {
   const fromError = errors.from ?? (dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined)
   // Each date's label row. A date's disabled reason never covers its label
@@ -83,6 +87,7 @@ export function BankDateRangeFields({
               disabled={disabled}
               disabledReason={disabledReason}
               keepReasonClearOf={labelRows[field.end]}
+              lockSwap={lockSwap}
               error={Boolean(field.error)}
               describedById={field.error ? errorId : undefined}
               isDateDisabled={field.isDateDisabled}
