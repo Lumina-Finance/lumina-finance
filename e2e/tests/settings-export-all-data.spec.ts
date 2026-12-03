@@ -93,9 +93,13 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect(from).toHaveAccessibleDescription(reason)
   expect(await shownCount()).toBe(0)
 
+  // A locked date does nothing when pressed, so the pointer leaves its border at rest and the reason is its only answer
+  const border = () => from.evaluate((node) => getComputedStyle(node).borderTopColor)
+  const restBorder = await border()
   await from.hover()
   await expect.poll(shownCount).toBe(1)
   await expect.poll(overlapWithDates).toBe(0)
+  expect(await border()).toBe(restBorder)
   await page.mouse.move(0, 0)
   await expect.poll(shownCount).toBe(0)
 
