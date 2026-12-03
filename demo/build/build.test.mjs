@@ -1,11 +1,12 @@
 // Covers how the build picks and checks the Python packages it ships: a file that doesn't match its
 // hash fails the build, and a package without a pure wheel at the lock's version falls back only to a
-// final release nobody yanked. Run with npm test in the demo folder
+// final release nobody yanked. A JSON download asks again when its connection breaks. Run with npm
+// test in the demo folder
 
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, it, mock } from 'node:test'
-import { download } from './download.mjs'
+import { download, downloadJson } from './download.mjs'
 import { findPureWheel } from './python-packages.mjs'
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
@@ -34,6 +35,40 @@ describe('download', () => {
     serve({ 'https://files.example/a.whl': 'changed wheel' })
 
     await assert.rejects(download('https://files.example/a.whl', sha256('wheel')), /doesn't match the hash/)
+  })
+})
+
+describe('downloadJson', () => {
+  // Breaks the connection for the first given number of requests, then answers
+  function breakFirst(count, body) {
+    let calls = 0
+    const fetch = mock.method(globalThis, 'fetch', async () => {
+      calls += 1
+      if (calls <= count) throw new TypeError('terminated')
+      return new Response(JSON.stringify(body))
+    })
+    return fetch
+  }
+
+  it('asks again when the connection breaks, and gives back the answer', async () => {
+    const fetch = breakFirst(2, [{ date: '2026-11-13', quote: 'CAD', rate: 1.6 }])
+
+    assert.deepEqual(await downloadJson('https://rates.example/'), [{ date: '2026-11-13', quote: 'CAD', rate: 1.6 }])
+    assert.equal(fetch.mock.callCount(), 3)
+  })
+
+  it('fails once the connection has broken three times', async () => {
+    const fetch = breakFirst(3, [])
+
+    await assert.rejects(downloadJson('https://rates.example/'), /terminated/)
+    assert.equal(fetch.mock.callCount(), 3)
+  })
+
+  it('fails at once on a refusal, which asking again would not change', async () => {
+    serve({})
+
+    await assert.rejects(downloadJson('https://rates.example/'), /answered 404/)
+    assert.equal(globalThis.fetch.mock.callCount(), 1)
   })
 })
 

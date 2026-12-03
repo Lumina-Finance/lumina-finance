@@ -16,3 +16,21 @@ export async function download(url, sha256) {
   }
   return bytes
 }
+
+// The exchange rates for two years take their provider about 20 seconds to send, and it has cut the
+// answer off partway, so a build asks again before failing
+const JSON_TRIES = 3
+
+/** Downloads a JSON answer, asked again when the connection breaks before the answer is whole */
+export async function downloadJson(url) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`${url} answered ${response.status}`)
+      return await response.json()
+    } catch (error) {
+      // A TypeError is fetch's own failure, a connection broken or refused, which may pass on another try
+      if (!(error instanceof TypeError) || attempt === JSON_TRIES) throw error
+    }
+  }
+}

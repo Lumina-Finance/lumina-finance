@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { loadPyodide } from 'pyodide'
-import { download } from './download.mjs'
+import { download, downloadJson } from './download.mjs'
 import { findPureWheel, pyodidePackages, readLock, runtimePackages } from './python-packages.mjs'
 
 const demoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -121,9 +121,7 @@ async function fetchRates(currencies, start, end) {
   const days = new Set()
   const byCurrency = new Map(currencies.map((code) => [code, new Map()]))
   const query = new URLSearchParams({ base: 'EUR', quotes: currencies.join(','), from: start, to: end })
-  const response = await fetch(`${RATES_URL}?${query}`)
-  if (!response.ok) throw new Error(`The rate provider answered ${response.status}`)
-  for (const { date, quote, rate } of await response.json()) {
+  for (const { date, quote, rate } of await downloadJson(`${RATES_URL}?${query}`)) {
     days.add(date)
     byCurrency.get(quote)?.set(date, rate)
   }
