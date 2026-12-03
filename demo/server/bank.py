@@ -26,7 +26,7 @@ _SEEDED_ACCOUNTS = {
     "ACT-3c9e12f8a6b04d75": ("High-Interest Savings (0957)", "CAD", None),
     "ACT-e27b5a90c41d8f36": ("Platinum Rewards Visa (3308)", "CAD", None),
 }
-_SEEDED_INSTITUTION = ("td.com", "Toronto Dominion Bank", "CON-5d1f0c7a2b9e4683")
+_SEEDED_INSTITUTION = ("maplewood-bank.example", "Maplewood Bank", "CON-5d1f0c7a2b9e4683")
 
 # The accounts a new connection lists: a name, a currency and a starting balance in cents
 _NEW_ACCOUNTS = (

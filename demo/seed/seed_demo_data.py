@@ -4,8 +4,8 @@ Creates one demo user with WINDOW_MONTHS of trailing transactions, budgets,
 and balance history, all anchored to the capture day supplied in
 DEMO_PINNED_DAY rather than to the day the script runs. Repeated runs
 therefore generate identical data, and no page ever shows an entry dated
-after the day the captures are taken. The merchants it creates are fictional
-while the institutions are real Canadian ones. It reads the merchants that ship
+after the day the captures are taken. The merchants and institutions it creates
+are fictional. It reads the merchants that ship
 with the app rather than creating them, and uses the shared Myself on the
 transfers, card payments and balance adjustments a user pays nobody for
 
@@ -155,8 +155,8 @@ BANK_CREDENTIAL = "https://demo:demo@simplefin.invalid/simplefin"
 
 # The bank login the three accounts sit under, named as the demo's own institution is so the
 # two read as one bank
-BANK_INSTITUTION_NAME = "Toronto Dominion Bank"
-BANK_INSTITUTION_KEY = "td.com"
+BANK_INSTITUTION_NAME = "Maplewood Bank"
+BANK_INSTITUTION_KEY = "maplewood-bank.example"
 BANK_LOGIN_KEY = "CON-5d1f0c7a2b9e4683"
 
 # The demo accounts that follow a bank account, with the name and ID the provider lists each
@@ -427,11 +427,13 @@ async def _load_reference_data(db):
 
 
 async def _seed_institutions(db):
-    """Insert the real Canadian institutions the demo accounts use, reusing rows that already exist"""
+    """Insert the made-up institutions the demo accounts use, reusing rows that already exist"""
+    # Names no real bank uses, so the demo never shows a real bank's name beside made-up money. Their
+    # sites sit under the .example domain, reserved so that no address under it ever resolves
     wanted = [
-        ("Toronto Dominion Bank", "CA", "https://td.com"),
-        ("Vancity", "CA", "https://vancity.com"),
-        ("Royal Bank of Canada", "CA", "https://rbc.com"),
+        ("Maplewood Bank", "CA", "https://maplewood-bank.example"),
+        ("Harbourview Credit Union", "CA", "https://harbourview-cu.example"),
+        ("Northpeak Bank", "CA", "https://northpeak-bank.example"),
     ]
     institutions = {}
     for name, country_code, website in wanted:
@@ -682,53 +684,53 @@ async def _seed_accounts(db, users, institutions, tax_advantaged):
             "Everyday Chequing",
             AccountType.CHECKING,
             owner=demo,
-            institution=institutions["Toronto Dominion Bank"],
+            institution=institutions["Maplewood Bank"],
         ),
         "demo_savings": account(
             "High-Interest Savings",
             AccountType.SAVINGS,
             owner=demo,
-            institution=institutions["Toronto Dominion Bank"],
+            institution=institutions["Maplewood Bank"],
         ),
         "demo_old_savings": account(
             "Vacation Fund",
             AccountType.SAVINGS,
             owner=demo,
-            institution=institutions["Toronto Dominion Bank"],
+            institution=institutions["Maplewood Bank"],
         ),
         "demo_tfsa": account(
             "TFSA Investments",
             AccountType.INVESTMENT,
             owner=demo,
-            institution=institutions["Royal Bank of Canada"],
+            institution=institutions["Northpeak Bank"],
             tax_advantaged_category=tax_advantaged["tfsa"],
         ),
         "demo_rrsp": account(
             "RRSP Investments",
             AccountType.INVESTMENT,
             owner=demo,
-            institution=institutions["Royal Bank of Canada"],
+            institution=institutions["Northpeak Bank"],
             tax_advantaged_category=tax_advantaged["rrsp"],
         ),
         "demo_fhsa": account(
             "FHSA Savings",
             AccountType.SAVINGS,
             owner=demo,
-            institution=institutions["Royal Bank of Canada"],
+            institution=institutions["Northpeak Bank"],
             tax_advantaged_category=tax_advantaged["fhsa"],
         ),
         "demo_usd": account(
             "US Dollar Chequing",
             AccountType.CHECKING,
             owner=demo,
-            institution=institutions["Toronto Dominion Bank"],
+            institution=institutions["Maplewood Bank"],
             currency="USD",
         ),
         "demo_card": account(
             "Platinum Rewards Card",
             AccountType.CREDIT_CARD,
             owner=demo,
-            institution=institutions["Toronto Dominion Bank"],
+            institution=institutions["Maplewood Bank"],
             credit_limit=800_000,
         ),
     }
