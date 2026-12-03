@@ -20,7 +20,7 @@ test('offers only the linked providers the server still offers when an account w
   await openPage(page, '/settings#security')
 
   const rows = page.locator('#security').getByRole('listitem')
-  await expect(rows.filter({ hasText: 'retired-idp' })).toContainText('no longer offered by this server')
+  await expect(rows.filter({ hasText: 'retired-idp' })).toContainText('No longer offered by this server')
   await rows.filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' }).click()
 
   const chooser = page.getByRole('dialog', { name: "Confirm it's you" })
