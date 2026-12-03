@@ -65,6 +65,8 @@ interface TotpEnrollmentProps {
   onRestart?: () => void
   /** Classes for each step's heading, which a modal sets in its own title style */
   titleClassName?: string
+  /** Set by a dialogue. A dialogue fills a phone's screen, and this keeps the recovery codes footer at its bottom */
+  fillPhone?: boolean
 }
 
 const DEFAULT_TITLE_CLASS_NAME = 'text-base font-semibold'
@@ -80,6 +82,7 @@ export function TotpEnrollment({
   setupStepUp,
   onRestart,
   titleClassName = DEFAULT_TITLE_CLASS_NAME,
+  fillPhone = false,
 }: TotpEnrollmentProps) {
   // Settings supplies a secret it already stepped up for, so this only mints one for signup and re-enrol
   const setup = useSetupTotp({ enabled: !initialSetup, stepUp: setupStepUp })
@@ -225,7 +228,7 @@ export function TotpEnrollment({
   const stepKey = enabledViaReuse ? 'reuse-done' : recoveryCodes ? 'recovery-codes' : 'totp-confirm'
 
   return (
-    <StepTransition stepKey={stepKey}>
+    <StepTransition stepKey={stepKey} fillPhone={fillPhone}>
       {enabledViaReuse ? (
         <div className="space-y-5">
           <div className="space-y-1">
@@ -242,7 +245,8 @@ export function TotpEnrollment({
           </button>
         </div>
       ) : recoveryCodes ? (
-        <div className="space-y-5">
+        // Fills a phone's screen, so its footer sits at the bottom as the step-up check's does
+        <div className="flex flex-col gap-5 max-[1049px]:flex-1">
           <div className="space-y-1">
             <h3 id={TOTP_ENROLLMENT_TITLE_ID} className={titleClassName}>
               Save your recovery codes

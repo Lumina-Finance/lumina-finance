@@ -261,6 +261,7 @@ export default function SettingsPage() {
           <DeleteProfileCard
             onDelete={deleteProfile.open}
             blockedReason={deleteProfile.blockedReason}
+            isWaitingForProviders={deleteProfile.isWaitingForProviders}
             leaving={deleteProfile.leaving}
             resuming={deleteProfile.resuming}
             error={deleteProfile.error}

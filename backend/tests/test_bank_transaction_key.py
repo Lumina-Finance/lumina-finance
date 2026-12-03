@@ -68,7 +68,7 @@ def test_a_configured_key_differing_from_the_persisted_one_is_refused(key_file, 
 
 
 def test_a_configured_key_matching_the_persisted_one_resolves(key_file, monkeypatch):
-    """An operator who copies the generated key into the environment must still start"""
+    """A person running the server who copies the generated key into the environment must still start"""
     key = generate_key()
     key_file.write_text(f"{key}\n")
     _configure(monkeypatch, key)

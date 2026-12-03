@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from app.config.env import optional_bool_env
 
 # The schemes the client's URL parser accepts. redis and rediss are its names for the same
-# protocol, so an operator moving from another cache can keep the address they already have
+# protocol, so the person running the server moving from another cache can keep the address they already have
 _NETWORK_SCHEMES = ("valkey", "valkeys", "redis", "rediss")
 _SOCKET_SCHEME = "unix"
 
@@ -20,7 +20,7 @@ def _is_valid_valkey_url(url: str) -> bool:
     """Return whether a URL names a ValKey server the client can connect to
 
     A query string is refused because the client would let it override the timeouts the store
-    sets, and a fragment because the client ignores it, so neither does what the operator meant
+    sets, and a fragment because the client ignores it, so neither does what the person running the server meant
 
     Args:
         url: The stripped, non-blank setting

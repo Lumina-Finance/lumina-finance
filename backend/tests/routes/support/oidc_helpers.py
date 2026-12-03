@@ -3,9 +3,11 @@
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from sqlalchemy import update
 
 from app.config.oidc import SignInProvider
 from app.encryption import encrypt
+from app.models.auth_session import AuthSession
 from app.models.oidc import OidcProvider
 from app.services.auth import oidc_login, sign_in_providers
 from app.services.auth.oidc_providers import sync_oidc_providers
@@ -129,16 +131,31 @@ async def _seed_example_provider(**overrides) -> OidcProvider:
     return await _store(provider)
 
 
-async def _restart_with_provider(monkeypatch, issuer: str, **overrides) -> None:
+async def _restart_with_provider(monkeypatch, issuer: str, *, also: tuple[str, ...] = (), **overrides) -> None:
     """Stand in for a restart whose settings give the default provider the issuer and fields, seeding its row as startup does
 
-    The registry is emptied first, so the process holds only the new definition, as a restarted one would
+    The registry is emptied first, so the process holds only the new definitions, as a restarted one would: the
+    default provider and each slug in also, under the issuer _seed_provider gives that slug. A stored provider
+    the restart doesn't register is disabled, as startup does
     """
     monkeypatch.setattr(sign_in_providers, "_added", {})
     monkeypatch.setattr(sign_in_providers, "_is_sealed", False)
     register_provider("test-idp", issuer, **overrides)
+    for slug in also:
+        register_provider(slug, f"https://{slug}.test")
     async with TestSession() as session:
         await sync_oidc_providers(session, sign_in_providers.seal_sign_in_providers())
+
+
+async def _keep_sessions_through_a_restart() -> None:
+    """Record every session as signed in without a link, so a restart that changes its provider doesn't end it
+
+    A restart ends a session whose link can no longer sign in, so a test of what an account may still do after
+    its provider changed needs a session the restart leaves, as a passkey session is
+    """
+    async with TestSession() as session:
+        await session.execute(update(AuthSession).values(oidc_identity_id=None))
+        await session.commit()
 
 
 async def _store(provider: OidcProvider) -> OidcProvider:

@@ -85,8 +85,8 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
           className="app-secondary-button relative shrink-0 justify-center whitespace-nowrap sm:w-(--fit-width)"
           style={style}
           measure={measure}
-          disabled={isLeaving}
-          disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviders.length)}
+          disabled={isLeaving || (!hasPassword && !reauth.isReady)}
+          disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount)}
           onClick={start}
         >
           {END_OTHER_SESSIONS_LABEL}

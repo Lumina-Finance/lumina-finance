@@ -157,7 +157,7 @@ async def native_exchange_route(
     if refusal is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal.reason)
 
-    user = await redeem_native_handoff_code(
+    handed_off = await redeem_native_handoff_code(
         db,
         user_id=user_id,
         session_id=session_id,
@@ -165,10 +165,20 @@ async def native_exchange_route(
         code_challenge=code_challenge,
         code_verifier=payload.code_verifier,
     )
-    if user is None:
+    if handed_off is None:
         _raise_invalid_handoff()
 
-    auth_response = await issue_and_store_tokens(db, request, response, user, refresh_in_body=True, is_sign_in_check_asked=True)
+    # The app's session continues the web session's sign-in, so a provider that is gone ends it too
+    auth_response = await issue_and_store_tokens(
+        db,
+        request,
+        response,
+        handed_off.user,
+        refresh_in_body=True,
+        is_sign_in_check_asked=True,
+        oidc_identity_id=handed_off.oidc_identity_id,
+        is_sign_in_recorded=handed_off.is_sign_in_recorded,
+    )
     return auth_response
 
 

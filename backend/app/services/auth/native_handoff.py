@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -23,6 +24,15 @@ NATIVE_HANDOFF_PURPOSE = "native_handoff"
 # How long after a sign-in its page may hand the session over, so a long-open tab can't. The page
 # hands over seconds after its session starts, so the window only needs to stay short
 HANDOFF_WINDOW = timedelta(minutes=10)
+
+
+@dataclass(frozen=True)
+class HandedOffSession:
+    """The user an app session starts for, and how the web session it replaces had signed in"""
+
+    user: User
+    oidc_identity_id: uuid.UUID | None
+    is_sign_in_recorded: bool
 
 
 async def issue_native_handoff_code(db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID, code_challenge: str) -> str | None:
@@ -55,7 +65,7 @@ async def redeem_native_handoff_code(
     jti: uuid.UUID,
     code_challenge: str,
     code_verifier: str,
-) -> User | None:
+) -> HandedOffSession | None:
     """Spend a handed-off code and end the web session it came from, for the app to start its own
 
     Args:
@@ -67,8 +77,8 @@ async def redeem_native_handoff_code(
         code_verifier: The verifier the app presents
 
     Returns:
-        The user to start the app's session for, or None when the code is spent, expired or wrong,
-        or its web session has ended
+        The user to start the app's session for, with the sign-in the web session recorded for the
+        app's session to continue. None when the code is spent, expired or wrong, or its web session has ended
     """
     # The user's row comes before any of their session rows, so a sign-in ending this web session at
     # the session limit can't deadlock with it. Two codes for one session also queue here, and the
@@ -95,7 +105,7 @@ async def redeem_native_handoff_code(
 
     # The web session only existed to carry the sign-in to the app, so it ends as the app's begins
     await delete_auth_session(db, session_id)
-    return user
+    return HandedOffSession(user=user, oidc_identity_id=web_session.oidc_identity_id, is_sign_in_recorded=web_session.is_sign_in_recorded)
 
 
 def _s256_challenge(code_verifier: str) -> str:

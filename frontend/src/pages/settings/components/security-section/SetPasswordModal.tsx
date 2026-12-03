@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { LockKeyhole } from 'lucide-react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { setPassword } from '@/api/user'
 import { PasswordRequirements } from '@/components/PasswordRequirements'
 import { FieldLabelRow } from '@/components/forms/FieldLabelRow'
 import { FormError } from '@/components/forms/FormError'
 import { ModalContentFooter, ModalContentPanel } from '@/components/modal/ContentPanel'
+import { MODAL_TITLE_CLASS_NAME } from '@/components/modal/Rail'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { isNewPasswordValid } from '@/utils/passwordPolicy'
@@ -34,6 +36,8 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const submitHadFocus = useRef(false)
 
   const confirmMatches = confirmPassword.length > 0 && confirmPassword === newPassword
   const refusal = useRefusedSubmit(
@@ -70,31 +74,43 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
     }
   }
 
-  // The modal stays mounted while closed, so a refusal from this visit is put away once it has gone
-  const handleExitComplete = () => {
-    refusal.reset()
-    onExitComplete?.()
-  }
+  // A failure disables the pressed button while it runs, dropping focus to the page, so focus goes back to
+  // it once the request has failed, as a form dialogue's footer does
+  useEffect(() => {
+    if (submitting) return
+    if (submitHadFocus.current && document.activeElement === document.body) submitRef.current?.focus()
+    submitHadFocus.current = false
+  }, [submitting])
 
   return (
     <ModalContentPanel
       open={open}
       onClose={onClose}
       closeDisabled={submitting}
-      onExitComplete={handleExitComplete}
+      onExitComplete={onExitComplete}
       titleId="set-password-title"
+      RailIcon={LockKeyhole}
+      railLabel="Password"
+      phoneHeader
     >
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-        <div className="space-y-1">
-          <h3 id="set-password-title" className="text-base font-semibold">
-            Set a password
-          </h3>
+        {/* Drawn as the step-up check is, since this opens right after the "Confirm it's you" check */}
+        <div className="flex flex-col gap-1 max-[1049px]:gap-5">
+          <div className="app-modal-phone-header">
+            <p
+              className="app-modal-phone-eyebrow mb-2 text-xs font-semibold uppercase"
+              style={{ color: 'var(--app-accent)' }}
+            >
+              Password
+            </p>
+            <h3 id="set-password-title" className={MODAL_TITLE_CLASS_NAME}>
+              Set a password
+            </h3>
+          </div>
           <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
             Choose a password to sign in with alongside your provider. Your other sessions will be signed out.
           </p>
         </div>
-
-        <FormError message={error} />
 
         <div className="space-y-1.5">
           <FieldLabelRow
@@ -125,7 +141,7 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
 
         <div className="space-y-1.5">
           <FieldLabelRow
-            label="Confirm new password"
+            label="Confirm password"
             htmlFor={CONFIRM_PASSWORD_ID}
             error={refusal.errors.confirmPassword}
             errorId="set_confirm_password-error"
@@ -145,13 +161,31 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
           />
         </div>
 
+        {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that.
+            A failure shows in the footer just above the buttons, so it stays beside the press even where a phone
+            pushes the footer to the bottom of the screen. ModalFormFooter can't stand in, since it draws its own
+            border and inset and isn't the sticky footer a content dialogue pins to the bottom of a phone */}
         <ModalContentFooter>
-          <div className="flex justify-center">
-            <DisabledReasonButton
-              type="submit"
+          <FormError message={error} className="mb-3 text-center" />
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+            <button
+              type="button"
+              className="app-secondary-button w-full sm:w-auto"
+              onClick={onClose}
               disabled={submitting}
+            >
+              Cancel
+            </button>
+            <DisabledReasonButton
+              ref={submitRef}
+              type="submit"
+              onClick={() => {
+                submitHadFocus.current = true
+              }}
+              disabled={submitting}
+              aria-busy={submitting}
               disabledReason={submitting ? undefined : refusal.blockedReason}
-              className={`app-primary-button ${submitting ? 'app-primary-button-loading' : 'w-full'}`}
+              className={`app-primary-button ${submitting ? 'app-primary-button-loading justify-self-center sm:justify-self-auto' : 'w-full sm:w-auto'}`}
             >
               <PendingLabel pending={submitting} name="Set password">
                 Set password

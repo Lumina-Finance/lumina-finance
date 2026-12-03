@@ -40,14 +40,15 @@ from app.services.auth.oidc_client import (
 )
 from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc_provider_by_id
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
-from app.services.auth.sessions import delete_other_user_auth_sessions
-from app.services.auth.sign_in_providers import definition_for
+from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
+from app.services.auth.sign_in_providers import IS_UNDER_CURRENT_ISSUER, definition_for, identity_can_sign_in
 from app.services.auth.signup import INVALID_LINK_DETAIL, reject_missing_base_currency, send_signup_confirmation
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
 from app.signup_check_hook import SignupKind, is_signup_allowed
+from app.unlink_check_hook import ProviderUnlink, find_unlink_refusal
 
 # The one callback path every provider registers, appended to the public app origin
 OIDC_REDIRECT_PATH = "/auth/oidc/callback"
@@ -78,9 +79,13 @@ _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 # The width of the organisation column on an identity row
 _ORGANISATION_ID_MAX_LENGTH = 255
 
-# Whether a linked identity was made under the issuer its provider has now, the only kind that can sign in.
-# The query using it must join the identity's provider
-_IS_UNDER_CURRENT_ISSUER = OidcIdentity.issuer == OidcProvider.issuer
+
+@dataclass(frozen=True)
+class OidcSignIn:
+    """A user who signed in through a provider, and the linked sign-in the session starts from"""
+
+    user: User
+    identity_id: uuid.UUID
 
 
 @dataclass(frozen=True)
@@ -229,7 +234,9 @@ async def _begin_authorization(
     )
 
 
-async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser_binding_token: str | None) -> User | OidcOnboardingClaims:
+async def complete_oidc_sign_in(
+    db: AsyncSession, code: str, state: str, browser_binding_token: str | None
+) -> OidcSignIn | OidcOnboardingClaims:
     """Finish a sign-in roundtrip and resolve which account it belongs to
 
     The stored roundtrip is consumed and committed before the provider is contacted, so a
@@ -248,8 +255,8 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
         browser_binding_token: Secret read from the login binding cookie
 
     Returns:
-        The signed-in user, the account a sign-up link created, or the verified claims the signup
-        completion step needs
+        The signed-in user with the linked sign-in used, the account a sign-up link created with its
+        new link, or the verified claims the signup completion step needs
 
     Raises:
         HTTPException: The roundtrip is unknown or expired, the binding secret is missing
@@ -300,9 +307,9 @@ async def complete_oidc_sign_in(db: AsyncSession, code: str, state: str, browser
     # Everything past here leads to a new account, so a closed instance refuses before the profile form
     reject_closed_registration()
 
-    # Whether an unverified provider email can create an account is an operator policy. Some
+    # Whether an unverified provider email can create an account is a policy the person running the server sets. Some
     # self-hosted providers do not verify email addresses, or report them as verified without
-    # checking, so OIDC_REQUIRE_VERIFIED_EMAIL lets the operator relax it for those. Existing-account
+    # checking, so OIDC_REQUIRE_VERIFIED_EMAIL lets the person running the server relax it for those. Existing-account
     # takeover is prevented regardless, since a provider sign-in is never auto-linked by email. With
     # the policy relaxed, an unverified address that is already registered is sent no link when the
     # profile form is submitted, not refused here. The flag is recorded as the provider stated it either way
@@ -386,7 +393,7 @@ async def request_oidc_signup(
 
 async def _create_account_from_link(
     db: AsyncSession, signup_token: str, provider: OidcProvider, issuer: str, claims: dict, organisation_id: str | None
-) -> User:
+) -> OidcSignIn:
     """Create the account an emailed provider sign-up link was sent for, once its provider identity has signed in
 
     Args:
@@ -398,7 +405,7 @@ async def _create_account_from_link(
         organisation_id: Organisation the verified token placed the identity in
 
     Returns:
-        The newly created user
+        The newly created user with the link made for the account
 
     Raises:
         HTTPException: The link is invalid, expired or for another provider, the identity is another account of
@@ -459,17 +466,16 @@ async def _create_account_from_link(
     try:
         await db.flush()
         db.add(_build_oidc_auth_identity(user.id, email_verified))
-        db.add(
-            OidcIdentity(
-                user_id=user.id,
-                provider_id=provider.id,
-                issuer=issuer,
-                subject=link.subject,
-                email=email,
-                organisation_id=organisation_id,
-                last_login_at=datetime.now(UTC),
-            )
+        identity = OidcIdentity(
+            user_id=user.id,
+            provider_id=provider.id,
+            issuer=issuer,
+            subject=link.subject,
+            email=email,
+            organisation_id=organisation_id,
+            last_login_at=datetime.now(UTC),
         )
+        db.add(identity)
         await db.commit()
     except IntegrityError as error:
         await db.rollback()
@@ -477,7 +483,7 @@ async def _create_account_from_link(
 
     notify_account_creation(AccountCreation(user_id=user_id, email=link_claims.email))
     await db.refresh(user)
-    return user
+    return OidcSignIn(user=user, identity_id=identity.id)
 
 
 async def begin_oidc_link(db: AsyncSession, user: User, provider: OidcProvider) -> str:
@@ -583,7 +589,7 @@ async def is_oidc_provider_linked(db: AsyncSession, user: User, provider_id: uui
     linked_query = (
         select(OidcIdentity.id)
         .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id, OidcIdentity.provider_id == provider_id, _IS_UNDER_CURRENT_ISSUER)
+        .where(OidcIdentity.user_id == user.id, OidcIdentity.provider_id == provider_id, IS_UNDER_CURRENT_ISSUER)
     )
     return (await db.execute(linked_query)).first() is not None
 
@@ -730,7 +736,7 @@ async def list_oidc_identities(db: AsyncSession, user: User) -> list[tuple[OidcI
     identities_query = (
         select(OidcIdentity, OidcProvider)
         .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id, _IS_UNDER_CURRENT_ISSUER)
+        .where(OidcIdentity.user_id == user.id, IS_UNDER_CURRENT_ISSUER)
         .order_by(OidcIdentity.created_at)
     )
 
@@ -739,11 +745,52 @@ async def list_oidc_identities(db: AsyncSession, user: User) -> list[tuple[OidcI
     return list(result.tuples().all())
 
 
+async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uuid.UUID) -> tuple[OidcIdentity, int]:
+    """Return the user's linked identity and how many other links the account has, refusing to strand the account
+
+    The query always reads the row, since a recheck after the unlink check was asked must see a link removed
+    meanwhile
+
+    Args:
+        db: Active database session
+        user: Authenticated user removing the link
+        identity_id: Identity row being removed
+
+    Returns:
+        The identity row and the number of the account's other links, those that can't sign in included
+
+    Raises:
+        HTTPException: The identity is not the user's, or removing it would leave the account with no way to sign in
+    """
+    identity = (await db.execute(select(OidcIdentity).where(OidcIdentity.id == identity_id))).scalar_one_or_none()
+    if identity is None or identity.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
+
+    other_identities_query = (
+        select(sa_func.count(), sa_func.count().filter(identity_can_sign_in()))
+        .select_from(OidcIdentity)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
+    )
+    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
+
+    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link that can't
+    # sign in doesn't count
+    has_password = await get_password_credential(db, user.id) is not None
+    if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Set a password before removing the only way to sign in",
+        )
+    return identity, other_identity_count
+
+
 async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id: uuid.UUID, identity_id: uuid.UUID) -> None:
     """Remove a linked provider and sign out every other session, refusing to strand the account
 
     The caller authorizes the removal first. It is refused when no way to sign in would remain:
-    no password, no passkey, and no other linked provider
+    no password, no passkey, and no other linked provider. Otherwise the installed unlink check is
+    asked, and its refusal stops the removal
 
     Args:
         db: Active database session
@@ -752,29 +799,25 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
         identity_id: Identity row being removed
 
     Raises:
-        HTTPException: The identity is not the user's, or removing it would leave the account with no
-            way to sign in
+        HTTPException: The identity is not the user's, removing it would leave the account with no
+            way to sign in, or the unlink check refuses
+        UnlinkCheckFailedError: The unlink check raised, timed out or answered wrongly
     """
-    identity = await db.get(OidcIdentity, identity_id)
-    if identity is None or identity.user_id != user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
+    identity, _ = await _find_removable_identity(db, user, identity_id)
+    provider_slug = (await db.get(OidcProvider, identity.provider_id)).slug
 
-    other_identities_query = (
-        select(sa_func.count(), sa_func.count().filter(_IS_UNDER_CURRENT_ISSUER))
-        .select_from(OidcIdentity)
-        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
-    )
-    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
+    # The check may ask an outside service, so it is asked with the transaction ended and nothing held, as the
+    # sign-in check is. Only once the app's own rule allows the unlink, so the check's refusal adds to that
+    # rule and never replaces it. A check that fails ends the request as a server fault, removing nothing
+    await db.commit()
+    refusal = await find_unlink_refusal(ProviderUnlink(user_id=user.id, provider=provider_slug))
+    if refusal is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal.reason)
 
-    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link under an
-    # issuer its provider no longer has can't sign in, so it doesn't count
-    has_password = await get_password_credential(db, user.id) is not None
-    if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Set a password before removing the only way to sign in",
-        )
+    # Links may have changed while the check was asked, so the rule is applied again under the user's row,
+    # which every flow ending sessions takes first
+    await lock_user_for_session_changes(db, user.id)
+    identity, other_identity_count = await _find_removable_identity(db, user, identity_id)
 
     await db.delete(identity)
 
@@ -850,7 +893,7 @@ async def _find_identity(db: AsyncSession, provider_id: uuid.UUID, issuer: str, 
     return result.scalar_one_or_none()
 
 
-async def _sign_in_identity(db: AsyncSession, identity: OidcIdentity) -> User:
+async def _sign_in_identity(db: AsyncSession, identity: OidcIdentity) -> OidcSignIn:
     """Sign in the user a linked identity belongs to
 
     Args:
@@ -858,7 +901,7 @@ async def _sign_in_identity(db: AsyncSession, identity: OidcIdentity) -> User:
         identity: Linked identity that matched the verified token
 
     Returns:
-        The authenticated user
+        The authenticated user and the identity they signed in through
 
     Raises:
         HTTPException: The linked user no longer exists
@@ -873,7 +916,7 @@ async def _sign_in_identity(db: AsyncSession, identity: OidcIdentity) -> User:
     user = await db.get(User, identity.user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
-    return user
+    return OidcSignIn(user=user, identity_id=identity.id)
 
 
 def _build_oidc_auth_identity(user_id: uuid.UUID, email_verified: bool) -> AuthIdentity:

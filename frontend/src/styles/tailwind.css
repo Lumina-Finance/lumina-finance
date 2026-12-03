@@ -3629,12 +3629,23 @@
     display: none;
   }
 
+  /* A column, so the footer's auto top margin takes the spare height and a short dialogue still has its
+     footer at the bottom of a phone's screen, as a form dialogue's footer is */
   .app-modal-body:has(.app-modal-footer) {
+    display: flex;
+    flex-direction: column;
     padding-bottom: 0;
 
     /* The footer is drawn over the end of the body, so a control that focus scrolls to the body's edge would
        sit under it. The footer sets its measured height here, and the room above it is the body's top padding */
     scroll-padding-bottom: calc(var(--app-modal-footer-height, 0px) + 1.5rem);
+  }
+
+  /* A footer inside a form, as Set a password has, needs the form to fill the body's height the same way */
+  .app-modal-body > :has(> .app-modal-footer) {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
   }
 
   .app-modal-body .app-modal-footer {

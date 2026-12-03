@@ -408,7 +408,7 @@ def test_the_command_forwards_a_real_key_unchanged(monkeypatch, capsys):
 
 
 def test_a_successful_rotation_reports_the_counts_and_the_step_left(monkeypatch, capsys):
-    """The operator sees what changed, then the instruction framed so it is hard to miss"""
+    """The person running the server sees what changed, then the instruction framed so it is hard to miss"""
     recorder: dict[str, str] = {}
     monkeypatch.setattr(
         "scripts.rotate_app_encryption_key.rotate_encryption_key",
@@ -463,7 +463,7 @@ def test_a_refused_rotation_is_framed_and_exits_nonzero(monkeypatch, capsys):
 
 
 async def test_rotation_finishes_an_interrupted_run_after_the_new_key_is_set(key_file, monkeypatch):
-    """The cleanup is reachable once the operator has already set the new key
+    """The cleanup is reachable once the person running the server has already set the new key
 
     That is the state the instructions leave them in: the rotation committed, the stale key
     file survived, and setting the variable makes the two key sources disagree. Deciding the
@@ -516,8 +516,8 @@ async def test_rotation_refuses_a_schema_missing_an_encrypted_table(current_key)
 async def test_a_key_file_that_cannot_be_removed_still_reports_the_rotation(current_key, key_file, monkeypatch):
     """A rotation that committed is reported even when the stale key file survives
 
-    Raising instead would lose the row counts and the closing instruction, and tell the
-    operator the run failed when the data has already moved
+    Raising instead would lose the row counts and the closing instruction, and tell
+    the person running the server the run failed when the data has already moved
     """
     await _store_secrets(current_key)
 

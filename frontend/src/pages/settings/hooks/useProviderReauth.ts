@@ -1,20 +1,28 @@
 import { useState } from 'react'
-import { beginOidcReauth, useOidcIdentities } from '@/api/oidc'
+import { beginOidcReauth, useOidcIdentities, useOidcProviders } from '@/api/oidc'
 import { useAuth } from '@/hooks/useAuth'
+import { reauthProviders } from '@/pages/settings/utils/providerReauth'
 import { markOidcIntent, type OidcReauthAction } from '@/utils/oidcIntent'
 import { withMinDelay } from '@/utils/timing'
 
 /**
  * Drives the reauth step-up a passwordless account uses before a sensitive provider action
  *
- * The account proves it is still them by re-authenticating with a provider it already has linked. With
- * one linked provider it goes straight there, with several it opens a chooser. The pending action rides
- * along in the intent so the callback resumes it after the reauth arms the step-up proof
+ * The account proves it is still them by re-authenticating with a provider it already has linked and the
+ * server still offers. With one such provider it goes straight there, with several it opens a chooser.
+ * The pending action rides along in the intent so the callback resumes it after the reauth arms the
+ * step-up proof
  */
 export function useProviderReauth() {
   const { user } = useAuth()
   const identities = useOidcIdentities()
-  const linkedProviders = identities.data?.identities ?? []
+  const providers = useOidcProviders()
+  const linkedProviders = reauthProviders(identities.data?.identities ?? [], providers.data ?? [])
+
+  // Until both lists have arrived, an empty list says nothing about the account. For an account with no
+  // password, the controls stay held off with no reason while the offered providers load or have failed, and
+  // none says that no provider is linked
+  const isReady = identities.data !== undefined && providers.data !== undefined
 
   // The action to resume, held while the provider chooser is open for an account with several providers
   const [chooserAction, setChooserAction] = useState<OidcReauthAction | null>(null)
@@ -51,6 +59,9 @@ export function useProviderReauth() {
   return {
     start,
     linkedProviders,
+    isReady,
+    /** How many linked providers can confirm the account, null while that isn't known */
+    linkedProviderCount: isReady ? linkedProviders.length : null,
     chooserOpen: chooserAction !== null,
     closeChooser: () => setChooserAction(null),
     chooseProvider,

@@ -309,6 +309,22 @@ export async function waitForSavedCache(page: Page, texts: string[]): Promise<vo
   }).toBe(true)
 }
 
+/** Resolve once the page has held still for ten frames, so a smooth scroll has come to rest */
+export async function waitForScrollToRest(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let last = window.scrollY
+    let stillFrames = 0
+    const tick = () => {
+      if (window.scrollY === last) stillFrames += 1
+      else stillFrames = 0
+      last = window.scrollY
+      if (stillFrames >= 10) resolve()
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }))
+}
+
 /** Navigate to an authenticated page and wait for its actual route readiness signal */
 export async function openPage(page: Page, url: string): Promise<void> {
   await page.goto(url)

@@ -10,6 +10,7 @@ import { expect, test } from '@playwright/test'
 
 import { asUser, signUpUser } from '../support/api'
 import { expectSignedIn, logIn, logInViaApi, openPage } from '../support/app'
+import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
@@ -235,23 +236,7 @@ test('sends the request once a passwordless account returns from its provider', 
   const sent: string[] = []
 
   // The provider is stubbed end to end, as in the sign-out spec, with its page replaced by its return to the app
-  await page.route(`${API_BASE_URL}/auth/oidc/identities`, (route) =>
-    route.fulfill({
-      json: {
-        has_password: false,
-        identities: [
-          {
-            id: 'identity-stub-provider',
-            provider_slug: 'stub-provider',
-            provider_display_name: 'stub-provider',
-            email: 'someone@example.com',
-            created_at: new Date().toISOString(),
-            last_login_at: null,
-          },
-        ],
-      },
-    }),
-  )
+  await stubLinkedProviders(page, ['stub-provider'])
   await page.route(`${API_BASE_URL}/auth/oidc/reauth`, (route) =>
     route.fulfill({ json: { authorization_url: `${BASE_URL}/auth/oidc/callback?code=stub-code&state=stub-state` } }),
   )

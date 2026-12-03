@@ -103,7 +103,10 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
     // True while the deletion a provider sign-in resumed is on its way to the server
     resuming,
     // Confirming takes what signing out of other devices takes, so it is held off for the same accounts
-    blockedReason: getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviders.length),
+    blockedReason: getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount),
+
+    // True while an account with no password can't yet be told whether a provider can confirm it
+    isWaitingForProviders: !hasPassword && !reauth.isReady,
     error,
   }
 }

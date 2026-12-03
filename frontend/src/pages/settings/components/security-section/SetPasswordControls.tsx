@@ -54,9 +54,11 @@ export function SetPasswordControls() {
       </p>
       <DisabledReasonButton
         className="app-secondary-button"
-        disabled={reauth.busySlug !== null}
+        disabled={reauth.busySlug !== null || !reauth.isReady}
         disabledReason={
-          reauth.linkedProviders.length === 0 ? 'No sign-in provider is linked to this account' : undefined
+          reauth.linkedProviderCount === 0
+            ? 'No sign-in provider this server offers is linked to this account'
+            : undefined
         }
         onClick={() => reauth.start({ kind: 'set-password' })}
       >

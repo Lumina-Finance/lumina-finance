@@ -43,7 +43,7 @@ _DB_URL_SCHEME = "postgresql+asyncpg"
 
 # The migrator role owns the tables and runs migrations and seeding. The app role
 # serves normal requests and is the one restricted by row-level security. Both
-# names are fixed and are never configurable by the operator
+# names are fixed and are never configurable by the person running the server
 MIGRATOR_DB_USER = "lumina_migrator"
 APP_DB_USER = "lumina_app"
 

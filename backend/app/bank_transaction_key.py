@@ -15,7 +15,7 @@ brings back the transactions an earlier import already saved. The next bank sync
 the days it fetches again, so each transaction already approved returns for review, and the bank's
 corrections and removals for the saved ones stop arriving. So the database records the key's
 fingerprint, and app.db.bank_transaction_key refuses to start under another key or to generate one
-over a database that has a key, until an operator accepts that cost with its reset command
+over a database that has a key, until the person running the server accepts that cost with its reset command
 
 The sign-in lockout records derive their own key from this one (app.services.auth.login_email_hash),
 so a changed key there only makes saved lockouts and known-browser cookies unmatched
