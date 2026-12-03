@@ -9,7 +9,7 @@
 import { expect, test } from '@playwright/test'
 
 import { asUser, signUpUser } from '../support/api'
-import { expectSignedIn, logIn, logInViaApi, openPage } from '../support/app'
+import { expectSignedIn, logIn, logInViaApi, nextFrame, openPage } from '../support/app'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
 import { API_BASE_URL, BASE_URL } from '../support/target'
@@ -125,6 +125,11 @@ test('refuses a request past the daily cap on the field, and sends no email', as
     expect(asked.status()).toBe(204)
   }
   const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  // The page is told the action is open, as an out of date answer would, so the press reaches the server and its own
+  // refusal is what lands on the field
+  await page.route('**/me/action-status?*', (route) =>
+    route.fulfill({ json: { actions: { change_email: { open: true, reason: null, reopens_at: null } } } }),
+  )
   await logInViaApi(page, user)
   await openPage(page, '/settings#security')
 
@@ -140,6 +145,32 @@ test('refuses a request past the daily cap on the field, and sends no email', as
   await expect(dialog).toHaveCount(0)
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(card.getByText(/^You can change your email address again on \w{3} \d{1,2}, \d{4}$/)).toBeVisible()
+  expect(await countEmailsTo(newEmail)).toBe(0)
+})
+
+test('greys out Save past the daily cap with the cap sentence, and sends no email', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  for (let index = 0; index < 3; index++) {
+    const asked = await request.post(`${API_BASE_URL}/auth/email/change`, {
+      headers: asUser(user),
+      data: { new_email: `e2e-${crypto.randomUUID()}@example.com`, step_up: { password: user.password } },
+    })
+    expect(asked.status()).toBe(204)
+  }
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  await card.getByLabel('Email', { exact: true }).fill(newEmail)
+  const save = card.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toHaveAttribute('aria-disabled', 'true')
+  await expect(save).toHaveAccessibleDescription(/^You can change your email address again on \w{3} \d{1,2}, \d{4}$/)
+
+  // A press does nothing, so no password dialogue opens and no email goes out
+  await save.click({ force: true })
+  await nextFrame(page)
+  await expect(page.getByRole('dialog', { name: "Confirm it's you" })).toHaveCount(0)
   expect(await countEmailsTo(newEmail)).toBe(0)
 })
 
