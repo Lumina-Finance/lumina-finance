@@ -67,9 +67,19 @@ test.describe('390x844', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
     })
 
-    const submit = page.getByRole('dialog', { name: 'Set a password' }).getByRole('button', { name: 'Set password' })
+    const dialogue = page.getByRole('dialog', { name: 'Set a password' })
+    const submit = dialogue.getByRole('button', { name: 'Set password' })
     await expect(submit).toBeVisible()
     await expect.poll(() => footerGapToPanelBottom(submit)).toBeCloseTo(0, 0)
+
+    await test.step('Cancel and Set password share the footer in halves, and Cancel closes it', async () => {
+      const cancel = dialogue.getByRole('button', { name: 'Cancel' })
+      const [cancelBox, submitBox] = await Promise.all([cancel.boundingBox(), submit.boundingBox()])
+      expect(cancelBox!.width).toBeCloseTo(submitBox!.width, 0)
+      expect(cancelBox!.x).toBeLessThan(submitBox!.x)
+      await cancel.click()
+      await expect(dialogue).toBeHidden()
+    })
   })
 })
 
