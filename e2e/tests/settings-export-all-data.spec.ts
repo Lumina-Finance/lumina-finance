@@ -74,6 +74,19 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
   const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
   const from = dialogue.getByRole('group', { name: 'From', exact: true })
+  // How far the reason on show runs into the From label. The label must stay readable
+  const label = dialogue.locator('label', { hasText: /^From$/ })
+  const overlapWithLabel = async () => {
+    const box = (await label.boundingBox())!
+    return tooltips.evaluateAll((nodes, edges) => {
+      const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
+      const panel = shown?.firstElementChild?.getBoundingClientRect()
+      if (!panel) return null
+      const wide = Math.min(panel.right, edges.x + edges.width) - Math.max(panel.left, edges.x)
+      const tall = Math.min(panel.bottom, edges.y + edges.height) - Math.max(panel.top, edges.y)
+      return wide > 0 && tall > 0 ? wide * tall : 0
+    }, box)
+  }
   await expect(dialogue.getByRole('checkbox', EXPORT_ALL)).toBeChecked()
   await expect(from).toHaveAttribute('aria-disabled', 'true')
   await expect(from).toHaveAccessibleDescription(reason)
@@ -81,6 +94,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
 
   await from.hover()
   await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithLabel).toBe(0)
   await page.mouse.move(0, 0)
   await expect.poll(shownCount).toBe(0)
 
@@ -98,6 +112,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await page.keyboard.press('Shift+Tab')
   await expect(from).toBeFocused()
   await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithLabel).toBe(0)
 
   // Only the date's contents fade, so its focus border shows at full strength, and alone, with no outline
   await expect(from).toHaveCSS('opacity', '1')

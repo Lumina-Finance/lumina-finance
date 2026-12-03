@@ -9,6 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type FocusEvent as ReactFocusEvent,
   type Ref,
+  type RefObject,
 } from 'react'
 import { Calendar } from 'lucide-react'
 import CalendarPopover from '@/components/date-field/CalendarPopover'
@@ -53,6 +54,9 @@ interface DateFieldProps {
   // Why the field is disabled, shown under the pointer, on a tap and on keyboard focus. With a reason the
   // field takes one tab stop of its own, so the keyboard reaches the reason too
   disabledReason?: string | null
+
+  // Another element the reason never covers, such as the field's label above it
+  keepReasonClearOf?: RefObject<HTMLElement | null>
   readOnly?: boolean
   error?: boolean
 
@@ -104,6 +108,7 @@ export default function DateField({
   ariaLabel,
   disabled = false,
   disabledReason,
+  keepReasonClearOf,
   readOnly = false,
   error = false,
   describedById,
@@ -113,7 +118,8 @@ export default function DateField({
   getDateDisabledReason,
 }: DateFieldProps) {
   const { user } = useAuth()
-  const reason = useDisabledReason(disabled ? disabledReason : null)
+  // The reason hangs from the field's edge for the pointer as for the keyboard, in the same place for both
+  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, keepReasonClearOf, true)
 
   // The calendar never offers a day outside the window every date must sit in, whatever else the
   // caller refuses
