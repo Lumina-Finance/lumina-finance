@@ -269,7 +269,7 @@ test('keeps a control Tab scrolls into view clear of the footer that stays at th
   await readSettledBox(dialogue)
 
   const first = dialogue.getByLabel('New password', { exact: true })
-  const second = dialogue.getByLabel('Confirm new password', { exact: true })
+  const second = dialogue.getByLabel('Confirm password', { exact: true })
   await first.focus()
   await cutAt(second, 'bottom')
   expect((await readRoom(second)).below).toBeCloseTo(-CUT_PX, 0)

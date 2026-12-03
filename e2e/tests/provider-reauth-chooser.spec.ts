@@ -106,16 +106,16 @@ test('shows a failed Set a password beside its buttons and gives focus back', as
 
   const password = 'a-Long-enough-passw0rd!'
   await dialogue.getByLabel('New password', { exact: true }).fill(password)
-  await dialogue.getByLabel('Confirm new password', { exact: true }).fill(password)
+  await dialogue.getByLabel('Confirm password', { exact: true }).fill(password)
   const submit = dialogue.getByRole('button', { name: 'Set password' })
   await submit.click()
 
   await test.step('the failure shows just above the buttons, and focus returns to Set password', async () => {
     const alert = dialogue.getByRole('alert').filter({ hasText: /Could not set/ })
     await expect(alert).toBeVisible()
-    const [alertBox, footerBox] = await Promise.all([alert.boundingBox(), dialogue.locator('.app-modal-footer').boundingBox()])
-    expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(footerBox!.y)
-    expect(footerBox!.y - (alertBox!.y + alertBox!.height)).toBeLessThan(48)
+    const [alertBox, submitBox] = await Promise.all([alert.boundingBox(), submit.boundingBox()])
+    expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(submitBox!.y)
+    expect(submitBox!.y - (alertBox!.y + alertBox!.height)).toBeLessThan(48)
     await expect(submit).toBeFocused()
   })
 })

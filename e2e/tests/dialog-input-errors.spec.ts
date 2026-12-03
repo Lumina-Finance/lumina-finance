@@ -759,7 +759,7 @@ test.describe('dialog input errors', () => {
     const dialog = page.getByRole('dialog', { name: 'Set a password' })
     const submit = dialog.getByRole('button', { name: 'Set password', exact: true })
     const fresh = dialog.getByLabel('New password', { exact: true })
-    const confirm = dialog.getByLabel('Confirm new password')
+    const confirm = dialog.getByLabel('Confirm password')
     await expect(submit).not.toHaveAttribute('aria-disabled', 'true')
     await expect(dialog.getByRole('alert')).toHaveCount(0)
     // Each label keeps a gap above its field. The dialogue is still sliding into place when it opens, so each

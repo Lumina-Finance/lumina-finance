@@ -147,7 +147,7 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
 
         <div className="space-y-1.5">
           <FieldLabelRow
-            label="Confirm new password"
+            label="Confirm password"
             htmlFor={CONFIRM_PASSWORD_ID}
             error={refusal.errors.confirmPassword}
             errorId="set_confirm_password-error"
@@ -167,11 +167,11 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
           />
         </div>
 
-        {/* Just above the buttons, as the step-up check draws its error, so a failure shows beside the press */}
-        <FormError message={error} className="text-center" />
-
-        {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that */}
+        {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that.
+            A failure shows in the footer just above the buttons, so it stays beside the press even where a phone
+            pushes the footer to the bottom of the screen */}
         <ModalContentFooter>
+          <FormError message={error} className="mb-3 text-center" />
           <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
             <button
               type="button"
