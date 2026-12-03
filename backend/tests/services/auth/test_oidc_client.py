@@ -15,8 +15,11 @@ from fastapi import HTTPException
 from app.config.oidc import SignInProvider
 from app.services.auth import oidc_client, sign_in_providers
 from app.services.auth.oidc_client import (
+    ProviderGrantAnswer,
+    ProviderGrantCheck,
     accepted_issuers,
     build_authorization_url,
+    check_provider_grant,
     exchange_authorization_code,
     fetch_userinfo,
     generate_pkce_pair,
@@ -633,3 +636,58 @@ async def test_verify_id_token_refuses_an_alias_the_provider_did_not_register(fa
     with pytest.raises(HTTPException) as excinfo:
         await verify_provider_id_token(_make_id_token(iss="idp.test"), _metadata(), CLIENT_ID, "nonce-1")
     assert excinfo.value.status_code == 401
+
+
+def _raise_connect_error() -> httpx.Response:
+    """Fail the request as an unreachable provider does"""
+    raise httpx.ConnectError("unreachable")
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (lambda: httpx.Response(400, json={"error": "invalid_grant"}), ProviderGrantCheck(ProviderGrantAnswer.WITHDRAWN)),
+        (lambda: httpx.Response(200, json={"access_token": "at"}), ProviderGrantCheck(ProviderGrantAnswer.GRANTED)),
+        (
+            lambda: httpx.Response(200, json={"access_token": "at", "refresh_token": "rt-rotated"}),
+            ProviderGrantCheck(ProviderGrantAnswer.GRANTED, "rt-rotated"),
+        ),
+        (lambda: httpx.Response(401, json={"error": "invalid_client"}), ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+        (lambda: httpx.Response(400, json={"error": "invalid_request"}), ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+        (lambda: httpx.Response(400, text="Bad request"), ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+        (lambda: httpx.Response(503, json={"error": "temporarily_unavailable"}), ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+        (lambda: httpx.Response(200, json=["not", "an", "object"]), ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+        (_raise_connect_error, ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)),
+    ],
+    ids=[
+        "grant refused",
+        "granted",
+        "granted with a new token",
+        "client refused",
+        "other refusal",
+        "unreadable refusal",
+        "outage",
+        "unreadable answer",
+        "unreachable",
+    ],
+)
+async def test_only_a_refused_grant_says_access_is_withdrawn(fake_provider, caplog, answer, expected):
+    """A refused grant is withdrawn, any other failure is unknown, and the refresh token never reaches the log"""
+    fake_provider.responses["/token"] = answer
+
+    check = await check_provider_grant(_metadata(), CLIENT_ID, "secret", "rt-secret-value")
+
+    assert check == expected
+    assert "rt-secret-value" not in caplog.text
+
+
+async def test_the_grant_check_sends_the_refresh_token_the_way_the_code_exchange_authenticates(fake_provider):
+    """The refresh grant carries the stored token and the client's credentials as the provider takes them"""
+    fake_provider.responses["/token"] = lambda: httpx.Response(200, json={"access_token": "at"})
+    metadata = {**_metadata(), "token_endpoint_auth_methods_supported": ["client_secret_post"]}
+
+    await check_provider_grant(metadata, CLIENT_ID, "the-secret", "rt-1")
+
+    authorization, form = _token_request_credentials(fake_provider)
+    assert authorization is None
+    assert form == {"grant_type": ["refresh_token"], "refresh_token": ["rt-1"], "client_id": [CLIENT_ID], "client_secret": ["the-secret"]}

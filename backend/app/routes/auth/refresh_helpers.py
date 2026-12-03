@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 import jwt
-from fastapi import HTTPException, Request, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import BackgroundTasks, HTTPException, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import current_user_id_ctx
 from app.models.base import AuthTokenKind
@@ -20,8 +20,13 @@ from app.routes.auth.token_helpers import (
     issue_and_store_tokens,
 )
 from app.schemas.auth import AuthResponse
+from app.services.auth.provider_access import find_provider_that_withdrew_access
 from app.services.auth.sessions import stop_session_renewing
+from app.services.provider_withdrawal import end_withdrawn_access
 from app.sign_in_check_hook import find_sign_in_refusal
+
+# Shown on the sign-in screen once a provider's daily check finds the person's access withdrawn
+PROVIDER_WITHDREW_ACCESS_DETAIL = "You've been signed out. {provider} no longer gives you access to this account"
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,8 @@ async def refresh_auth_tokens(
     request: Request,
     response: Response,
     refresh_token: str | None,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
     *,
     from_body: bool = False,
 ) -> AuthResponse:
@@ -51,6 +58,8 @@ async def refresh_auth_tokens(
         request: FastAPI request object
         response: FastAPI response object for setting the new refresh cookie
         refresh_token: Refresh token from the body, or else from the cookie
+        background_tasks: Runs a deletion this renewal starts, or the email of its date, once the answer is out
+        session_factory: Opens the sessions that deletion runs in
         from_body: Whether the token came from a native app's request body
 
     Returns:
@@ -58,13 +67,13 @@ async def refresh_auth_tokens(
 
     Raises:
         HTTPException: Refresh token is missing, invalid, expired, or inactive, or 403 when the
-            sign-in check refused the account
+            sign-in check refused the account or the provider withdrew access
     """
     if not from_body:
-        return await _refresh(db, request, response, refresh_token, refresh_in_body=False)
+        return await _refresh(db, request, response, refresh_token, background_tasks, session_factory, refresh_in_body=False)
 
     try:
-        return await _refresh(db, request, response, refresh_token, refresh_in_body=True)
+        return await _refresh(db, request, response, refresh_token, background_tasks, session_factory, refresh_in_body=True)
     except HTTPException as exc:
         # A body token failing says nothing about any cookie the same client holds, so the error
         # leaves that cookie alone
@@ -78,6 +87,8 @@ async def _refresh(
     request: Request,
     response: Response,
     refresh_token: str | None,
+    background_tasks: BackgroundTasks,
+    session_factory: async_sessionmaker[AsyncSession],
     *,
     refresh_in_body: bool,
 ) -> AuthResponse:
@@ -92,18 +103,17 @@ async def _refresh(
     current_user_id_ctx.set(claims.user_id)
 
     # Asked before any query, so the session row the allowlist check locks is never held while the
-    # check waits. A refusal stops the session renewing, and the access token already issued works
-    # until it runs out. It is 403, never 401, so the web app shows the sentence rather than signing
-    # out without one
+    # check waits
     refusal = await find_sign_in_refusal(claims.user_id)
     if refusal is not None:
-        await stop_session_renewing(db, claims.session_id, claims.user_id)
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=refusal.reason,
-            headers={"set-cookie": build_cookie_removal_header(request, clear_refresh_cookie)},
-        )
+        await _refuse_renewal(db, request, claims, refusal.reason)
+
+    # Also asked before the session lock, since it may wait on the provider. Only a provider's clear refusal
+    # ends the session, and one that can't be asked leaves the person signed in
+    withdrawn = await find_provider_that_withdrew_access(db, claims.session_id, claims.user_id)
+    if withdrawn is not None:
+        await end_withdrawn_access(db, claims.user_id, withdrawn.identity_id, background_tasks, session_factory)
+        await _refuse_renewal(db, request, claims, PROVIDER_WITHDREW_ACCESS_DETAIL.format(provider=withdrawn.provider_name))
 
     await _verify_refresh_token_allowlist(db, request, claims)
 
@@ -120,6 +130,21 @@ async def _refresh(
         refresh_in_body=refresh_in_body,
     )
     return auth_response
+
+
+async def _refuse_renewal(db: AsyncSession, request: Request, claims: _RefreshTokenClaims, reason: str) -> NoReturn:
+    """Stop the session renewing and answer with the reason, removing the refresh cookie
+
+    The access token already issued works until it runs out. It is 403, never 401, so the web app shows
+    the sentence rather than signing out without one
+    """
+    await stop_session_renewing(db, claims.session_id, claims.user_id)
+    await db.commit()
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=reason,
+        headers={"set-cookie": build_cookie_removal_header(request, clear_refresh_cookie)},
+    )
 
 
 def _get_refresh_token_claims(request: Request, refresh_token: str) -> _RefreshTokenClaims:

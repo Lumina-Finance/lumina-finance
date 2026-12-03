@@ -43,6 +43,7 @@ from app.services.auth.known_browser import remember_address, sign_in_bucket
 from app.services.auth.mfa_challenge import REAUTH_STEP_UP_PURPOSE, consume_mfa_challenge, is_mfa_challenge_active
 from app.services.auth.saved_copy_key import derive_saved_copy_key
 from app.services.auth.sessions import (
+    ProviderGrant,
     create_auth_session,
     create_auth_token,
     delete_grace_ended_refresh_tokens,
@@ -668,6 +669,7 @@ async def issue_and_store_tokens(
     is_sign_in_check_asked: bool = False,
     oidc_identity_id: uuid.UUID | None = None,
     is_sign_in_recorded: bool = True,
+    provider_grant: ProviderGrant | None = None,
 ) -> AuthResponse:
     """Create a token pair, store it, and hand over the refresh token
 
@@ -689,6 +691,8 @@ async def issue_and_store_tokens(
             passkey, reset or sign-up sign-in. A renewal keeps what its session stored
         is_sign_in_recorded: Whether a new session knows how it signed in. Only a session handed on
             from one that didn't passes false
+        provider_grant: The provider refresh token a new session checks access with, none when its provider
+            doesn't check access. A renewal keeps what its session stored
 
     Returns:
         Auth response with user info and access token, plus the refresh token for a native app and
@@ -729,7 +733,7 @@ async def issue_and_store_tokens(
         # Every way of signing in starts its session here, so this one call holds each person to the
         # session limit
         await end_sessions_past_limit(db, user.id)
-        db.add(create_auth_session(user.id, session_id, refresh_exp, oidc_identity_id, is_sign_in_recorded))
+        db.add(create_auth_session(user.id, session_id, refresh_exp, oidc_identity_id, is_sign_in_recorded, provider_grant))
     else:
         auth_session = await get_active_session_by_id(db, session_id, user.id)
         if auth_session is None:

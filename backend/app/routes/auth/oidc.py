@@ -218,7 +218,9 @@ async def oidc_callback_route(
             last_name=result.last_name,
         )
 
-    return await issue_and_store_tokens(db, request, response, result.user, oidc_identity_id=result.identity_id)
+    return await issue_and_store_tokens(
+        db, request, response, result.user, oidc_identity_id=result.identity_id, provider_grant=result.provider_grant
+    )
 
 
 @router.post("/form-callback", status_code=status.HTTP_303_SEE_OTHER, response_class=RedirectResponse)

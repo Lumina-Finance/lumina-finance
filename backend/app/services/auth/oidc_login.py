@@ -3,7 +3,7 @@
 import re
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -40,7 +40,12 @@ from app.services.auth.oidc_client import (
 )
 from app.services.auth.oidc_providers import client_secret_for, get_enabled_oidc_provider_by_id
 from app.services.auth.registration import reject_closed_registration, reject_refused_provider_signup
-from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
+from app.services.auth.sessions import (
+    ProviderGrant,
+    delete_other_user_auth_sessions,
+    forget_provider_refresh_token,
+    lock_user_for_session_changes,
+)
 from app.services.auth.sign_in_providers import IS_UNDER_CURRENT_ISSUER, definition_for, identity_can_sign_in
 from app.services.auth.signup import INVALID_LINK_DETAIL, reject_missing_base_currency, send_signup_confirmation
 from app.services.auth.token_hashing import hash_token
@@ -82,10 +87,11 @@ _ORGANISATION_ID_MAX_LENGTH = 255
 
 @dataclass(frozen=True)
 class OidcSignIn:
-    """A user who signed in through a provider, and the linked sign-in the session starts from"""
+    """A user who signed in through a provider, with the linked sign-in and provider refresh token their session keeps"""
 
     user: User
     identity_id: uuid.UUID
+    provider_grant: ProviderGrant | None = None
 
 
 @dataclass(frozen=True)
@@ -275,16 +281,20 @@ async def complete_oidc_sign_in(
     if not secrets.compare_digest(expected_binding_hash, hash_token(browser_binding_token)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, issuer, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, issuer, claims, organisation_id, refresh_token = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
+
+    # The sign-in itself is the provider confirming access, so the session's first check is due a day from now
+    provider_grant = ProviderGrant(refresh_token, datetime.now(UTC)) if refresh_token is not None else None
 
     identity = await _find_identity(db, provider.id, issuer, subject)
     if identity is not None:
-        return await _sign_in_identity(db, identity)
+        return replace(await _sign_in_identity(db, identity), provider_grant=provider_grant)
 
     # A roundtrip begun from an emailed sign-up link creates that link's account, and nothing else
     if request_row.signup_token is not None:
-        return await _create_account_from_link(db, decrypt(request_row.signup_token), provider, issuer, claims, organisation_id)
+        signed_up = await _create_account_from_link(db, decrypt(request_row.signup_token), provider, issuer, claims, organisation_id)
+        return replace(signed_up, provider_grant=provider_grant)
 
     email = _require_provider_email(claims)
     email_verified = _is_email_verified(claims)
@@ -508,7 +518,7 @@ async def begin_oidc_link(db: AsyncSession, user: User, provider: OidcProvider) 
 
 async def _exchange_and_verify_roundtrip(
     db: AsyncSession, request_row: OidcAuthorizationRequest, code: str, max_age: int | None = None
-) -> tuple[OidcProvider, str, dict, str | None]:
+) -> tuple[OidcProvider, str, dict, str | None, str | None]:
     """Exchange the code for a token and return the roundtrip's provider with the verified claims
 
     A provider that keeps the email out of the ID token supplies it at the userinfo endpoint, so
@@ -522,8 +532,8 @@ async def _exchange_and_verify_roundtrip(
 
     Returns:
         The enabled provider, the issuer the token was verified against, the verified ID token claims with the
-        email backfilled from userinfo when the token omitted it, and the organisation the token itself placed
-        the user in
+        email backfilled from userinfo when the token omitted it, the organisation the token itself placed
+        the user in, and the refresh token the provider issued when it checks access daily, otherwise None
 
     Raises:
         HTTPException: The provider is gone, disabled or no longer registered in this process, or the
@@ -552,7 +562,12 @@ async def _exchange_and_verify_roundtrip(
     if not claims.get("email") and access_token:
         userinfo_claims = await fetch_userinfo(metadata, access_token, claims["sub"])
         claims = {**userinfo_claims, **claims}
-    return provider, definition.issuer, claims, organisation_id
+
+    # Kept only where the session will use it, since it is a credential that acts for the person at the provider
+    refresh_token = token_response.get("refresh_token") if definition.checks_access_daily else None
+    if not isinstance(refresh_token, str) or not refresh_token:
+        refresh_token = None
+    return provider, definition.issuer, claims, organisation_id, refresh_token
 
 
 def organisation_id_from(claims: dict, definition: SignInProvider) -> str | None:
@@ -637,7 +652,7 @@ async def complete_oidc_reauth(db: AsyncSession, user: User, code: str, state: s
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, issuer, claims, _ = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
+    provider, issuer, claims, _, _ = await _exchange_and_verify_roundtrip(db, request_row, code, max_age=OIDC_REAUTH_MAX_AGE_SECONDS)
 
     # The step-up only holds if the account re-authenticated as an identity it already owns, so a
     # different subject at the same provider cannot stand in for the account
@@ -670,7 +685,7 @@ async def complete_oidc_link(db: AsyncSession, user: User, code: str, state: str
     if request_row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Single sign-on failed")
 
-    provider, issuer, claims, organisation_id = await _exchange_and_verify_roundtrip(db, request_row, code)
+    provider, issuer, claims, organisation_id, _ = await _exchange_and_verify_roundtrip(db, request_row, code)
     subject: str = claims["sub"]
 
     email = _require_provider_email(claims)
@@ -766,23 +781,45 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
     if identity is None or identity.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked sign-in not found")
 
-    other_identities_query = (
-        select(sa_func.count(), sa_func.count().filter(identity_can_sign_in()))
-        .select_from(OidcIdentity)
-        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
-        .where(OidcIdentity.user_id == user.id, OidcIdentity.id != identity_id)
-    )
-    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
-
-    # The account must keep at least one way to sign in, otherwise this unlink is a lockout. A link that can't
-    # sign in doesn't count
-    has_password = await get_password_credential(db, user.id) is not None
-    if not has_password and not await is_passkey_registered(db, user.id) and other_signing_in_count == 0:
+    # The account must keep at least one way to sign in, otherwise this unlink is a lockout
+    other_identity_count, has_another_way_in = await other_ways_in(db, user.id, identity_id)
+    if not has_another_way_in:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Set a password before removing the only way to sign in",
         )
     return identity, other_identity_count
+
+
+async def other_ways_in(db: AsyncSession, user_id: uuid.UUID, identity_id: uuid.UUID) -> tuple[int, bool]:
+    """Return how many other links the account has, those that can't sign in included, and whether it has a way in besides this link
+
+    A password, a passkey or another link that can sign in is a way in. A link that can't sign in isn't
+    """
+    other_identities_query = (
+        select(sa_func.count(), sa_func.count().filter(identity_can_sign_in()))
+        .select_from(OidcIdentity)
+        .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
+        .where(OidcIdentity.user_id == user_id, OidcIdentity.id != identity_id)
+    )
+    other_identity_count, other_signing_in_count = (await db.execute(other_identities_query)).one()
+    has_another_way_in = (
+        other_signing_in_count > 0 or await get_password_credential(db, user_id) is not None or await is_passkey_registered(db, user_id)
+    )
+    return other_identity_count, has_another_way_in
+
+
+async def delete_identity(db: AsyncSession, user_id: uuid.UUID, identity: OidcIdentity, other_identity_count: int) -> None:
+    """Delete a linked sign-in, and the record of OIDC as a sign-in method when it was the last link
+
+    A link under an old issuer still counts as another link, since changing the issuer back makes it sign in again
+    """
+    await db.delete(identity)
+    if other_identity_count == 0:
+        auth_identity_query = select(AuthIdentity).where(AuthIdentity.user_id == user_id, AuthIdentity.auth_provider == AuthProvider.OIDC)
+        auth_identity = (await db.execute(auth_identity_query)).scalar_one_or_none()
+        if auth_identity is not None:
+            await db.delete(auth_identity)
 
 
 async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id: uuid.UUID, identity_id: uuid.UUID) -> None:
@@ -819,15 +856,11 @@ async def unlink_oidc_identity(db: AsyncSession, user: User, current_session_id:
     await lock_user_for_session_changes(db, user.id)
     identity, other_identity_count = await _find_removable_identity(db, user, identity_id)
 
-    await db.delete(identity)
-
-    # The auth identity records OIDC as a sign-in method, so it goes when the last link does. A link under an
-    # old issuer still counts here, since changing the issuer back makes it sign in again
-    if other_identity_count == 0:
-        auth_identity_query = select(AuthIdentity).where(AuthIdentity.user_id == user.id, AuthIdentity.auth_provider == AuthProvider.OIDC)
-        auth_identity = (await db.execute(auth_identity_query)).scalar_one_or_none()
-        if auth_identity is not None:
-            await db.delete(auth_identity)
+    # The session removing the link stays signed in, and drops the provider's refresh token it can no longer use.
+    # This runs before the delete. The delete clears the session's link, and with it the way to tell which session
+    # signed in through this one
+    await forget_provider_refresh_token(db, current_session_id, identity_id)
+    await delete_identity(db, user.id, identity, other_identity_count)
 
     # A device that signed in through the removed provider must not stay signed in
     await delete_other_user_auth_sessions(db, user.id, current_session_id)

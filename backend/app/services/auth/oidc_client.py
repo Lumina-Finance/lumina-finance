@@ -6,6 +6,8 @@ import logging
 import re
 import secrets
 import time
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 from urllib.parse import quote, urlencode, urlparse
 
@@ -270,6 +272,67 @@ def _sends_secret_in_body(metadata: dict[str, Any]) -> bool:
     return isinstance(methods, list) and "client_secret_post" in methods and "client_secret_basic" not in methods
 
 
+async def _post_token_request(metadata: dict[str, Any], client_id: str, client_secret: str, form: dict[str, str]) -> httpx.Response:
+    """Post a grant to the provider's token endpoint, authenticating the client the way the provider takes"""
+    auth = None
+    if _sends_secret_in_body(metadata):
+        form = {**form, "client_id": client_id, "client_secret": client_secret}
+    else:
+        auth = _client_secret_basic_auth(client_id, client_secret)
+    async with _http_client() as client:
+        return await client.post(metadata["token_endpoint"], auth=auth, data=form)
+
+
+class ProviderGrantAnswer(StrEnum):
+    """What a provider said when asked to renew the grant behind a refresh token"""
+
+    GRANTED = "granted"
+    WITHDRAWN = "withdrawn"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class ProviderGrantCheck:
+    """A provider's answer about a refresh token, with the token it issued in its place when it rotated it"""
+
+    answer: ProviderGrantAnswer
+    rotated_refresh_token: str | None = None
+
+
+async def check_provider_grant(metadata: dict[str, Any], client_id: str, client_secret: str, refresh_token: str) -> ProviderGrantCheck:
+    """Ask the provider whether the grant behind a refresh token still stands, by renewing it
+
+    Only an `invalid_grant` refusal says the grant is gone. Every other failure, such as a refused client,
+    an outage or an answer that can't be read, says nothing about the person, so it is unknown
+
+    Args:
+        metadata: Provider discovery document
+        client_id: OAuth client identifier registered with the provider
+        client_secret: Client secret authenticating this client
+        refresh_token: Refresh token the provider issued at sign-in, or in its place since
+
+    Returns:
+        The answer, with the new refresh token when the provider rotated it
+    """
+    form = {"grant_type": "refresh_token", "refresh_token": refresh_token}
+    try:
+        response = await _post_token_request(metadata, client_id, client_secret, form)
+        body = response.json()
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Identity provider %r could not be asked about a sign-in (%s)", metadata.get("issuer"), type(error).__name__)
+        return ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)
+
+    if response.status_code == status.HTTP_400_BAD_REQUEST and isinstance(body, dict) and body.get("error") == "invalid_grant":
+        return ProviderGrantCheck(ProviderGrantAnswer.WITHDRAWN)
+    if response.status_code != status.HTTP_200_OK or not isinstance(body, dict):
+        logger.warning("Identity provider %r answered a sign-in check with status %s", metadata.get("issuer"), response.status_code)
+        return ProviderGrantCheck(ProviderGrantAnswer.UNKNOWN)
+
+    # A provider that doesn't rotate its refresh tokens sends none back, and the stored one stays good
+    rotated = body.get("refresh_token")
+    return ProviderGrantCheck(ProviderGrantAnswer.GRANTED, rotated if isinstance(rotated, str) and rotated else None)
+
+
 async def exchange_authorization_code(
     metadata: dict[str, Any],
     client_id: str,
@@ -300,15 +363,8 @@ async def exchange_authorization_code(
         "redirect_uri": redirect_uri,
         "code_verifier": code_verifier,
     }
-    auth = None
-    if _sends_secret_in_body(metadata):
-        form = {**form, "client_id": client_id, "client_secret": client_secret}
-    else:
-        auth = _client_secret_basic_auth(client_id, client_secret)
-
     try:
-        async with _http_client() as client:
-            response = await client.post(metadata["token_endpoint"], auth=auth, data=form)
+        response = await _post_token_request(metadata, client_id, client_secret, form)
     except httpx.HTTPError as error:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Identity provider unavailable") from error
 

@@ -178,6 +178,7 @@ async def native_exchange_route(
         is_sign_in_check_asked=True,
         oidc_identity_id=handed_off.oidc_identity_id,
         is_sign_in_recorded=handed_off.is_sign_in_recorded,
+        provider_grant=handed_off.provider_grant,
     )
     return auth_response
 

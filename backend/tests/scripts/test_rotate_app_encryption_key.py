@@ -19,6 +19,7 @@ from tests.conftest import ScopedSession, engine
 _TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 _OIDC_SECRET = "oidc-secret-1"
 _SIGNUP_TOKEN = "a.signed.confirmation"
+_PROVIDER_REFRESH_TOKEN = "provider-refresh-1"
 _BANK_CREDENTIAL = "https://user:secret@bridge.example/simplefin"
 
 
@@ -48,7 +49,7 @@ def current_key(key_file, monkeypatch):
 
 
 async def _store_secrets(key: str) -> None:
-    """Write one TOTP secret, one OIDC client secret and one bank credential encrypted under a key"""
+    """Write one secret of each kind the app keeps, encrypted under a key"""
     fernet = Fernet(key.encode())
     async with engine.begin() as connection:
         await connection.execute(
@@ -67,6 +68,13 @@ async def _store_secrets(key: str) -> None:
         await connection.execute(
             text("INSERT INTO totp_credentials (user_id, secret_encrypted) VALUES (:user_id, :secret)"),
             {"user_id": user_id, "secret": fernet.encrypt(_TOTP_SECRET.encode()).decode()},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO auth_sessions (id, user_id, expires_at, provider_refresh_token, provider_checked_at) "
+                "VALUES (gen_random_uuid(), :user_id, now() + interval '1 day', :token, now())"
+            ),
+            {"user_id": user_id, "token": fernet.encrypt(_PROVIDER_REFRESH_TOKEN.encode()).decode()},
         )
         await connection.execute(
             text(
@@ -126,6 +134,7 @@ async def test_rotation_re_encrypts_every_labelled_column(current_key):
     rewritten = await rotate_encryption_key(engine, new_key)
 
     assert rewritten == {
+        ("auth_sessions", "provider_refresh_token"): 1,
         ("bank_authorizations", "credentials_encrypted"): 1,
         ("bank_connections", "credential_encrypted"): 1,
         ("oidc_authorization_requests", "signup_token"): 1,
@@ -137,6 +146,7 @@ async def test_rotation_re_encrypts_every_labelled_column(current_key):
     assert unstored == 1, "a provider with no stored secret stays without one"
     for table, column, expected in (
         ("totp_credentials", "secret_encrypted", _TOTP_SECRET),
+        ("auth_sessions", "provider_refresh_token", _PROVIDER_REFRESH_TOKEN),
         ("oidc_providers", "client_secret_encrypted", _OIDC_SECRET),
         ("oidc_authorization_requests", "signup_token", _SIGNUP_TOKEN),
         ("bank_connections", "credential_encrypted", _BANK_CREDENTIAL),
@@ -302,6 +312,7 @@ async def test_rotation_rewrites_nothing_on_an_empty_database(current_key):
     rewritten = await rotate_encryption_key(engine, generate_encryption_key())
 
     assert rewritten == {
+        ("auth_sessions", "provider_refresh_token"): 0,
         ("bank_authorizations", "credentials_encrypted"): 0,
         ("bank_connections", "credential_encrypted"): 0,
         ("oidc_authorization_requests", "signup_token"): 0,
@@ -529,6 +540,7 @@ async def test_a_key_file_that_cannot_be_removed_still_reports_the_rotation(curr
     rewritten = await rotate_encryption_key(engine, generate_encryption_key())
 
     assert rewritten == {
+        ("auth_sessions", "provider_refresh_token"): 1,
         ("bank_authorizations", "credentials_encrypted"): 1,
         ("bank_connections", "credential_encrypted"): 1,
         ("oidc_authorization_requests", "signup_token"): 1,
