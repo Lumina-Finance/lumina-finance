@@ -18,6 +18,9 @@ type BankDateRangeFieldsProps = {
   /** Told after each change whether a date is begun but not finished, for a range whose ends may be left empty */
   onPartlyTyped?: (end: 'from' | 'to', isPartlyTyped: boolean) => void
   disabled: boolean
+
+  /** Why both dates are disabled. Each date shows it under the pointer, on a tap and on keyboard focus */
+  disabledReason?: string | null
 }
 
 /**
@@ -32,6 +35,7 @@ export function BankDateRangeFields({
   onBlur,
   onPartlyTyped,
   disabled,
+  disabledReason,
 }: BankDateRangeFieldsProps) {
   const fromError = errors.from ?? (dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined)
   const fields = [
@@ -74,6 +78,7 @@ export function BankDateRangeFields({
               value={field.value}
               ariaLabel={field.label}
               disabled={disabled}
+              disabledReason={disabledReason}
               error={Boolean(field.error)}
               describedById={field.error ? errorId : undefined}
               isDateDisabled={field.isDateDisabled}

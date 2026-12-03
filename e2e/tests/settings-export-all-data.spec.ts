@@ -64,6 +64,39 @@ test('saves the archive of everything the user owns, named for the day', async (
   await expect(dialogue).toBeHidden()
 })
 
+test('says why the dates are locked under the pointer and on keyboard focus, until Export all is unticked', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  const reason = 'Export all covers every date, from your first record to today. Untick Export all to choose your own dates.'
+  // Each date draws its own copy of the reason, and only the one it shows is opaque
+  const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
+  const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
+  const from = page.getByRole('group', { name: 'From', exact: true })
+  await expect(dialogue.getByRole('checkbox', EXPORT_ALL)).toBeChecked()
+  await expect(from).toHaveAttribute('aria-disabled', 'true')
+  await expect(from).toHaveAccessibleDescription(reason)
+  expect(await shownCount()).toBe(0)
+
+  await from.hover()
+  await expect.poll(shownCount).toBe(1)
+  await page.mouse.move(0, 0)
+  await expect.poll(shownCount).toBe(0)
+
+  // The locked dates stay in the keyboard order, so the keyboard reaches the reason too
+  await dialogue.getByRole('checkbox', EXPORT_ALL).focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(from).toBeFocused()
+  await expect.poll(shownCount).toBe(1)
+
+  await dialogue.getByRole('checkbox', EXPORT_ALL).click()
+  await expect(from).not.toHaveAttribute('aria-disabled')
+  await expect(from).not.toHaveAccessibleDescription(reason)
+  await expect(from.getByRole('textbox', { name: 'Year', exact: true })).toBeEnabled()
+})
+
 test('locks the dates at the first and last day of the user\'s data, and unlocks them from there', async ({ page, request }) => {
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })

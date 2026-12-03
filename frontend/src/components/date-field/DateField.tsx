@@ -26,6 +26,7 @@ import {
   type DateSegments,
 } from '@/components/date-field/dateSegments'
 import { useAuth } from '@/hooks/useAuth'
+import { useDisabledReason } from '@/hooks/useDisabledReason'
 import { getTodayDate, getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
 
@@ -48,6 +49,10 @@ interface DateFieldProps {
   id?: string
   ariaLabel?: string
   disabled?: boolean
+
+  // Why the field is disabled, shown under the pointer, on a tap and on keyboard focus. With a reason the
+  // field takes one tab stop of its own, so the keyboard reaches the reason too
+  disabledReason?: string | null
   readOnly?: boolean
   error?: boolean
 
@@ -98,6 +103,7 @@ export default function DateField({
   id,
   ariaLabel,
   disabled = false,
+  disabledReason,
   readOnly = false,
   error = false,
   describedById,
@@ -107,6 +113,7 @@ export default function DateField({
   getDateDisabledReason,
 }: DateFieldProps) {
   const { user } = useAuth()
+  const reason = useDisabledReason(disabled ? disabledReason : null)
 
   // The calendar never offers a day outside the window every date must sit in, whatever else the
   // caller refuses
@@ -271,6 +278,11 @@ export default function DateField({
    * default is prevented so the press does not first drop focus onto the page
    */
   const handleContainerMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    // A press on a field held for a reason shows the reason, and leaves focus where it was so the field never looks editable
+    if (reason.isUnavailable) {
+      event.preventDefault()
+      return
+    }
     if (disabled || readOnly) return
     if ((event.target as Element).closest('input, button')) return
 
@@ -284,10 +296,17 @@ export default function DateField({
         ref={containerRef}
         role="group"
         aria-label={ariaLabel}
-        onBlur={handleContainerBlur}
         onMouseDown={handleContainerMouseDown}
         data-step-highlight={stepHighlight ?? undefined}
         className={`app-date-field ${error ? 'app-input-error' : ''} ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+        {...(reason.isUnavailable
+          ? {
+              // The parts inside take no pointer, so the whole field answers it with the reason
+              ...reason.controlProps,
+              tabIndex: 0,
+              onClick: reason.handleBlockedClick,
+            }
+          : { onBlur: handleContainerBlur })}
       >
         {SEGMENT_ORDER.map((segment, index) => (
           <div key={segment} className="flex items-center">
@@ -319,7 +338,7 @@ export default function DateField({
               onChange={(event) => handleSegmentInput(segment, event.target.value)}
               onKeyDown={(event) => handleSegmentKeyDown(segment, event)}
               onPaste={handleSegmentPaste}
-              className={`app-date-field-segment ${SEGMENT_WIDTH[segment]} ${disabled ? 'cursor-not-allowed' : ''}`}
+              className={`app-date-field-segment ${SEGMENT_WIDTH[segment]} ${disabled ? 'cursor-not-allowed' : ''} ${reason.isUnavailable ? 'pointer-events-none' : ''}`}
             />
           </div>
         ))}
@@ -333,12 +352,14 @@ export default function DateField({
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setPopoverOpen((open) => !open)}
-          className="ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed"
+          className={`ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 disabled:cursor-not-allowed ${reason.isUnavailable ? 'pointer-events-none' : ''}`}
           style={{ color: 'var(--app-text-subtle)' }}
         >
           <Calendar size={15} aria-hidden className="block" />
         </button>
       </div>
+
+      {reason.tooltip}
 
       <CalendarPopover
         open={popoverOpen && !disabled && !readOnly}

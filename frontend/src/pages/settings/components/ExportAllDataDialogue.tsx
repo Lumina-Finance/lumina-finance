@@ -15,6 +15,10 @@ import type { ExportProgressState } from '@/utils/exportProgress'
 
 const EXPORT_ALL_LABEL = 'Export all'
 
+// Why the dates are locked while Export all is ticked, and how to choose them instead
+const LOCKED_RANGE_REASON =
+  'Export all covers every date, from your first record to today. Untick Export all to choose your own dates.'
+
 // The words the import's date range uses for a date begun and not finished
 const INCOMPLETE_DATE_MESSAGE = 'Enter the whole date, or clear it'
 
@@ -166,6 +170,7 @@ export function ExportAllDataDialogue({
               onRangeChange()
             }}
             disabled={exportsAll}
+            disabledReason={LOCKED_RANGE_REASON}
           />
           <CheckboxOption checked={exportsAll} disabled={false} label={EXPORT_ALL_LABEL} onToggle={toggleExportAll} />
         </div>
