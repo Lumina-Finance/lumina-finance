@@ -1,57 +1,57 @@
-import { useState } from 'react';
-import { Fingerprint, KeyRound, Plus, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { FieldLabelRow } from '@/components/forms/FieldLabelRow';
-import { FormError } from '@/components/forms/FormError';
-import { useRefusedSubmit } from '@/hooks/useRefusedSubmit';
-import { MODAL_INSET_CLASS_NAME } from '@/components/modal/inset';
-import { PasskeyRow } from '@/components/passkeys/PasskeyRow';
-import { ModalContentPanel } from '@/components/modal/ContentPanel';
-import { ModalTitledPanel } from '@/components/modal/TitledPanel';
-import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton';
-import { RecoveryCodesModal } from '@/components/two-factor/RecoveryCodesModal';
-import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal';
-import { TotpEnrollmentModal } from '@/components/two-factor/TotpEnrollmentModal';
-import { WarningCallout } from '@/components/WarningCallout';
-import { usePasskeyManagement } from '@/pages/settings/hooks/usePasskeyManagement';
-import { useTwoFactorManagement } from '@/pages/settings/hooks/useTwoFactorManagement';
-import { ApiError } from '@/api/auth';
-import { setupTotp, type TotpSetupResponse } from '@/api/two-factor';
-import { getPasskeyRegistrationMessage } from '@/utils/passkeyErrors';
+import { useState } from 'react'
+import { Fingerprint, KeyRound, Plus, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { FieldLabelRow } from '@/components/forms/FieldLabelRow'
+import { FormError } from '@/components/forms/FormError'
+import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
+import { MODAL_INSET_CLASS_NAME } from '@/components/modal/inset'
+import { PasskeyRow } from '@/components/passkeys/PasskeyRow'
+import { ModalTitledPanel } from '@/components/modal/TitledPanel'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { RecoveryCodesModal } from '@/components/two-factor/RecoveryCodesModal'
+import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
+import { TotpEnrollmentModal } from '@/components/two-factor/TotpEnrollmentModal'
+import { WarningCallout } from '@/components/WarningCallout'
+import { PasskeyAddedModal } from '@/pages/settings/components/security-section/PasskeyAddedModal'
+import { usePasskeyManagement } from '@/pages/settings/hooks/usePasskeyManagement'
+import { useTwoFactorManagement } from '@/pages/settings/hooks/useTwoFactorManagement'
+import { ApiError } from '@/api/auth'
+import { setupTotp, type TotpSetupResponse } from '@/api/two-factor'
+import { getPasskeyRegistrationMessage } from '@/utils/passkeyErrors'
 
 // Grow and fade a passkey row so it eases into the list instead of snapping, with the modal height
 // following the real height change
-const LIST_ITEM_TRANSITION = { duration: 0.25, ease: [0.25, 0.1, 0.25, 1] as const };
+const LIST_ITEM_TRANSITION = { duration: 0.25, ease: [0.25, 0.1, 0.25, 1] as const }
 
 const LIST_ITEM_MOTION = {
   initial: { opacity: 0, height: 0 },
   animate: { opacity: 1, height: 'auto' as const },
   exit: { opacity: 0, height: 0 },
   transition: LIST_ITEM_TRANSITION,
-};
+}
 
-const BADGE_BASE_CLASS = 'rounded-full px-2 py-0.5 text-xs font-medium';
+const BADGE_BASE_CLASS = 'rounded-full px-2 py-0.5 text-xs font-medium'
 
 const ENABLED_BADGE_STYLE = {
   backgroundColor: 'var(--app-positive-soft)',
   color: 'var(--app-positive)',
-};
+}
 
 const OFF_BADGE_STYLE = {
   borderColor: 'var(--app-border)',
   color: 'var(--app-text-subtle)',
-};
+}
 
 const FIRST_PASSKEY_CODES_DESCRIPTION =
-  "Save these recovery codes. They're the only way back into your account if you lose your passkey. You won't see them again.";
+  "Save these recovery codes. They're the only way back into your account if you lose your passkey. You won't see them again."
 
-const ADD_PASSKEY_FIELDS = ['name'] as const;
-const PASSKEY_NAME_ID = 'add-passkey-name';
-const PASSKEY_NAME_ERROR_ID = 'add-passkey-name-error';
+const ADD_PASSKEY_FIELDS = ['name'] as const
+const PASSKEY_NAME_ID = 'add-passkey-name'
+const PASSKEY_NAME_ERROR_ID = 'add-passkey-name-error'
 
 interface MultiFactorModalProps {
-  open: boolean;
-  onClose: () => void;
+  open: boolean
+  onClose: () => void
 }
 
 /**
@@ -60,24 +60,24 @@ interface MultiFactorModalProps {
  * stack on top, so the hub stays put underneath and cannot be dismissed while one is showing
  */
 export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
-  const totp = useTwoFactorManagement();
-  const passkey = usePasskeyManagement();
-  const [isAddingPasskey, setIsAddingPasskey] = useState(false);
-  const [passkeyName, setPasskeyName] = useState('');
-  const [addError, setAddError] = useState<string | null>(null);
-  const [pendingPasskeyName, setPendingPasskeyName] = useState<string | null>(null);
-  const [isTotpEnableStepUpOpen, setIsTotpEnableStepUpOpen] = useState(false);
-  const [totpSetup, setTotpSetup] = useState<TotpSetupResponse | null>(null);
+  const totp = useTwoFactorManagement()
+  const passkey = usePasskeyManagement()
+  const [isAddingPasskey, setIsAddingPasskey] = useState(false)
+  const [passkeyName, setPasskeyName] = useState('')
+  const [addError, setAddError] = useState<string | null>(null)
+  const [pendingPasskeyName, setPendingPasskeyName] = useState<string | null>(null)
+  const [isTotpEnableStepUpOpen, setIsTotpEnableStepUpOpen] = useState(false)
+  const [totpSetup, setTotpSetup] = useState<TotpSetupResponse | null>(null)
 
   const addRefusal = useRefusedSubmit(
     { name: passkeyName.trim() ? undefined : 'Name is required' },
     ADD_PASSKEY_FIELDS,
     { name: PASSKEY_NAME_ID },
-  );
+  )
 
-  const hasPasskeys = passkey.passkeys.length > 0;
-  const hasAnyFactor = totp.isEnabled || hasPasskeys;
-  const canRegisterPasskey = passkey.support?.supported === true;
+  const hasPasskeys = passkey.passkeys.length > 0
+  const hasAnyFactor = totp.isEnabled || hasPasskeys
+  const canRegisterPasskey = passkey.support?.supported === true
 
   const isSecondaryOpen =
     totp.openModal !== 'none' ||
@@ -86,30 +86,30 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
     passkey.reuseReminder ||
     passkey.isRemovalOpen ||
     pendingPasskeyName !== null ||
-    isTotpEnableStepUpOpen;
+    isTotpEnableStepUpOpen
 
   const resetAddForm = () => {
-    setIsAddingPasskey(false);
-    setPasskeyName('');
-    setAddError(null);
-    addRefusal.reset();
-  };
+    setIsAddingPasskey(false)
+    setPasskeyName('')
+    setAddError(null)
+    addRefusal.reset()
+  }
 
   const handleClose = () => {
-    passkey.reset();
-    resetAddForm();
-    onClose();
-  };
+    passkey.reset()
+    resetAddForm()
+    onClose()
+  }
 
   /**
    * Opens the step-up prompt for the typed label, since adding a passkey now reauthorizes first
    */
   function handleAddPasskey() {
-    if (!addRefusal.guard()) return;
-    const trimmed = passkeyName.trim();
+    if (!addRefusal.guard()) return
+    const trimmed = passkeyName.trim()
 
-    setAddError(null);
-    setPendingPasskeyName(trimmed);
+    setAddError(null)
+    setPendingPasskeyName(trimmed)
   }
 
   /**
@@ -117,18 +117,18 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
    * backend accepts the new passkey. A failure surfaces on the add form after the prompt closes
    */
   async function confirmAddPasskey(credentials: StepUpCredentials) {
-    if (!pendingPasskeyName) return;
+    if (!pendingPasskeyName) return
 
     try {
-      await passkey.registerPasskey(pendingPasskeyName, credentials);
-      setPendingPasskeyName(null);
-      resetAddForm();
+      await passkey.registerPasskey(pendingPasskeyName, credentials)
+      setPendingPasskeyName(null)
+      resetAddForm()
     } catch (registrationError) {
       // A failed step-up rejects so the prompt shows it and stays open to retry, while a ceremony or
       // attestation failure, which happens only after step-up cleared, closes it onto the add form
-      if (registrationError instanceof ApiError && registrationError.status === 401) throw registrationError;
-      setPendingPasskeyName(null);
-      setAddError(getPasskeyRegistrationMessage(registrationError));
+      if (registrationError instanceof ApiError && registrationError.status === 401) throw registrationError
+      setPendingPasskeyName(null)
+      setAddError(getPasskeyRegistrationMessage(registrationError))
     }
   }
 
@@ -137,10 +137,10 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
    * failed step-up rejects so its prompt shows the error and stays open, with no QR behind it yet
    */
   async function confirmTotpEnable(credentials: StepUpCredentials) {
-    const setup = await setupTotp(credentials);
-    setTotpSetup(setup);
-    setIsTotpEnableStepUpOpen(false);
-    totp.showEnable();
+    const setup = await setupTotp(credentials)
+    setTotpSetup(setup)
+    setIsTotpEnableStepUpOpen(false)
+    totp.showEnable()
   }
 
   return (
@@ -155,7 +155,10 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         RailIcon={ShieldCheck}
         railLabel="Security"
         footer={
-          <div className={`flex shrink-0 justify-end py-4 ${MODAL_INSET_CLASS_NAME.page}`} style={{ borderTop: '1px solid var(--app-border)' }}>
+          <div
+            className={`flex shrink-0 justify-end py-4 ${MODAL_INSET_CLASS_NAME.page}`}
+            style={{ borderTop: '1px solid var(--app-border)' }}
+          >
             <button
               type="button"
               onClick={handleClose}
@@ -171,7 +174,10 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
           Add a second factor so a stolen password isn't enough to sign in.
         </p>
 
-        <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4" style={{ borderBottom: '1px solid var(--app-border)' }}>
+        <div
+          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+          style={{ borderBottom: '1px solid var(--app-border)' }}
+        >
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
               <Smartphone size={18} aria-hidden style={{ color: 'var(--app-text-muted)' }} />
@@ -190,11 +196,21 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
             </p>
           </div>
           {totp.isEnabled ? (
-            <button type="button" onClick={totp.showDisable} disabled={totp.isStatusLoading} className="app-danger-button shrink-0">
+            <button
+              type="button"
+              onClick={totp.showDisable}
+              disabled={totp.isStatusLoading}
+              className="app-danger-button shrink-0"
+            >
               Disable
             </button>
           ) : (
-            <button type="button" onClick={() => setIsTotpEnableStepUpOpen(true)} disabled={totp.isStatusLoading} className="app-secondary-button shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsTotpEnableStepUpOpen(true)}
+              disabled={totp.isStatusLoading}
+              className="app-secondary-button shrink-0"
+            >
               Enable
             </button>
           )}
@@ -223,8 +239,8 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setAddError(null);
-                  setIsAddingPasskey(true);
+                  setAddError(null)
+                  setIsAddingPasskey(true)
                 }}
                 disabled={passkey.isRegistering}
                 className="app-secondary-button flex shrink-0 items-center gap-1"
@@ -240,7 +256,12 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
           <AnimatePresence initial={false}>
             {isAddingPasskey && canRegisterPasskey && (
               // The side padding gives the message's 4 px slide room inside the clipped height animation
-              <motion.div key="add-passkey-form" className="-mx-1 px-1" style={{ overflow: 'hidden' }} {...LIST_ITEM_MOTION}>
+              <motion.div
+                key="add-passkey-form"
+                className="-mx-1 px-1"
+                style={{ overflow: 'hidden' }}
+                {...LIST_ITEM_MOTION}
+              >
                 <FieldLabelRow
                   label="Passkey name"
                   htmlFor={PASSKEY_NAME_ID}
@@ -269,7 +290,12 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
                   >
                     {passkey.isRegistering ? 'Waiting…' : 'Add'}
                   </DisabledReasonButton>
-                  <button type="button" onClick={resetAddForm} disabled={passkey.isRegistering} className="app-secondary-button shrink-0">
+                  <button
+                    type="button"
+                    onClick={resetAddForm}
+                    disabled={passkey.isRegistering}
+                    className="app-secondary-button shrink-0"
+                  >
                     Cancel
                   </button>
                 </div>
@@ -278,7 +304,6 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
           </AnimatePresence>
 
           <FormError message={addError} />
-
 
           <AnimatePresence initial={false}>
             {hasPasskeys && (
@@ -326,13 +351,13 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         open={totp.openModal === 'enable'}
         initialSetup={totpSetup ?? undefined}
         onClose={() => {
-          totp.closeModal();
-          setTotpSetup(null);
+          totp.closeModal()
+          setTotpSetup(null)
         }}
         onRestart={() => {
-          totp.closeModal();
-          setTotpSetup(null);
-          setIsTotpEnableStepUpOpen(true);
+          totp.closeModal()
+          setTotpSetup(null)
+          setIsTotpEnableStepUpOpen(true)
         }}
       />
 
@@ -371,8 +396,8 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         onConfirm={totp.acknowledgeRegeneratedCodes}
         onClose={totp.dismissRegeneratedCodes}
         onRestart={() => {
-          totp.dismissRegeneratedCodes();
-          totp.showRegenerate();
+          totp.dismissRegeneratedCodes()
+          totp.showRegenerate()
         }}
       />
 
@@ -385,22 +410,12 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         onConfirm={passkey.acknowledgeRecoveryCodes}
         onClose={passkey.dismissRecoveryCodes}
         onRestart={() => {
-          passkey.dismissRecoveryCodes();
-          setIsAddingPasskey(true);
+          passkey.dismissRecoveryCodes()
+          setIsAddingPasskey(true)
         }}
       />
 
-      <ModalContentPanel open={passkey.reuseReminder} onClose={passkey.dismissReuseReminder} titleId="passkey-added-title" level="stacked">
-        <div className="space-y-1">
-          <h3 id="passkey-added-title" className="text-base font-semibold">Passkey added</h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            Your existing recovery codes also cover it, so there are no new codes to save.
-          </p>
-        </div>
-        <button type="button" onClick={passkey.dismissReuseReminder} className="app-primary-button w-full">
-          Done
-        </button>
-      </ModalContentPanel>
+      <PasskeyAddedModal open={passkey.reuseReminder} onClose={passkey.dismissReuseReminder} />
 
       <StepUpModal
         level="stacked"
@@ -440,5 +455,5 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         onVerify={confirmAddPasskey}
       />
     </>
-  );
+  )
 }
