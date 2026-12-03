@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { setPassword } from '@/api/user'
@@ -36,6 +36,8 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const submitHadFocus = useRef(false)
 
   const confirmMatches = confirmPassword.length > 0 && confirmPassword === newPassword
   const refusal = useRefusedSubmit(
@@ -72,8 +74,20 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
     }
   }
 
-  // The modal stays mounted while closed, so a refusal from this visit is put away once it has gone
+  // A failure disables the pressed button while it runs, dropping focus to the page, so focus goes back to
+  // it once the request has failed, as a form dialogue's footer does
+  useEffect(() => {
+    if (submitting) return
+    if (submitHadFocus.current && document.activeElement === document.body) submitRef.current?.focus()
+    submitHadFocus.current = false
+  }, [submitting])
+
+  // The modal stays mounted while closed, so this visit's passwords, error and refusal are put away once it
+  // has gone, and the next visit starts empty
   const handleExitComplete = () => {
+    setNewPassword('')
+    setConfirmPassword('')
+    setError(null)
     refusal.reset()
     onExitComplete?.()
   }
@@ -107,8 +121,6 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
             Choose a password to sign in with alongside your provider. Your other sessions will be signed out.
           </p>
         </div>
-
-        <FormError message={error} />
 
         <div className="space-y-1.5">
           <FieldLabelRow
@@ -159,6 +171,9 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
           />
         </div>
 
+        {/* Just above the buttons, as the step-up check draws its error, so a failure shows beside the press */}
+        <FormError message={error} className="text-center" />
+
         {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that */}
         <ModalContentFooter>
           <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
@@ -171,7 +186,11 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
               Cancel
             </button>
             <DisabledReasonButton
+              ref={submitRef}
               type="submit"
+              onClick={() => {
+                submitHadFocus.current = true
+              }}
               disabled={submitting}
               disabledReason={submitting ? undefined : refusal.blockedReason}
               className={`app-primary-button ${submitting ? 'app-primary-button-loading justify-self-center sm:justify-self-auto' : 'w-full sm:w-auto'}`}

@@ -3,7 +3,7 @@
  * provider the server no longer offers stays listed and marked, and is never offered as a way to confirm,
  * since it can't sign anyone in
  */
-import { expect, test, type Locator, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
 import { logInViaApi, openPage, waitForScrollToRest } from '../support/app'
@@ -62,24 +62,70 @@ test.describe('390x844', () => {
     await stubLinkedProviders(page, ['work-idp'])
     await logInViaApi(page, user)
     await openPage(page, '/budgets')
-    await page.evaluate(() => {
-      window.history.pushState({ usr: { setPassword: true }, key: 'set-password', idx: 1 }, '', '/settings#security')
-      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
-    })
 
-    const dialogue = page.getByRole('dialog', { name: 'Set a password' })
+    const dialogue = await openSetPassword(page)
     const submit = dialogue.getByRole('button', { name: 'Set password' })
     await expect(submit).toBeVisible()
     await expect.poll(() => footerGapToPanelBottom(submit)).toBeCloseTo(0, 0)
 
-    await test.step('Cancel and Set password share the footer in halves, and Cancel closes it', async () => {
+    await test.step('Cancel and Set password share the footer in halves, and Cancel closes it without setting one', async () => {
+      const passwordPosts: string[] = []
+      page.on('request', (sent) => {
+        if (sent.method() === 'POST' && sent.url().includes('/auth/password/set')) passwordPosts.push(sent.url())
+      })
       const cancel = dialogue.getByRole('button', { name: 'Cancel' })
       const [cancelBox, submitBox] = await Promise.all([cancel.boundingBox(), submit.boundingBox()])
       expect(cancelBox!.width).toBeCloseTo(submitBox!.width, 0)
       expect(cancelBox!.x).toBeLessThan(submitBox!.x)
       await cancel.click()
       await expect(dialogue).toBeHidden()
+      expect(passwordPosts).toEqual([])
     })
+  })
+})
+
+/** Opens Set a password as the provider confirmation's return does */
+async function openSetPassword(page: Page) {
+  await page.evaluate(() => {
+    window.history.pushState({ usr: { setPassword: true }, key: `set-password-${Date.now()}`, idx: 1 }, '', '/settings#security')
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+  })
+  const dialogue = page.getByRole('dialog', { name: 'Set a password' })
+  await expect(dialogue).toBeVisible()
+  return dialogue
+}
+
+test('shows a failed Set a password beside its buttons, gives focus back and starts the next visit empty', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await stubLinkedProviders(page, ['work-idp'])
+  await page.route(`${API_BASE_URL}/auth/password/set`, (route) =>
+    route.fulfill({ status: 500, json: { detail: 'Could not set the password.' } }))
+  await logInViaApi(page, user)
+  await openPage(page, '/budgets')
+  const dialogue = await openSetPassword(page)
+
+  const password = 'a-Long-enough-passw0rd!'
+  await dialogue.getByLabel('New password', { exact: true }).fill(password)
+  await dialogue.getByLabel('Confirm new password', { exact: true }).fill(password)
+  const submit = dialogue.getByRole('button', { name: 'Set password' })
+  await submit.click()
+
+  await test.step('the failure shows just above the buttons, and focus returns to Set password', async () => {
+    const alert = dialogue.getByRole('alert').filter({ hasText: /Could not set/ })
+    await expect(alert).toBeVisible()
+    const [alertBox, footerBox] = await Promise.all([alert.boundingBox(), dialogue.locator('.app-modal-footer').boundingBox()])
+    expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(footerBox!.y)
+    expect(footerBox!.y - (alertBox!.y + alertBox!.height)).toBeLessThan(48)
+    await expect(submit).toBeFocused()
+  })
+
+  await test.step('closing and opening again starts with empty fields and no error', async () => {
+    await page.keyboard.press('Escape')
+    await expect(dialogue).toBeHidden()
+    const reopened = await openSetPassword(page)
+    await expect(reopened.getByLabel('New password', { exact: true })).toHaveValue('')
+    await expect(reopened.getByLabel('Confirm new password', { exact: true })).toHaveValue('')
+    await expect(reopened.getByRole('alert').filter({ hasText: /Could not set/ })).toHaveCount(0)
   })
 })
 
