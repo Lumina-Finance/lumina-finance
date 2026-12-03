@@ -18,6 +18,11 @@ async function expectIconBesideWord(button: Locator, what: string) {
   expect(Math.abs(offCentre), `${what}: off centre ${offCentre}`).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
 }
 
+/** How far the drawn icon is from where it belongs beside the word, for a button whose word has just changed */
+async function gapOffTarget(button: Locator) {
+  return Math.abs((await measureIconBesideText(button.locator('svg').first(), button, 'before')).gap - ICON_LABEL_GAP_PX)
+}
+
 /** How far the middle of a square button's icon sits from the middle of the button */
 async function iconOffButtonMiddle(button: Locator) {
   return button.evaluate((node) => {
@@ -62,9 +67,7 @@ test("keeps Export's icon 8px from its word as the word changes on a desktop", a
   const filtered = page.getByRole('button', { name: 'Export filtered', exact: true })
   await expect(filtered).toBeVisible()
   // The width eases to the new word, and the icon is measured once the word is on show
-  await expect
-    .poll(async () => Math.abs((await measureIconBesideText(filtered.locator('svg').first(), filtered, 'before')).gap - ICON_LABEL_GAP_PX))
-    .toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+  await expect.poll(() => gapOffTarget(filtered)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
   await expectIconBesideWord(filtered, 'Export filtered')
 })
 
@@ -77,7 +80,10 @@ test("draws each of a selection's buttons 8px from its word on a desktop", async
   await expectIconBesideWord(page.getByRole('button', { name: 'Stop selecting transactions', exact: true }), 'Done')
   await expectIconBesideWord(page.getByRole('button', { name: 'Edit the selected transactions', exact: true }), 'Edit')
   await expectIconBesideWord(page.getByRole('button', { name: 'Delete the selected transactions', exact: true }), 'Delete')
-  await expectIconBesideWord(page.getByRole('button', { name: 'Export selected', exact: true }), 'Export selected')
+  // Ticking a row changes Export's word, so the icon is measured once the new word is on show
+  const exportSelected = page.getByRole('button', { name: 'Export selected', exact: true })
+  await expect.poll(() => gapOffTarget(exportSelected)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
+  await expectIconBesideWord(exportSelected, 'Export selected')
 })
 
 test('draws the icon of the selection row\'s buttons 8px from their words on a wide phone', async ({ page, request }) => {
