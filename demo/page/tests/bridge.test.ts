@@ -11,6 +11,18 @@ import type { FromWorker, ToWorker } from '@demo/protocol'
 // The page's own address. An API base without a host is read against it
 const PAGE_ORIGIN = 'http://demo.test'
 
+// The demo build's API address, set before the app's modules read it, whatever a developer's own settings name
+vi.hoisted(() => {
+  vi.stubEnv('VITE_API_URL', '/api')
+})
+
+// A browser reads an address without a host against the page, and the test runner's requests don't
+class PageRequest extends Request {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(typeof input === 'string' ? new URL(input, PAGE_ORIGIN) : input, init)
+  }
+}
+
 const networkFetch = vi.fn()
 const pageReplace = vi.fn()
 const serverRequest = vi.fn<DemoServer['request']>()
@@ -23,6 +35,7 @@ beforeEach(() => {
   serverRequest.mockResolvedValue(new Response(JSON.stringify([{ id: 'chequing' }]), { status: 200 }))
   vi.stubGlobal('location', { origin: PAGE_ORIGIN, replace: pageReplace })
   vi.stubGlobal('fetch', networkFetch)
+  vi.stubGlobal('Request', PageRequest)
   installServerApi({ ready: Promise.resolve(), request: serverRequest })
 })
 
