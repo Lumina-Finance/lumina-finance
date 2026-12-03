@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import traceback
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import aiosmtplib
@@ -12,7 +13,10 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from sqlalchemy import func as sa_func
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.account_creation_hook import AccountCreation, observe_account_creations
 from app.config.jwt import JWT_ACCESS_PRIVATE_KEY, JWT_ALGORITHM, JWT_ISSUER
 from app.config.registration import SIGNUP_DAILY_EMAIL_LIMIT
 from app.models.auth import AuthIdentity, PasswordCredential, SignupEmailSend
@@ -108,8 +112,8 @@ async def test_registered_address_gets_the_same_response_and_no_email(client):
     assert login.status_code == 200
 
 
-async def test_confirming_creates_a_verified_account_with_the_password_chosen_at_confirmation(client):
-    """Whoever opens the link chooses the password, so a password sent with the sign-up is ignored"""
+async def test_confirming_creates_a_verified_account_with_the_password_chosen_at_confirmation(client, account_creations):
+    """Whoever opens the link chooses the password, so a password sent with the sign-up is ignored, and the account is announced"""
     await _seed_currency()
     await client.post("/auth/signup", json={**_PROFILE, "password": "AttackerChosen123!"})
     token = mailbox.confirmation_token(_PROFILE["email"])
@@ -119,6 +123,7 @@ async def test_confirming_creates_a_verified_account_with_the_password_chosen_at
     assert resp.status_code == 201
     assert resp.json()["user"]["email"] == _PROFILE["email"]
     assert resp.json()["access_token"]
+    assert account_creations == [AccountCreation(user_id=uuid.UUID(resp.json()["user"]["id"]), email=_PROFILE["email"])]
 
     async with TestSession() as session:
         identity = (await session.execute(select(AuthIdentity))).scalar_one()
@@ -132,8 +137,8 @@ async def test_confirming_creates_a_verified_account_with_the_password_chosen_at
     assert sent_with_signup.status_code == 401
 
 
-async def test_a_link_works_once(client):
-    """Using a link again answers like an invalid one, and the account keeps the first password"""
+async def test_a_link_works_once(client, account_creations):
+    """Using a link again answers like an invalid one, and the account keeps the first password and is announced once"""
     await _seed_currency()
     await client.post("/auth/signup", json=_PROFILE)
     token = mailbox.confirmation_token(_PROFILE["email"])
@@ -145,12 +150,13 @@ async def test_a_link_works_once(client):
     assert second.status_code == 400
     assert second.json()["detail"] == "Invalid or expired confirmation link"
     assert len(await _users()) == 1
+    assert account_creations == [AccountCreation(user_id=uuid.UUID(first.json()["user"]["id"]), email=_PROFILE["email"])]
     login = await client.post("/auth/login", json={"email": _PROFILE["email"], "password": _NEW_PASSWORD})
     assert login.status_code == 200
 
 
-async def test_two_confirmations_of_one_link_create_one_account(client):
-    """Concurrent uses of a link create one account, and the other answers like an invalid link"""
+async def test_two_confirmations_of_one_link_create_one_account(client, account_creations):
+    """Concurrent uses of a link create one account, and the other answers like an invalid link, and is announced once"""
     await _seed_currency()
     await client.post("/auth/signup", json=_PROFILE)
     token = mailbox.confirmation_token(_PROFILE["email"])
@@ -161,7 +167,8 @@ async def test_two_confirmations_of_one_link_create_one_account(client):
     )
 
     assert sorted(response.status_code for response in responses) == [201, 400]
-    assert len(await _users()) == 1
+    (user,) = await _users()
+    assert account_creations == [AccountCreation(user_id=user.id, email=_PROFILE["email"])]
 
 
 @pytest.mark.parametrize(
@@ -463,7 +470,7 @@ async def test_sign_up_is_refused_when_registration_is_closed(client, monkeypatc
     assert mailbox.sent == []
 
 
-async def test_confirming_for_an_address_registered_meanwhile_gives_the_invalid_link_answer(client):
+async def test_confirming_for_an_address_registered_meanwhile_gives_the_invalid_link_answer(client, account_creations):
     """A link for an address that gained an account since is refused, never touching the account"""
     await _seed_currency()
     await client.post("/auth/signup", json=_PROFILE)
@@ -476,9 +483,12 @@ async def test_confirming_for_an_address_registered_meanwhile_gives_the_invalid_
     assert resp.json()["detail"] == "Invalid or expired confirmation link"
     login = await client.post("/auth/login", json={"email": _PROFILE["email"], "password": SIGNUP_PAYLOAD["password"]})
     assert login.status_code == 200
+    # Only the account made by the earlier sign-up is announced
+    (registered,) = await _users()
+    assert account_creations == [AccountCreation(user_id=registered.id, email=_PROFILE["email"])]
 
 
-async def test_confirming_after_registration_closes_creates_no_account(client, monkeypatch):
+async def test_confirming_after_registration_closes_creates_no_account(client, monkeypatch, account_creations):
     """A link sent while registration was open is refused once it closes"""
     await _seed_currency()
     await client.post("/auth/signup", json=_PROFILE)
@@ -490,6 +500,56 @@ async def test_confirming_after_registration_closes_creates_no_account(client, m
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
     assert await _users() == []
+    assert account_creations == []
+
+
+async def test_confirming_with_a_failing_observer_still_creates_the_account_and_logs_no_address(client, account_creations, caplog):
+    """An observer's error is logged by its class alone, even when it quotes the address, and never fails the confirmation"""
+
+    def broken(creation: AccountCreation) -> None:
+        raise ValueError(f"cannot reach {creation.email}")
+
+    observe_account_creations(broken)
+    await _seed_currency()
+    await client.post("/auth/signup", json=_PROFILE)
+    token = mailbox.confirmation_token(_PROFILE["email"])
+
+    with caplog.at_level(logging.DEBUG):
+        resp = await client.post("/auth/signup/confirm", json={"token": token, "new_password": _NEW_PASSWORD})
+
+    assert resp.status_code == 201
+    assert "ValueError" in caplog.text
+    assert _PROFILE["email"] not in caplog.text
+    assert len(account_creations) == 1
+    login = await client.post("/auth/login", json={"email": _PROFILE["email"], "password": _NEW_PASSWORD})
+    assert login.status_code == 200
+
+
+async def test_a_database_refusal_at_commit_announces_no_account(client, monkeypatch, account_creations):
+    """The announcement follows the commit, so a refusal that comes only when the rows are committed announces nothing"""
+    await _seed_currency()
+    await client.post("/auth/signup", json=_PROFILE)
+    token = mailbox.confirmation_token(_PROFILE["email"])
+    commit = AsyncSession.commit
+    refusals = 0
+
+    async def refuse_the_credential(self: AsyncSession) -> None:
+        """Refuse the commit that would save the new account's password, as a constraint checked at commit would"""
+        nonlocal refusals
+        if any(isinstance(row, PasswordCredential) for row in self.new):
+            refusals += 1
+            raise IntegrityError("commit", {}, Exception("refused"))
+        await commit(self)
+
+    monkeypatch.setattr(AsyncSession, "commit", refuse_the_credential)
+
+    resp = await client.post("/auth/signup/confirm", json={"token": token, "new_password": _NEW_PASSWORD})
+
+    assert refusals == 1
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Invalid or expired confirmation link"
+    assert await _users() == []
+    assert account_creations == []
 
 
 async def test_a_registered_address_in_other_capitals_gets_the_same_response_and_no_email(client):
@@ -506,7 +566,7 @@ async def test_a_registered_address_in_other_capitals_gets_the_same_response_and
     assert len(await _users()) == 1
 
 
-async def test_links_for_two_capitalisations_confirmed_at_once_create_one_account(client):
+async def test_links_for_two_capitalisations_confirmed_at_once_create_one_account(client, account_creations):
     """Bob@ and bob@ confirming at the same moment leave one account, and the other answers like an invalid link"""
     await _seed_currency()
 
@@ -516,10 +576,11 @@ async def test_links_for_two_capitalisations_confirmed_at_once_create_one_accoun
     )
 
     assert sorted(response.status_code for response in responses) == [201, 400]
-    assert len(await _users()) == 1
+    (user,) = await _users()
+    assert account_creations == [AccountCreation(user_id=user.id, email=user.email)]
 
 
-async def test_the_database_refuses_the_second_capitalisation_when_the_check_misses_it(client, monkeypatch):
+async def test_the_database_refuses_the_second_capitalisation_when_the_check_misses_it(client, monkeypatch, account_creations):
     """The unique index, not only the lookup, stops a second account differing only in capitals"""
     await _seed_currency()
     await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "Bob@example.com"})
@@ -533,7 +594,10 @@ async def test_the_database_refuses_the_second_capitalisation_when_the_check_mis
     resp = await client.post("/auth/signup/confirm", json={"token": _link_token("bob@example.com"), "new_password": _NEW_PASSWORD})
 
     assert resp.status_code == 400
-    assert [user.email for user in await _users()] == ["Bob@example.com"]
+    (registered,) = await _users()
+    assert registered.email == "Bob@example.com"
+    # Only the account that won is announced, not the refused insert
+    assert account_creations == [AccountCreation(user_id=registered.id, email="Bob@example.com")]
 
 
 async def test_confirming_a_link_for_other_capitals_of_a_registered_address_creates_no_account(client):

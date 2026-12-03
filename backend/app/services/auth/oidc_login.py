@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql import func as sa_func
 
+from app.account_creation_hook import AccountCreation, notify_account_creation
 from app.config.oidc import (
     OIDC_AUTHORIZATION_REQUEST_EXPIRE_SECONDS,
     OIDC_REAUTH_MAX_AGE_SECONDS,
@@ -474,6 +475,7 @@ async def _create_account_from_link(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL) from error
 
+    notify_account_creation(AccountCreation(user_id=user_id, email=link_claims.email))
     await db.refresh(user)
     return user
 

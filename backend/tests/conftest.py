@@ -16,9 +16,10 @@ from sqlalchemy.pool import NullPool, Pool
 import app.export_ceiling_hook as export_ceiling_hook
 import app.profile_deletion_hook as profile_deletion_hook
 import app.read_only_hook as read_only_hook
-from app import allowance_hook, email_change_hook, request_hook, sign_in_check_hook
+from app import account_creation_hook, allowance_hook, email_change_hook, request_hook, sign_in_check_hook
 from app import valkey_store as store_module
 from app.abuse_log import abuse_log
+from app.account_creation_hook import AccountCreation, observe_account_creations
 from app.config.database import APP_DB_USER, MIGRATOR_DB_USER
 from app.config.env import require
 from app.database import stamp_request_identity
@@ -366,6 +367,18 @@ def email_changes(monkeypatch) -> list[EmailChange]:
     changes: list[EmailChange] = []
     observe_email_changes(changes.append)
     return changes
+
+
+@pytest.fixture
+def account_creations(monkeypatch) -> list[AccountCreation]:
+    """The account creations announced during the test, as the observers receive them
+
+    The observers the app registers stay in place, and the one added here is removed afterwards
+    """
+    monkeypatch.setattr(account_creation_hook, "_observers", list(account_creation_hook._observers))
+    creations: list[AccountCreation] = []
+    observe_account_creations(creations.append)
+    return creations
 
 
 @pytest.fixture
