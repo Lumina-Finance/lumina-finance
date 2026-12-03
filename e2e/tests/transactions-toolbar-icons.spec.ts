@@ -152,7 +152,10 @@ test('keeps the icon where it belongs as the window narrows to a phone and widen
 
   // The word returns, and the icon is 8px from it again
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await expect.poll(() => exportAll.evaluate((button) => (button as HTMLElement).innerText)).toContain('Export all')
+  // The icon-only layer leaves as the word's layer arrives, and each draws its own icon until the leaving one is
+  // removed. The icon is measured once only the arrived layer's is left, never one that is about to be removed
+  await expect(exportAll.locator('svg')).toHaveCount(1)
+  await expect.poll(() => gapOffTarget(exportAll)).toBeLessThanOrEqual(ICON_ALIGNMENT_TOLERANCE_PX)
   await expectIconBesideWord(exportAll, 'Export all on a desktop again')
 })
 
