@@ -37,10 +37,7 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
       })
       if (widest <= 0) return
 
-      const nextWidth = Math.max(
-        MIN_Y_AXIS_WIDTH_PX,
-        Math.ceil(widest) + Y_AXIS_TICK_SIZE_PX + Y_AXIS_TICK_MARGIN_PX,
-      )
+      const nextWidth = Math.max(MIN_Y_AXIS_WIDTH_PX, Math.ceil(widest) + Y_AXIS_TICK_SIZE_PX + Y_AXIS_TICK_MARGIN_PX)
       if (nextWidth === fittedWidth.current) return
       fittedWidth.current = nextWidth
       // Rendered before the browser paints, since a frame drawn with the old width clips the labels
@@ -55,8 +52,12 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
      */
     function touchesChart(mutation: MutationRecord) {
       const element = (node: Node) => (node instanceof Element ? node : node.parentElement)
-      return element(mutation.target)?.closest('svg') != null
-        || [...mutation.addedNodes].some((node) => node instanceof Element && (node.closest('svg') || node.querySelector('svg')))
+      return (
+        element(mutation.target)?.closest('svg') != null ||
+        [...mutation.addedNodes].some(
+          (node) => node instanceof Element && (node.closest('svg') || node.querySelector('svg')),
+        )
+      )
     }
 
     measure(false)
