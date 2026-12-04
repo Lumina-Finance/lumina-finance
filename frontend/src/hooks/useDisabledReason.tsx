@@ -56,6 +56,9 @@ function getReasonKey(reason: string) {
  * reason then hangs from the control's edge under the pointer as well, instead of following the cursor
  * above it
  *
+ * Pass `preferAbove` for a reason that names a control below the one it explains, such as a tickbox to untick.
+ * The reason then rises above while there is room, so it never covers the control it names
+ *
  * A click, Enter or keyboard focus that follows a hover leaves a reason already showing where it is, so it
  * never slides across the control
  *
@@ -68,18 +71,19 @@ function getReasonKey(reason: string) {
  * away. A scroll puts it away too, except that a focused control in view keeps it, moved along with the control. A control with no reason is left as it is, so a control held off only while its
  * own request runs keeps the native `disabled` and shows nothing
  */
-/** A disabled reason as `useDisabledReason` gives it, for controls sharing one reason and its tooltip */
-export type DisabledReason = ReturnType<typeof useDisabledReason>
-
 export function useDisabledReason(
   reason: string | null | undefined,
   shownById?: string,
   keepClearOf?: RefObject<HTMLElement | null>,
   hangFromControl = false,
   besideControl = false,
+  preferAbove = false,
 ) {
-  return useControlTooltip(reason, { shownById, keepClearOf, hangFromControl, besideControl })
+  return useControlTooltip(reason, { shownById, keepClearOf, hangFromControl, besideControl, preferAbove })
 }
+
+/** A disabled reason as `useDisabledReason` gives it, for controls sharing one reason and its tooltip */
+export type DisabledReason = ReturnType<typeof useDisabledReason>
 
 /**
  * Explains what a control does, in the tooltip a disabled control's reason uses, for a control that is
@@ -123,6 +127,9 @@ type ControlTooltipOptions = {
   // Sits the reason beside the control, level with it, wherever it is shown from
   besideControl?: boolean
 
+  // Rises above the control and the box kept clear while there is room, falling below only where there is none
+  preferAbove?: boolean
+
   // The text only explains a control that works, so the control stays enabled, a click is never held
   // back, and a pointer that can't hover shows nothing
   advisory?: boolean
@@ -138,6 +145,7 @@ function useControlTooltip(
     keepClearOf,
     hangFromControl = false,
     besideControl = false,
+    preferAbove = false,
     advisory = false,
     isDescription = !advisory,
   }: ControlTooltipOptions,
@@ -195,7 +203,7 @@ function useControlTooltip(
     getKeepClear,
     getBesideOf,
     // A hint rises above its control and falls below only where there is no room above
-    preferAbove: advisory,
+    preferAbove: advisory || preferAbove,
   })
 
   function dismiss() {

@@ -21,7 +21,7 @@ type BankDateRangeFieldsProps = {
   onPartlyTyped?: (end: 'from' | 'to', isPartlyTyped: boolean) => void
   disabled: boolean
 
-  /** Why both dates are disabled. Each date shows it under the pointer, on a tap and on keyboard focus */
+  /** Why both dates are disabled. One tooltip shows it beside whichever date is under the pointer, tapped or focused */
   disabledReason?: string | null
 
   /** Eases both dates into their look as they are drawn afresh on locking or unlocking */
@@ -47,8 +47,9 @@ export function BankDateRangeFields({
   // Both dates with their labels. The disabled reason explains both dates, so it never covers either
   const datesRef = useRef<HTMLDivElement>(null)
   // One reason for both dates, hung from the edge of whichever date shows it. Moving from one date to the other
-  // moves the one tooltip, never fading a second copy in over the first
-  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, datesRef, true)
+  // moves the one tooltip, never fading a second copy in over the first. It rises above the dates while there is
+  // room, since a reason such as the export's names the tickbox below them
+  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, datesRef, true, false, true)
   const fields = [
     {
       end: 'from',
