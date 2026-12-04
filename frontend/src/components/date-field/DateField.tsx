@@ -9,7 +9,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type FocusEvent as ReactFocusEvent,
   type Ref,
-  type RefObject,
 } from 'react'
 import { Calendar } from 'lucide-react'
 import CalendarPopover from '@/components/date-field/CalendarPopover'
@@ -27,9 +26,18 @@ import {
   type DateSegments,
 } from '@/components/date-field/dateSegments'
 import { useAuth } from '@/hooks/useAuth'
-import { useDisabledReason } from '@/hooks/useDisabledReason'
+import type { DisabledReason } from '@/hooks/useDisabledReason'
 import { getTodayDate, getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
+
+// A field with no reason to show takes none of a reason's handlers
+const NO_REASON: DisabledReason = {
+  isUnavailable: false,
+  descriptionId: '',
+  controlProps: {},
+  handleBlockedClick: () => {},
+  tooltip: null,
+}
 
 export type DateFieldHandle = {
   // Empties all three segments as if they had been erased by hand, then focuses the year, so a control
@@ -52,11 +60,9 @@ interface DateFieldProps {
   disabled?: boolean
 
   // Why the field is disabled, shown under the pointer, on a tap and on keyboard focus. With a reason the
-  // field takes one tab stop of its own, so the keyboard reaches the reason too
-  disabledReason?: string | null
-
-  // Another element the reason never covers, such as the field's label above it
-  keepReasonClearOf?: RefObject<HTMLElement | null>
+  // field takes one tab stop of its own, so the keyboard reaches the reason too. The caller owns the reason and
+  // draws its tooltip, so fields sharing one reason share one tooltip. That tooltip moves between them
+  disabledReason?: DisabledReason
 
   // Eases the field's contents into their faded or full look as it is drawn, for a field drawn afresh when it
   // locks or unlocks. Left out, the field is drawn in its look at once
@@ -112,7 +118,6 @@ export default function DateField({
   ariaLabel,
   disabled = false,
   disabledReason,
-  keepReasonClearOf,
   lockSwap = null,
   readOnly = false,
   error = false,
@@ -123,8 +128,7 @@ export default function DateField({
   getDateDisabledReason,
 }: DateFieldProps) {
   const { user } = useAuth()
-  // The reason hangs from the field's edge for the pointer as for the keyboard, in the same place for both
-  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, keepReasonClearOf, true)
+  const reason = disabled && disabledReason?.isUnavailable ? disabledReason : NO_REASON
 
   // The calendar never offers a day outside the window every date must sit in, whatever else the
   // caller refuses
@@ -374,8 +378,6 @@ export default function DateField({
           <Calendar size={15} aria-hidden className="block" />
         </button>
       </div>
-
-      {reason.tooltip}
 
       <CalendarPopover
         open={popoverOpen && !disabled && !readOnly}

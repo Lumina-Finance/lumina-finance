@@ -3,6 +3,7 @@ import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import type { BankDateRangeState } from '@/components/bank-link-flow/dateRange'
 import DateField from '@/components/date-field/DateField'
 import { FieldError } from '@/components/forms/FieldError'
+import { useDisabledReason } from '@/hooks/useDisabledReason'
 
 type BankDateRangeFieldsProps = {
   dateRange: BankDateRangeState
@@ -43,8 +44,11 @@ export function BankDateRangeFields({
   lockSwap,
 }: BankDateRangeFieldsProps) {
   const fromError = errors.from ?? (dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined)
-  // Both dates with their labels. A date's disabled reason explains both dates, so it never covers either
+  // Both dates with their labels. The disabled reason explains both dates, so it never covers either
   const datesRef = useRef<HTMLDivElement>(null)
+  // One reason for both dates, hung from the edge of whichever date shows it. Moving from one date to the other
+  // moves the one tooltip, never fading a second copy in over the first
+  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, datesRef, true)
   const fields = [
     {
       end: 'from',
@@ -85,8 +89,7 @@ export function BankDateRangeFields({
               value={field.value}
               ariaLabel={field.label}
               disabled={disabled}
-              disabledReason={disabledReason}
-              keepReasonClearOf={datesRef}
+              disabledReason={reason}
               lockSwap={lockSwap}
               error={Boolean(field.error)}
               describedById={field.error ? errorId : undefined}
@@ -101,6 +104,7 @@ export function BankDateRangeFields({
           </div>
         )
       })}
+      {reason.tooltip}
     </div>
   )
 }

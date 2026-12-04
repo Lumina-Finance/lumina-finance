@@ -68,6 +68,9 @@ function getReasonKey(reason: string) {
  * away. A scroll puts it away too, except that a focused control in view keeps it, moved along with the control. A control with no reason is left as it is, so a control held off only while its
  * own request runs keeps the native `disabled` and shows nothing
  */
+/** A disabled reason as `useDisabledReason` gives it, for controls sharing one reason and its tooltip */
+export type DisabledReason = ReturnType<typeof useDisabledReason>
+
 export function useDisabledReason(
   reason: string | null | undefined,
   shownById?: string,
@@ -323,8 +326,8 @@ function useControlTooltip(
           const control = event.currentTarget
           if (!control.matches(':focus-visible')) return
           // A reason already showing from a hover stays where it is, rather than gliding across the
-          // control to hang from its edge
-          if (tooltipVisible) {
+          // control to hang from its edge. One shown for another control sharing it moves to this one
+          if (tooltipVisible && originRef.current?.contains(control)) {
             controlRef.current = control
             return
           }
