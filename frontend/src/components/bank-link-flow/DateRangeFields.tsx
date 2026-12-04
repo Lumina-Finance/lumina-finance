@@ -21,7 +21,7 @@ type BankDateRangeFieldsProps = {
   onPartlyTyped?: (end: 'from' | 'to', isPartlyTyped: boolean) => void
   disabled: boolean
 
-  /** Why both dates are disabled. One tooltip shows it beside whichever date is under the pointer, tapped or focused */
+  /** Why both dates are disabled. One tooltip shows it, hung from whichever date is under the pointer, tapped or focused */
   disabledReason?: string | null
 
   /** Eases both dates into their look as they are drawn afresh on locking or unlocking */

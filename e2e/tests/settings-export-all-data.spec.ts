@@ -79,7 +79,6 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   const dates = from.locator('xpath=ancestor::div[contains(@class, "grid")][1]')
   // The reason names Export all, so it must leave the tickbox and its label in view too
   const exportAll = dialogue.getByText(EXPORT_ALL.name, { exact: true })
-  const overlapWithDates = () => overlapWith(dates)
   const overlapWith = async (target: typeof dates) => {
     const box = (await target.boundingBox())!
     return tooltips.evaluateAll((nodes, edges) => {
@@ -91,6 +90,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
       return wide > 0 && tall > 0 ? wide * tall : 0
     }, box)
   }
+  const overlapWithDates = () => overlapWith(dates)
   await expect(dialogue.getByRole('checkbox', EXPORT_ALL)).toBeChecked()
   await expect(from).toHaveAttribute('aria-disabled', 'true')
   await expect(from).toHaveAccessibleDescription(reason)
@@ -154,7 +154,8 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await to.hover()
   await expect.poll(shownCount).toBe(1)
   const toRight = (await to.boundingBox())!
-  await expect.poll(panelRight).toBeCloseTo(toRight.x + toRight.width, 0)
+  // Within a pixel, since the tooltip's width rounds to a whole pixel
+  await expect.poll(async () => Math.abs(((await panelRight()) ?? Infinity) - (toRight.x + toRight.width)) <= 1).toBe(true)
   // From the dialogue's Close button, the stop before From, so no date loses focus on the way
   await dialogue.getByRole('button', { name: 'Close', exact: true }).focus()
   await page.keyboard.press('Tab')
