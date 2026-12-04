@@ -116,9 +116,25 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await page.keyboard.press('Shift+Tab')
   await expect.poll(shownCount).toBe(1)
   // Both dates share one reason, so moving from To to From moves its one tooltip, never fading in a second copy
+  const mostReasonsInView = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let most = 0
+        const started = performance.now()
+        const sample = () => {
+          const inView = [...document.querySelectorAll('[data-testid="disabled-reason-tooltip"]')].filter(
+            (node) => getComputedStyle(node).opacity !== '0',
+          ).length
+          most = Math.max(most, inView)
+          if (performance.now() - started < 500) requestAnimationFrame(sample)
+          else resolve(most)
+        }
+        requestAnimationFrame(sample)
+      }),
+  )
   await page.keyboard.press('Shift+Tab')
   await expect(from).toBeFocused()
-  await expect(page.getByTestId('disabled-reason-tooltip')).toHaveCount(1)
+  expect(await mostReasonsInView).toBe(1)
   await expect.poll(shownCount).toBe(1)
   await expect.poll(overlapWithDates).toBe(0)
 
