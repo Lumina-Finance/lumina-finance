@@ -70,15 +70,18 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await openPage(page, '/settings')
   const dialogue = await openExportDialogue(page)
   const reason = 'Export all covers all your data. Please untick Export all to choose your own dates.'
-  // Each date draws its own copy of the reason, and only the one it shows is opaque
+  // Both dates share one tooltip for the reason, opaque while it shows
   const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
   const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
   const from = dialogue.getByRole('group', { name: 'From', exact: true })
   // How far the reason on show runs into the dates and their labels. The reason explains both dates, so both
   // must stay readable beside it
   const dates = from.locator('xpath=ancestor::div[contains(@class, "grid")][1]')
-  const overlapWithDates = async () => {
-    const box = (await dates.boundingBox())!
+  // The reason names Export all, so it must leave the tickbox and its label in view too
+  const exportAll = dialogue.getByText(EXPORT_ALL.name, { exact: true })
+  const overlapWithDates = () => overlapWith(dates)
+  const overlapWith = async (target: typeof dates) => {
+    const box = (await target.boundingBox())!
     return tooltips.evaluateAll((nodes, edges) => {
       const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
       const panel = shown?.firstElementChild?.getBoundingClientRect()
@@ -138,6 +141,28 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect.poll(shownCount).toBe(1)
   await expect.poll(overlapWithDates).toBe(0)
 
+  // With the pointer resting on To, the keyboard reaching From moves the reason to From, so it never names a
+  // date other than the one focused
+  const to = dialogue.getByRole('group', { name: 'To', exact: true })
+  const panelRight = () =>
+    tooltips.evaluateAll((nodes) => {
+      const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
+      return shown ? shown.firstElementChild!.getBoundingClientRect().right : null
+    })
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
+  await expect.poll(shownCount).toBe(0)
+  await to.hover()
+  await expect.poll(shownCount).toBe(1)
+  const toRight = (await to.boundingBox())!
+  await expect.poll(panelRight).toBeCloseTo(toRight.x + toRight.width, 0)
+  // From the dialogue's Close button, the stop before From, so no date loses focus on the way
+  await dialogue.getByRole('button', { name: 'Close', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(from).toBeFocused()
+  // From's reason may run a little past From's right edge where the dialogue's edge holds it in, but never to To's
+  await expect.poll(async () => ((await panelRight()) ?? Infinity) < toRight.x + toRight.width / 2).toBe(true)
+  await page.mouse.move(0, 0)
+
   // Only the date's contents fade, so its focus border shows at full strength, and alone, with no outline
   await expect(from).toHaveCSS('opacity', '1')
   await expect(from).toHaveCSS('outline-style', 'none')
@@ -158,6 +183,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await from.hover()
   await expect.poll(shownCount).toBe(1)
   await expect.poll(overlapWithDates).toBe(0)
+  await expect.poll(() => overlapWith(exportAll)).toBe(0)
   await page.mouse.move(0, 0)
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).click()
