@@ -21,6 +21,11 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
   const [width, setWidth] = useState(MIN_Y_AXIS_WIDTH_PX)
   // The width last set, which outlives an effect re-run so a re-measure is compared with what is held
   const fittedWidth = useRef(MIN_Y_AXIS_WIDTH_PX)
+  // The labels the held width was measured from. Firefox measures a label a fraction of a pixel wider
+  // or narrower depending on where it is drawn. A new width moves the labels without changing them, so
+  // measuring them again can round to the other width and move them back, and the chart then redraws
+  // until React gives up
+  const fittedLabels = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -31,21 +36,22 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
      * Fits the axis to its widest label, leaving it as it is while no label is drawn
      */
     function measure(paintAtOnce = true) {
+      const labels = [...containerElement.querySelectorAll(`.${Y_AXIS_LABEL_CLASS_NAME}`)]
+      const labelText = labels.map((label) => label.textContent).join('\n')
+      if (labelText === fittedLabels.current) return
       let widest = 0
-      containerElement.querySelectorAll(`.${Y_AXIS_LABEL_CLASS_NAME}`).forEach((label) => {
+      labels.forEach((label) => {
         widest = Math.max(widest, label.getBoundingClientRect().width)
       })
       if (widest <= 0) return
+      fittedLabels.current = labelText
 
-      const nextWidth = Math.max(
-        MIN_Y_AXIS_WIDTH_PX,
-        Math.ceil(widest) + Y_AXIS_TICK_SIZE_PX + Y_AXIS_TICK_MARGIN_PX,
-      )
+      const nextWidth = Math.max(MIN_Y_AXIS_WIDTH_PX, Math.ceil(widest) + Y_AXIS_TICK_SIZE_PX + Y_AXIS_TICK_MARGIN_PX)
       if (nextWidth === fittedWidth.current) return
       fittedWidth.current = nextWidth
       // Rendered before the browser paints, since a frame drawn with the old width clips the labels
       // and moves the bars. The first measure runs inside an effect, which renders after it anyway.
-      // A change that leaves the width as it was returns above, so a render cannot set off another
+      // The render draws the same labels, and those return above, so it cannot set off another
       if (paintAtOnce) flushSync(() => setWidth(nextWidth))
       else setWidth(nextWidth)
     }
@@ -55,8 +61,12 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
      */
     function touchesChart(mutation: MutationRecord) {
       const element = (node: Node) => (node instanceof Element ? node : node.parentElement)
-      return element(mutation.target)?.closest('svg') != null
-        || [...mutation.addedNodes].some((node) => node instanceof Element && (node.closest('svg') || node.querySelector('svg')))
+      return (
+        element(mutation.target)?.closest('svg') != null ||
+        [...mutation.addedNodes].some(
+          (node) => node instanceof Element && (node.closest('svg') || node.querySelector('svg')),
+        )
+      )
     }
 
     measure(false)
@@ -70,18 +80,23 @@ export function useFittedYAxisWidth(containerRef: RefObject<HTMLElement | null>)
     // A taller chart draws more ticks
     const resizeObserver = new ResizeObserver(remeasure)
     resizeObserver.observe(containerElement)
-    // The labels are measured in the loaded font, which may arrive before or after they are drawn
-    document.fonts?.addEventListener('loadingdone', remeasure)
+    // The labels are measured in the loaded font. It may arrive before or after they are drawn, and it
+    // changes their width without changing what they say
+    const remeasureInLoadedFont = () => {
+      fittedLabels.current = null
+      measure()
+    }
+    document.fonts?.addEventListener('loadingdone', remeasureInLoadedFont)
     let cancelled = false
     void document.fonts?.ready.then(() => {
-      if (!cancelled) remeasure()
+      if (!cancelled) remeasureInLoadedFont()
     })
 
     return () => {
       cancelled = true
       mutationObserver.disconnect()
       resizeObserver.disconnect()
-      document.fonts?.removeEventListener('loadingdone', remeasure)
+      document.fonts?.removeEventListener('loadingdone', remeasureInLoadedFont)
     }
   }, [containerRef])
 
