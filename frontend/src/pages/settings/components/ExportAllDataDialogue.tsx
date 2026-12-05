@@ -16,7 +16,7 @@ import type { ExportProgressState } from '@/utils/exportProgress'
 const EXPORT_ALL_LABEL = 'Export all'
 
 // Why the dates are locked while Export all is ticked, and how to choose them instead
-const LOCKED_RANGE_REASON = 'Export all covers all your data. Please untick Export all to choose your own dates.'
+const LOCKED_RANGE_REASON = '"Export all" covers all your data. Please untick "Export all" to choose your own dates.'
 
 // The words the import's date range uses for a date begun and not finished
 const INCOMPLETE_DATE_MESSAGE = 'Enter the whole date, or clear it'
@@ -158,7 +158,7 @@ export function ExportAllDataDialogue({
       ) : (
         <div className="space-y-4 pb-2">
           <p id={descriptionId} className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
-            Everything you own downloads as one ZIP of CSV files. If you untick Export all, transactions, budget periods
+            Everything you own downloads as one ZIP of CSV files. If you untick "Export all", transactions, budget periods
             and bank items with a date are kept only between the two dates, and a date left empty has no limit.
           </p>
           {/* Remounted on each change of hands, so a date begun in the fields is not carried across */}

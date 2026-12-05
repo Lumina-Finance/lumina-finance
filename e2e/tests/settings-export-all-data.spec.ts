@@ -69,7 +69,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await logInViaApi(page, user)
   await openPage(page, '/settings')
   const dialogue = await openExportDialogue(page)
-  const reason = 'Export all covers all your data. Please untick Export all to choose your own dates.'
+  const reason = '"Export all" covers all your data. Please untick "Export all" to choose your own dates.'
   // Both dates share one tooltip for the reason, opaque while it shows
   const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
   const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
