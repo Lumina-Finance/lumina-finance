@@ -207,6 +207,56 @@ export function countRecurringPeriodsThrough(
   return count
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Finds the earliest first start from which a recurring series keeps within a limit of periods through
+ * today, so a person refused a start that goes back too far is told the day that works
+ *
+ * Starting a series earlier never makes it shorter, so the day is found by halving the days between the
+ * floor and today. The day returned always keeps within the limit. The search settles only on a day it
+ * has counted itself, or on today, and today keeps within any limit of one or more. Returns null when
+ * either bound is not a real date
+ *
+ * @param cadence - The series' frequency and period length. The start's own day anchors it
+ * @param todayYmd - Today in the user's own zone, the last day a first start can take
+ * @param floorYmd - The earliest day a start may take at all
+ * @param limit - The most periods the series may hold through today
+ */
+export function getEarliestStartWithinPeriodLimit(
+  cadence: Pick<BudgetCadence, 'recurrence_freq' | 'instance_length'>,
+  todayYmd: string,
+  floorYmd: string,
+  limit: number,
+) {
+  const today = parseYmd(todayYmd)
+  const floor = parseYmd(floorYmd)
+  if (!today || !floor) return null
+
+  const keepsWithinLimit = (day: Date) => {
+    const start = formatYmd(day)
+    const anchors = recurrenceAnchorsFromStart(cadence.recurrence_freq, start)
+    const count = countRecurringPeriodsThrough(
+      { ...cadence, recurrence_dom: anchors.recurrence_dom },
+      start,
+      todayYmd,
+      limit,
+    )
+    return count !== null && count <= limit
+  }
+
+  // Today starts a series of one period, so it always keeps within the limit
+  let low = 0
+  let high = Math.round((today.getTime() - floor.getTime()) / DAY_MS)
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (keepsWithinLimit(addDays(floor, middle))) high = middle
+    else low = middle + 1
+  }
+
+  return formatYmd(addDays(floor, low))
+}
+
 /**
  * Lists recurring period starts that should have existed by the supplied local day
  */

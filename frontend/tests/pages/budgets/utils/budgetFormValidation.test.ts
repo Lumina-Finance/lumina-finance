@@ -85,21 +85,31 @@ describe('create budget validation', () => {
     expect(startError('2040-01-01')).toBe('Must be within ten years of today')
   })
 
-  it('refuses a recurring start whose periods to today pass 1,200, on the start field', () => {
+  it('refuses a recurring start whose periods to today pass 1,200, naming the earliest start that works', () => {
     // The same today and dates as the backend's period limit service tests, so the two counts cannot drift apart
     const periodLimitToday = '2026-05-04'
+    // The day is kept on one line with a no-break space, so it is read as a plain space here
     const startError = (overrides: Partial<BudgetFormState>) =>
-      validateBudgetCreateForm(createForm(overrides), currencies, categories, periodLimitToday).periodStart
-    const refusal = 'A budget can go back at most 1,200 periods. Please choose a later start date.'
+      validateBudgetCreateForm(createForm(overrides), currencies, categories, periodLimitToday).periodStart?.replaceAll(
+        ' ',
+        ' ',
+      )
+    const monthlyRefusal = 'Must be on or after May 5, 1926'
+    const weeklyRefusal = 'Must be on or after May 6, 2003'
 
     expect(startError({ periodStart: '1976-06-01' }), '600 monthly periods').toBeUndefined()
     expect(startError({ periodStart: '1926-06-01' }), '1,200 monthly periods').toBeUndefined()
-    expect(startError({ periodStart: '1926-05-01' }), '1,201 monthly periods').toBe(refusal)
+    expect(startError({ periodStart: '1926-05-05' }), 'the earliest start named').toBeUndefined()
+    expect(startError({ periodStart: '1926-05-01' }), '1,201 monthly periods').toBe(monthlyRefusal)
     expect(startError({ periodStart: '1926-05-31' }), '1,200 periods on day 31').toBeUndefined()
-    expect(startError({ periodStart: '1926-03-31' }), '1,202 periods on day 31').toBe(refusal)
+    expect(startError({ periodStart: '1926-03-31' }), '1,202 periods on day 31').toBe(monthlyRefusal)
     expect(startError({ periodStart: '2003-05-12', recurrenceFreq: 'weekly' }), '1,200 weeks').toBeUndefined()
-    expect(startError({ periodStart: '2003-05-05', recurrenceFreq: 'weekly' }), '1,201 weeks').toBe(refusal)
-    expect(startError({ periodStart: '1996-05-06', recurrenceFreq: 'weekly' }), '30 years of weeks').toBe(refusal)
+    expect(
+      startError({ periodStart: '2003-05-06', recurrenceFreq: 'weekly' }),
+      'the earliest start named',
+    ).toBeUndefined()
+    expect(startError({ periodStart: '2003-05-05', recurrenceFreq: 'weekly' }), '1,201 weeks').toBe(weeklyRefusal)
+    expect(startError({ periodStart: '1996-05-06', recurrenceFreq: 'weekly' }), '30 years of weeks').toBe(weeklyRefusal)
     expect(startError({ periodStart: '1926-05-01', instanceLength: '2' }), '601 two-month periods').toBeUndefined()
     expect(startError({ periodStart: '1926-05-01', recurs: false }), 'one-off').toBeUndefined()
   })
