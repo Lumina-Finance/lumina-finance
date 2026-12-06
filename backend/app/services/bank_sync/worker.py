@@ -150,11 +150,12 @@ async def _stamp_heartbeat(now: datetime) -> None:
 
 
 async def run_jobs(max_jobs: int, deadline: datetime | None = None) -> int:
-    """Claim and run due jobs one after another, and return how many were claimed
+    """Claim and run due jobs, up to BANK_SYNC_WORKER_CONCURRENCY at once, and return how many were claimed
 
     Returns once max_jobs were claimed or none is due. Given a deadline, a job is claimed only while
     its time limit ends by then, so the call returns before the deadline, give or take the moment
-    recording a failure takes, and leaves later jobs queued for the next call
+    recording a failure takes, and leaves later jobs queued for the next call. The claim never hands
+    out a job for a connection that has one running, so one connection's jobs still run one at a time
 
     Args:
         max_jobs: Most jobs to claim
@@ -163,6 +164,9 @@ async def run_jobs(max_jobs: int, deadline: datetime | None = None) -> int:
     Raises:
         RuntimeError: No email sender is installed, found before any job is claimed, since every
             action-needed email the jobs started would otherwise be lost
+        Exception: Claiming a job or recording a job's failure failed. No new claim starts after it,
+            and one such failure is raised once every job already running has finished. Any other
+            failure in the same call is logged
     """
     get_email_sender()
 
@@ -171,14 +175,36 @@ async def run_jobs(max_jobs: int, deadline: datetime | None = None) -> int:
     # neither runner of jobs has any
     import_all_models()
     claimed = 0
-    while claimed < max_jobs and (deadline is None or datetime.now(UTC) + JOB_TIME_LIMIT <= deadline):
-        async with async_session() as db:
-            job = await claim_bank_sync_job(db)
-            await db.commit()
-        if job is None:
-            break
-        claimed += 1
-        await _run_claimed_job(job)
+    # Set once any runner fails, so the others finish the job each is running and claim no more
+    failed = False
+
+    async def run_in_turn() -> None:
+        """Claim and run jobs one after another until the call's count, its deadline or the due jobs run out"""
+        nonlocal claimed, failed
+        try:
+            while not failed and claimed < max_jobs and (deadline is None or datetime.now(UTC) + JOB_TIME_LIMIT <= deadline):
+                # Counted before the claim waits on the database, so runners going at once never claim past max_jobs
+                claimed += 1
+                async with async_session() as db:
+                    job = await claim_bank_sync_job(db)
+                    await db.commit()
+                if job is None:
+                    claimed -= 1
+                    return
+                await _run_claimed_job(job)
+        except BaseException:
+            failed = True
+            raise
+
+    # A runner that fails leaves the others running, since cancelling them would stop their jobs
+    # partway and leave them to be claimed again only once their leases end
+    runners = min(BANK_SYNC_WORKER_CONCURRENCY, max_jobs)
+    outcomes = await asyncio.gather(*(run_in_turn() for _ in range(runners)), return_exceptions=True)
+    failures = [outcome for outcome in outcomes if isinstance(outcome, BaseException)]
+    for failure in failures[1:]:
+        logger.error("Claiming a bank sync job or recording a job's failure failed", exc_info=failure)
+    if failures:
+        raise failures[0]
     return claimed
 
 
