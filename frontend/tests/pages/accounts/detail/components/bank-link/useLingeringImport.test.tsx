@@ -23,7 +23,7 @@ function ShownImport({ reads }: { reads: BankLink[] }) {
   const [step, setStep] = useState(0)
   if (step < reads.length - 1) setStep(step + 1)
   const shown = useLingeringImport(reads[step].import, reads[step].state)
-  return shown && <ImportProgress progress={shown} />
+  return shown && <ImportProgress progress={shown} waitingCount={reads[step].sync.waiting_new_count} />
 }
 
 function renderAfter(...reads: BankLink[]): string {
@@ -47,10 +47,29 @@ describe('useLingeringImport', () => {
   })
 
   it('holds a finished import as done, all its windows stored', () => {
-    const markup = renderAfter(importing, createLink())
+    const markup = renderAfter(importing, createLink({ sync: createSync({ waiting_new_count: 12 }) }))
 
     expect(markup).toContain('Imported from Jun 1, 2026')
-    expect(markup).toContain('12 found · Done')
+    expect(markup).toContain('12 waiting for review · Done')
     expect(markup).toMatch(/role="progressbar"[^>]*aria-valuemax="2"[^>]*aria-valuenow="2"/)
+  })
+
+  it('counts the items waiting once the import is over, never what its last read found while it ran', () => {
+    const justStarted = createLink({
+      import: createImport({ windows_done: 0, items_found: 0 }),
+      sync: createSync({ state: 'importing', last_success_at: null }),
+    })
+
+    const markup = renderAfter(justStarted, createLink({ sync: createSync({ waiting_new_count: 8 }) }))
+
+    expect(markup).toContain('8 waiting for review · Done')
+    expect(markup).not.toContain('0 found')
+  })
+
+  it('says nothing new came when the import ends with nothing waiting for review', () => {
+    const markup = renderAfter(importing, createLink({ sync: createSync({ waiting_new_count: 0 }) }))
+
+    expect(markup).toContain('Nothing new since the last sync · Done')
+    expect(markup).not.toContain('found ·')
   })
 })

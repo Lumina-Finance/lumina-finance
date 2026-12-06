@@ -4,13 +4,18 @@ import { describeImportHeading } from '@/pages/accounts/detail/components/bank-l
 
 /**
  * How far an import has got: what it has found and how many of its windows are stored, as a bar that
- * eases out as it fills. A finished import reads as done
+ * eases out as it fills. A finished import reads as done and says how many items now wait for review,
+ * since the count it found is only as fresh as the last read made while it ran
  */
 export function ImportProgress({
   progress,
+  waitingCount,
   range = null,
 }: {
   progress: BankImportProgress
+
+  /** How many new items wait for review on the link, from its latest read */
+  waitingCount: number
 
   /** The date range import running on the link, for the heading to name, null while none runs */
   range?: BankRangeImport | null
@@ -25,7 +30,9 @@ export function ImportProgress({
       heading={describeImportHeading(progress, range)}
       detail={
         <span className="text-xs tabular-nums" style={{ color: 'var(--app-text-muted)' }}>
-          {progress.items_found} found · {done ? 'Done' : `${progress.windows_done} of ${progress.windows_total}`}
+          {done
+            ? `${waitingCount > 0 ? `${waitingCount.toLocaleString()} waiting for review` : 'Nothing new since the last sync'} · Done`
+            : `${progress.items_found} found · ${progress.windows_done} of ${progress.windows_total}`}
         </span>
       }
       fraction={fraction}
