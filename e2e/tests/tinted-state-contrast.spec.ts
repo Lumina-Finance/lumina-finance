@@ -105,7 +105,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const user = await signUpUser(request)
       // Offering no bank provider, whichever server the test runs against, opens the starting balance at once
       await page.route(`${API_BASE_URL}/bank-sync/providers`, (route) =>
-        route.fulfill({ json: { may_link: false, sync_running: false, providers: [] } }))
+        route.fulfill({ json: { may_link: false, linkable_account_types: [], sync_running: false, providers: [] } }))
       await logInViaApi(page, user)
       await openPage(page, '/accounts')
       await expectTheme(page)

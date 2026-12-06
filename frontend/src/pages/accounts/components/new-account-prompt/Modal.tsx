@@ -28,7 +28,7 @@ import {
   STARTING_BALANCE_INPUT_ID,
 } from '@/pages/accounts/components/new-account-prompt/startingBalance'
 import type { AccountDetailArrivalState } from '@/pages/accounts/detail/constants/accountDetail'
-import { isOwnPersonalAccount } from '@/utils/bankSync'
+import { accountTypeLinkReason, isOwnPersonalAccount } from '@/utils/bankSync'
 import { formatCurrencySymbol, getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getCurrencyExponent, holdsMinus } from '@/utils/moneyInput'
 
@@ -92,16 +92,16 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
   // Linking is refused, saying why, for a group account, while bank sync is held back for the account,
   // as the account page's Link bank account is, and when there is no working connection to link through
   // and no provider open to a new one. A failed read leaves the account manual rather than holding the
-  // prompt back
+  // prompt back. A type of account bank sync doesn't take is refused ahead of the hold
   const hasWorkingConnection = connections?.some((connection) => connection.status === 'active') ?? false
   const holdReason = findBankSyncHoldReason(providers)
   const linkReason = !(user !== null && isOwnPersonalAccount(account, user.id))
     ? GROUP_ACCOUNT_LINK_REASON
-    : holdReason
-      ? holdReason
-      : !hasWorkingConnection && !providers?.providers.some((provider) => provider.offered)
+    : (accountTypeLinkReason(account.account_type, providers) ??
+      holdReason ??
+      (!hasWorkingConnection && !providers?.providers.some((provider) => provider.offered)
         ? NOTHING_TO_LINK_REASON
-        : null
+        : null))
   const choice: KeepUpToDate = !offersLink ? 'manual' : (chosen ?? (linkReason ? 'manual' : 'bank'))
   const ready = (!providersPending || providersGaveUp) && (!offersLink || !connectionsPending)
 

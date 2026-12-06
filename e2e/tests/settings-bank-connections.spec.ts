@@ -1351,7 +1351,7 @@ test('opens a link to the section with it at the top, though it shows only once 
 
 // Settings is as it is without bank sync wherever the deployment offers none, or before that is known
 for (const [when, answer] of [
-  ['no provider is enabled', (route: Route) => route.fulfill({ json: { may_link: true, sync_running: true, providers: [] } })],
+  ['no provider is enabled', (route: Route) => route.fulfill({ json: { may_link: true, linkable_account_types: [], sync_running: true, providers: [] } })],
   ["the bank providers can't load", (route: Route) => route.fulfill({ status: 500, body: '' })],
 ] as const) {
   test(`leaves the section out when ${when}`, NEEDS_BANK_SYNC, async ({ page, request }) => {

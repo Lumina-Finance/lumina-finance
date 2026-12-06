@@ -45,6 +45,8 @@ const NOT_SET_UP = "Bank sync isn't set up on this server yet."
 const BANK_CONNECTIONS_LINK = 'Open bank connections'
 const BANK_CONNECTIONS_PATH = '/settings#bank-connections'
 const ARCHIVED = 'Archived accounts are read-only'
+const ACCOUNT_TYPE_REASON = "Accounts of this type can't be linked to a bank yet."
+const ACCOUNT_TYPE_INTRO = "Transactions on this type of account can't be brought in from a bank yet."
 
 // How far the page's clock moves at a time while the import test waits on what takes seconds of it,
 // such as the link's next read, with motion reduced so that nothing is read frame by frame
@@ -1110,6 +1112,50 @@ test('holds linking back on an archived account with the reason beside it, listi
   await expect(link).toHaveAccessibleDescription(ARCHIVED)
   await expect(link.locator('..').getByText(ARCHIVED, { exact: true })).toBeVisible()
   expect(listings).toEqual([])
+})
+
+test("holds linking back on an account of a type bank sync doesn't take, with the reason in its tooltip, and opens no link flow", NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const [mortgage, scenario] = await Promise.all([
+    createAccount(request, user, { name: 'Harbourview Mortgage', accountKind: 'amortizing', accountType: 'mortgage' }),
+    createSampleBridgeScenario(request),
+  ])
+  await claimSetupToken(request, user, scenario.setupToken)
+  const listings = watchListings(page)
+  await logInViaApi(page, user)
+  const dialog = await openBankLink(page, mortgage.id, 'No bank link')
+
+  const link = dialog.getByRole('button', { name: 'Link bank account' })
+  await expect(link).toHaveAttribute('aria-disabled', 'true')
+  await expect(link).toHaveAccessibleDescription(ACCOUNT_TYPE_REASON)
+  await expect(dialog.getByText(ACCOUNT_TYPE_INTRO, { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Link a bank account to bring in transactions automatically')).toHaveCount(0)
+  // The reason is in the button's tooltip and its description, and nothing prints it beside the button
+  await expect(link.locator('..').getByText(ACCOUNT_TYPE_REASON, { exact: true }).filter({ visible: true })).toHaveCount(0)
+  await link.hover()
+  await expect(shownReason(page, ACCOUNT_TYPE_REASON)).toBeVisible()
+  await link.click({ force: true })
+  await link.focus()
+  await link.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  expect(listings).toEqual([])
+})
+
+test("holds the new account's link choice back for a type bank sync doesn't take, keeping it manual with the reason", NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/accounts')
+
+  const create = await openModal(page, ['Add account'], 'Add account')
+  await chooseFromDropdown(create, 'Account type', 'Mortgage')
+  await create.getByLabel('Account name').fill('Harbourview Mortgage')
+  await create.getByRole('button', { name: 'Create account' }).click()
+
+  const prompt = page.getByRole('dialog', { name: 'Keep it up to date' })
+  const link = prompt.getByRole('radio', { name: /^Link a bank account/ })
+  await expect(link).toBeDisabled()
+  await expect(link).toContainText(ACCOUNT_TYPE_REASON)
+  await expect(prompt.getByRole('radio', { name: /^Keep it manual/ })).toBeChecked()
 })
 
 test('points from the Unlink dialogue to the connection in Settings, where it is disconnected', NEEDS_BANK_SYNC, async ({ page, request }) => {

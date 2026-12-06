@@ -89,6 +89,7 @@ class BankImportKind(enum.StrEnum):
 class UnavailableReason(enum.StrEnum):
     """Why a bank account can't be linked to a given account"""
 
+    ACCOUNT_TYPE = "account_type"
     ALREADY_LINKED = "already_linked"
     CURRENCY_MISMATCH = "currency_mismatch"
     CUSTOM_CURRENCY = "custom_currency"

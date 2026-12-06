@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import type { BankConnection, ConnectionBankAccount, ReconnectConnectionResult } from '@/api/bank-sync'
 import { ApiError } from '@/api/auth'
+import { ACCOUNT_TYPE_LINK_REASON } from '@/components/bank-link-flow/constants'
 import {
+  accountTypeLinkReason,
   authorizationReturnTarget,
   credentialNoun,
   describeAuthorizationFailure,
@@ -51,6 +53,23 @@ function connection(overrides: Partial<BankConnection> = {}): BankConnection {
     ...overrides,
   }
 }
+
+describe('accountTypeLinkReason', () => {
+  const providers = { linkable_account_types: ['checking' as const, 'savings' as const, 'credit_card' as const] }
+
+  it('gives the reason for a type outside the list the server sends, and none for one inside it', () => {
+    expect(accountTypeLinkReason('mortgage', providers)).toBe(ACCOUNT_TYPE_LINK_REASON)
+    expect(accountTypeLinkReason('credit_card', providers)).toBeNull()
+  })
+
+  it('follows the list, so lifting the limit on the server needs no change here', () => {
+    expect(accountTypeLinkReason('mortgage', { linkable_account_types: ['mortgage'] })).toBeNull()
+  })
+
+  it('takes the type as fine until the providers are read', () => {
+    expect(accountTypeLinkReason('mortgage', undefined)).toBeNull()
+  })
+})
 
 describe('isOwnPersonalAccount', () => {
   it('takes only an account the user owns outside any group', () => {

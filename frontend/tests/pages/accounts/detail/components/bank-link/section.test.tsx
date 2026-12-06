@@ -19,7 +19,8 @@
  * sign-in, left greyed once its requests free up, spinning while bank sync isn't set up, even for this
  * window's press, held back by the sync its own press started rather than reading Sync underway, or
  * dropping the focus it holds or the width it measures while the sync starts, and a read-only account
- * offered a link, a sync, a date range import or a balance match without its reason. Opening the flow, the tooltip,
+ * offered a link, a sync, a date range import or a balance match without its reason, and an account of a type
+ * bank sync doesn't take offered a link or told to link. Opening the flow, the tooltip,
  * unlinking, pressing Sync now and dismissing a reminder run in the browser
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -32,6 +33,8 @@ import type { ActionStatus } from '@/api/action-status'
 import { actionStatusKeys, bankSyncKeys, currencyKeys } from '@/api/cache/queryKeys'
 import type { Currency } from '@/api/currency'
 import {
+  ACCOUNT_TYPE_LINK_INTRO,
+  ACCOUNT_TYPE_LINK_REASON,
   BANK_CONNECTIONS_SETTINGS_PATH,
   BANK_SYNC_NOT_SET_UP_REASON,
   GROUP_ACCOUNT_LINK_REASON,
@@ -260,6 +263,18 @@ describe('BankLinkSection', () => {
     expect(markup).not.toContain('Link bank account')
   })
 
+  it("keeps the previous link's text, with Reconnect held back, on an account of a type bank sync doesn't take", () => {
+    read.status = createStatus({ previous_link: createPreviousLink() })
+    const markup = renderSection(createAccount({ account_kind: 'amortizing', account_type: 'mortgage' }))
+    const button = getButton(markup, 'Reconnect bank account')
+    const reasonId = button.match(/aria-describedby="([^"]+)"/)?.[1]
+
+    expect(markup).toContain('Previously linked to Everyday Chequing at Harbour Bank through SimpleFIN')
+    expect(markup).not.toContain(escaped(ACCOUNT_TYPE_LINK_INTRO))
+    expect(button).toContain('aria-disabled="true"')
+    expect(markup).toMatch(new RegExp(`id="${reasonId}"[^>]*hidden=""[^>]*>${escaped(ACCOUNT_TYPE_LINK_REASON)}<`))
+  })
+
   it("refuses a link on an archived account, and while bank sync isn't set up, saying why under the button", () => {
     // Both reasons last, so each sits under the button as the button's description
     const archived = renderSection(createAccount({ is_archived: true }))
@@ -276,6 +291,38 @@ describe('BankLinkSection', () => {
     expect(pausedButton).toContain('aria-disabled="true"')
     expectNotSetUpNote(paused, pausedButton)
     expect(archived).not.toContain('Open bank connections')
+  })
+
+  it("refuses a link on an account of a type bank sync doesn't take, saying why in the button's tooltip only", () => {
+    read.providers = createProviders({ sync_running: false })
+    const markup = renderSection(createAccount({ account_kind: 'amortizing', account_type: 'mortgage' }))
+    const button = getButton(markup, 'Link bank account')
+    const reasonId = button.match(/aria-describedby="([^"]+)"/)?.[1]
+
+    expect(button).toContain('aria-disabled="true"')
+    // The button's own hidden description reads the reason, and nothing prints it or the paused note beside it
+    expect(markup).toMatch(new RegExp(`id="${reasonId}"[^>]*hidden=""[^>]*>${escaped(ACCOUNT_TYPE_LINK_REASON)}<`))
+    expect(markup).not.toContain(`<p id="${reasonId}"`)
+    expect(markup).not.toContain('Open bank connections')
+    // The paragraph states the limit in place of inviting a link its button refuses
+    expect(markup).toContain(escaped(ACCOUNT_TYPE_LINK_INTRO))
+    expect(markup).not.toContain('Link a bank account to bring in transactions automatically')
+  })
+
+  it('gives the reason for a type bank sync does not take before the two-factor hold, and the hold for an allowed type', () => {
+    read.providers = createProviders({ two_factor_required: true })
+    const held = renderSection(createAccount({ account_kind: 'amortizing', account_type: 'mortgage' }))
+    const heldButton = getButton(held, 'Link bank account')
+    const heldId = heldButton.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(held).toMatch(new RegExp(`id="${heldId}"[^>]*hidden=""[^>]*>${escaped(ACCOUNT_TYPE_LINK_REASON)}<`))
+    expect(held).not.toContain(TWO_FACTOR_REQUIRED_REASON)
+    expect(held).not.toContain('Set up two-factor sign-in')
+
+    const allowed = renderSection(createAccount())
+    const allowedButton = getButton(allowed, 'Link bank account')
+    expect(allowedButton).toContain('aria-disabled="true"')
+    expectTwoFactorNote(allowed, allowedButton)
+    expect(allowed).not.toContain(escaped(ACCOUNT_TYPE_LINK_INTRO))
   })
 
   it('marks its control for the modal to focus only when the modal opens at the bank link', () => {

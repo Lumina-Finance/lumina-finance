@@ -20,10 +20,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { BankConnection, BankProvidersResponse } from '@/api/bank-sync'
 import {
+  ACCOUNT_TYPE_LINK_REASON,
   BANK_CONNECTIONS_SETTINGS_PATH,
   BANK_SYNC_NOT_SET_UP_REASON,
   GROUP_ACCOUNT_LINK_REASON,
   NOTHING_TO_LINK_REASON,
+  SECURITY_SETTINGS_PATH,
+  TWO_FACTOR_REQUIRED_REASON,
 } from '@/components/bank-link-flow/constants'
 import NewAccountPromptModal from '@/pages/accounts/components/new-account-prompt/Modal'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'
@@ -147,6 +150,16 @@ describe('NewAccountPromptModal', () => {
     expect(markup).toContain('Your starting balance is recorded as a balance adjustment dated today.')
   })
 
+  it("refuses linking an account of a type bank sync doesn't take, keeping it manual with its starting balance", () => {
+    const markup = renderPrompt(createAccount({ account_type: 'investment' }))
+    const link = getRadio(markup, 'Link a bank account')
+    expect(link).toContain('disabled=""')
+    expect(link).toContain(escaped(ACCOUNT_TYPE_LINK_REASON))
+    expect(link).not.toContain(LINK_DESCRIPTION)
+    expect(getRadio(markup, 'Keep it manual')).toContain('aria-checked="true"')
+    expect(markup).toContain('Starting balance')
+  })
+
   it('refuses linking with no working connection while no provider is open to a new one', () => {
     reads.providers = createProviders({ offered: false })
     reads.connections = [createConnection({ status: 'credential_rejected' })]
@@ -165,6 +178,24 @@ describe('NewAccountPromptModal', () => {
     expect(markup).toContain('Open bank connections')
     expect(getRadio(markup, 'Keep it manual')).toContain('aria-checked="true"')
     expect(markup).toContain('Starting balance')
+  })
+
+  it('refuses linking while the account needs two-factor sign-in, linking to Security and keeping it manual', () => {
+    reads.providers = { ...createProviders(), two_factor_required: true }
+    const markup = renderPrompt()
+    const link = getRadio(markup, 'Link a bank account')
+    expect(link).toContain('disabled=""')
+    expect(link).toContain(escaped(TWO_FACTOR_REQUIRED_REASON))
+    expect(markup).toContain(`href="${SECURITY_SETTINGS_PATH}"`)
+    expect(getRadio(markup, 'Keep it manual')).toContain('aria-checked="true"')
+  })
+
+  it('gives the reason for a type bank sync does not take before the two-factor hold, with no link to Security', () => {
+    reads.providers = { ...createProviders(), two_factor_required: true }
+    const markup = renderPrompt(createAccount({ account_type: 'investment' }))
+    expect(getRadio(markup, 'Link a bank account')).toContain(escaped(ACCOUNT_TYPE_LINK_REASON))
+    expect(markup).not.toContain(TWO_FACTOR_REQUIRED_REASON)
+    expect(markup).not.toContain(`href="${SECURITY_SETTINGS_PATH}"`)
   })
 
   it("refuses linking a group account for being one while bank sync isn't set up too, with no link to Settings", () => {

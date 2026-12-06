@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from app.models.bank_connection import PROVIDER_ID_MAX_LENGTH, BankImportKind, BankLinkState, ConnectsFrom, UnavailableReason
 from app.models.bank_transaction import EditableBankField
+from app.models.base import AccountType
 from app.schemas.limits import (
     MAX_BANK_NICKNAME_INPUT_LENGTH,
     MAX_EXTERNAL_ACCOUNT_ID_LENGTH,
@@ -321,6 +322,9 @@ class BankProvidersResponse(BaseModel):
     # Whether the account needs two-factor sign-in before it may use bank sync. Providers are still
     # listed, so the page can say why and offer the way to set it up. With connections, bank sync is paused
     two_factor_required: bool = False
+
+    # The types of account a bank account can be linked to. An account of any other type is held off with a reason
+    linkable_account_types: list[AccountType]
 
     # False once the worker hasn't scanned for due work in 15 minutes, so no sync or import would run
     sync_running: bool

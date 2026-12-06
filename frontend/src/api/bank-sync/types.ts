@@ -1,3 +1,4 @@
+import type { AccountType } from '@/api/accounts/types'
 import type { TransferCounterpartyScope } from '@/api/transactions/types'
 
 /** A provider's id, the name of its folder on the server. A connection keeps it after its provider is removed */
@@ -91,6 +92,9 @@ export type BankProvider = {
 export type BankProvidersResponse = {
   /** The single "may this user link bank accounts" check. Every linking request also makes it */
   may_link: boolean
+
+  /** The types of account a bank account can be linked to. An account of any other type is held off with a reason */
+  linkable_account_types: AccountType[]
 
   /**
    * True while the account needs two-factor sign-in before it may use bank sync. Providers are still
@@ -202,7 +206,7 @@ export type ChooseAgainLink = {
 }
 
 export type UnavailableBankAccountReason =
-  'already_linked' | 'currency_mismatch' | 'custom_currency' | 'institution_limit'
+  'account_type' | 'already_linked' | 'currency_mismatch' | 'custom_currency' | 'institution_limit'
 
 /**
  * A bank account a connection returned, described relative to the account being linked

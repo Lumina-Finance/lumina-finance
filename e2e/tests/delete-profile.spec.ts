@@ -178,7 +178,7 @@ test('brings back the export dialogue with the reason when the copy taken before
 test('warns about the bank sync provider charges for a user with a connection where new banks cannot be linked', async ({ page, request }) => {
   const user = await signUpUser(request)
   // No provider is offered, so Settings has no bank section of its own to load the connections
-  await page.route(`${API_BASE_URL}/bank-sync/providers`, (route) => route.fulfill({ json: { may_link: true, sync_running: true, providers: [] } }))
+  await page.route(`${API_BASE_URL}/bank-sync/providers`, (route) => route.fulfill({ json: { may_link: true, linkable_account_types: [], sync_running: true, providers: [] } }))
   // Answered here in place of a connection kept from when a provider was offered
   await page.route(`${API_BASE_URL}/bank-sync/connections`, (route) => route.fulfill({ json: [{ id: 'connection-1' }] }))
   await logInViaApi(page, user)

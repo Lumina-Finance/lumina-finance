@@ -187,8 +187,9 @@ async def link_bank_account(
             lists the bank account
         HTTPException 409: The account or the bank account is already linked, or the provider
             rejected the connection
-        HTTPException 422: The account is archived, the deployment doesn't enable the provider,
-            the currencies differ, a day is outside the import range or the start is after the end
+        HTTPException 422: The account is archived or of a type bank sync doesn't take, the
+            deployment doesn't enable the provider, the currencies differ, a day is outside the
+            import range or the start is after the end
     """
     await require_bank_linking(db, user.id)
     account = await _get_account_to_link(db, user, account_id, lock=True)
@@ -560,6 +561,8 @@ def _institution_differs(bank_institution: str, account_institution: str | None)
 def _refuse_unavailable(unavailable: Unavailability, bank_account: BankExternalAccount, account: Account) -> HTTPException:
     """Return the refusal for linking a bank account the eligibility check found unavailable"""
     match unavailable.reason:
+        case UnavailableReason.ACCOUNT_TYPE:
+            return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=unavailable.message)
         case UnavailableReason.CURRENCY_MISMATCH:
             return HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -63,7 +63,7 @@ test('brings the delete confirmation into view and moves focus through its steps
     const at = `${size.width}×${size.height}`
     await page.setViewportSize(size)
     if (bankSync) await page.unroute(PROVIDERS_URL)
-    else await page.route(PROVIDERS_URL, (route) => route.fulfill({ json: { may_link: false, providers: [] } }))
+    else await page.route(PROVIDERS_URL, (route) => route.fulfill({ json: { may_link: false, linkable_account_types: [], providers: [] } }))
     const dialog = await openEditDialog(page, account.id)
     await expect.soft(dialog.getByText('Bank link', { exact: true }), `bank link section at ${at}`).toHaveCount(bankSync ? 1 : 0)
     const firstField = dialog.getByLabel('Account name', { exact: true })

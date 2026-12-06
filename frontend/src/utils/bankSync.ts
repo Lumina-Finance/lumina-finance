@@ -1,6 +1,13 @@
 import type { AccountsOverview } from '@/api/accounts'
+import type { AccountType } from '@/api/accounts/types'
 import { isAnsweredByApp } from '@/api/auth'
-import type { BankConnection, FinishBankAuthorizationResult, ReconnectConnectionResult } from '@/api/bank-sync'
+import type {
+  BankConnection,
+  BankProvidersResponse,
+  FinishBankAuthorizationResult,
+  ReconnectConnectionResult,
+} from '@/api/bank-sync'
+import { ACCOUNT_TYPE_LINK_REASON } from '@/components/bank-link-flow/constants'
 
 /**
  * Whether an account is the user's own personal account, the only kind bank sync links and lists
@@ -11,6 +18,22 @@ export function isOwnPersonalAccount(
   userId: string,
 ): boolean {
   return account.owner_id === userId && account.group_id === null
+}
+
+/**
+ * Why an account's type can't be linked to a bank, or null when it can. Until the providers are read
+ * the type is taken as fine, so the prompt and the button wait on the same read as the rest
+ *
+ * @param accountType - The type of the account to link
+ * @param providers - The deployment's providers and the types it links, undefined until read
+ */
+export function accountTypeLinkReason(
+  accountType: AccountType,
+  providers: Pick<BankProvidersResponse, 'linkable_account_types'> | undefined,
+): string | null {
+  return providers === undefined || providers.linkable_account_types.includes(accountType)
+    ? null
+    : ACCOUNT_TYPE_LINK_REASON
 }
 
 /**

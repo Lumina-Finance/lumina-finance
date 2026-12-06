@@ -17,7 +17,7 @@ import {
 import { openBankConnections } from '@/components/bank-link-flow/bankConnectionsRequest'
 import { BankSyncHold } from '@/components/bank-link-flow/BankSyncHold'
 import { findBankSyncHoldReason, isBankSyncHoldReason } from '@/components/bank-link-flow/hold'
-import { GROUP_ACCOUNT_LINK_REASON } from '@/components/bank-link-flow/constants'
+import { ACCOUNT_TYPE_LINK_INTRO, GROUP_ACCOUNT_LINK_REASON } from '@/components/bank-link-flow/constants'
 import { BankLinkFlowModal } from '@/components/bank-link-flow/Modal'
 import { Unfold } from '@/components/display/Unfold'
 import LoadFailure from '@/components/errors/LoadFailure'
@@ -48,7 +48,7 @@ import { EditModalSection } from '@/pages/accounts/detail/components/edit-identi
 import { IdentityFacts } from '@/pages/accounts/detail/components/identity/Facts'
 import { RangeImportModal } from '@/pages/accounts/detail/components/bank-link/RangeImportModal'
 import { describeRangeImportBlock, describeSyncNowBlock } from '@/pages/accounts/detail/components/bank-link/syncNow'
-import { PROVIDER_UNAVAILABLE_DETAIL, providerSiteName } from '@/utils/bankSync'
+import { accountTypeLinkReason, PROVIDER_UNAVAILABLE_DETAIL, providerSiteName } from '@/utils/bankSync'
 import { DATE_FORMATS, formatDate, formatDateLabel } from '@/utils/date'
 
 const ARCHIVED_REASON = 'Archived accounts are read-only'
@@ -423,16 +423,19 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
   const holdReason = findBankSyncHoldReason(providers)
   const linkingPaused = holdReason !== null
   // Archiving and paused bank sync last, so either one holding the button back is printed under it, with
-  // the tooltip and the button's description pointing at that text. A read-only account's reason only
-  // needs learning once, so it stays in the button's own tooltip
+  // the tooltip and the button's description pointing at that text. A read-only account's reason and a
+  // type bank sync doesn't take only need learning once, so they stay in the button's own tooltip
   const blockReasonId = useId()
   const personReason = useReadOnlyReason()
+  const typeReason = accountTypeLinkReason(account.account_type, providers)
   const accountBlockReason = account.is_archived
     ? ARCHIVED_REASON
-    : (account.read_only_reason ?? holdReason ?? undefined)
+    : (typeReason ?? account.read_only_reason ?? holdReason ?? undefined)
   const linkBlockReason = personReason ?? accountBlockReason
+  // A type bank sync doesn't take is the reason that matters, so the hold's note stays off the page
+  const linkShowsHold = linkingPaused && typeReason === null
   const linkBlockReasonShown =
-    personReason === null && (account.is_archived || (linkingPaused && !account.read_only_reason))
+    personReason === null && (account.is_archived || (linkShowsHold && !account.read_only_reason))
 
   const openLinkFlow = () => {
     setLinkFlowKey((key) => key + 1)
@@ -517,7 +520,9 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
                   <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
                     {previous
                       ? `Previously linked to ${previous.external_account_name} at ${previous.institution_name} through ${previous.provider_name}, until ${formatDate(new Date(previous.unlinked_at), DATE_FORMATS.monthDayYear, user?.tz)}. Reconnecting brings in what the bank reported since.`
-                      : 'Link a bank account to bring in transactions automatically. Each one waits for your review before reaching a balance.'}
+                      : typeReason
+                        ? ACCOUNT_TYPE_LINK_INTRO
+                        : 'Link a bank account to bring in transactions automatically. Each one waits for your review before reaching a balance.'}
                   </p>
                   <DisabledReasonButton
                     className="app-primary-button"
@@ -535,7 +540,7 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
                       {accountBlockReason}
                     </p>
                   ) : (
-                    holdReason && <BankSyncHold id={blockReasonId} reason={holdReason} />
+                    linkShowsHold && holdReason && <BankSyncHold id={blockReasonId} reason={holdReason} />
                   )}
                 </div>
               )}
