@@ -20,6 +20,7 @@ import {
   type FakeEnableBankingScenario,
 } from '../support/enableBanking'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only: the connect dialogue and the review block take the same steps at every size,
 // and the SimpleFIN specs already measure them
@@ -74,6 +75,8 @@ test('refuses a dropped file of another kind, then marks only Country and Bank f
   test.skip(!(await isEnableBankingOffered(request, user)), 'Enable Banking is not installed on this server')
   const scenario = await createSampleEnableBankingScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   await page.locator('#bank-connections').getByRole('button', { name: 'Add a connection' }).click()
@@ -102,6 +105,8 @@ test('connects a bank after signing in at it, links an account and shows an impo
   const everyday = await createAccount(request, user, { name: 'Everyday', currency: 'EUR' })
   const scenario = await createSampleEnableBankingScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')
@@ -138,6 +143,8 @@ test('reconnects through the bank once the sign-in ends, and the linked account 
   const everyday = await createAccount(request, user, { name: 'Everyday', currency: 'EUR' })
   const scenario = await createSampleEnableBankingScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')
@@ -191,6 +198,8 @@ test('adds nothing when the bank does not approve access', NEEDS_BANK_SYNC, asyn
   test.skip(!(await isEnableBankingOffered(request, user)), 'Enable Banking is not installed on this server')
   const scenario = await createSampleEnableBankingScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   await page.locator('#bank-connections').getByRole('button', { name: 'Add a connection' }).click()
@@ -216,6 +225,8 @@ test('returns to the account link step when the bank does not approve access, an
     if (sent.method() === 'POST' && sent.url().endsWith('/bank-sync/authorizations/finish')) finishes.push(sent.url())
   })
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   const accountDialog = await openBankLink(page, everyday.id, 'No bank link')
   await accountDialog.getByRole('button', { name: 'Link bank account' }).click()

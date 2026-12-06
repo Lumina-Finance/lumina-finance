@@ -34,6 +34,9 @@ export interface TestUser {
 
   /** Bearer token for calling the API as this user */
   accessToken: string
+
+  /** The authenticator secret once the user has one, so a sign-in can answer the second-factor step */
+  totpSecret?: string
 }
 
 /**

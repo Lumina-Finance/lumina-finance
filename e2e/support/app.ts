@@ -15,6 +15,7 @@ import {
 import { asUser, TEST_PASSWORD, type TestUser } from './api'
 import { waitForConfirmationLink } from './mail'
 import { API_BASE_URL, BASE_URL } from './target'
+import { nextTotp } from './totp'
 
 // The app's own two breakpoints. Above the first the navigation is a sidebar and below it a
 // menu behind a button. Above the second the list toolbars show their controls inline, and
@@ -134,6 +135,8 @@ export async function logIn(page: Page, user: TestUser): Promise<void> {
     response.url() === `${API_BASE_URL}/auth/login` && response.request().method() === 'POST')
   await page.getByRole('button', { name: 'Log in' }).click()
   expect((await authenticated).status()).toBe(200)
+  // A user with an authenticator, such as one the bank helpers enrolled, answers the second-factor step
+  if (user.totpSecret !== undefined) await page.getByLabel('One-time code').fill(await nextTotp(user.totpSecret))
   await page.waitForURL((url) => !url.pathname.startsWith('/login'))
   await waitForPageReady(page)
 }
@@ -190,7 +193,16 @@ export async function logInViaApi(page: Page, user: TestUser): Promise<void> {
     data: { email: user.email, password: user.password },
   })
   expect(response.status()).toBe(200)
-  const body = await response.json() as { access_token?: string }
+  let body = await response.json() as { access_token?: string; mfa_required?: boolean; mfa_token?: string }
+  // A user with an authenticator, such as one the bank helpers enrolled, answers the second-factor step
+  if (body.mfa_required) {
+    expect(user.totpSecret, 'the sign-in asks for a second factor the user has no secret for').toBeDefined()
+    const verified = await page.request.post(`${API_BASE_URL}/auth/2fa/verify`, {
+      data: { mfa_token: body.mfa_token, code: await nextTotp(user.totpSecret!) },
+    })
+    expect(verified.status()).toBe(200)
+    body = await verified.json() as { access_token?: string }
+  }
   expect(body.access_token).toEqual(expect.any(String))
   const cookies = await page.context().cookies(`${API_BASE_URL}/auth/refresh`)
   // A target served over HTTPS names the cookie with the host-bound prefix, and a plain HTTP one doesn't. An

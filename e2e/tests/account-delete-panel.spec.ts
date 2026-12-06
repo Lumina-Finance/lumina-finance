@@ -4,6 +4,7 @@ import { asUser, createAccount, createTransaction, signUpUser } from '../support
 import { logInViaApi, openPage, readScrollingBox, readSettledScrollingBox, roomBelow, waitForDeletePanelOpen } from '../support/app'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only: the test that depends on the screen sets each size it checks itself
 
@@ -53,6 +54,9 @@ test('brings the delete confirmation into view and moves focus through its steps
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: ACCOUNT_NAME })
   await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -5000 })
+  // Bank sync is open only to a user with a second factor, and getting one ends the user's other sessions, so it
+  // comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
 
   for (const { hasRoom, bankSync, ...size } of DIALOG_SIZES) {

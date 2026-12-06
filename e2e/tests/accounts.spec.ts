@@ -13,6 +13,7 @@ import {
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { AT_EVERY_SIZE, ON_ARM64 } from '../support/sizes'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only. The lost save and account row focus tests run at every size:
 // the starting balance prompt's message and the account row's text sit differently at each width.
@@ -282,6 +283,9 @@ test('leaves a new account at zero when its starting balance is skipped', async 
 test('leaves a new account kept manual at zero when its starting balance is left for later', NEEDS_BANK_SYNC, async ({ page, request }) => {
   await page.unroute(PROVIDERS_URL)
   const user = await signUpUser(request)
+  // Bank sync is open only to a user with a second factor, and getting one ends the user's other sessions, so it
+  // comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/accounts')
   const startingBalanceRequests = watchStartingBalanceRequests(page)
@@ -481,6 +485,9 @@ test('closes the prompt as saved when the save lands but its answer is lost', as
 test('keeps the prompt and the typed balance when a save is lost before it lands', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
   await page.unroute(PROVIDERS_URL)
   const user = await signUpUser(request)
+  // Bank sync is open only to a user with a second factor, and getting one ends the user's other sessions, so it
+  // comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/accounts')
 
