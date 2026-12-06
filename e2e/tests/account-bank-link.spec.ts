@@ -1014,8 +1014,10 @@ test('opens the link flow on the new account’s page when the new-account promp
 test("prints the reason on Link bank account while bank sync isn't set up, and shows it on hover", AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
+  // Answered as an account with two-factor sign-in, since needing it would be the reason shown first
   await changeProviders(page, (body) => {
     body.sync_running = false
+    body.two_factor_required = false
   })
   await logInViaApi(page, user)
   const dialog = page.getByRole('dialog', { name: 'Edit account', exact: true })
@@ -1067,8 +1069,10 @@ test("prints the reason on Link bank account while bank sync isn't set up, and s
 
 test("keeps the new account's prompt manual while bank sync isn't set up, linking to Settings, Bank connections", NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
+  // Answered as an account with two-factor sign-in, since needing it would be the reason shown first
   await changeProviders(page, (body) => {
     body.sync_running = false
+    body.two_factor_required = false
   })
   await logInViaApi(page, user)
   await openPage(page, '/accounts')
