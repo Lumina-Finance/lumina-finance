@@ -16,7 +16,7 @@ export const RULE_COLUMNS_CLASS_NAME = 'grid-cols-[minmax(0,4fr)_minmax(0,3fr)_m
 
 /** The grip's slot and the Actions slot, as wide in the heading line as in the rows, so the columns between line up */
 export const RULE_GRIP_SLOT_CLASS_NAME = 'w-8 shrink-0'
-export const RULE_ACTIONS_SLOT_CLASS_NAME = 'shrink-0 min-[750px]:w-16'
+export const RULE_ACTIONS_SLOT_CLASS_NAME = 'shrink-0 min-[750px]:w-[4.5rem]'
 
 /** The pause before typed text is searched for, as the merchants and tags lists have it */
 export const RULE_SEARCH_DEBOUNCE_MS = 300

@@ -400,6 +400,21 @@ test('shows each rule name in full, so rules named alike tell apart by their las
     expect(fit.overflowsSideways, `"${name}" runs past its column`).toBe(false)
     expect(fit.ellipsis, `"${name}" is cut with an ellipsis`).toBe(false)
   }
+
+  // The narrowed Actions slot still holds the two buttons of a delete confirmation at their full size, inside it
+  await (await openRowMenu(page, section, names[0])).getByRole('menuitem', { name: 'Delete' }).click()
+  const confirmButtons = [`Cancel deleting ${names[0]}`, `Confirm delete ${names[0]}`].map((name) =>
+    section.getByRole('button', { name, exact: true }),
+  )
+  for (const button of confirmButtons) {
+    await expect(button).toBeVisible()
+    const box = (await button.boundingBox())!
+    expect(box.width, 'a confirmation button is squeezed').toBeGreaterThanOrEqual(32)
+    expect(box.height).toBeGreaterThanOrEqual(32)
+  }
+  const slot = (await confirmButtons[1].locator('xpath=ancestor::div[contains(@class, "gap-1.5")][1]').boundingBox())!
+  const last = (await confirmButtons[1].boundingBox())!
+  expect(last.x + last.width, 'the confirmation spills out of its slot').toBeLessThanOrEqual(slot.x + slot.width + 1)
 })
 
 test('keeps every rule to one line of summary from 750px and to two below, at every size', AT_EVERY_SIZE, async ({ page, request }) => {
@@ -424,9 +439,10 @@ test('keeps every rule to one line of summary from 750px and to two below, at ev
   // From 750px the sentence is one line, and below that it takes at most two
   const wide = (page.viewportSize()?.width ?? 0) >= 750
   for (const { summary, line } of measures) expect(summary).toBeLessThanOrEqual((wide ? 1 : 2) * line + 1)
-  // The first and the last rule have a sentence of one line each, so they are as tall as each other, the last included
+  // The first and the last rule have a name and a sentence of one line each, so they are as tall as each other,
+  // the last included. The long name wraps onto more lines in its own row, so that row is never the shorter
   expect(measures[0].row, 'the last row is as tall as the first').toBe(measures[2].row)
-  if (wide) expect(new Set(measures.map((measure) => measure.row)).size, 'every row is as tall as the others').toBe(1)
+  expect(measures[1].row, 'a name that wraps makes its row taller, never shorter').toBeGreaterThanOrEqual(measures[0].row)
 })
 
 test('moves a rule with its menu and with the keyboard, and keeps the order after a reload', AT_EVERY_SIZE, async ({ page, request }) => {
