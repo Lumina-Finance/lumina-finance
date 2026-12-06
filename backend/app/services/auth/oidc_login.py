@@ -792,7 +792,7 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
         )
 
     # Bank connections must keep two-factor sign-in, and single sign-on stands in for it only while it is the way in
-    await refuse_leaving_bank_sync_unprotected(db, user.id, UNLINK_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_identity_id=identity_id)
+    await refuse_leaving_bank_sync_unprotected(db, user.id, UNLINK_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL)
     return identity, other_identity_count
 
 

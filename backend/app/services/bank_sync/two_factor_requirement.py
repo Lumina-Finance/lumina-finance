@@ -44,9 +44,8 @@ async def meets_bank_sync_bar(
     *,
     without_totp: bool = False,
     without_passkey_id: uuid.UUID | None = None,
-    without_identity_id: uuid.UUID | None = None,
 ) -> bool:
-    """Return whether the account may use bank sync, optionally as if one factor or link were already gone
+    """Return whether the account may use bank sync, optionally as if one second factor were already gone
 
     Whether a single sign-on link can sign in is read from the database alone, since the scheduled sync
     runs without the server's list of sign-in providers. A provider the server stops offering is
@@ -57,7 +56,6 @@ async def meets_bank_sync_bar(
         user_id: Account to check
         without_totp: Leave the authenticator out, as removing it would
         without_passkey_id: Leave this passkey out, as removing it would
-        without_identity_id: Leave this single sign-on link out, as unlinking it would
 
     Returns:
         Whether the account has a second factor, or single sign-on as its only way in
@@ -82,8 +80,6 @@ async def meets_bank_sync_bar(
         .join(OidcProvider, OidcIdentity.provider_id == OidcProvider.id)
         .where(OidcIdentity.user_id == user_id, _IS_UNDER_CURRENT_ISSUER, OidcProvider.enabled)
     )
-    if without_identity_id is not None:
-        identity_query = identity_query.where(OidcIdentity.id != without_identity_id)
     return bool(await db.scalar(select(exists(identity_query))))
 
 
@@ -99,19 +95,18 @@ async def refuse_leaving_bank_sync_unprotected(
     *,
     without_totp: bool = False,
     without_passkey_id: uuid.UUID | None = None,
-    without_identity_id: uuid.UUID | None = None,
 ) -> None:
     """Refuse a change that would leave an account's bank connections without two-factor sign-in
 
     An account whose bank sync is already paused is refused too, so unlinking single sign-on from an
-    account that has since set a password still waits for a second factor, as the paused notice asks
+    account that has since set a password still waits for a second factor, as the paused notice asks.
+    Unlinking needs no link left out: a password-less account keeps a link to sign in with, and an
+    account with a password already falls short of the bar
 
     Raises:
         HTTPException 409: The account has bank connections and wouldn't meet the bar after the change
     """
     if not await has_bank_connections(db, user_id):
         return
-    if not await meets_bank_sync_bar(
-        db, user_id, without_totp=without_totp, without_passkey_id=without_passkey_id, without_identity_id=without_identity_id
-    ):
+    if not await meets_bank_sync_bar(db, user_id, without_totp=without_totp, without_passkey_id=without_passkey_id):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
