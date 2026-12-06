@@ -344,8 +344,8 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
       qif: qifWorkflow.resetOfxWorkflow,
     }
     // The toast is in the words of the flow that was opened again, since that is the one whose import
-    // was undone. Where none was, the undone import's own source gives them, since a saved import of
-    // the other page can be last, and the page's own words say it where even that is unknown
+    // was undone. Where none was, the undone import's own source gives them, and the page's own words
+    // say it where even that is unknown
     let reopenedWording: FlowWording | null = null
     for (const flow of Object.keys(overlayWorkflows) as ImportDataSource[]) {
       const importer = overlayWorkflows[flow]
@@ -379,7 +379,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
   // An import saved in another tab shows as the last import here: the setup panel opens so the card
   // is in view, the card flashes, and a screen reader hears it, since the card sits in a panel that
   // may be folded away. The importer here being finished with its own import is no arrival
-  const { arrivalCount, arrivedEntry } = useLastImportArrival(finishedRunId)
+  const { arrivalCount, arrivedEntry } = useLastImportArrival(finishedRunId, wording)
 
   // The undo button leaves with its import, and the confirmation hands focus back to it, so focus
   // would end on the document. It is put on the page instead, a frame after the confirmation has
@@ -640,6 +640,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
           phase={overlayWorkflow.importOverlayPhase}
           steps={overlayWorkflow.importOverlaySteps}
           summary={overlayWorkflow.importSummary}
+          warning={overlayWorkflow.importSummaryWarning}
           error={overlayWorkflow.importOverlayError}
           errorReason={overlayWorkflow.importOverlayErrorReason}
           errorEmphasis={overlayWorkflow.importOverlayErrorEmphasis}

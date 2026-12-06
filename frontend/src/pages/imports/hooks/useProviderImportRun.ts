@@ -30,8 +30,7 @@ export function useProviderImportRun<TSkipped>({
     uploadLabel: PROVIDER_IMPORT_UPLOAD_LABEL,
     mutations: [importJournal, commitStagedJournal],
     wording: MIGRATE_WORDING,
-    formatSummary: ({ result, skippedRowsAtCommit, cutNoteCountAtCommit }) =>
-      formatProviderImportSummary(result, skippedRowsAtCommit.length, cutNoteCountAtCommit),
+    formatSummary: ({ result, skippedRowsAtCommit }) => formatProviderImportSummary(result, skippedRowsAtCommit.length),
   })
 
   const importResult = run.workflow.importResult

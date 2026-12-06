@@ -5,7 +5,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
-import { cutNotes } from '@/pages/imports/utils/cutNotes'
+import { cutNotes, getNoteLength } from '@/pages/imports/utils/cutNotes'
 
 describe('cutNotes', () => {
   it('leaves notes at the limit whole', () => {
@@ -50,6 +50,14 @@ describe('cutNotes', () => {
 
     expect(cutNotes('n'.repeat(399), lead)).toEqual({ notes: 'n'.repeat(399), isCut: false })
     expect(cutNotes('n'.repeat(400), lead)).toEqual({ notes: 'n'.repeat(399), isCut: true })
+  })
+
+  it('counts the characters a note holds before the cut, a lead and its line break included', () => {
+    expect(getNoteLength(null)).toBe(0)
+    expect(getNoteLength('n'.repeat(620))).toBe(620)
+    expect(getNoteLength('😀'.repeat(3))).toBe(3)
+    expect(getNoteLength('n'.repeat(400), 'd'.repeat(100))).toBe(501)
+    expect(getNoteLength(null, 'd'.repeat(100))).toBe(100)
   })
 
   it('drops the notes when the lead leaves no room for them, and says so when the lead alone is over', () => {

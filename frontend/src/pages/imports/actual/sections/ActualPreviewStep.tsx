@@ -1,3 +1,4 @@
+import { getRowsWorthALookTitle, ROWS_WORTH_A_LOOK_TABLE } from '@/pages/imports/constants'
 import { ImportPreviewLayout } from '@/pages/imports/sections'
 import { getSkippedRowsDisplay } from '@/pages/imports/utils'
 import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
@@ -66,6 +67,16 @@ export function ActualPreviewStep({
           rows={skipped.rows}
           decimals={budget?.budgetDecimals ?? ACTUAL_TRANSACTION_DECIMALS}
         />
+      )}
+      {importBuild.cutNoteRows.length > 0 && (
+        <div className="mb-4">
+          <ActualSkippedRowsTable
+            title={getRowsWorthALookTitle(importBuild.cutNoteRows.length)}
+            rows={importBuild.cutNoteRows}
+            decimals={budget?.budgetDecimals ?? ACTUAL_TRANSACTION_DECIMALS}
+            {...ROWS_WORTH_A_LOOK_TABLE}
+          />
+        </div>
       )}
     </ImportPreviewLayout>
   )

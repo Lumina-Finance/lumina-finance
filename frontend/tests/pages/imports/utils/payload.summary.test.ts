@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { TransactionImportResponse } from '@/api/transaction-imports'
+import { getNotesCutWarning } from '@/pages/imports/constants'
 import { formatImportSummary } from '@/pages/imports/utils'
 import { withPlainSpaces } from './fixtures'
 
@@ -132,14 +133,11 @@ describe('summarizing a completed import', () => {
     )
   })
 
-  it('says how many notes were cut, only when some were', () => {
-    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0, 1))).toBe(
-      '2 transactions imported · 0 accounts created · 0 categories created · 1 note cut to 500 characters',
-    )
-    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0, 3))).toContain(
-      '3 notes cut to 500 characters',
-    )
-    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0))).not.toContain('cut')
+  // Cut notes are said apart from the summary, in the warning colour, since the summary is shown in
+  // the success one
+  it('names the cut notes in a line of their own, singular and plural', () => {
+    expect(getNotesCutWarning(1)).toBe('1 note cut to 500 characters')
+    expect(getNotesCutWarning(3)).toBe('3 notes cut to 500 characters')
   })
 
   // A narrow overlay wraps the summary, and a break inside a count strands its number from its word

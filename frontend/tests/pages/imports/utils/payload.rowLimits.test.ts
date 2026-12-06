@@ -14,6 +14,7 @@ import {
   IMPORT_TAG_NAME_MAX_LENGTH,
   MAX_IMPORT_MAPPINGS,
   MAX_IMPORT_TAGS_PER_ROW,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportFileDraft } from '@/pages/imports/types'
 import { buildTransactionImportPayload, WHOLE_FILE_DATE_RANGE } from '@/pages/imports/utils'
@@ -109,6 +110,20 @@ describe('cutting a row whose notes are too long', () => {
     expect(result.payload?.rows).toHaveLength(1)
     expect(result.payload?.rows[0].notes).toBe('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH))
     expect(result.cutNoteCount).toBe(1)
+  })
+
+  it('lists the cut row as worth a look, with the note saying why', () => {
+    const result = build('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1), '')
+
+    expect(result.rowWarnings.map((warning) => [warning.rowNumber, warning.reason])).toEqual([
+      [1, getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1)],
+    ])
+  })
+
+  it('lists no row as worth a look where none is cut', () => {
+    const result = build('n'.repeat(TRANSACTION_NOTES_MAX_LENGTH), '')
+
+    expect(result.rowWarnings).toEqual([])
   })
 
   it('asks the import rules about the notes it sends', () => {

@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
+import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
+import { getRowNoteCutReason } from '@/pages/imports/constants'
 import { OfxCurrencyMismatchNotice } from '@/pages/imports/ofx/components/OfxCurrencyMismatchNotice'
 import { getOfxCurrencyMismatchError, getOfxLeftOutNotice } from '@/pages/imports/ofx/constants'
 import { OFX_FORMAT } from '@/pages/imports/ofx/format'
@@ -224,6 +226,32 @@ describe('the account step and the preview', () => {
 
     expect(preview).toContain('Broken')
     expect(preview).toContain(state.importBuild.skippedRows[0].reason)
+  })
+
+  it('lists a transaction whose memo is cut as a row worth a look, saying how long the memo is', async () => {
+    const memoLength = TRANSACTION_NOTES_MAX_LENGTH + 1
+    const ofxFile = await readStatements([
+      {
+        transactions: [
+          { name: 'Wordy', amount: '-4.00', memo: 'm'.repeat(memoLength) },
+          { name: 'Brief', amount: '-5.00', memo: 'm'.repeat(TRANSACTION_NOTES_MAX_LENGTH) },
+        ],
+      },
+    ])
+    const importBuild = buildOfxImportPayload(ofxFile, {
+      accountMappings: { [ofxFile.statements[0].id]: CHEQUING.id },
+      accountCreateDetails: {},
+      accountById: new Map([[CHEQUING.id, CHEQUING]]),
+      categories: CATEGORIES,
+      currencies: CURRENCIES,
+    })
+    const preview = renderPreviewStep({ ofxFile, importBuild })
+
+    expect(importBuild.skippedRows).toEqual([])
+    expect(preview).toContain('1 row worth a look')
+    expect(preview).toContain(getRowNoteCutReason(memoLength))
+    expect(preview).toContain('Wordy')
+    expect(preview).not.toContain('Brief')
   })
 
   // Dates and amounts say nothing about which of several files a row is in

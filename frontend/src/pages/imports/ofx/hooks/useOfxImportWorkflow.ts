@@ -71,6 +71,7 @@ const EMPTY_BUILD: OfxImportBuild = {
   writtenSources: new Set(),
   ruleRows: [],
   cutNoteCount: 0,
+  cutNoteRows: [],
 }
 
 /**
@@ -158,8 +159,8 @@ export function useOfxImportWorkflow(fixedAccount: AccountsOverview | null = nul
     answers: importAnswers,
     uploadLabel: format.uploadLabel,
     mutations: [importTransactions, commitStagedImport],
-    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit, cutNoteCountAtCommit }) =>
-      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit, cutNoteCountAtCommit),
+    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit }) =>
+      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit),
     formatSavedEarlier: ({ answers }) =>
       describeOfxSavedEarlier((answers as OfxImportAnswersSnapshot).stagedFiles, stagedFiles),
   })

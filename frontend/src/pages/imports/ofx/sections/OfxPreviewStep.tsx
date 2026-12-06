@@ -1,4 +1,5 @@
 import { ImportRulesCheck, ImportRulesNotice } from '@/pages/imports/components'
+import { getRowsWorthALookTitle, ROWS_WORTH_A_LOOK_TABLE } from '@/pages/imports/constants'
 import { OfxReveal } from '@/pages/imports/ofx/components/OfxReveal'
 import { OfxSkippedRowsTable } from '@/pages/imports/ofx/components/OfxSkippedRowsTable'
 import { getOfxPreviewEmptyDescription } from '@/pages/imports/ofx/constants'
@@ -72,6 +73,16 @@ export function OfxPreviewStep({
       <OfxReveal show={skipped.totalCount > 0}>
         <OfxSkippedRowsTable title={skipped.title} rows={skipped.rows} areFilesNamed={stagedFiles.length > 1} />
       </OfxReveal>
+      {importBuild.cutNoteRows.length > 0 && (
+        <div className="mb-4">
+          <OfxSkippedRowsTable
+            title={getRowsWorthALookTitle(importBuild.cutNoteRows.length)}
+            rows={importBuild.cutNoteRows}
+            areFilesNamed={stagedFiles.length > 1}
+            {...ROWS_WORTH_A_LOOK_TABLE}
+          />
+        </div>
+      )}
       {!ruleCheckState && ruleCounts.length > 0 && (
         <div className="mb-4">
           <ImportRulesNotice rules={ruleCounts} />

@@ -10,6 +10,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportCategoryKind } from '@/pages/imports/types'
+import { cutNotes, getNoteLength, type CutNotes } from '@/pages/imports/utils/cutNotes'
 import { findUnnamedSourceCategory, sortImportedCategorySources } from '@/pages/imports/utils/categoryMatching'
 import { isGroupResource } from '@/pages/imports/utils/resourceScope'
 import {
@@ -232,6 +233,20 @@ export function getFireflyRowSentNotes(row: CsvRow, groupSizes: FireflySplitGrou
     if (countCharacters(stored) <= TRANSACTION_NOTES_MAX_LENGTH) return titledNotes
   }
   return notes || null
+}
+
+/**
+ * Cuts the notes a row is sent with to what a transaction holds, once for the import and the preview of it
+ *
+ * The commit writes the description ahead of the notes in the one stored note, so it takes its room from them
+ */
+export function cutFireflyRowNotes(row: CsvRow, groupSizes: FireflySplitGroupSizes): CutNotes {
+  return cutNotes(getFireflyRowSentNotes(row, groupSizes), row.description?.trim() || null)
+}
+
+/** Counts the characters the stored note of a row holds before the cut, its description included */
+export function getFireflyRowNoteLength(row: CsvRow, groupSizes: FireflySplitGroupSizes): number {
+  return getNoteLength(getFireflyRowSentNotes(row, groupSizes), row.description?.trim() || null)
 }
 
 /**

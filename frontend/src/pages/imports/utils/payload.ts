@@ -8,8 +8,8 @@ import {
   getDirectionValuesAgreeError,
   getImportAccountNameTooLongError,
   getImportNoRowsError,
-  getNotesCutSummaryPart,
   getRowTooManyTagsReason,
+  getRowNoteCutReason,
   getTooManyMappingsError,
   getRowSignDisagreesWithCategoryReason,
   getRowsOutsideDateRangeSummaryPart,
@@ -43,7 +43,7 @@ import type {
 } from '@/pages/imports/types'
 import type { Currency } from '@/api/currency'
 import { getFileAccountSourceId } from './accountMapping'
-import { cutNotes } from './cutNotes'
+import { cutNotes, getNoteLength } from './cutNotes'
 import {
   DEFAULT_IMPORT_AMOUNT_FORMAT,
   type ImportAmountFormat,
@@ -418,6 +418,13 @@ export function buildTransactionImportPayload({
       const debtPaymentNote = getDebtPaymentImportNote(ruleCategory ?? categoryBySource[resolved.categorySource])
       if (debtPaymentNote) warningReasons.push(debtPaymentNote)
 
+      // A note over the limit is cut and the row kept, so the preview lists the row and the import says how many were cut
+      const sentNotes = cutNotes(resolved.notes)
+      if (sentNotes.isCut) {
+        cutNoteCount += 1
+        warningReasons.push(getRowNoteCutReason(getNoteLength(resolved.notes)))
+      }
+
       if (warningReasons.length > 0) {
         rowWarnings.push({
           id: rowId,
@@ -428,9 +435,6 @@ export function buildTransactionImportPayload({
         })
       }
 
-      // A note over the limit is cut and the row kept, so the import says how many were cut
-      const sentNotes = cutNotes(resolved.notes)
-      if (sentNotes.isCut) cutNoteCount += 1
       const payloadRow = toPayloadRow(resolved, sentNotes.notes)
       rows.push(payloadRow)
 
@@ -578,13 +582,11 @@ function getImportWarnings(rows: TransactionImportPayload['rows'], columnMap: Co
  * @param skippedCount - Rows the import was started without, because they can't be converted
  * @param outsideRangeCount - Rows the import was started without, because they are dated outside
  *   the chosen dates
- * @param cutNoteCount - Rows imported with their notes cut to the most a transaction holds
  */
 export function formatImportSummary(
   result: TransactionImportResponse,
   skippedCount: number,
   outsideRangeCount: number,
-  cutNoteCount = 0,
 ) {
   const waiting = result.transactions_waiting ?? 0
   const parts = [
@@ -606,7 +608,6 @@ export function formatImportSummary(
   }
   if (skippedCount > 0) parts.push(`${skippedCount} skipped`)
   if (outsideRangeCount > 0) parts.push(getRowsOutsideDateRangeSummaryPart(outsideRangeCount))
-  if (cutNoteCount > 0) parts.push(getNotesCutSummaryPart(cutNoteCount))
 
   return joinImportSummaryParts(parts)
 }

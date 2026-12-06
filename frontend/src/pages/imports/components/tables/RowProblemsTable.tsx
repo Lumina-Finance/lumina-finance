@@ -1,4 +1,4 @@
-import { SKIPPED_TABLE_VISIBLE_LIMIT } from '@/pages/imports/constants'
+import { getRowsWorthALookTitle, ROWS_WORTH_A_LOOK_TABLE, SKIPPED_TABLE_VISIBLE_LIMIT } from '@/pages/imports/constants'
 import type { ImportRowProblem } from '@/pages/imports/types'
 import { ImportSkippedTable, SkippedFileNamedLead, type ImportSkippedTableRow } from './SkippedTable'
 
@@ -60,7 +60,11 @@ export function ImportRowProblemsTable({
   // table row per imported row on each render of the page
   const tableRows: ImportSkippedTableRow[] = rowProblems.slice(0, SKIPPED_TABLE_VISIBLE_LIMIT).map((problem) => ({
     key: problem.id,
-    lead: areFilesNamed ? <SkippedFileNamedLead lead={problem.rowNumber} fileName={problem.fileName} /> : problem.rowNumber,
+    lead: areFilesNamed ? (
+      <SkippedFileNamedLead lead={problem.rowNumber} fileName={problem.fileName} />
+    ) : (
+      problem.rowNumber
+    ),
     reason: problem.reason,
     cells: Object.fromEntries(headers.map((header) => [header, problem.cells[header] ?? ''])),
   }))
@@ -92,7 +96,12 @@ export function ImportRowProblemsTable({
  * That they are taken is left to the note against each one, which the heading cannot also carry
  * without reading like the refusal heading above it
  */
-export function ImportRowWarningsTable({ rowWarnings, headers, amountHeaders, areFilesNamed }: {
+export function ImportRowWarningsTable({
+  rowWarnings,
+  headers,
+  amountHeaders,
+  areFilesNamed,
+}: {
   rowWarnings: ImportRowProblem[]
   headers: string[]
 
@@ -105,13 +114,11 @@ export function ImportRowWarningsTable({ rowWarnings, headers, amountHeaders, ar
   return (
     <div className="mb-4">
       <ImportRowProblemsTable
-        title={`${rowWarnings.length} row${rowWarnings.length === 1 ? '' : 's'} worth a look`}
+        title={getRowsWorthALookTitle(rowWarnings.length)}
         rowProblems={rowWarnings}
         headers={headers}
         amountHeaders={amountHeaders}
-        toggleLabel="rows worth a look"
-        tone="warning"
-        reasonHeader="Note"
+        {...ROWS_WORTH_A_LOOK_TABLE}
         areFilesNamed={areFilesNamed}
       />
     </div>

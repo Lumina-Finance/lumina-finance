@@ -14,6 +14,7 @@ import {
   MAX_IMPORT_TAGS_PER_ROW,
   IMPORT_SAMPLE_PREVIEW_LIMIT,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportRowProblem } from '@/pages/imports/types'
 import { getSkippedRowsDisplay } from '@/pages/imports/utils'
@@ -605,6 +606,57 @@ describe('forecastFireflyImport', () => {
     )
 
     expect(skipped.map((row) => row.rowNumber)).toEqual([3, 4])
+  })
+
+  it('warns for a row whose notes the import cuts, and not for one sitting on the limit', () => {
+    // No description, since the import writes it ahead of the notes and so takes room from them
+    const cutRow = createFireflyRow({
+      journal_id: '1',
+      description: '',
+      notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1),
+    })
+    const fittingRow = createFireflyRow({
+      journal_id: '2',
+      description: '',
+      notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH),
+    })
+    const forecast = forecastFireflyImport([cutRow, fittingRow], createOptions())
+
+    expect(forecast.skippedRows).toEqual([])
+    expect(forecast.rowWarnings.map((warning) => [warning.rowNumber, warning.reason])).toEqual([
+      [2, getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1, MIGRATE_WORDING)],
+    ])
+  })
+
+  // The import writes the description ahead of the notes, so a row whose notes alone fit can still be cut
+  it('warns for a row only the description pushes over the limit, counting the description in the length', () => {
+    const description = 'd'.repeat(100)
+    const notes = 'n'.repeat(450)
+    const forecast = forecastFireflyImport([createFireflyRow({ journal_id: '1', description, notes })], createOptions())
+
+    expect(forecast.rowWarnings.map((warning) => warning.reason)).toEqual([
+      getRowNoteCutReason(description.length + 1 + notes.length, MIGRATE_WORDING),
+    ])
+    expect(description.length + 1 + notes.length).toBe(551)
+  })
+
+  it('keeps one warning for a row that is both cut and a Debt Payment', () => {
+    const debtPayment = createCategory({ id: 'debt-payment', name: 'Debt Payment', is_system: true })
+    const row = createFireflyRow({ notes: 'n'.repeat(TRANSACTION_NOTES_MAX_LENGTH + 1) })
+    const forecast = forecastFireflyImport(
+      [row],
+      createOptions({
+        categoryById: new Map([[debtPayment.id, debtPayment]]),
+        categoryMappings: { Groceries: debtPayment.id },
+      }),
+    )
+
+    expect(forecast.rowWarnings).toHaveLength(1)
+    // The description, "Weekly shop", is stored ahead of the notes on a line of its own, so it counts toward the length
+    const length = 'Weekly shop'.length + 1 + TRANSACTION_NOTES_MAX_LENGTH + 1
+    expect(forecast.rowWarnings[0].reason).toBe(
+      `${EXPECTED_DEBT_PAYMENT_NOTE} ${getRowNoteCutReason(length, MIGRATE_WORDING)}`,
+    )
   })
 
   it('warns for a withdrawal mapped directly to system Debt Payment', () => {

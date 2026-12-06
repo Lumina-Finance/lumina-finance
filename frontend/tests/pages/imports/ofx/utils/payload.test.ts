@@ -19,6 +19,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
   ROW_AMOUNT_TOO_LARGE_REASON,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import {
   getOfxAlreadyInAccountReason,
@@ -330,6 +331,9 @@ describe('transactions the import leaves out', () => {
       ['Over limit', TRANSACTION_NOTES_MAX_LENGTH],
     ])
     expect(build.cutNoteCount).toBe(1)
+    expect(build.cutNoteRows.map((row) => [row.payee, row.reason])).toEqual([
+      ['Over limit', getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1)],
+    ])
     expect(build.ruleRows.map((row) => row.request.note?.length)).toEqual([
       TRANSACTION_NOTES_MAX_LENGTH,
       TRANSACTION_NOTES_MAX_LENGTH,

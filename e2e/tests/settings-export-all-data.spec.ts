@@ -96,6 +96,10 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect(from).toHaveAccessibleDescription(reason)
   expect(await shownCount()).toBe(0)
 
+  // The locked dates fade whole, their labels too
+  const fromLabel = dialogue.locator('label[for="export-range-from"]')
+  await expect(fromLabel).toHaveCSS('opacity', '0.6')
+
   // A locked date does nothing when pressed, so the pointer leaves its border at rest and the reason is its only answer
   const border = () => from.evaluate((node) => getComputedStyle(node).borderTopColor)
   const restBorder = await border()
@@ -189,6 +193,7 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).click()
   await expect(from).not.toHaveAttribute('aria-disabled')
+  await expect(fromLabel).toHaveCSS('opacity', '1')
   await expect(from).not.toHaveAccessibleDescription(reason)
   await expect(from.getByRole('textbox', { name: 'Year', exact: true })).toBeEnabled()
 })
@@ -203,19 +208,24 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     // The ease each date's year runs as it is drawn, read from the date shown now
     const ease = () =>
       dialogue.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).evaluate((node) => getComputedStyle(node.parentElement!).animationName)
+    // The labels fade with the dates, so they ease the same way
+    const labelEase = () => dialogue.locator('label[for="export-range-from"]').evaluate((node) => getComputedStyle(node).animationName)
     const exportAll = dialogue.getByRole('checkbox', EXPORT_ALL)
 
     // The dialogue opens already locked, with no ease
     await expect(exportAll).toBeChecked()
     expect(await ease()).toBe('none')
+    expect(await labelEase()).toBe('none')
 
     await exportAll.click()
     await expect(exportAll).not.toBeChecked()
     expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
+    expect(await labelEase()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
 
     await exportAll.click()
     await expect(exportAll).toBeChecked()
     expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
+    expect(await labelEase()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
   })
 }
 

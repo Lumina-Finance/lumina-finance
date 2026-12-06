@@ -77,9 +77,19 @@ export function getDataSourceWording(source: ImportDataSource): FlowWording {
   return MIGRATE_DATA_SOURCES.includes(source) ? MIGRATE_WORDING : IMPORT_WORDING
 }
 
-/** Gives the wording for a saved import by where it came from, since that is not always the page it is shown on */
+/** Gives the wording for a saved import by where it came from */
 export function getSavedImportWording(source: LastImport['source']): FlowWording {
   return getDataSourceWording(source === 'actual_budget' ? 'actual' : source)
+}
+
+/**
+ * Tells whether a saved import belongs on the page that uses the given wording
+ *
+ * The import page offers to undo the imports of files and the migrate page the migrations from other apps, so
+ * neither shows the other's, and a CSV import is never offered for undoing under the words of a migration
+ */
+export function isSavedImportOfPage(source: LastImport['source'], pageWording: FlowWording): boolean {
+  return getSavedImportWording(source).noun === pageWording.noun
 }
 
 /** Gives the wording a page uses for its flows */
@@ -104,8 +114,7 @@ export function getActionGroupLabel({ nounCapital }: FlowWording) {
  * Picks the words an undo is announced in
  *
  * The flow that was opened again is the one whose import was undone, so its words win. Where none
- * was, the undone import's own source gives them, since the last import can be one the other page
- * saved, and the page's own words are the last resort
+ * was, the undone import's own source gives them, and the page's own words are the last resort
  */
 export function getUndoneWording(
   reopened: FlowWording | null,

@@ -10,6 +10,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
   ROW_AMOUNT_TOO_LARGE_REASON,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import {
   getOfxAlreadyInAccountReason,
@@ -31,7 +32,7 @@ import {
   getPreviewDateLabel,
   toImportMinorUnits,
 } from '@/pages/imports/utils'
-import { cutNotes } from '@/pages/imports/utils/cutNotes'
+import { cutNotes, getNoteLength } from '@/pages/imports/utils/cutNotes'
 import { getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { findCurrencyExponent } from '@/utils/moneyInput'
@@ -79,6 +80,9 @@ export interface OfxImportBuild {
 
   /** How many rows the save would send with their memo cut to the most a transaction's notes hold */
   cutNoteCount: number
+
+  /** Those rows, shown in the preview as worth a look since the import keeps only the start of their memo */
+  cutNoteRows: OfxSkippedRow[]
 }
 
 /** The statements the account step lists: those holding at least one transaction */
@@ -125,6 +129,7 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
   const rows: TransactionImportPayload['rows'] = []
   const skippedRows: OfxSkippedRow[] = []
   const ruleRows: ImportRuleRow[] = []
+  const cutNoteRows: OfxSkippedRow[] = []
   let cutNoteCount = 0
   const writtenSources = new Set<string>()
   const currencyMismatches: string[] = []
@@ -173,17 +178,17 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
   for (const { statement, source, built, isWritable, exponent, currency } of prepared) {
     let hasRows = false
     for (const transaction of statement.transactions) {
-      const skip = (reason: string) =>
-        skippedRows.push({
-          id: getOfxSkippedRowId(statement, transaction),
-          fileName: transaction.fileName,
-          statementLabel: statement.label,
-          postedLabel: transaction.date ? getPreviewDateLabel(transaction.date) : transaction.postedText,
-          amountText: transaction.amountText,
-          payee: transaction.payee,
-          memo: transaction.memo,
-          reason,
-        })
+      const listedRow = (reason: string): OfxSkippedRow => ({
+        id: getOfxSkippedRowId(statement, transaction),
+        fileName: transaction.fileName,
+        statementLabel: statement.label,
+        postedLabel: transaction.date ? getPreviewDateLabel(transaction.date) : transaction.postedText,
+        amountText: transaction.amountText,
+        payee: transaction.payee,
+        memo: transaction.memo,
+        reason,
+      })
+      const skip = (reason: string) => skippedRows.push(listedRow(reason))
 
       const problem = getOfxTransactionProblem(transaction, exponent, currency, todayYmd)
       if (problem) {
@@ -212,9 +217,12 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
 
       hasRows = true
 
-      // A memo over the limit is cut and the transaction kept, so the import says how many were cut
+      // A memo over the limit is cut and the transaction kept, so the import says which were cut
       const sentMemo = cutNotes(transaction.memo)
-      if (sentMemo.isCut) cutNoteCount += 1
+      if (sentMemo.isCut) {
+        cutNoteCount += 1
+        cutNoteRows.push(listedRow(getRowNoteCutReason(getNoteLength(transaction.memo))))
+      }
       rows.push({
         account_source: source,
         category_source: getOfxCategorySource(transaction),
@@ -261,6 +269,7 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
     writtenSources,
     ruleRows: payload ? ruleRows : [],
     cutNoteCount: payload ? cutNoteCount : 0,
+    cutNoteRows: payload ? cutNoteRows : [],
   }
 }
 

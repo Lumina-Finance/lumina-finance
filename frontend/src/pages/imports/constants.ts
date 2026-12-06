@@ -446,17 +446,39 @@ export function getImportMerchantTooLongReason(length: number, wording: FlowWord
 }
 
 /**
- * Names the notes cut to the limit, as one part of a finished import's summary, with the count
- * written ungrouped like the summary's other counts
+ * Names the notes cut to the limit, said under a finished import's summary in the warning colour, since the
+ * summary's green says all is well while text was lost. The count is written ungrouped like the summary's own
  */
-export function getNotesCutSummaryPart(count: number) {
+export function getNotesCutWarning(count: number) {
   return `${count} note${count === 1 ? '' : 's'} cut to ${TRANSACTION_NOTES_MAX_LENGTH} characters`
+}
+
+/**
+ * Says why a row is listed as worth a look before the import: how long its note is, and that the import keeps the
+ * first characters and drops the rest
+ */
+export function getRowNoteCutReason(length: number, wording: FlowWording = IMPORT_WORDING) {
+  return `The note is ${length.toLocaleString()} characters, so the ${wording.noun} keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH} characters`
+}
+
+/**
+ * How every import's preview lists the rows it keeps but warns about, such as those whose note is cut: a warning-tone
+ * table titled by how many there are, with the reason under a Note heading
+ */
+export const ROWS_WORTH_A_LOOK_TABLE = {
+  tone: 'warning',
+  toggleLabel: 'rows worth a look',
+  reasonHeader: 'Note',
+} as const
+
+export function getRowsWorthALookTitle(count: number) {
+  return `${count} row${count === 1 ? '' : 's'} worth a look`
 }
 
 /** The line every import's expectations card gives for a note over the limit. The import cuts it and keeps the row */
 export const NOTES_CUT_EXPECTATION = {
   source: `A note over ${TRANSACTION_NOTES_MAX_LENGTH} characters`,
-  lumina: `Kept, cut to its first ${TRANSACTION_NOTES_MAX_LENGTH} characters. The import says how many were cut`,
+  lumina: `Kept, cut to its first ${TRANSACTION_NOTES_MAX_LENGTH} characters. The preview lists these rows`,
 }
 
 /**

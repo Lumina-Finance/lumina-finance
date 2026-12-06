@@ -14,6 +14,7 @@ const OVERLAY_MUTED_TEXT = 'var(--app-text-muted)'
 const OVERLAY_ACCENT = 'var(--app-accent)'
 const OVERLAY_SUCCESS = 'var(--app-positive)'
 const OVERLAY_ERROR = 'var(--app-negative)'
+const OVERLAY_WARNING = 'var(--app-warning-text)'
 /**
  * Covers the imports page and nothing else, so this orders it only against the rest of that page and
  * competes with nothing outside it, which is why it is not a level on the app's stacking scale.
@@ -155,6 +156,9 @@ interface ImportProgressOverlayProps {
   /** The import's stages, listed while it runs */
   steps: ImportProgressStep[] | undefined
   summary: string
+
+  /** What the finished import lost, drawn under the summary in the warning colour, since green says all is well */
+  warning?: string
 }
 
 /**
@@ -181,6 +185,7 @@ export function ImportProgressOverlay({
   phase,
   steps,
   summary,
+  warning,
 }: ImportProgressOverlayProps) {
   const wording = useFlowWording()
   const token = useId()
@@ -259,6 +264,7 @@ export function ImportProgressOverlay({
           <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
             {title}. {complete || ended ? '' : (steps?.find((step) => step.status === 'active')?.label ?? '')}{' '}
             {failed && errorReason && <span lang="en">{errorReason}</span>} {message}
+            {complete && warning ? ` ${warning}.` : ''}
             {ended && note ? ` ${note}` : ''}
           </p>
           {/* Centred by auto margins rather than by the overlay, since a card taller than the screen,
@@ -351,6 +357,16 @@ export function ImportProgressOverlay({
                       )
                     : renderEmphasis(message, failed ? errorEmphasis : undefined)}
                 </motion.p>
+
+                {complete && warning && (
+                  <motion.p
+                    className="mt-1 max-w-sm text-balance text-sm leading-6"
+                    style={{ color: OVERLAY_WARNING }}
+                    variants={itemVariants}
+                  >
+                    {warning}
+                  </motion.p>
+                )}
 
                 {!complete && !ended && steps && steps.length > 0 && (
                   <motion.div className="mt-6 w-full" variants={itemVariants}>

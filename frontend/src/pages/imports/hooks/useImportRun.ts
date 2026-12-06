@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { discardStagedRun, settleStagedRun } from '@/api/import-runs'
 import { waitForMilliseconds } from '@/utils/timing'
+import { getNotesCutWarning } from '@/pages/imports/constants'
 import type { ImportProgressStep } from '@/pages/imports/types'
 import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 import {
@@ -192,6 +193,12 @@ export function useImportRun<TResult, TSkipped>({
         : completedImport.savedEarlier
           ? (formatSavedEarlier?.(completedImport) ?? getSavedEarlierMessage(wording))
           : formatSummary(completedImport),
+
+      /** What the finished import lost, said apart from the summary so it isn't drawn in the colour of success */
+      importSummaryWarning:
+        completedImport && completedImport.cutNoteCountAtCommit > 0
+          ? getNotesCutWarning(completedImport.cutNoteCountAtCommit)
+          : '',
       isImportInFlight,
       canStopImport: canStop,
       canRetryImportCommit: stagedRunId !== null && failure?.interrupted === true,

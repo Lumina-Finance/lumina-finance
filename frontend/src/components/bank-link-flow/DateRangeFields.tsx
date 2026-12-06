@@ -24,7 +24,7 @@ type BankDateRangeFieldsProps = {
   /** Why both dates are disabled. One tooltip shows it, hung from whichever date is under the pointer, tapped or focused */
   disabledReason?: string | null
 
-  /** Eases both dates into their look as they are drawn afresh on locking or unlocking */
+  /** Eases both dates and their labels into their look as they are drawn afresh on locking or unlocking */
   lockSwap?: 'to-locked' | 'to-open' | null
 }
 
@@ -80,7 +80,12 @@ export function BankDateRangeFields({
           <div key={field.end} className="flex min-w-0 flex-col gap-1">
             {/* The label takes the line height of a message beside it, so both labels and dates stay level whether or not either end shows one */}
             <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor={id} className="shrink-0 text-xs leading-5" style={{ color: 'var(--app-text-muted)' }}>
+              <label
+                htmlFor={id}
+                data-lock-swap={lockSwap ?? undefined}
+                className={`app-date-range-label shrink-0 text-xs leading-5 ${disabled && disabledReason ? 'opacity-60' : ''}`}
+                style={{ color: 'var(--app-text-muted)' }}
+              >
                 {field.label}
               </label>
               <FieldError message={field.error} id={errorId} sequential />
