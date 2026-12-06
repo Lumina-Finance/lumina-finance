@@ -1047,11 +1047,13 @@
     color: var(--app-text-subtle);
   }
 
-  /* A date drawn afresh as it locks or unlocks eases its contents from the look it had into the one it has now */
+  /* A date drawn afresh as it locks or unlocks eases its contents, and its range label, from the look they had into the one they have now */
+  .app-date-range-label[data-lock-swap="to-locked"],
   .app-date-field[data-lock-swap="to-locked"] .app-date-field-part {
     animation: app-date-field-to-locked var(--app-ease-duration) var(--app-ease-curve);
   }
 
+  .app-date-range-label[data-lock-swap="to-open"],
   .app-date-field[data-lock-swap="to-open"] .app-date-field-part {
     animation: app-date-field-to-open var(--app-ease-duration) var(--app-ease-curve);
   }
@@ -1069,6 +1071,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .app-date-range-label[data-lock-swap],
     .app-date-field[data-lock-swap] .app-date-field-part {
       animation: none;
     }

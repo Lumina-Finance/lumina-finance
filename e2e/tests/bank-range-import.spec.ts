@@ -129,8 +129,22 @@ test('links with a date range ending before today, then imports a range again br
   await expect(restore).toBeChecked()
   await expect(warning).toBeVisible()
 
+  // The dates are disabled while the import runs, but only the export's locked dates fade their labels with them
+  const fromLabel = rangeDialog.locator('label[for="bank-range-import-from"]')
+  await expect(fromLabel).toHaveCSS('opacity', '1')
+  let releaseImport = () => {}
+  const importHeld = new Promise<void>((resolve) => {
+    releaseImport = resolve
+  })
+  await page.route(`**/accounts/${accountId}/bank-link/range-import`, async (route) => {
+    await importHeld
+    await route.continue()
+  })
   const imported = page.waitForResponse((answer) => answer.url().endsWith(`/accounts/${accountId}/bank-link/range-import`))
   await rangeDialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(rangeDialog.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true })).toBeDisabled()
+  await expect(fromLabel).toHaveCSS('opacity', '1')
+  releaseImport()
   const answer = await imported
   expect(answer.status()).toBe(200)
   expect(answer.request().postDataJSON()).toEqual({ first_day: LATER_FROM, last_day: LATER_TO, restores_dismissed: true })
