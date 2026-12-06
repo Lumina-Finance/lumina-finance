@@ -360,7 +360,7 @@ export function ImportProgressOverlay({
 
                 {complete && warning && (
                   <motion.p
-                    className="mt-1 max-w-sm text-balance text-sm font-medium leading-6"
+                    className="mt-1 max-w-sm text-balance text-sm leading-6"
                     style={{ color: OVERLAY_WARNING }}
                     variants={itemVariants}
                   >

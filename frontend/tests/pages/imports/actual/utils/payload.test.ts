@@ -233,7 +233,7 @@ describe('Actual Budget import payload', () => {
     ])
     expect(build.cutNoteCount).toBe(1)
     expect(build.cutNoteRows.map((row) => [row.transactionId, row.reason])).toEqual([
-      ['long', getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1)],
+      ['long', getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1, MIGRATE_WORDING)],
     ])
   })
 

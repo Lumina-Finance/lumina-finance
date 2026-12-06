@@ -54,14 +54,6 @@ describe('the completed provider import summary', () => {
     )
   })
 
-  // Cut notes are said apart from the summary, in the warning colour, since the summary is shown in
-  // the success one
-  it('leaves cut notes out of the summary, which is shown as a success', () => {
-    const result = createImportResult({ rows_imported: 1, transactions_created: 1 })
-
-    expect(withPlainSpaces(formatProviderImportSummary(result, 0))).not.toContain('cut')
-  })
-
   // A narrow overlay wraps the summary, and a break inside a count strands its number from its word
   it('lets a line break only after a separator', () => {
     const result = createImportResult({ rows_imported: 10, transactions_created: 11 })

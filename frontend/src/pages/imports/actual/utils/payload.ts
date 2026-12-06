@@ -323,7 +323,9 @@ function buildRows(journal: ActualJournal, accountCurrencies: Map<string, string
     const sentNotes = cutNotes(entry.notes)
     if (sentNotes.isCut) {
       cutNoteCount += 1
-      cutNoteRows.push(describeEntry(entry, accountName, getRowNoteCutReason(getNoteLength(entry.notes))))
+      cutNoteRows.push(
+        describeEntry(entry, accountName, getRowNoteCutReason(getNoteLength(entry.notes), MIGRATE_WORDING)),
+      )
     }
     rows.push({
       // The row id only names a row in an error, and the end of a long one is the part's own id. Actual ids

@@ -457,8 +457,22 @@ export function getNotesCutWarning(count: number) {
  * Says why a row is listed as worth a look before the import: how long its note is, and that the import keeps the
  * first characters and drops the rest
  */
-export function getRowNoteCutReason(length: number) {
-  return `The note is ${length.toLocaleString()} characters, so the import keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
+export function getRowNoteCutReason(length: number, wording: FlowWording = IMPORT_WORDING) {
+  return `The note is ${length.toLocaleString()} characters, so the ${wording.noun} keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
+}
+
+/**
+ * How every import's preview lists the rows it keeps but warns about, such as those whose note is cut: a warning-tone
+ * table titled by how many there are, with the reason under a Note heading
+ */
+export const ROWS_WORTH_A_LOOK_TABLE = {
+  tone: 'warning',
+  toggleLabel: 'rows worth a look',
+  reasonHeader: 'Note',
+} as const
+
+export function getRowsWorthALookTitle(count: number) {
+  return `${count} row${count === 1 ? '' : 's'} worth a look`
 }
 
 /** The line every import's expectations card gives for a note over the limit. The import cuts it and keeps the row */

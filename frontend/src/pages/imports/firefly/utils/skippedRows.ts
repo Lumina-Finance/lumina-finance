@@ -2,6 +2,7 @@ import type { CsvRow, ImportRowProblem } from '@/pages/imports/types'
 import { FIREFLY_MISSING_REQUIRED_VALUES_REASON, FIREFLY_TAG_TOO_LONG_REASON } from '@/pages/imports/firefly/constants'
 import { getRowNoteCutReason, ROW_DATE_OUTSIDE_WINDOW_REASON } from '@/pages/imports/constants'
 import { getImportRowId } from '@/pages/imports/utils/common'
+import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { getDebtPaymentImportNote } from '@/pages/imports/utils/categoryMatching'
 import { getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
@@ -141,7 +142,7 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
       const warningReasons = [
         getDebtPaymentImportNote(category),
         cutFireflyRowNotes(row, groupSizes).isCut
-          ? getRowNoteCutReason(getFireflyRowNoteLength(row, groupSizes))
+          ? getRowNoteCutReason(getFireflyRowNoteLength(row, groupSizes), MIGRATE_WORDING)
           : null,
       ].filter((reason) => reason !== null)
       if (warningReasons.length > 0 && options.fileId) {

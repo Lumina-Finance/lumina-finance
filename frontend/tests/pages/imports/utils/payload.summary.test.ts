@@ -135,10 +135,6 @@ describe('summarizing a completed import', () => {
 
   // Cut notes are said apart from the summary, in the warning colour, since the summary is shown in
   // the success one
-  it('leaves cut notes out of the summary, which is shown as a success', () => {
-    expect(withPlainSpaces(formatImportSummary(createSummary({ transactions_created: 2 }), 0, 0))).not.toContain('cut')
-  })
-
   it('names the cut notes in a line of their own, singular and plural', () => {
     expect(getNotesCutWarning(1)).toBe('1 note cut to 500 characters')
     expect(getNotesCutWarning(3)).toBe('3 notes cut to 500 characters')

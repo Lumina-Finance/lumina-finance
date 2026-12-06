@@ -1,3 +1,4 @@
+import { getRowsWorthALookTitle, ROWS_WORTH_A_LOOK_TABLE } from '@/pages/imports/constants'
 import { ImportPreviewLayout } from '@/pages/imports/sections'
 import { getSkippedRowsDisplay } from '@/pages/imports/utils'
 import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
@@ -70,12 +71,10 @@ export function ActualPreviewStep({
       {importBuild.cutNoteRows.length > 0 && (
         <div className="mb-4">
           <ActualSkippedRowsTable
-            title={`${importBuild.cutNoteRows.length} row${importBuild.cutNoteRows.length === 1 ? '' : 's'} worth a look`}
+            title={getRowsWorthALookTitle(importBuild.cutNoteRows.length)}
             rows={importBuild.cutNoteRows}
             decimals={budget?.budgetDecimals ?? ACTUAL_TRANSACTION_DECIMALS}
-            tone="warning"
-            toggleLabel="rows worth a look"
-            reasonHeader="Note"
+            {...ROWS_WORTH_A_LOOK_TABLE}
           />
         </div>
       )}
