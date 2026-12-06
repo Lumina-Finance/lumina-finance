@@ -3,7 +3,7 @@ import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { JournalImportPayload, JournalImportRow } from '@/api/provider-imports'
 import type { TransactionImportCategoryMapping } from '@/api/transaction-imports'
-import { cutNotes } from '@/pages/imports/utils/cutNotes'
+import { cutNotes, getNoteLength } from '@/pages/imports/utils/cutNotes'
 import {
   ACTUAL_TRANSACTION_DECIMALS,
   getActualAccountNameTooLongError,
@@ -29,7 +29,7 @@ import {
   getTooManyMappingsError,
   IMPORT_CATEGORY_NAME_MAX_LENGTH,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
-  ROW_NOTE_CUT_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import type { ImportAccountCreateDetails, ImportCategoryKind, ImportCategoryRename } from '@/pages/imports/types'
 import { buildImportAccountMapping, buildImportCategoryMapping } from '@/pages/imports/utils/importMappings'
@@ -323,7 +323,7 @@ function buildRows(journal: ActualJournal, accountCurrencies: Map<string, string
     const sentNotes = cutNotes(entry.notes)
     if (sentNotes.isCut) {
       cutNoteCount += 1
-      cutNoteRows.push(describeEntry(entry, accountName, ROW_NOTE_CUT_REASON))
+      cutNoteRows.push(describeEntry(entry, accountName, getRowNoteCutReason(getNoteLength(entry.notes))))
     }
     rows.push({
       // The row id only names a row in an error, and the end of a long one is the part's own id. Actual ids

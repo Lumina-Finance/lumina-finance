@@ -454,10 +454,12 @@ export function getNotesCutWarning(count: number) {
 }
 
 /**
- * Says why a row is listed as worth a look before the import: its note is over the limit, so the import keeps the
+ * Says why a row is listed as worth a look before the import: how long its note is, and that the import keeps the
  * first characters and drops the rest
  */
-export const ROW_NOTE_CUT_REASON = `The note is over ${TRANSACTION_NOTES_MAX_LENGTH} characters, so the import keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
+export function getRowNoteCutReason(length: number) {
+  return `The note is ${length.toLocaleString()} characters, so the import keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
+}
 
 /** The line every import's expectations card gives for a note over the limit. The import cuts it and keeps the row */
 export const NOTES_CUT_EXPECTATION = {

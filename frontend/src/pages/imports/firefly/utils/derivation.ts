@@ -10,7 +10,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportCategoryKind } from '@/pages/imports/types'
-import { cutNotes, type CutNotes } from '@/pages/imports/utils/cutNotes'
+import { cutNotes, getNoteLength, type CutNotes } from '@/pages/imports/utils/cutNotes'
 import { findUnnamedSourceCategory, sortImportedCategorySources } from '@/pages/imports/utils/categoryMatching'
 import { isGroupResource } from '@/pages/imports/utils/resourceScope'
 import {
@@ -242,6 +242,11 @@ export function getFireflyRowSentNotes(row: CsvRow, groupSizes: FireflySplitGrou
  */
 export function cutFireflyRowNotes(row: CsvRow, groupSizes: FireflySplitGroupSizes): CutNotes {
   return cutNotes(getFireflyRowSentNotes(row, groupSizes), row.description?.trim() || null)
+}
+
+/** Counts the characters the stored note of a row holds before the cut, its description included */
+export function getFireflyRowNoteLength(row: CsvRow, groupSizes: FireflySplitGroupSizes): number {
+  return getNoteLength(getFireflyRowSentNotes(row, groupSizes), row.description?.trim() || null)
 }
 
 /**

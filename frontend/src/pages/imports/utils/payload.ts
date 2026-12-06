@@ -9,7 +9,7 @@ import {
   getImportAccountNameTooLongError,
   getImportNoRowsError,
   getRowTooManyTagsReason,
-  ROW_NOTE_CUT_REASON,
+  getRowNoteCutReason,
   getTooManyMappingsError,
   getRowSignDisagreesWithCategoryReason,
   getRowsOutsideDateRangeSummaryPart,
@@ -43,7 +43,7 @@ import type {
 } from '@/pages/imports/types'
 import type { Currency } from '@/api/currency'
 import { getFileAccountSourceId } from './accountMapping'
-import { cutNotes } from './cutNotes'
+import { cutNotes, getNoteLength } from './cutNotes'
 import {
   DEFAULT_IMPORT_AMOUNT_FORMAT,
   type ImportAmountFormat,
@@ -422,7 +422,7 @@ export function buildTransactionImportPayload({
       const sentNotes = cutNotes(resolved.notes)
       if (sentNotes.isCut) {
         cutNoteCount += 1
-        warningReasons.push(ROW_NOTE_CUT_REASON)
+        warningReasons.push(getRowNoteCutReason(getNoteLength(resolved.notes)))
       }
 
       if (warningReasons.length > 0) {

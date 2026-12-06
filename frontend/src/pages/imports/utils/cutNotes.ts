@@ -29,3 +29,13 @@ export function cutNotes(notes: string | null, lead: string | null = null): CutN
   const cut = room > 0 ? characters.slice(0, room).join('').trimEnd() : ''
   return { notes: cut || null, isCut: true }
 }
+
+/**
+ * Counts the characters a row's note holds before any cut, the lead and the line break after it included,
+ * so a row listed for a cut note can say how long that note is
+ */
+export function getNoteLength(notes: string | null, lead: string | null = null): number {
+  const leadLength = lead ? [...lead].length : 0
+  if (notes === null) return leadLength
+  return leadLength + (lead ? 1 : 0) + [...notes].length
+}

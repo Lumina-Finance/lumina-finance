@@ -10,7 +10,7 @@ import {
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
   ROW_AMOUNT_TOO_LARGE_REASON,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
-  ROW_NOTE_CUT_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import {
   getOfxAlreadyInAccountReason,
@@ -32,7 +32,7 @@ import {
   getPreviewDateLabel,
   toImportMinorUnits,
 } from '@/pages/imports/utils'
-import { cutNotes } from '@/pages/imports/utils/cutNotes'
+import { cutNotes, getNoteLength } from '@/pages/imports/utils/cutNotes'
 import { getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { findCurrencyExponent } from '@/utils/moneyInput'
@@ -221,7 +221,7 @@ export function buildOfxImportPayload(file: OfxFile, answers: OfxImportAnswers):
       const sentMemo = cutNotes(transaction.memo)
       if (sentMemo.isCut) {
         cutNoteCount += 1
-        cutNoteRows.push(listedRow(ROW_NOTE_CUT_REASON))
+        cutNoteRows.push(listedRow(getRowNoteCutReason(getNoteLength(transaction.memo))))
       }
       rows.push({
         account_source: source,

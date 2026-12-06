@@ -1,6 +1,6 @@
 import type { CsvRow, ImportRowProblem } from '@/pages/imports/types'
 import { FIREFLY_MISSING_REQUIRED_VALUES_REASON, FIREFLY_TAG_TOO_LONG_REASON } from '@/pages/imports/firefly/constants'
-import { ROW_DATE_OUTSIDE_WINDOW_REASON, ROW_NOTE_CUT_REASON } from '@/pages/imports/constants'
+import { getRowNoteCutReason, ROW_DATE_OUTSIDE_WINDOW_REASON } from '@/pages/imports/constants'
 import { getImportRowId } from '@/pages/imports/utils/common'
 import { getDebtPaymentImportNote } from '@/pages/imports/utils/categoryMatching'
 import { getTodayYmd } from '@/utils/date'
@@ -9,6 +9,7 @@ import {
   cutFireflyRowNotes,
   getFireflyMissingRequiredFields,
   getFireflyRowDate,
+  getFireflyRowNoteLength,
   getFireflyOverlongTag,
   getFireflyRowOverLimitReason,
   getFireflyRowShapeSkipReason,
@@ -139,7 +140,9 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
       const category = getFireflyCategoryUsedByResolution(row, resolution.legs, options)
       const warningReasons = [
         getDebtPaymentImportNote(category),
-        cutFireflyRowNotes(row, groupSizes).isCut ? ROW_NOTE_CUT_REASON : null,
+        cutFireflyRowNotes(row, groupSizes).isCut
+          ? getRowNoteCutReason(getFireflyRowNoteLength(row, groupSizes))
+          : null,
       ].filter((reason) => reason !== null)
       if (warningReasons.length > 0 && options.fileId) {
         rowWarnings.push({

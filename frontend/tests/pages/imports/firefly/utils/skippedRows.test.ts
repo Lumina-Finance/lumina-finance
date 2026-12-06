@@ -14,7 +14,7 @@ import {
   MAX_IMPORT_TAGS_PER_ROW,
   IMPORT_SAMPLE_PREVIEW_LIMIT,
   ROW_DATE_OUTSIDE_WINDOW_REASON,
-  ROW_NOTE_CUT_REASON,
+  getRowNoteCutReason,
 } from '@/pages/imports/constants'
 import type { CsvRow, ImportRowProblem } from '@/pages/imports/types'
 import { getSkippedRowsDisplay } from '@/pages/imports/utils'
@@ -624,7 +624,7 @@ describe('forecastFireflyImport', () => {
 
     expect(forecast.skippedRows).toEqual([])
     expect(forecast.rowWarnings.map((warning) => [warning.rowNumber, warning.reason])).toEqual([
-      [2, ROW_NOTE_CUT_REASON],
+      [2, getRowNoteCutReason(TRANSACTION_NOTES_MAX_LENGTH + 1)],
     ])
   })
 
@@ -640,7 +640,9 @@ describe('forecastFireflyImport', () => {
     )
 
     expect(forecast.rowWarnings).toHaveLength(1)
-    expect(forecast.rowWarnings[0].reason).toBe(`${EXPECTED_DEBT_PAYMENT_NOTE} ${ROW_NOTE_CUT_REASON}`)
+    // The description, "Weekly shop", is stored ahead of the notes on a line of its own, so it counts toward the length
+    const length = 'Weekly shop'.length + 1 + TRANSACTION_NOTES_MAX_LENGTH + 1
+    expect(forecast.rowWarnings[0].reason).toBe(`${EXPECTED_DEBT_PAYMENT_NOTE} ${getRowNoteCutReason(length)}`)
   })
 
   it('warns for a withdrawal mapped directly to system Debt Payment', () => {
