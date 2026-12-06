@@ -127,12 +127,14 @@ async def test_run_jobs_ends_a_queued_job_of_an_owner_without_two_factor_sign_in
 
 async def test_enqueue_due_work_pauses_an_owner_whose_provider_moved_to_a_new_issuer(connections, frozen_now):
     """A link made under the provider's old issuer can't sign in any more, so it no longer stands in for a second factor"""
-    await _make_due(connections[:1], frozen_now)
+    await _make_due(connections[:2], frozen_now)
     await _link_single_sign_on(connections[0].owner_id, "moved-idp")
+    await _link_single_sign_on(connections[1].owner_id, "staying-idp")
     async with TestSession() as session:
-        await session.execute(update(OidcProvider).values(issuer="https://moved-idp.example"))
+        await session.execute(update(OidcProvider).where(OidcProvider.slug == "moved-idp").values(issuer="https://moved-idp.example"))
         await session.commit()
 
     await enqueue_due_work()
 
-    assert await _connections_with_jobs() == set()
+    # The owner whose provider stayed put is queued, so both connections were due
+    assert await _connections_with_jobs() == {connections[1].id}
