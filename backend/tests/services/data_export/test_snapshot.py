@@ -5,7 +5,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.models.user import User
-from app.services.data_export.archive import start_data_export
+from app.services.data_export.archive import export_data_part
 from app.services.data_export.date_range import ExportDateRange
 from tests.routes.support.identity_helpers import _act_as, _seed_users
 
@@ -17,7 +17,7 @@ async def test_export_transaction_is_repeatable_read_read_only_and_stamped_with_
     async with _act_as(user.id) as session:
         # What authentication does first. It opens the transaction the export has to replace
         await session.scalar(select(func.count()).select_from(User))
-        await start_data_export(session, user, ExportDateRange())
+        await export_data_part(session, user, ExportDateRange(), leaving=False, part=None)
 
         settings = (
             await session.execute(

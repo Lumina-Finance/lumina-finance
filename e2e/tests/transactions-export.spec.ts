@@ -95,7 +95,8 @@ test('asks before downloading every transaction and saves them all when confirme
     expect.stringMatching(/^\d{4}-\d{2}-\d{2},.+,Groceries,Everyday,,-42\.50,CAD,Coffee today$/),
     expect.stringMatching(/^\d{4}-\d{2}-\d{2},.+,Groceries,Everyday,,-900\.00,CAD,Old rent$/),
   ])
-  await expect(dialog).toBeHidden()
+  // The question turned into the export's progress and took another name, so any modal left open counts
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
 })
 
@@ -146,8 +147,9 @@ test('saves every row when there are more than one list page of them', async ({ 
   expect(await readExportRows((await (await filteredStarted).path())!)).toHaveLength(55)
 })
 
-// The button is held off while the file is being prepared, so pressing again saves one file, not two
-test('saves one file when the export button is pressed again while it is working', async ({ page, request }) => {
+// The export's progress covers the list while the file is being prepared, so the button cannot start a
+// second export and one press saves one file
+test('saves one file while the progress covers the export button', async ({ page, request }) => {
   const user = await seedTwoTransactions(request)
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
@@ -166,16 +168,49 @@ test('saves one file when the export button is pressed again while it is working
   const downloads = countDownloads(page)
   const button = page.getByRole('button', EXPORT_FILTERED)
   await button.click()
-  await expect(button).toHaveAttribute('aria-busy', 'true')
-  await button.click({ force: true })
-  await button.press('Enter')
+  const progress = page.getByRole('dialog', { name: 'Exporting filtered transactions' })
+  await expect(progress.getByRole('progressbar', { name: 'Export' })).toBeVisible()
+  await expect(button).toBeDisabled()
 
   const downloadStarted = page.waitForEvent('download')
   release()
   await readExportRows((await (await downloadStarted).path())!)
-  await expect(button).toHaveAttribute('aria-busy', 'false')
+  await expect(progress).toBeHidden()
   expect(exportRequests).toBe(1)
   expect(downloads.count).toBe(1)
+})
+
+test('a second press on the covered export button stops the export rather than starting another', async ({ page, request }) => {
+  const user = await seedTwoTransactions(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+  await search(page, 'Coffee')
+  await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(1)
+
+  let exportRequests = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/transactions/export*', async (route) => {
+    exportRequests += 1
+    // Held until the press below has ended the export, so the export can't finish first
+    await held
+    await route.continue().catch(() => undefined)
+  })
+  const downloads = countDownloads(page)
+  const button = page.getByRole('button', EXPORT_FILTERED)
+  await button.click()
+  const progress = page.getByRole('dialog', { name: 'Exporting filtered transactions' })
+  await expect(progress.getByRole('progressbar', { name: 'Export' })).toBeVisible()
+
+  // The press lands on the backdrop covering the button. A click outside a modal closes it and so cancels the export
+  const aborted = page.waitForEvent('requestfailed', (failed) => failed.url().includes('/transactions/export'))
+  await button.click({ force: true })
+  await aborted
+
+  await expect(progress).toBeHidden()
+  expect(exportRequests).toBe(1)
+  expect(downloads.count).toBe(0)
+  release()
 })
 
 // A date filter alone is a filter, so the word says Export filtered and the file keeps to the range

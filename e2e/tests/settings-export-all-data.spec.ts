@@ -16,6 +16,12 @@ const EXPORT_ALL = { name: 'Export all', exact: true } as const
 /** Whether a request is the download itself, not the read of the days its dates are locked to */
 const isExportRequest = (url: string) => new URL(url).pathname.endsWith('/me/export')
 
+/** Empties one of the dialogue's two date fields. A profile with no dated data starts them at its sign-up day and today */
+async function clearDate(page: Page, label: 'From' | 'To') {
+  const field = page.getByRole('group', { name: label, exact: true })
+  for (const part of ['Year', 'Month', 'Day']) await field.getByRole('textbox', { name: part, exact: true }).fill('')
+}
+
 /** Opens the dialogue from the settings sidebar, or from the compact menu on a phone */
 async function openExportDialogue(page: Page) {
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
@@ -57,6 +63,161 @@ test('saves the archive of everything the user owns, named for the day', async (
   expect(saved.subarray(0, 2).toString('latin1')).toBe('PK')
   await expect(dialogue).toBeHidden()
 })
+
+test('says why the dates are locked under the pointer and on keyboard focus, until Export all is unticked', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  const reason = '"Export all" covers all your data. Please untick "Export all" to choose your own dates.'
+  // Both dates share one tooltip for the reason, opaque while it shows
+  const tooltips = page.getByTestId('disabled-reason-tooltip').filter({ hasText: reason })
+  const shownCount = () => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity === '1').length)
+  const from = dialogue.getByRole('group', { name: 'From', exact: true })
+  // How far the reason on show runs into the dates and their labels. The reason explains both dates, so both
+  // must stay readable beside it
+  const dates = from.locator('xpath=ancestor::div[contains(@class, "grid")][1]')
+  // The reason names Export all, so it must leave the tickbox and its label in view too
+  const exportAll = dialogue.getByText(EXPORT_ALL.name, { exact: true })
+  const overlapWith = async (target: typeof dates) => {
+    const box = (await target.boundingBox())!
+    return tooltips.evaluateAll((nodes, edges) => {
+      const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
+      const panel = shown?.firstElementChild?.getBoundingClientRect()
+      if (!panel) return null
+      const wide = Math.min(panel.right, edges.x + edges.width) - Math.max(panel.left, edges.x)
+      const tall = Math.min(panel.bottom, edges.y + edges.height) - Math.max(panel.top, edges.y)
+      return wide > 0 && tall > 0 ? wide * tall : 0
+    }, box)
+  }
+  const overlapWithDates = () => overlapWith(dates)
+  await expect(dialogue.getByRole('checkbox', EXPORT_ALL)).toBeChecked()
+  await expect(from).toHaveAttribute('aria-disabled', 'true')
+  await expect(from).toHaveAccessibleDescription(reason)
+  expect(await shownCount()).toBe(0)
+
+  // A locked date does nothing when pressed, so the pointer leaves its border at rest and the reason is its only answer
+  const border = () => from.evaluate((node) => getComputedStyle(node).borderTopColor)
+  const restBorder = await border()
+  await from.hover()
+  await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithDates).toBe(0)
+  expect(await border()).toBe(restBorder)
+  await page.mouse.move(0, 0)
+  await expect.poll(shownCount).toBe(0)
+
+  // A press shows the reason too, and leaves the date unfocused, since nothing in it can change
+  await from.click({ force: true })
+  await expect.poll(shownCount).toBe(1)
+  await expect(from).not.toBeFocused()
+  // A press elsewhere in the dialogue puts the reason away
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
+  await expect.poll(shownCount).toBe(0)
+
+  // The locked dates stay in the keyboard order, so the keyboard reaches the reason too
+  await dialogue.getByRole('checkbox', EXPORT_ALL).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(shownCount).toBe(1)
+  // Both dates share one reason, so moving from To to From moves its one tooltip, never fading in a second copy
+  const mostReasonsInView = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let most = 0
+        const started = performance.now()
+        const sample = () => {
+          const inView = [...document.querySelectorAll('[data-testid="disabled-reason-tooltip"]')].filter(
+            (node) => getComputedStyle(node).opacity !== '0',
+          ).length
+          most = Math.max(most, inView)
+          if (performance.now() - started < 500) requestAnimationFrame(sample)
+          else resolve(most)
+        }
+        requestAnimationFrame(sample)
+      }),
+  )
+  await page.keyboard.press('Shift+Tab')
+  await expect(from).toBeFocused()
+  expect(await mostReasonsInView).toBe(1)
+  await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithDates).toBe(0)
+
+  // With the pointer resting on To, the keyboard reaching From moves the reason to From, so it never names a
+  // date other than the one focused
+  const to = dialogue.getByRole('group', { name: 'To', exact: true })
+  const panelRight = () =>
+    tooltips.evaluateAll((nodes) => {
+      const shown = nodes.find((node) => getComputedStyle(node).opacity === '1')
+      return shown ? shown.firstElementChild!.getBoundingClientRect().right : null
+    })
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
+  await expect.poll(shownCount).toBe(0)
+  await to.hover()
+  await expect.poll(shownCount).toBe(1)
+  const toRight = (await to.boundingBox())!
+  // Within a pixel, since the tooltip's width rounds to a whole pixel
+  await expect.poll(async () => Math.abs(((await panelRight()) ?? Infinity) - (toRight.x + toRight.width)) <= 1).toBe(true)
+  // From the dialogue's Close button, the stop before From, so no date loses focus on the way
+  await dialogue.getByRole('button', { name: 'Close', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(from).toBeFocused()
+  // From's reason may run a little past From's right edge where the dialogue's edge holds it in, but never to To's
+  await expect.poll(async () => ((await panelRight()) ?? Infinity) < toRight.x + toRight.width / 2).toBe(true)
+  await page.mouse.move(0, 0)
+
+  // Only the date's contents fade, so its focus border shows at full strength, and alone, with no outline
+  await expect(from).toHaveCSS('opacity', '1')
+  await expect(from).toHaveCSS('outline-style', 'none')
+  const focusRing = await from.evaluate((node) => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--app-focus-ring)'
+    node.appendChild(probe)
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
+  await expect(from).toHaveCSS('border-top-color', focusRing)
+
+  // On a phone the dates stand one above the other, and From's reason still leaves To readable
+  await dialogue.getByRole('heading', DIALOGUE_NAME).click()
+  await expect.poll(shownCount).toBe(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await from.hover()
+  await expect.poll(shownCount).toBe(1)
+  await expect.poll(overlapWithDates).toBe(0)
+  await expect.poll(() => overlapWith(exportAll)).toBe(0)
+  await page.mouse.move(0, 0)
+
+  await dialogue.getByRole('checkbox', EXPORT_ALL).click()
+  await expect(from).not.toHaveAttribute('aria-disabled')
+  await expect(from).not.toHaveAccessibleDescription(reason)
+  await expect(from.getByRole('textbox', { name: 'Year', exact: true })).toBeEnabled()
+})
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+  test(`eases the dates between locked and open only after a toggle, and not at all with reduced motion: ${motion}`, async ({ page, request }) => {
+    await page.emulateMedia({ reducedMotion: motion })
+    const user = await signUpUser(request)
+    await logInViaApi(page, user)
+    await openPage(page, '/settings')
+    const dialogue = await openExportDialogue(page)
+    // The ease each date's year runs as it is drawn, read from the date shown now
+    const ease = () =>
+      dialogue.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).evaluate((node) => getComputedStyle(node.parentElement!).animationName)
+    const exportAll = dialogue.getByRole('checkbox', EXPORT_ALL)
+
+    // The dialogue opens already locked, with no ease
+    await expect(exportAll).toBeChecked()
+    expect(await ease()).toBe('none')
+
+    await exportAll.click()
+    await expect(exportAll).not.toBeChecked()
+    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
+
+    await exportAll.click()
+    await expect(exportAll).toBeChecked()
+    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
+  })
+}
 
 test('locks the dates at the first and last day of the user\'s data, and unlocks them from there', async ({ page, request }) => {
   const user = await signUpUser(request)
@@ -125,6 +286,7 @@ test('exports from a start with no end when the end is left empty', async ({ pag
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await typeDate(page, 'From', '2024-01-01')
+  await clearDate(page, 'To')
 
   const requested = page.waitForRequest((sent) => isExportRequest(sent.url()))
   const downloadStarted = page.waitForEvent('download')
@@ -150,6 +312,7 @@ test('holds the export while an end date is begun and not finished, and runs onc
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await typeDate(page, 'From', '2024-01-01')
   const to = page.getByRole('group', { name: 'To', exact: true })
+  await clearDate(page, 'To')
   await to.getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
@@ -175,6 +338,7 @@ test('holds the export while a start date is begun and not finished, and when th
   })
 
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
+  await clearDate(page, 'From')
   await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   await expect(dialogue.getByRole('alert').filter({ hasText: 'Enter the whole date, or clear it' })).toBeVisible()
@@ -199,20 +363,30 @@ test('forgets a date begun and not finished when Export all is ticked again', as
   await openPage(page, '/settings')
   const dialogue = await openExportDialogue(page)
 
+  // A profile with no dated data yet shows the days since it began. On sign-up day both ends are today
+  const [year, month, day] = todayInTestTimezone().split('-')
+  for (const label of ['From', 'To'] as const) {
+    const field = page.getByRole('group', { name: label, exact: true })
+    await expect(field.getByRole('textbox', { name: 'Year', exact: true })).toHaveValue(year)
+    await expect(field.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(month)
+    await expect(field.getByRole('textbox', { name: 'Day', exact: true })).toHaveValue(day)
+  }
+
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
-  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).fill('2024')
+  // Clearing the day leaves the start date begun and not finished
+  await page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Day', exact: true }).fill('')
   await dialogue.getByRole('checkbox', EXPORT_ALL).check()
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await expect(page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true })).toHaveValue('')
 
-  // The date begun was forgotten, so nothing is left unfinished and Export runs with no limit, even unticked
+  // The date begun was forgotten, so nothing is left unfinished and Export runs with no start, ending today
   const requested = page.waitForRequest((sent) => isExportRequest(sent.url()))
   const downloadStarted = page.waitForEvent('download')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
-  expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect(url.searchParams.get('to_date')).toBe(todayInTestTimezone())
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-until-${todayInTestTimezone()}.zip`)
 })
 
 /** The Year box of one of the dialogue's two date fields */
@@ -472,6 +646,13 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
   await logInViaApi(page, user)
   await openPage(page, '/settings')
 
+  let releaseExport = () => {}
+  const held = new Promise<void>((resolve) => (releaseExport = resolve))
+  await page.route('**/me/export', async (route) => {
+    await held
+    await route.continue()
+  })
+
   const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
   await menuToggle.click()
   const menu = page.locator('#settings-mobile-section-menu')
@@ -481,13 +662,20 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
 
   await exportButton.click()
   const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
-  await expect(dialogue).toBeVisible()
+  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+
+  // The dialogue turns into the export's progress. A press anywhere outside the menu closes it, a press in
+  // the progress included, and the closed menu unmounts the button that opened the dialogue
+  const progress = page.getByRole('dialog', { name: 'Exporting your data' })
+  await expect(progress.getByRole('progressbar', { name: 'Export' })).toBeVisible()
+  await progress.getByRole('heading', { name: 'Exporting your data' }).click()
+  await expect(menu).toBeHidden()
 
   const downloadStarted = page.waitForEvent('download')
-  await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
+  releaseExport()
   const download = await downloadStarted
   expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
-  await expect(dialogue).toBeHidden()
+  await expect(progress).toBeHidden()
 })
 
 // A refusal the server gave no words for says what the shared wording says, not what the transactions export says

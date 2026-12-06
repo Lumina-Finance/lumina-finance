@@ -1,4 +1,5 @@
 import { readStoredValue, removeStoredValue, writeStoredValue } from '@/utils/browserStorage'
+import type { DataExportRange } from '@/api/user/types'
 
 const OIDC_INTENT_KEY = 'oidc-signed-in-intent'
 
@@ -10,6 +11,7 @@ export type OidcReauthAction =
   | { kind: 'end-other-sessions' }
   | { kind: 'change-email'; email: string }
   | { kind: 'delete-profile' }
+  | { kind: 'export-before-deleting'; range: DataExportRange }
 
 /**
  * The settings navigation state that tells the matching control to finish an action after its reauth,
@@ -29,6 +31,8 @@ export function getReauthResumeState(action: OidcReauthAction) {
       return { resumeChangeEmail: action.email }
     case 'delete-profile':
       return { resumeDeleteProfile: true }
+    case 'export-before-deleting':
+      return { resumeExportBeforeDeleting: action.range }
   }
 }
 

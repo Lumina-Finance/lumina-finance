@@ -29,6 +29,8 @@ import {
   TRANSACTIONS_EXPORT_REASONS_BY_STATUS,
 } from '@/components/transactions/utils/exportFile'
 import { ExportAllConfirm } from '@/components/transactions/export/ExportAllConfirm'
+import { ExportProgressModal } from '@/components/export/ExportProgressModal'
+import { useExportProgress } from '@/hooks/useExportProgress'
 import { getActiveFilterCount } from '@/components/transactions/utils/filterOptions'
 import type { RefusedNavigationDates } from '@/components/transactions/utils/filterNavigation'
 import { BulkEditModal } from '@/components/transactions/bulk-edit/BulkEditModal'
@@ -643,23 +645,42 @@ export default function TransactionListSection({
           isNarrowed,
         })
 
+  const exportProgress = useExportProgress()
+
   /**
-   * Saves the ticked rows, or every transaction the search and filters keep, as one CSV file
+   * Saves the ticked rows, or every transaction the search and filters keep, as one CSV file, showing
+   * its progress until the file saves. A cancelled export says nothing, since the person stopped it
    */
   function downloadCsv() {
+    const tracking = exportProgress.begin()
     exportTransactions.mutate(
-      exportScope === 'selected'
-        ? { transactionIds: [...selection.selectedIds] }
-        : { filters: { ...filters, q: activeSearch || undefined } },
+      {
+        request:
+          exportScope === 'selected'
+            ? { transactionIds: [...selection.selectedIds] }
+            : { filters: { ...filters, q: activeSearch || undefined } },
+        tracking,
+      },
       {
         onSuccess: (file) => saveBlobAsFile(file, getExportFilename(today)),
-        onError: (exportError) =>
+        onError: (exportError) => {
+          if (tracking.signal.aborted) return
           showToast({
             status: 'error',
             text: getDownloadFailureMessage(exportError, TRANSACTIONS_EXPORT_REASONS_BY_STATUS),
-          }),
+          })
+        },
+        onSettled: () => {
+          if (!tracking.signal.aborted) setIsExportAllConfirmOpen(false)
+          exportProgress.end(tracking)
+        },
       },
     )
+  }
+
+  function cancelExport() {
+    exportProgress.cancel()
+    setIsExportAllConfirmOpen(false)
   }
 
   // The whole history is the one export that asks first, since nothing on the list says how much it
@@ -864,14 +885,21 @@ export default function TransactionListSection({
       )}
 
       {canExport && (
-        <ExportAllConfirm
-          open={isExportAllConfirmOpen}
-          onCancel={() => setIsExportAllConfirmOpen(false)}
-          onConfirm={() => {
-            setIsExportAllConfirmOpen(false)
-            downloadCsv()
-          }}
-        />
+        <>
+          {/* The question turns into the progress of the export it starts */}
+          <ExportAllConfirm
+            open={isExportAllConfirmOpen}
+            progress={isExportAllConfirmOpen ? exportProgress.progress : null}
+            onCancel={() => setIsExportAllConfirmOpen(false)}
+            onConfirm={downloadCsv}
+            onCancelExport={cancelExport}
+          />
+          <ExportProgressModal
+            progress={isExportAllConfirmOpen ? null : exportProgress.progress}
+            title={exportScope === 'selected' ? 'Exporting selected transactions' : 'Exporting filtered transactions'}
+            onCancel={cancelExport}
+          />
+        </>
       )}
 
       <BulkEditConfirm

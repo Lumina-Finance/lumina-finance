@@ -23,6 +23,10 @@ class AllowanceKind(StrEnum):
 
     A rows kind is asked once when an import run opens, with the rows the run states it will add, and
     never when the run is saved. The check keeps its own count over time, since the app keeps none
+
+    An export kind is asked once per export, before any row is read, with held None. Adding is 1 for a
+    full data export, and the number of rows for a CSV export. 0 asks only whether exporting is paused,
+    whatever the export's size, so it never counts as an export
     """
 
     ACCOUNT = "account"
@@ -68,6 +72,14 @@ class AllowanceKind(StrEnum):
     # A change kind, so it is asked with held None and adding 0
     MAIN_CURRENCY_CHANGE = "main_currency_change"
 
+    # A full export of everything the user owns, asked as an export kind. The export a user takes on
+    # the way out of their profile is never asked about
+    FULL_EXPORT = "full_export"
+
+    # A CSV export of transactions, filtered or selected. Asked once per export with the number of rows
+    # it would hold, counted before any row is read
+    CSV_EXPORT_ROWS = "csv_export_rows"
+
 
 @dataclass(frozen=True)
 class AllowanceRequest:
@@ -78,8 +90,11 @@ class AllowanceRequest:
         kind: What they are about to add or use
         held: How many records of the kind the user owns alone now, or None for a feature, a change
             or a rows kind
+            An export is asked with None too
         adding: How many records the user is about to add at once, such as the merchants of an
             import, or the rows an import run states, or 0 for a feature or a change
+            An export adds 1 for a full export and its rows for a CSV export, or 0 to ask only whether
+            exporting is paused
     """
 
     user_id: uuid.UUID

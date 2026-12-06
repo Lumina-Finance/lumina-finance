@@ -54,6 +54,7 @@ import type {
   UpdateTransactionPayload,
 } from '@/api/transactions/types'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
+import { runTrackedExport, type ExportTracking } from '@/api/shared/exportParts'
 import { useAuth } from '@/hooks/useAuth'
 
 const TRANSACTION_OVERVIEW_FX_STALE_TIME_MS = 10 * 60 * 1000
@@ -358,11 +359,11 @@ export function useDeleteTransaction({
  */
 export function useExportTransactions({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
   return useMutation({
-    mutationFn: (request: ExportTransactionsRequest) =>
-      runWithMinimumPendingTime(minimumPendingMs, () =>
+    mutationFn: ({ request, tracking }: { request: ExportTransactionsRequest; tracking: ExportTracking }) =>
+      runTrackedExport(minimumPendingMs, tracking, () =>
         'transactionIds' in request
-          ? fetchSelectedTransactionsCsv(request.transactionIds)
-          : fetchTransactionsCsv(request.filters),
+          ? fetchSelectedTransactionsCsv(request.transactionIds, tracking.signal, tracking.onProgress)
+          : fetchTransactionsCsv(request.filters, tracking.signal, tracking.onProgress),
       ),
   })
 }

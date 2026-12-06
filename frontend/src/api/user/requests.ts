@@ -1,6 +1,6 @@
 import type { User } from '@/api/auth/types'
-import { authenticatedFetch, authenticatedRequest } from '@/api/client'
-import { EXPORT_TIMEOUT_MS } from '@/api/shared/exportTimeout'
+import { authenticatedFetch } from '@/api/client'
+import { fetchExportInParts, type ExportPartsProgress } from '@/api/shared/exportParts'
 import type { StepUpPayload } from '@/api/two-factor/types'
 import { buildQueryString } from '@/api/utils/queryString'
 import { fromRunwayResultResponse, fromRunwaySettingsResponse, toRunwaySettingsPayload } from '@/api/user/mappers'
@@ -72,24 +72,54 @@ export function updateProfile(payload: UpdateProfilePayload) {
  *
  * @param range - The days to keep, or none for all time
  * @param signal - Aborts the request when the export that asked for it is abandoned
+ * @param onProgress - Told how far the export has got after each part
  */
-export async function fetchDataExport(range: DataExportRange = {}, signal?: AbortSignal) {
-  const response = await authenticatedRequest(
-    '/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }),
-    {
-      signal,
-      timeoutMs: EXPORT_TIMEOUT_MS,
-      headers: { Accept: 'application/zip' },
-    },
-  )
-  return response.blob()
+export function fetchDataExport(
+  range: DataExportRange = {},
+  signal?: AbortSignal,
+  onProgress?: (progress: ExportPartsProgress) => void,
+) {
+  return fetchExportInParts('/me/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
+    signal,
+    onProgress,
+    headers: { Accept: 'application/zip' },
+  })
 }
 
 /**
- * Fetches the first and last day among the current user's dated rows, the range an export of all time covers
+ * Fetches the first and last day an export of all time covers: the current user's dated rows, or sign-up day to today
  */
 export function fetchDataExportDays(signal?: AbortSignal) {
   return authenticatedFetch<DataExportDays>('/me/export/days', { signal })
+}
+
+/**
+ * Downloads what the current user owns as a ZIP of CSV files, as the copy offered before deleting the
+ * profile, the rows that sit on a day limited to a range
+ *
+ * An account with a password passes its step-up, and a passwordless one omits it, relying on the reauth
+ * proof cookie. The server never asks the allowance check about this export
+ *
+ * @param range - The days to keep, or none for all time
+ * @param stepUp - The password and current factor of an account that has a password
+ * @param signal - Aborts the request when the export that asked for it is abandoned
+ * @param onProgress - Told how far the export has got after each part
+ */
+export function fetchDataExportBeforeDeleting(
+  range: DataExportRange = {},
+  stepUp?: StepUpPayload,
+  signal?: AbortSignal,
+  onProgress?: (progress: ExportPartsProgress) => void,
+) {
+  // Only the first part asks for the identity check, so the parts after it carry no step-up
+  return fetchExportInParts('/auth/profile/export' + buildQueryString({ from_date: range.from, to_date: range.to }), {
+    method: 'POST',
+    body: JSON.stringify(stepUp ?? null),
+    laterBody: JSON.stringify(null),
+    signal,
+    onProgress,
+    headers: { Accept: 'application/zip' },
+  })
 }
 
 /**

@@ -44,6 +44,14 @@ from app.services.auth.step_up import ATTEMPTS_REMAINING_HEADER
 from app.services.bank_sync.providers.contract import REFUSED_FIELDS_HEADER
 from app.services.bank_sync.providers.registry import run_startup_checks
 from app.services.email import build_email_sender, is_email_sender_installed, set_email_sender
+from app.services.export_parts import (
+    EXPORT_LAST_PART_HEADER,
+    EXPORT_NEXT_PART_HEADER,
+    EXPORT_PART_HEADER,
+    EXPORT_PART_INDEX_HEADER,
+    EXPORT_ROWS_DONE_HEADER,
+    EXPORT_ROWS_TOTAL_HEADER,
+)
 from app.services.export_size import ExportTooLarge, handle_export_too_large
 from app.services.fx.lookup_budget import FxLookupBudgetMiddleware
 from app.services.importers.background_save import run_in_app_saves
@@ -122,11 +130,22 @@ if ALLOWED_ORIGINS:
         allow_origins=ALLOWED_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", EXPORT_PART_HEADER],
         # The client reads the bearer challenge to tell an expired-token 401 from a wrong-credential 401, the
         # attempts count to warn before the lockout, and the fields a bank sign-in start refused to mark them.
-        # A browser on another origin sees only what is listed
-        expose_headers=["WWW-Authenticate", ATTEMPTS_REMAINING_HEADER, REFUSED_FIELDS_HEADER],
+        # It also reads the token for the next part of an export and sends it back as the part it asks for,
+        # and each part's rows so far to show the export's progress. A browser on another origin sees only
+        # what is listed
+        expose_headers=[
+            "WWW-Authenticate",
+            ATTEMPTS_REMAINING_HEADER,
+            REFUSED_FIELDS_HEADER,
+            EXPORT_NEXT_PART_HEADER,
+            EXPORT_PART_INDEX_HEADER,
+            EXPORT_LAST_PART_HEADER,
+            EXPORT_ROWS_DONE_HEADER,
+            EXPORT_ROWS_TOTAL_HEADER,
+        ],
     )
 
 # Added last so it is the outermost layer and sees every request, including one CORS or the body

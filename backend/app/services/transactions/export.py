@@ -1,25 +1,41 @@
-"""Transaction CSV export service"""
+"""Transaction CSV export service, answered a part at a time"""
 
 import uuid
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.allowance_hook import AllowanceKind
 from app.export_ceiling_hook import get_csv_export_ceiling
 from app.models.account import Account
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.services.allowance.require import require_export
 from app.services.csv_export import (
+    CSV_MEDIA_TYPE,
     EXPORT_CHUNK_SIZE,
     UTF8_BYTE_ORDER_MARK,
+    count_rows,
     format_minor_units,
     neutralize_spreadsheet_formula,
     write_csv_rows,
+)
+from app.services.export_parts import (
+    KIND_TRANSACTIONS,
+    ExportPart,
+    compute_fingerprint,
+    hash_request,
+    is_part_full,
+    open_snapshot,
+    open_token,
+    require_unchanged,
+    seal_token,
+    start_state,
 )
 from app.services.export_size import ExportTooLarge, find_latest_fitting_end
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
@@ -32,18 +48,11 @@ from app.utils.dates import resolve_timezone
 EXPORT_COLUMNS = ("Date", "Merchant", "Category", "Account", "Tags", "Amount", "Currency", "Notes")
 
 
-@dataclass(frozen=True)
-class TransactionCsvExport:
-    """A CSV file being produced, with the name the user's download should carry"""
-
-    filename: str
-    chunks: AsyncIterator[str]
-
-
 async def export_transactions_csv(
     db: AsyncSession,
     user: User,
     *,
+    part: str | None = None,
     account_ids: list[uuid.UUID] | None = None,
     category_ids: list[uuid.UUID] | None = None,
     merchant_ids: list[uuid.UUID] | None = None,
@@ -56,15 +65,16 @@ async def export_transactions_csv(
     from_date: date | None = None,
     to_date: date | None = None,
     search_text: str | None = None,
-) -> TransactionCsvExport:
-    """Start a CSV of every transaction matching the list's filters, newest first
+) -> ExportPart:
+    """Make one part of a CSV of every transaction matching the list's filters, newest first
 
     The filters, the readable-account scope and the order are the list's own, with no page cap. The
-    rows stream in chunks, so nothing but the first validation can fail before the response begins
+    export reaches the browser in parts, each its own request carrying the same filters
 
     Args:
-        db: Active database session, which must stay open and uncommitted while the chunks are read
+        db: Active database session, which must stay open and uncommitted while the part is made
         user: Authenticated user exporting transactions
+        part: The token the previous part answered with, or None for the first part
         account_ids: Optional accounts to keep within the user's accessible accounts
         category_ids: Optional categories to keep
         merchant_ids: Optional merchants to keep
@@ -79,11 +89,13 @@ async def export_transactions_csv(
         search_text: Optional text search across merchant name and notes
 
     Returns:
-        The download's filename and the CSV text in chunks
+        The part's CSV text, the download's filename and the token for the next part when one remains
 
     Raises:
         HTTPException: Raised with 422 for a reversed date or amount range, an amount range missing
-            its currency, or more matching rows than the install's export ceiling allows
+            its currency, or more matching rows than the install's export ceiling allows, 403 when the
+            allowance check refuses the export, 409 when the data changed since the first part, or 410
+            for a token that is not this export's to continue
     """
     validate_transaction_listing_filters(
         min_amount=min_amount,
@@ -115,10 +127,25 @@ async def export_transactions_csv(
         )
 
     transaction_query = build_query(to_date)
-    ceiling = get_csv_export_ceiling()
-    if ceiling is not None:
-        await _refuse_over_ceiling(db, transaction_query, build_query(None), ceiling)
-    return _start_export(db, user, transaction_query)
+    # The parts after the first carry a token the first part only gave once the export fit
+    if part is None:
+        ceiling = get_csv_export_ceiling()
+        if ceiling is not None:
+            await _refuse_over_ceiling(db, transaction_query, build_query(None), ceiling)
+    request_hash = hash_request(
+        {
+            "accounts": sorted(map(str, account_ids or [])),
+            "categories": sorted(map(str, category_ids or [])),
+            "merchants": sorted(map(str, merchant_ids or [])),
+            "currencies": sorted(currencies or []),
+            "tags": sorted(map(str, tag_ids or [])),
+            "tag_match": tag_match,
+            "amounts": [min_amount, max_amount, amount_currency],
+            "dates": [str(from_date), str(to_date)],
+            "search": search_text,
+        }
+    )
+    return await _export_part(db, user, transaction_query, request_hash, part)
 
 
 async def _refuse_over_ceiling(db: AsyncSession, matching_query: Select, from_start_query: Select, ceiling: int) -> None:
@@ -147,35 +174,44 @@ async def export_selected_transactions_csv(
     db: AsyncSession,
     user: User,
     transaction_ids: list[uuid.UUID],
-) -> TransactionCsvExport:
-    """Start a CSV of exactly the chosen transactions, newest first
+    *,
+    part: str | None = None,
+) -> ExportPart:
+    """Make one part of a CSV of exactly the chosen transactions, newest first
 
     Follows the bulk edit and delete: the ids must all be inside the caller's readable accounts, and
     one that is unknown or belongs to someone else refuses the whole request, so a file never looks
-    complete while missing a row. The check runs before the response begins, as the rows then stream
+    complete while missing a row. The check runs on the first part, before any row is read
 
     Args:
-        db: Active database session, which must stay open and uncommitted while the chunks are read
+        db: Active database session, which must stay open and uncommitted while the part is made
         user: Authenticated user exporting transactions
-        transaction_ids: Transactions to export, repeats allowed
+        transaction_ids: Transactions to export, repeats allowed, sent again with every part
+        part: The token the previous part answered with, or None for the first part
 
     Returns:
-        The download's filename and the CSV text in chunks
+        The part's CSV text, the download's filename and the token for the next part when one remains
 
     Raises:
-        HTTPException: Raised with 404 when any transaction is not found in the caller's accounts
+        HTTPException: Raised with 404 when any transaction is not found in the caller's accounts,
+            403 when the allowance check refuses the export, 409 when the data changed since the
+            first part, or 410 for a token that is not this export's to continue
     """
     requested_ids = list(dict.fromkeys(transaction_ids))
-    readable_count = await db.scalar(
-        select(func.count())
-        .select_from(Transaction)
-        .where(Transaction.id.in_(requested_ids), Transaction.account_id.in_(accessible_account_ids_subquery(user.id)))
-    )
-    if readable_count != len(requested_ids):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"{len(requested_ids) - (readable_count or 0)} of {len(requested_ids)} transactions were not found",
+    user_id = user.id
+
+    async def ensure_selection_readable() -> None:
+        readable_count = await db.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(Transaction.id.in_(requested_ids), Transaction.account_id.in_(accessible_account_ids_subquery(user_id)))
         )
+        if readable_count != len(requested_ids):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"{len(requested_ids) - (readable_count or 0)} of {len(requested_ids)} transactions were not found",
+            )
+
     transaction_query = build_transaction_listing_query(
         user_id=user.id,
         account_ids=None,
@@ -196,35 +232,88 @@ async def export_selected_transactions_csv(
         offset=None,
         extra_conditions=[Transaction.id.in_(requested_ids)],
     )
-    return _start_export(db, user, transaction_query)
+    request_hash = hash_request({"selected": sorted(map(str, requested_ids))})
+    return await _export_part(db, user, transaction_query, request_hash, part, ensure_selection_readable)
 
 
-def _start_export(db: AsyncSession, user: User, transaction_query) -> TransactionCsvExport:
-    """Name the download after the user's today and stream the rows of one query"""
-    today = datetime.now(resolve_timezone(user.tz)).date()
-    return TransactionCsvExport(
-        filename=f"lumina-finance-transactions-{today.isoformat()}.csv",
-        chunks=_stream_csv(db, transaction_query),
-    )
+async def _export_part(
+    db: AsyncSession,
+    user: User,
+    transaction_query: Select[tuple[Transaction]],
+    request_hash: str,
+    part: str | None,
+    ensure_selection_readable: Callable[[], Awaitable[None]] | None = None,
+) -> ExportPart:
+    """Make one part of the CSV of the rows one query lists
 
+    The transaction authentication opened is ended, and the part reads inside a snapshot of its own, so the
+    count, the fingerprint and the rows it holds agree. The installed check is asked on the first part
+    only, with the count of rows the whole export holds, before any row is read. A later part stops the
+    export when the fingerprint differs from the first part's
 
-async def _stream_csv(db: AsyncSession, transaction_query) -> AsyncIterator[str]:
-    """Yield the header and then the rows of one query as CSV text, one chunk at a time
+    Args:
+        db: Active database session, which must stay open and untouched while the part is made
+        user: Authenticated user exporting transactions
+        transaction_query: Every row the export holds, in a total order
+        request_hash: A hash of what the request asked for, which a token must match
+        part: The token the previous part answered with, or None for the first part
+        ensure_selection_readable: Refuses a selection that is not all the user's, run on the first part only
 
-    The generator only reads: a commit or rollback would end the transaction that carries the user's
-    row-level security identity and the open cursor. A failure part way propagates, so the
-    connection is cut and the download fails instead of ending as a file that looks complete
+    Raises:
+        HTTPException 403: The installed check refused the export
+        HTTPException 409: The user's data changed since the first part
+        HTTPException 410: The token is not this export's to continue or has expired
     """
-    yield UTF8_BYTE_ORDER_MARK + write_csv_rows([EXPORT_COLUMNS])
+    # Read before the snapshot opens, since ending the transaction expires every loaded object
+    user_id = user.id
+    today = datetime.now(resolve_timezone(user.tz)).date()
+    state = open_token(part, user_id=user_id, kind=KIND_TRANSACTIONS, request_hash=request_hash) if part is not None else None
+    if state is None and ensure_selection_readable is not None:
+        await ensure_selection_readable()
 
-    # One server-side cursor keeps every chunk on the same snapshot of the matching rows
-    result = await db.stream_scalars(transaction_query.execution_options(yield_per=EXPORT_CHUNK_SIZE))
-    async for transactions in result.partitions():
-        yield write_csv_rows(await _build_rows(db, transactions))
+    await open_snapshot(db)
+    row_count = await count_rows(db, transaction_query)
+    fingerprint = await compute_fingerprint(db, user_id, [row_count])
+    if state is None:
+        await require_export(user_id, AllowanceKind.CSV_EXPORT_ROWS, row_count)
+        state = start_state(user_id, KIND_TRANSACTIONS, request_hash, fingerprint)
+    else:
+        require_unchanged(state, fingerprint)
 
-        # The session would otherwise hold every exported row until the response ends
-        for transaction in transactions:
-            db.expunge(transaction)
+    sent = state.rows_sent
+    text = [UTF8_BYTE_ORDER_MARK + write_csv_rows([EXPORT_COLUMNS])] if sent == 0 else []
+    size = len(text[0].encode()) if text else 0
+
+    # One server-side cursor from the rows the earlier parts hold, closed once the part's budget is reached
+    result = await db.stream_scalars(transaction_query.offset(sent).execution_options(yield_per=EXPORT_CHUNK_SIZE))
+    try:
+        async for transactions in result.partitions():
+            for cells in await _build_rows(db, transactions):
+                row = write_csv_rows([cells])
+                text.append(row)
+                size += len(row.encode())
+                sent += 1
+                if is_part_full(size):
+                    break
+
+            # The session would otherwise hold every exported row until the response ends
+            for transaction in transactions:
+                db.expunge(transaction)
+            if is_part_full(size):
+                break
+    finally:
+        await result.close()
+
+    next_token = None if sent >= row_count else seal_token(replace(state, rows_sent=sent))
+    return ExportPart(
+        "".join(text).encode(),
+        f"lumina-finance-transactions-{today.isoformat()}.csv",
+        CSV_MEDIA_TYPE,
+        next_token,
+        state.part_index,
+        rows_done=sent,
+        rows_total=row_count,
+    )
 
 
 async def _build_rows(db: AsyncSession, transactions: list[Transaction]) -> list[list[str]]:

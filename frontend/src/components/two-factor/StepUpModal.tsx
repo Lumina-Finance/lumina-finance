@@ -1,7 +1,7 @@
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
-import { useId, useState, type FormEvent, type MouseEvent } from 'react'
+import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/browser'
 import { requestPasskeyStepUpAssertion, usePasskeyConfig, usePasskeys } from '@/api/passkeys'
 import { useTotpStatus } from '@/api/two-factor'
@@ -52,6 +52,25 @@ interface StepUpModalProps {
   onClose: () => void
   /** Performs the action with the entered credentials, rejecting on a bad factor so the modal can retry */
   onVerify: (credentials: StepUpCredentials) => Promise<void>
+  /**
+   * What the modal turns into once the check has passed and the action is still running, such as an
+   * export's progress, or null while the check is on screen
+   */
+  replacement?: StepUpReplacement | null
+}
+
+/** The content an identity check turns into while the action it allowed runs */
+export interface StepUpReplacement {
+  /** Shown in place of the check's title, naming what now runs */
+  title: string
+  /** Read above the title and beside the rail's icon in place of Verify, since the check is over */
+  eyebrow: string
+  /** Shown in the rail in place of the check's shield */
+  RailIcon: typeof ShieldCheck
+  /** Shown in place of the check's fields and buttons, with a footer of its own */
+  body: ReactNode
+  /** Runs when the person closes the modal, and ends the action */
+  onClose: () => void
 }
 
 const GENERIC_STEP_UP_ERROR = 'That did not work. Check your details and try again.'
@@ -79,6 +98,7 @@ export function StepUpModal({
   level = 'page',
   onClose,
   onVerify,
+  replacement = null,
 }: StepUpModalProps) {
   const { logout } = useAuth()
   const passkeys = usePasskeys()
@@ -281,17 +301,17 @@ export function StepUpModal({
   return (
     <ModalContentPanel
       open={open}
-      onClose={handleClose}
-      closeDisabled={verifying || resetting}
+      onClose={replacement ? replacement.onClose : handleClose}
+      closeDisabled={replacement ? false : verifying || resetting}
       titleId="step-up-title"
       level={level}
-      RailIcon={ShieldCheck}
-      railLabel="Verify"
+      RailIcon={replacement ? replacement.RailIcon : ShieldCheck}
+      railLabel={replacement ? replacement.eyebrow : 'Verify'}
       phoneHeader
     >
       <StepTransition
         fillPhone
-        stepKey={confirmingReset ? 'reset' : step}
+        stepKey={replacement ? 'replacement' : confirmingReset ? 'reset' : step}
         header={
           <div className="flex flex-col gap-1 max-[1049px]:gap-5">
             <div className="app-modal-phone-header">
@@ -299,21 +319,25 @@ export function StepUpModal({
                 className="app-modal-phone-eyebrow mb-2 text-xs font-semibold uppercase"
                 style={{ color: 'var(--app-accent)' }}
               >
-                Verify
+                {replacement ? replacement.eyebrow : 'Verify'}
               </p>
               <h3 id="step-up-title" className={MODAL_TITLE_CLASS_NAME}>
-                {title}
+                {replacement ? replacement.title : title}
               </h3>
             </div>
-            <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-              {confirmingReset
-                ? "You'll be signed out everywhere and can set up a new factor after signing in with a recovery code."
-                : description}
-            </p>
+            {!replacement && (
+              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                {confirmingReset
+                  ? "You'll be signed out everywhere and can set up a new factor after signing in with a recovery code."
+                  : description}
+              </p>
+            )}
           </div>
         }
       >
-        {confirmingReset ? (
+        {replacement ? (
+          replacement.body
+        ) : confirmingReset ? (
           <div className="space-y-5">
             <WarningCallout>
               This removes all your authenticators and passkeys and signs you out everywhere. You'll sign back in with a

@@ -14,6 +14,8 @@ import TagSettingsSection from '@/pages/settings/components/tag-settings-section
 import ProfileSection from '@/pages/settings/components/ProfileSection'
 import RunwaySection from '@/pages/settings/components/runway-section/Section'
 import { StepUpModal } from '@/components/two-factor/StepUpModal'
+import { ExportProgressModal, ExportProgressStep } from '@/components/export/ExportProgressModal'
+import { Download } from 'lucide-react'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
 import SecuritySection from '@/pages/settings/components/security-section/Section'
 import { ExportAllDataDialogue } from '@/pages/settings/components/ExportAllDataDialogue'
@@ -97,9 +99,9 @@ export default function SettingsPage() {
   const sections = listSettingsSections(bankProviders, bankSyncCover.status)
   const sectionNavigation = useSettingsSectionNavigation(sections)
   const showBankConnections = sections.some((section) => section.id === 'bank-connections')
-  const dataExport = useExportAllData()
   // Until the identities arrive, or when reading them fails, the dialogue shows the deletion running at once
   const deleteProfile = useDeleteProfile(hasPassword, oidcIdentities.data?.profile_deletion_wait_seconds ?? 0)
+  const dataExport = useExportAllData(deleteProfile.exportCopy.start, deleteProfile.exportCopy.rangeRefusal)
   // Delete profile's dialogue warns about the bank sync provider's charges for anyone who still has a connection,
   // even where new banks can't be linked, so it asks for the connections whenever it opens
   const { data: bankConnections } = useBankConnections({ enabled: showBankConnections || deleteProfile.dialogueOpen })
@@ -273,7 +275,7 @@ export default function SettingsPage() {
             open={deleteProfile.dialogueOpen}
             hasBankConnections={(bankConnections?.length ?? 0) > 0}
             scheduledFor={deleteProfile.scheduledFor}
-            onExport={() => dataExport.openDialogue('stacked')}
+            onExport={() => dataExport.openDialogue('stacked', { leaving: true })}
             onConfirm={deleteProfile.confirmTyped}
             onCancel={deleteProfile.cancel}
           />
@@ -281,11 +283,37 @@ export default function SettingsPage() {
             key={`export-${dataExport.dialogueKey}`}
             open={dataExport.dialogueOpen}
             level={dataExport.dialogueLevel}
-            exporting={dataExport.isExporting}
+            progress={dataExport.progress}
             error={dataExport.error}
             onExport={dataExport.exportRange}
             onRangeChange={dataExport.clearError}
             onClose={dataExport.closeDialogue}
+            onCancelExport={dataExport.cancelExport}
+          />
+          <StepUpModal
+            open={deleteProfile.exportCopy.stepUpOpen}
+            title="Export all data"
+            description="Please confirm it's you to export your data."
+            requirePassword
+            confirmLabel="Export"
+            allowPasskey
+            level="stacked"
+            onClose={deleteProfile.exportCopy.closeStepUp}
+            onVerify={deleteProfile.exportCopy.verify}
+            replacement={
+              deleteProfile.exportCopy.stepUpProgress && {
+                title: 'Exporting your data',
+                eyebrow: 'Export',
+                RailIcon: Download,
+                body: (
+                  <ExportProgressStep
+                    progress={deleteProfile.exportCopy.stepUpProgress}
+                    onCancel={deleteProfile.exportCopy.cancel}
+                  />
+                ),
+                onClose: deleteProfile.exportCopy.cancel,
+              }
+            }
           />
           <StepUpModal
             open={deleteProfile.stepUpOpen}
@@ -304,6 +332,11 @@ export default function SettingsPage() {
             busySlug={deleteProfile.reauth.busySlug}
             onChoose={deleteProfile.reauth.chooseProvider}
             onClose={deleteProfile.reauth.closeChooser}
+          />
+          <ExportProgressModal
+            progress={deleteProfile.exportCopy.resumedProgress}
+            title="Exporting your data"
+            onCancel={deleteProfile.exportCopy.cancel}
           />
         </div>
       </div>

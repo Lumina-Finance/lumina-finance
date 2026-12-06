@@ -1,7 +1,9 @@
+import { useRef } from 'react'
 import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import type { BankDateRangeState } from '@/components/bank-link-flow/dateRange'
 import DateField from '@/components/date-field/DateField'
 import { FieldError } from '@/components/forms/FieldError'
+import { useDisabledReason } from '@/hooks/useDisabledReason'
 
 type BankDateRangeFieldsProps = {
   dateRange: BankDateRangeState
@@ -18,6 +20,12 @@ type BankDateRangeFieldsProps = {
   /** Told after each change whether a date is begun but not finished, for a range whose ends may be left empty */
   onPartlyTyped?: (end: 'from' | 'to', isPartlyTyped: boolean) => void
   disabled: boolean
+
+  /** Why both dates are disabled. One tooltip shows it, hung from whichever date is under the pointer, tapped or focused */
+  disabledReason?: string | null
+
+  /** Eases both dates into their look as they are drawn afresh on locking or unlocking */
+  lockSwap?: 'to-locked' | 'to-open' | null
 }
 
 /**
@@ -32,8 +40,16 @@ export function BankDateRangeFields({
   onBlur,
   onPartlyTyped,
   disabled,
+  disabledReason,
+  lockSwap,
 }: BankDateRangeFieldsProps) {
   const fromError = errors.from ?? (dateRange.crossed ? RANGE_CROSSED_MESSAGE : undefined)
+  // Both dates with their labels. The disabled reason explains both dates, so it never covers either
+  const datesRef = useRef<HTMLDivElement>(null)
+  // One reason for both dates, hung from the edge of whichever date shows it. Moving from one date to the other
+  // moves the one tooltip, never fading a second copy in over the first. It rises above the dates while there is
+  // room, since a reason such as the export's names the tickbox below them
+  const reason = useDisabledReason(disabled ? disabledReason : null, undefined, datesRef, true, false, true)
   const fields = [
     {
       end: 'from',
@@ -56,7 +72,7 @@ export function BankDateRangeFields({
   ] as const
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div ref={datesRef} className="grid gap-3 sm:grid-cols-2">
       {fields.map((field) => {
         const id = ids[field.end]
         const errorId = `${id}-error`
@@ -74,6 +90,8 @@ export function BankDateRangeFields({
               value={field.value}
               ariaLabel={field.label}
               disabled={disabled}
+              disabledReason={reason}
+              lockSwap={lockSwap}
               error={Boolean(field.error)}
               describedById={field.error ? errorId : undefined}
               isDateDisabled={field.isDateDisabled}
@@ -87,6 +105,7 @@ export function BankDateRangeFields({
           </div>
         )
       })}
+      {reason.tooltip}
     </div>
   )
 }

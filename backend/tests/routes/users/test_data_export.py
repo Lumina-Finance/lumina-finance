@@ -1,15 +1,20 @@
 import csv
 import io
+import itertools
 import re
 import uuid
 import zipfile
 from datetime import UTC, datetime
 
+from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.models.account import Account
 from app.models.import_run import ImportRun
 from app.models.saved_insights_range import SavedInsightsRange
+from app.services import export_parts
+from app.services.data_export import archive
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header
+from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.bank_sync_helpers import (
     _build_account,
     _build_bank_connection,
@@ -126,6 +131,66 @@ async def test_data_export_needs_a_signed_in_user(client):
     resp = await client.get("/me/export")
 
     assert resp.status_code == 401
+
+
+async def test_data_export_asks_the_check_once_before_reading_a_row(client):
+    """The installed check is told one full export for the user, with nothing held, and an answer of yes gives the archive."""
+    headers, user_id = await _sign_up(client)
+    asked = install_check()
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 200
+    assert asked == [AllowanceRequest(user_id=user_id, kind=AllowanceKind.FULL_EXPORT, held=None, adding=1)]
+
+
+async def test_data_export_in_parts_answers_each_with_its_index_and_only_the_last_with_the_last_mark(client, monkeypatch):
+    """The browser saves the file only when it has seen every index in order and the mark of the last part."""
+    headers, _ = await _sign_up(client)
+    # Rows in more than one file, so the count done has rows to grow by from part to part
+    for name in ("Checking", "Savings", "Spending"):
+        await _create_account(client, headers, name=name)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 200)
+    parts = []
+    token = None
+    while True:
+        part_headers = {**headers, **({"Export-Part": token} if token else {})}
+        parts.append(await client.get("/me/export", headers=part_headers))
+        token = parts[-1].headers.get("export-next-part")
+        if token is None:
+            break
+
+    assert len(parts) > 2
+    assert [part.headers["export-part-index"] for part in parts] == [str(index) for index in range(len(parts))]
+    assert [part.headers.get("export-last-part") for part in parts] == [None] * (len(parts) - 1) + ["true"]
+    # The total is every data row the archive's files hold, and the count done only grows to it
+    with zipfile.ZipFile(io.BytesIO(b"".join(part.content for part in parts))) as saved:
+        rows_in_files = sum(len(list(csv.reader(io.StringIO(saved.read(name).decode("utf-8-sig"))))) - 1 for name in saved.namelist())
+    done = [int(part.headers["export-rows-done"]) for part in parts]
+    assert {part.headers["export-rows-total"] for part in parts} == {str(rows_in_files)}
+    assert all(earlier <= later for earlier, later in itertools.pairwise(done))
+    assert done[0] < rows_in_files
+    assert done[-1] == rows_in_files > 0
+
+
+async def test_data_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch):
+    """A refusal is the check's own sentence, and no file is read, since the answer is given before the archive begins."""
+    headers, _ = await _sign_up(client)
+    install_check(refused={AllowanceKind.FULL_EXPORT})
+    rows_read = []
+    real_load_references = archive.load_references
+
+    async def spy(*args, **kwargs):
+        rows_read.append(args)
+        return await real_load_references(*args, **kwargs)
+
+    monkeypatch.setattr(archive, "load_references", spy)
+
+    resp = await client.get("/me/export", headers=headers)
+
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": ALLOWANCE_REASON}
+    assert rows_read == []
 
 
 async def test_data_export_holds_each_kind_of_data_the_user_owns(client):

@@ -5,11 +5,12 @@ import {
   updateRunwayAccountCaches,
   updateRunwaySettingsCaches,
 } from '@/api/cache/updates/user'
-import { runWithMinimumPendingTime } from '@/api/utils/mutationFeedback'
+import type { StepUpPayload } from '@/api/two-factor/types'
 import {
   changePassword,
   fetchDataExport,
   fetchDataExportDays,
+  fetchDataExportBeforeDeleting,
   fetchFeatureGrants,
   fetchRunway,
   fetchRunwayAccounts,
@@ -22,6 +23,7 @@ import {
 } from '@/api/user/requests'
 import type { DataExportRange } from '@/api/user/types'
 import { userKeys } from '@/api/cache/queryKeys'
+import { runTrackedExport, type ExportTracking } from '@/api/shared/exportParts'
 import { getFxAwareStaleTime } from '@/api/shared/fxCache'
 import { useAuth } from '@/hooks/useAuth'
 
@@ -121,7 +123,8 @@ export function useChangePassword() {
  */
 export function useDataExport({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
   return useMutation({
-    mutationFn: (range: DataExportRange) => runWithMinimumPendingTime(minimumPendingMs, () => fetchDataExport(range)),
+    mutationFn: ({ range, tracking }: { range: DataExportRange; tracking: ExportTracking }) =>
+      runTrackedExport(minimumPendingMs, tracking, () => fetchDataExport(range, tracking.signal, tracking.onProgress)),
   })
 }
 
@@ -136,7 +139,7 @@ export function dataExportDaysQueryOptions(enabled: boolean) {
 }
 
 /**
- * Reads the first and last day among the current user's dated rows, nothing until an answer has been read
+ * Reads the first and last day an export of all time covers for the current user, nothing until an answer has been read
  * successfully since this component mounted. An answer cached from an earlier opening is left out, even when
  * the new read fails and the query keeps the old data, so the dialogue never shows or starts from days the
  * data has moved past
@@ -147,6 +150,27 @@ export function useDataExportDays(enabled: boolean) {
   const { accessToken } = useAuth()
   const { data, isFetchedAfterMount, isSuccess } = useQuery(dataExportDaysQueryOptions(enabled && !!accessToken))
   return isFetchedAfterMount && isSuccess ? data : undefined
+}
+
+/**
+ * Downloads what the current user owns in a date range as the copy offered before deleting the profile,
+ * after an identity check, leaving every cache alone since the export only reads
+ */
+export function useDataExportBeforeDeleting({ minimumPendingMs = 0 }: { minimumPendingMs?: number } = {}) {
+  return useMutation({
+    mutationFn: ({
+      range,
+      stepUp,
+      tracking,
+    }: {
+      range: DataExportRange
+      stepUp?: StepUpPayload
+      tracking: ExportTracking
+    }) =>
+      runTrackedExport(minimumPendingMs, tracking, () =>
+        fetchDataExportBeforeDeleting(range, stepUp, tracking.signal, tracking.onProgress),
+      ),
+  })
 }
 
 /**

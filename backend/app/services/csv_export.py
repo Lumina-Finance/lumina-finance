@@ -1,11 +1,11 @@
-"""Helpers shared by every export that streams CSV text to a download"""
+"""Helpers shared by every export that writes CSV text for a download"""
 
 import csv
 import io
-from collections.abc import AsyncIterator
 from decimal import Decimal
 
-from fastapi.responses import StreamingResponse
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Rows read and written per round of lookups, so memory stays bounded however long the export is
 EXPORT_CHUNK_SIZE = 500
@@ -47,20 +47,13 @@ def format_minor_units(amount: int, exponent: int) -> str:
     return f"{Decimal(amount).scaleb(-exponent):.{exponent}f}"
 
 
+async def count_rows(db: AsyncSession, query: Select) -> int:
+    """Return how many rows a query would give, counted in the database before any row is read"""
+    return await db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
+
+
 def write_csv_rows(rows: list[list[str]] | list[tuple[str, ...]]) -> str:
     """Return rows as CSV text, quoting any cell holding a comma, quote or line break"""
     buffer = io.StringIO()
     csv.writer(buffer).writerows(rows)
     return buffer.getvalue()
-
-
-def download_response(chunks: AsyncIterator[str] | AsyncIterator[bytes], filename: str, media_type: str) -> StreamingResponse:
-    """Wrap streamed chunks as an attachment that is never cached"""
-    return StreamingResponse(
-        chunks,
-        media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-        },
-    )

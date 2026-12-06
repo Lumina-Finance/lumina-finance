@@ -6,9 +6,17 @@ from decimal import Decimal
 
 import pytest
 
+from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.export_ceiling_hook import set_export_ceilings
-from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula
+from app.schemas.category import MAX_CATEGORY_NAME_LENGTH
+from app.schemas.import_run import MAX_IMPORT_TAG_NAME_LENGTH, MAX_IMPORT_TAGS_PER_ROW
+from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
+from app.services import export_parts
+from app.services.cache_state.updates import mark_user_status_changed
+from app.services.csv_export import format_minor_units, neutralize_spreadsheet_formula, write_csv_rows
 from app.services.transactions import export as export_service
+from tests.conftest import TestSession
+from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.clock_helpers import PROFILE_LATE_EVENING, PROFILE_TODAY
 from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category, seed_group_member, user_id_of
 from tests.routes.transactions._helpers import (
@@ -21,6 +29,9 @@ from tests.routes.transactions._helpers import (
     _seed_usd_currency,
     _setup_user_with_deps,
 )
+
+# The longest a merchant's, category's or account's name may be
+MAX_NAME_LENGTH = MAX_CATEGORY_NAME_LENGTH
 
 EXPECTED_HEADER = ["Date", "Merchant", "Category", "Account", "Tags", "Amount", "Currency", "Notes"]
 
@@ -462,6 +473,20 @@ async def test_export_over_the_ceiling_is_refused_naming_the_latest_end_that_fit
     assert resp.json()["export_too_large"] == {"latest_end": {"Jun 14, 2014": "2014-06-14", "Jun 14, 2018": "2018-06-14"}[latest_end]}
 
 
+async def test_a_list_over_the_ceiling_never_asks_the_allowance_check(client):
+    """A list refused for its size is no export, so a check counting exported rows is asked only about the range that fits."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_one_a_year(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(csv_export_rows=8)
+    asked = install_check()
+
+    refused = await client.get("/transactions/export", headers=headers)
+    served = await client.get("/transactions/export", params={"to_date": "2014-06-14"}, headers=headers)
+
+    assert (refused.status_code, served.status_code) == (422, 200)
+    assert [(request.kind, request.adding) for request in asked] == [(AllowanceKind.CSV_EXPORT_ROWS, 8)]
+
+
 async def test_export_with_a_first_day_over_the_ceiling_by_itself_names_no_end_date(client):
     """When even the start day holds too much, no end date helps, so the message only asks for a shorter range."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
@@ -535,3 +560,320 @@ async def test_export_of_chosen_transactions_ignores_the_ceiling(client):
     resp = await _export_selected(client, headers, ids)
 
     assert resp.status_code == 200
+
+
+async def test_export_asks_the_check_with_the_exact_count_of_rows_a_filter_matches(client):
+    """The check is asked once, before any row is read, for the rows the filter keeps and not for the ledger."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=-100, notes="keep me")
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-11", amount=-200, notes="other")
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-12", amount=-300, notes="keep me")
+    asked = install_check()
+
+    resp = await client.get("/transactions/export?q=keep", headers=headers)
+
+    assert resp.status_code == 200
+    assert asked == [AllowanceRequest(user_id=uuid.UUID(user_id_of(headers)), kind=AllowanceKind.CSV_EXPORT_ROWS, held=None, adding=2)]
+
+
+async def test_export_of_a_selection_asks_the_check_with_the_number_chosen(client):
+    """A selection's count is the distinct transactions chosen, even when an id is repeated."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    first = await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=-100)
+    second = await _create_transaction(client, headers, account_id, category_id, dt="2026-01-11", amount=-200)
+    await _create_transaction(client, headers, account_id, category_id, dt="2026-01-12", amount=-300)
+    asked = install_check()
+
+    resp = await _export_selected(client, headers, [first.json()["id"], second.json()["id"], first.json()["id"]])
+
+    assert resp.status_code == 200
+    assert [request.adding for request in asked] == [2]
+    assert [request.kind for request in asked] == [AllowanceKind.CSV_EXPORT_ROWS]
+
+
+@pytest.mark.parametrize("selected", [False, True])
+async def test_export_the_check_refuses_answers_403_with_its_sentence_and_reads_no_row(client, monkeypatch, selected):
+    """A refusal is the check's own sentence, given before any row is built."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    created = await _create_transaction(client, headers, account_id, category_id, amount=-100)
+    install_check(refused={AllowanceKind.CSV_EXPORT_ROWS})
+    rows_built = []
+    real_build_rows = export_service._build_rows
+
+    async def spy(*args, **kwargs):
+        rows_built.append(args)
+        return await real_build_rows(*args, **kwargs)
+
+    monkeypatch.setattr(export_service, "_build_rows", spy)
+
+    if selected:
+        resp = await _export_selected(client, headers, [created.json()["id"]])
+    else:
+        resp = await client.get("/transactions/export", headers=headers)
+
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": ALLOWANCE_REASON}
+    assert rows_built == []
+
+
+async def test_export_without_a_check_installed_exports_as_before(client):
+    """With no check installed, a filtered and a selected export both give their file."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    created = await _create_transaction(client, headers, account_id, category_id, amount=-100)
+
+    filtered = await client.get("/transactions/export", headers=headers)
+    selected = await _export_selected(client, headers, [created.json()["id"]])
+
+    assert [filtered.status_code, selected.status_code] == [200, 200]
+    assert len(_parse_csv(filtered)) == len(_parse_csv(selected)) == 2
+
+
+async def _all_parts(client, headers, url="/transactions/export", *, selection=None):
+    """Ask for part after part as the browser does, sending each part's next token back, and return every response"""
+    responses = []
+    token = None
+    while True:
+        part_headers = {**headers, **({"Export-Part": token} if token else {})}
+        if selection is None:
+            response = await client.get(url, headers=part_headers)
+        else:
+            response = await client.post(url, headers=part_headers, json={"transaction_ids": selection})
+        responses.append(response)
+        token = response.headers.get("export-next-part")
+        if token is None or response.status_code != 200:
+            return responses
+
+
+async def _create_many(client, headers, account_id, category_id, count, notes=""):
+    """Create transactions with distinct amounts and return their ids"""
+    ids = []
+    for index in range(count):
+        created = await _create_transaction(
+            client, headers, account_id, category_id, dt="2026-01-10", amount=-(index + 1), notes=f"{notes}{index}"
+        )
+        ids.append(created.json()["id"])
+    return ids
+
+
+async def test_export_in_parts_joined_is_the_file_a_single_part_gives(client, monkeypatch):
+    """Cut into several parts, a filtered export and a selected one each join into exactly the one-part file, with one header."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    ids = await _create_many(client, headers, account_id, category_id, 40, notes="a note ")
+    whole = await client.get("/transactions/export", headers=headers)
+    assert "export-next-part" not in whole.headers
+    chosen = ids[:25]
+    whole_selected = await _export_selected(client, headers, chosen)
+
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+    parts = await _all_parts(client, headers)
+    selected_parts = await _all_parts(client, headers, selection=chosen)
+
+    assert len(parts) > 3 and len(selected_parts) > 2
+    assert [response.status_code for response in parts + selected_parts] == [200] * (len(parts) + len(selected_parts))
+    assert "".join(response.text for response in parts) == whole.text
+    assert "".join(response.text for response in selected_parts) == whole_selected.text
+    assert [response.headers["content-disposition"] for response in parts] == [whole.headers["content-disposition"]] * len(parts)
+
+
+async def test_export_in_parts_asks_the_check_once_on_the_first_part(client, monkeypatch):
+    """Only the first part asks, with the rows of the whole export, so a refusal never lands part way through a file."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    asked = install_check()
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+
+    parts = await _all_parts(client, headers)
+
+    assert len(parts) > 2
+    assert [(request.kind, request.adding) for request in asked] == [(AllowanceKind.CSV_EXPORT_ROWS, 30)]
+
+
+async def test_every_part_carries_its_index_and_only_the_last_says_it_is_the_last(client, monkeypatch):
+    """The browser needs a positive end, so a proxy that strips a header cannot pass a first part off as the file."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+
+    parts = await _all_parts(client, headers)
+
+    assert len(parts) > 2
+    assert [part.headers.get("export-part-index") for part in parts] == [str(index) for index in range(len(parts))]
+    assert [part.headers.get("export-last-part") for part in parts] == [None] * (len(parts) - 1) + ["true"]
+    assert [("export-next-part" in part.headers) for part in parts] == [True] * (len(parts) - 1) + [False]
+
+
+async def test_every_part_says_how_many_rows_it_and_the_parts_before_it_hold_out_of_the_whole(client, monkeypatch):
+    """The browser shows how far an export has got from these counts, so each must match the rows actually sent."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+
+    parts = await _all_parts(client, headers)
+
+    rows_so_far = 0
+    expected_done = []
+    for part in parts:
+        rows_so_far += part.text.count("\n") - (1 if part is parts[0] else 0)
+        expected_done.append(str(rows_so_far))
+    assert len(parts) > 2
+    assert [part.headers["export-rows-done"] for part in parts] == expected_done
+    assert expected_done[-1] == "30"
+    assert [part.headers["export-rows-total"] for part in parts] == ["30"] * len(parts)
+
+
+async def test_a_single_part_export_is_part_zero_and_the_last(client):
+    """An export that fits one part still says where it is and that nothing follows."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 2)
+
+    [part] = await _all_parts(client, headers)
+
+    assert (part.headers["export-part-index"], part.headers["export-last-part"]) == ("0", "true")
+
+
+async def test_export_stops_with_409_when_the_data_changes_between_parts(client, monkeypatch):
+    """A transaction added between parts changes the row count, so the next part refuses and no file is complete."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+    first = await client.get("/transactions/export", headers=headers)
+    token = first.headers["export-next-part"]
+
+    await _create_transaction(client, headers, account_id, category_id, amount=-999)
+    second = await client.get("/transactions/export", headers={**headers, "Export-Part": token})
+
+    assert second.status_code == 409
+    assert second.json() == {"detail": export_parts.DATA_CHANGED_DETAIL}
+    assert "export-next-part" not in second.headers
+
+
+async def test_export_part_token_of_another_request_or_user_or_a_forged_one_gets_410(client, monkeypatch):
+    """A token continues only the export that made it: the same filters, the same user and a signature this server made."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    other_headers, _, _ = await _setup_user_with_deps(client, email="other@example.com", name_prefix="Other")
+    await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+    first = await client.get("/transactions/export", headers=headers)
+    token = first.headers["export-next-part"]
+    forged = token[:-3] + ("AAA" if not token.endswith("AAA") else "BBB")
+
+    answers = [
+        await client.get("/transactions/export?q=note", headers={**headers, "Export-Part": token}),
+        await client.get("/transactions/export", headers={**other_headers, "Export-Part": token}),
+        await client.get("/transactions/export", headers={**headers, "Export-Part": forged}),
+        await client.get("/transactions/export", headers={**headers, "Export-Part": "junk"}),
+        await client.post("/transactions/export", headers={**headers, "Export-Part": token}, json={"transaction_ids": [str(uuid.uuid4())]}),
+    ]
+
+    assert [(answer.status_code, answer.json()) for answer in answers] == [(410, {"detail": export_parts.EXPORT_STOPPED_DETAIL})] * 5
+
+
+async def test_export_part_passes_its_budget_by_no_more_than_its_largest_row(client, monkeypatch):
+    """A part stops at the first row that reaches the budget, so the longest notes allowed never push one past it by more than a row."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    budget = 4_000
+    for index, notes in enumerate(['"' * MAX_TRANSACTION_NOTES_LENGTH, "😀" * MAX_TRANSACTION_NOTES_LENGTH] * 10):
+        await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=-(index + 1), notes=notes)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", budget)
+
+    parts = await _all_parts(client, headers)
+
+    assert len(parts) > 3, "the budget cut the export into several parts"
+    assert [response.status_code for response in parts] == [200] * len(parts)
+    largest_row = max(len(line.encode()) + 2 for response in parts for line in response.text.removeprefix("﻿").split("\r\n"))
+    assert all(len(response.content) < budget + largest_row for response in parts[:-1])
+    assert sum(len(_parse_rows(response.text)) for response in parts) == 20 + 1
+
+
+def test_the_largest_row_the_schemas_allow_is_a_small_fraction_of_a_parts_budget():
+    """A part holds at most its budget plus one row, and the largest row either export can write is under one percent of it."""
+    four_byte = "😀"
+    tags = ", ".join([four_byte * MAX_IMPORT_TAG_NAME_LENGTH] * MAX_IMPORT_TAGS_PER_ROW)
+    transaction_row = [
+        "2026-01-10",
+        four_byte * MAX_NAME_LENGTH,
+        four_byte * MAX_NAME_LENGTH,
+        four_byte * MAX_NAME_LENGTH,
+        tags,
+        "-92233720368547758.07",
+        "CAD",
+        four_byte * MAX_TRANSACTION_NOTES_LENGTH,
+    ]
+    # The full export's transactions file adds the transfer account and four numbers to the CSV export's columns
+    full_export_row = [*transaction_row, "9999999", "9999999", four_byte * MAX_NAME_LENGTH, "9999999", "9999999"]
+    quoted_row = ['"' * MAX_TRANSACTION_NOTES_LENGTH] * len(full_export_row)
+
+    largest_row = max(len(write_csv_rows([row]).encode()) for row in (transaction_row, full_export_row, quoted_row))
+
+    assert largest_row < export_parts.PART_BUDGET_BYTES / 100
+
+
+def _parse_rows(text):
+    return list(csv.reader(io.StringIO(text.removeprefix("﻿"))))
+
+
+async def test_export_with_a_filter_matching_nothing_asks_with_zero_and_gives_the_header_alone(client):
+    """No row matches, so the check hears of an export of zero rows and the one part is the header, with no token for another."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_transaction(client, headers, account_id, category_id, amount=-100, notes="something")
+    asked = install_check()
+
+    response = await client.get("/transactions/export?q=nothing-matches-this", headers=headers)
+
+    assert response.status_code == 200
+    assert _parse_rows(response.text) == [EXPECTED_HEADER]
+    assert "export-next-part" not in response.headers
+    assert [(request.kind, request.adding) for request in asked] == [(AllowanceKind.CSV_EXPORT_ROWS, 0)]
+
+
+async def test_export_whose_rows_fill_each_part_exactly_gives_no_empty_part_after_the_last_row(client, monkeypatch):
+    """When the last row lands exactly on the budget the export is over, so no token leads to a part with nothing in it."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    for amount in (-100, -200, -300, -400):
+        await _create_transaction(client, headers, account_id, category_id, dt="2026-01-10", amount=amount, notes="n" * 100)
+    whole = await client.get("/transactions/export", headers=headers)
+    row_size = len(whole.text.removeprefix("﻿").split("\r\n")[1].encode()) + 2
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 2 * row_size)
+
+    parts = await _all_parts(client, headers)
+
+    assert [len(_parse_rows(part.text)) for part in parts] == [3, 2], "the header and two rows, then the last two rows"
+    assert [part.headers.get("export-next-part") is None for part in parts] == [False, True]
+    assert "".join(part.text for part in parts) == whole.text
+
+
+async def test_export_stops_with_409_when_a_transaction_is_edited_between_parts_though_the_count_is_the_same(client, monkeypatch):
+    """The data's change time is part of the fingerprint, so an edit that adds and removes no row still stops the export."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    ids = await _create_many(client, headers, account_id, category_id, 30)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+    first = await client.get("/transactions/export", headers=headers)
+    token = first.headers["export-next-part"]
+
+    edited = await client.patch(f"/transactions/{ids[0]}", json={"amount": -777}, headers=headers)
+    later = await client.get("/transactions/export", headers={**headers, "Export-Part": token})
+
+    assert edited.status_code == 200
+    assert (later.status_code, later.json()) == (409, {"detail": export_parts.DATA_CHANGED_DETAIL})
+
+
+async def test_export_still_gives_the_file_when_a_bank_sync_only_marks_its_status_between_parts(client, monkeypatch):
+    """A sync that moves only the status marker changes nothing the file holds, so the parts joined are the whole file."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _create_many(client, headers, account_id, category_id, 30)
+    whole = await client.get("/transactions/export", headers=headers)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 600)
+    first = await client.get("/transactions/export", headers=headers)
+
+    async with TestSession() as session:
+        await mark_user_status_changed(session, uuid.UUID(user_id_of(headers)))
+        await session.commit()
+    rest = await client.get("/transactions/export", headers={**headers, "Export-Part": first.headers["export-next-part"]})
+
+    assert rest.status_code == 200
+    joined = first.text + rest.text
+    while (token := rest.headers.get("export-next-part")) is not None:
+        rest = await client.get("/transactions/export", headers={**headers, "Export-Part": token})
+        assert rest.status_code == 200
+        joined += rest.text
+    assert joined == whole.text

@@ -4,11 +4,18 @@ import csv
 import io
 import uuid
 import zipfile
-from datetime import date
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 
+from app.allowance_hook import AllowanceKind
 from app.export_ceiling_hook import set_export_ceilings
+from app.models.user import User
+from app.services import export_parts
+from app.services.data_export import date_range
+from tests.conftest import TestSession
+from tests.routes.support.allowance_helpers import install_check
 from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_other_users_account, _commit_review_item
 from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_base_budget, seed_group_category
 from tests.routes.support.transaction_helpers import _create_transaction
@@ -139,6 +146,20 @@ async def test_a_range_over_the_ceiling_is_refused_naming_the_latest_end_that_fi
     )
 
 
+async def test_a_range_over_the_ceiling_never_asks_the_allowance_check(client):
+    """A range refused for its size is no export, so a check counting exports is asked only about the range that fits."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    set_export_ceilings(full_export_rows=8)
+    asked = install_check()
+
+    refused = await client.get("/me/export", headers=headers)
+    served = await client.get("/me/export", headers=headers, params={"to_date": "2014-06-14"})
+
+    assert (refused.status_code, served.status_code) == (422, 200)
+    assert [request.kind for request in asked] == [AllowanceKind.FULL_EXPORT]
+
+
 async def test_a_split_export_is_served_in_two_files_that_together_hold_everything(client):
     """The user exports the early years, then the rest, and gets two files covering the whole history."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
@@ -155,6 +176,28 @@ async def test_a_split_export_is_served_in_two_files_that_together_hold_everythi
     second_days = [row[1] for row in _read_file(second, "transactions.csv")[1:]]
     assert len(first_days) + len(second_days) == 20
     assert max(first_days) < min(second_days), "no transaction is in both files"
+
+
+async def test_a_ranged_export_in_parts_keeps_its_range_in_every_part_and_refuses_a_part_asked_for_another(client, monkeypatch):
+    """Each part carries the first part's range, so the joined file holds its rows, and a part asked for another range gets 410."""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    await _seed_years(client, headers, account_id, category_id, range(2006, 2026))
+    ranged = {"from_date": "2010-01-01", "to_date": "2014-12-31"}
+    whole = await client.get("/me/export", params=ranged, headers=headers)
+    monkeypatch.setattr(export_parts, "PART_BUDGET_BYTES", 200)
+    parts = [await client.get("/me/export", params=ranged, headers=headers)]
+    while token := parts[-1].headers.get("export-next-part"):
+        parts.append(await client.get("/me/export", params=ranged, headers={**headers, "Export-Part": token}))
+    other_range = await client.get(
+        "/me/export", params={**ranged, "to_date": "2020-12-31"}, headers={**headers, "Export-Part": parts[0].headers["export-next-part"]}
+    )
+
+    assert len(parts) > 2
+    assert [part.status_code for part in parts] == [200] * len(parts)
+    joined = SimpleNamespace(content=b"".join(part.content for part in parts))
+    assert [row[1] for row in _read_file(joined, "transactions.csv")[1:]] == [f"{year}-06-15" for year in range(2014, 2009, -1)]
+    assert _read_file(joined, "transactions.csv") == _read_file(whole, "transactions.csv")
+    assert other_range.status_code == 410
 
 
 async def test_a_range_at_the_ceiling_is_served(client):
@@ -296,14 +339,22 @@ async def test_the_days_an_export_of_all_time_covers_run_across_every_kind_of_da
     assert resp.json() == {"first": "2024-03-10", "last": "2026-03-01"}, "an undated bank item gives neither end"
 
 
-async def test_a_user_with_no_dated_rows_has_no_days_to_export(client):
-    """No dated row means both ends are empty, so the page has nothing to show."""
+async def test_a_user_with_no_dated_rows_exports_from_the_day_their_profile_began_to_today(client, freeze_now):
+    """With no dated row there is no span, so the dates run over the profile's life, each day read in the profile timezone."""
     headers, _, _ = await _setup_user_with_deps(client)
+    user_id = uuid.UUID((await client.get("/me", headers=headers)).json()["id"])
+    async with TestSession() as session:
+        user = await session.get_one(User, user_id)
+        user.tz = "America/Toronto"
+        user.created_at = datetime(2026, 1, 10, 3, 0, tzinfo=UTC)
+        await session.commit()
+    # Both moments fall before midnight in Toronto, so a day read in UTC would be one too late
+    freeze_now(date_range, datetime(2026, 3, 15, 2, 0, tzinfo=UTC))
 
     resp = await client.get("/me/export/days", headers=headers)
 
     assert resp.status_code == 200
-    assert resp.json() == {"first": None, "last": None}
+    assert resp.json() == {"first": "2026-01-09", "last": "2026-03-14"}
 
 
 async def test_the_days_of_an_export_leave_out_the_rows_of_a_group_the_user_can_read(client):

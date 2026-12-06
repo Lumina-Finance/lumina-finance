@@ -21,6 +21,9 @@ const HOVER_WITHOUT_FOCUS_PAIR = [
   // A menu item held off for a reason rests faded under the pointer, so it only undoes the hover look
   // above. Its keyboard focus keeps the focus look, so the focus stays visible
   '.app-nav-link[aria-disabled="true"]:hover',
+  // A date held off for a reason keeps its rest border under the pointer, undoing the field's hover look above. Its
+  // keyboard focus keeps the field's focus look
+  '.app-date-field[aria-disabled="true"]:not(.app-input-error):not(:focus-within):hover',
   // A toggle switch's input is hidden, so its focus is the input's and its track is the sibling, which the
   // toggle switch tests below pair with this rule
   'label:hover .app-switch-input:not(:disabled):not([aria-disabled="true"]) + .app-switch-track',

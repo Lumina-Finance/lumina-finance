@@ -56,6 +56,9 @@ function getReasonKey(reason: string) {
  * reason then hangs from the control's edge under the pointer as well, instead of following the cursor
  * above it
  *
+ * Pass `preferAbove` for a reason that names a control below the one it explains, such as a tickbox to untick.
+ * The reason then rises above while there is room, so it never covers the control it names
+ *
  * A click, Enter or keyboard focus that follows a hover leaves a reason already showing where it is, so it
  * never slides across the control
  *
@@ -74,9 +77,13 @@ export function useDisabledReason(
   keepClearOf?: RefObject<HTMLElement | null>,
   hangFromControl = false,
   besideControl = false,
+  preferAbove = false,
 ) {
-  return useControlTooltip(reason, { shownById, keepClearOf, hangFromControl, besideControl })
+  return useControlTooltip(reason, { shownById, keepClearOf, hangFromControl, besideControl, preferAbove })
 }
+
+/** A disabled reason as `useDisabledReason` gives it, for controls sharing one reason and its tooltip */
+export type DisabledReason = ReturnType<typeof useDisabledReason>
 
 /**
  * Explains what a control does, in the tooltip a disabled control's reason uses, for a control that is
@@ -120,6 +127,9 @@ type ControlTooltipOptions = {
   // Sits the reason beside the control, level with it, wherever it is shown from
   besideControl?: boolean
 
+  // Rises above the control and the box kept clear while there is room, falling below only where there is none
+  preferAbove?: boolean
+
   // The text only explains a control that works, so the control stays enabled, a click is never held
   // back, and a pointer that can't hover shows nothing
   advisory?: boolean
@@ -135,6 +145,7 @@ function useControlTooltip(
     keepClearOf,
     hangFromControl = false,
     besideControl = false,
+    preferAbove = false,
     advisory = false,
     isDescription = !advisory,
   }: ControlTooltipOptions,
@@ -192,7 +203,7 @@ function useControlTooltip(
     getKeepClear,
     getBesideOf,
     // A hint rises above its control and falls below only where there is no room above
-    preferAbove: advisory,
+    preferAbove: advisory || preferAbove,
   })
 
   function dismiss() {
@@ -323,8 +334,8 @@ function useControlTooltip(
           const control = event.currentTarget
           if (!control.matches(':focus-visible')) return
           // A reason already showing from a hover stays where it is, rather than gliding across the
-          // control to hang from its edge
-          if (tooltipVisible) {
+          // control to hang from its edge. One shown for another control sharing it moves to this one
+          if (tooltipVisible && originRef.current?.contains(control)) {
             controlRef.current = control
             return
           }

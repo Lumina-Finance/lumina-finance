@@ -137,6 +137,8 @@ EXPECTED_MEMBERS: dict[str, dict[str, str]] = {
         "INSIGHTS": "insights",
         "FOREIGN_CURRENCIES": "foreign_currencies",
         "MAIN_CURRENCY_CHANGE": "main_currency_change",
+        "FULL_EXPORT": "full_export",
+        "CSV_EXPORT_ROWS": "csv_export_rows",
     },
 }
 
