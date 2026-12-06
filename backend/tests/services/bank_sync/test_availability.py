@@ -125,6 +125,25 @@ def test_link_eligibility_takes_a_bank_account_in_the_accounts_currency():
     assert (refused.reason, refused.message) == (UnavailableReason.CURRENCY_MISMATCH, "In USD, but Travel is in EUR")
 
 
+@pytest.mark.parametrize("account_type", list(AccountType), ids=lambda account_type: account_type.value)
+def test_link_eligibility_takes_only_checking_savings_and_credit_card_accounts(account_type):
+    """Of every type, only the three bank sync supports can take a bank account, and the rest are refused before any other rule"""
+    account = _account("Everyday", "EUR")
+    account.account_type = account_type
+
+    # The bank account is also in another currency and already linked, so the type is the reason given
+    unavailable = find_unavailability(_bank_account("USD"), account, linked_to="Spending", allowance=_NO_LIMIT, provider_name="SimpleFIN")
+
+    assert unavailable is not None
+    if account_type in {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CREDIT_CARD}:
+        assert unavailable.reason == UnavailableReason.CURRENCY_MISMATCH
+    else:
+        assert (unavailable.reason, unavailable.message) == (
+            UnavailableReason.ACCOUNT_TYPE,
+            "Accounts of this type can't be linked to a bank yet",
+        )
+
+
 @pytest.mark.parametrize("currency", ["https://www.simplefin.org/currencies/flight-miles", ""], ids=["url", "empty"])
 def test_link_eligibility_refuses_a_currency_of_the_providers_own(currency):
     """A bank account in a custom currency is listed but can't be linked to any account"""

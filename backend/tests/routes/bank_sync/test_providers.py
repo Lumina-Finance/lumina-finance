@@ -45,6 +45,15 @@ _FAKE = {
     "institutions_in_use": [],
 }
 
+# The response of a user who may link, on a server whose worker is running, before its providers
+_RUNNING = {
+    "may_link": True,
+    "two_factor_required": False,
+    "linkable_account_types": ["checking", "credit_card", "savings"],
+    "sync_running": True,
+    "has_waiting_items": False,
+}
+
 
 async def _record_heartbeat(minutes_ago: int) -> None:
     """Commit the worker's heartbeat as last scanning the given number of minutes ago"""
@@ -80,13 +89,7 @@ async def test_providers_offer_an_installed_provider_with_its_credential_steps_a
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "may_link": True,
-        "two_factor_required": False,
-        "sync_running": True,
-        "has_waiting_items": False,
-        "providers": [_FAKE],
-    }
+    assert response.json() == {**_RUNNING, "providers": [_FAKE]}
 
 
 async def test_providers_say_a_row_of_an_imported_file_waits_for_a_user_with_no_link_and_no_provider(client):
@@ -169,13 +172,7 @@ async def test_providers_leave_out_a_provider_turned_off_or_removed(client, fake
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "may_link": True,
-        "two_factor_required": False,
-        "sync_running": True,
-        "has_waiting_items": False,
-        "providers": [],
-    }
+    assert response.json() == {**_RUNNING, "providers": []}
 
 
 async def test_providers_offer_nothing_to_a_user_who_may_not_link_bank_accounts(client):
@@ -187,13 +184,7 @@ async def test_providers_offer_nothing_to_a_user_who_may_not_link_bank_accounts(
     response = await client.get("/bank-sync/providers", headers=headers)
 
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "may_link": False,
-        "two_factor_required": False,
-        "sync_running": True,
-        "has_waiting_items": False,
-        "providers": [],
-    }
+    assert response.json() == {**_RUNNING, "may_link": False, "providers": []}
 
 
 async def test_providers_say_sync_isnt_running_before_the_worker_ever_scans(client):

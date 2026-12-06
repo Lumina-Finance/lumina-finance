@@ -21,6 +21,7 @@ from app.config.bank_sync import read_provider_settings
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection, BankExternalAccount, BankLinkState, UnavailableReason
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
+from app.models.base import AccountType
 from app.models.user import User
 from app.schemas.bank_sync import BankProviderResponse, BankProvidersResponse, CredentialFieldResponse
 from app.services.accounts.access import own_personal_account_condition
@@ -122,6 +123,13 @@ LINK_LISTING = and_(
 
 # Why a visible account the user doesn't own alone, such as a group account, can't be linked
 LINK_NOT_OWN_DETAIL = "Accounts shared with a group can't be linked to a bank yet"
+
+# The types of account a bank account can be linked to, for now. This is the one place to widen when the
+# limit lifts: every provider, the link screens and the new account prompt follow it
+LINKABLE_ACCOUNT_TYPES = frozenset({AccountType.CHECKING, AccountType.SAVINGS, AccountType.CREDIT_CARD})
+
+# Why an account of any other type can't be linked
+LINK_ACCOUNT_TYPE_DETAIL = "Accounts of this type can't be linked to a bank yet"
 
 
 @dataclass(frozen=True)
@@ -267,6 +275,8 @@ def find_unavailability(
     Returns:
         The reason and its sentence, or None
     """
+    if account.account_type not in LINKABLE_ACCOUNT_TYPES:
+        return Unavailability(UnavailableReason.ACCOUNT_TYPE, LINK_ACCOUNT_TYPE_DETAIL)
     if not is_iso_currency_code(bank_account.currency):
         return Unavailability(UnavailableReason.CUSTOM_CURRENCY, "Uses a currency of its own, so no link is possible")
     if bank_account.currency != account.currency:
@@ -335,6 +345,7 @@ async def list_providers(db: AsyncSession, user: User) -> BankProvidersResponse:
     return BankProvidersResponse(
         may_link=may_link,
         two_factor_required=may_link and not await two_factor_requirement.meets_bank_sync_bar(db, user.id),
+        linkable_account_types=sorted(LINKABLE_ACCOUNT_TYPES),
         sync_running=await is_sync_worker_running(db, datetime.now(UTC)),
         has_waiting_items=bool(
             await db.scalar(
