@@ -14,8 +14,7 @@ import type { BankConnection, BankProvidersResponse } from '@/api/bank-sync'
 import { accountKeys, bankSyncKeys, userKeys } from '@/api/cache/queryKeys'
 import { SECURITY_SETTINGS_PATH, TWO_FACTOR_REQUIRED_REASON } from '@/components/bank-link-flow/constants'
 import { AuthContext, type AuthContextValue } from '@/contexts/AuthContext'
-import { createProviders } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
-import { createConnection } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
+import { createConnection, createProviders } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
 import { buttonTagNamed } from '@tests/hooks/readOnlyFixtures'
 
 // The section renders from what the cache holds, so a request sent while rendering fails the test
