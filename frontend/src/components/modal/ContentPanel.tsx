@@ -35,6 +35,9 @@ interface ModalContentPanelProps {
   phoneHeader?: boolean
   /** Runs once the exit animation has finished, for work that must wait until the modal is fully gone */
   onExitComplete?: () => void
+
+  /** Shows the close button on wide screens too, for a dialogue that keeps room for it beside its title */
+  closeAtEveryWidth?: boolean
   children: ReactNode
 }
 
@@ -52,16 +55,19 @@ export function ModalContentPanel({
   closeDisabled = false,
   phoneHeader = false,
   onExitComplete,
+  closeAtEveryWidth = false,
   children,
 }: ModalContentPanelProps) {
   const hasRail = Boolean(RailIcon && railLabel)
+  const wideClassName = closeAtEveryWidth ? '' : ' min-[1050px]:hidden'
 
   const content = (
     <>
       {/* Backdrop tap and Escape close the modal on desktop, but it goes fullscreen below 1050px where
-          neither is reachable, so the close button only shows at that width. It floats over the body on
-          the frosted glass of the phone menu button, so the content scrolling under it blurs. A dialog
-          that draws the form modals' header on a phone takes their bare cross instead */}
+          neither is reachable, so the close button shows at that width. The step-up check and the provider
+          chooser show it at every width, as the form modals do, so the way out of a check is never hidden.
+          It floats over the body on the frosted glass of the phone menu button, so the content scrolling
+          under it blurs. A dialog that draws the form modals' header on a phone takes their bare cross instead */}
       <button
         type="button"
         onClick={onClose}
@@ -69,8 +75,8 @@ export function ModalContentPanel({
         aria-label="Close"
         className={
           phoneHeader
-            ? 'app-icon-button absolute right-4 top-5 z-10 min-[1050px]:hidden'
-            : 'app-glass-icon-button absolute right-4 top-4 z-10 h-8 w-8 min-[1050px]:hidden'
+            ? `app-icon-button absolute right-4 top-5 z-10${wideClassName}`
+            : `app-glass-icon-button absolute right-4 top-4 z-10 h-8 w-8${wideClassName}`
         }
       >
         <X size={phoneHeader ? 20 : 18} aria-hidden />

@@ -43,6 +43,12 @@ interface StepUpModalProps {
   confirmLabel?: string
   /** Styles the confirm button as destructive, for actions like turning two-factor off */
   danger?: boolean
+  /**
+   * Puts the confirm button first and Cancel last, for an action that ends something, such as old recovery codes
+   * no longer working. On by default for a destructive action. A step that also offers Back ignores it, since its
+   * confirm then spans the footer's top row
+   */
+  actionFirst?: boolean
   /** Offer a passkey as the step-up factor, preferred over a code when the user has a usable one */
   allowPasskey?: boolean
   /** Show the recovery escape that signs out so a lost factor can be reset by a recovery sign-in */
@@ -93,6 +99,7 @@ export function StepUpModal({
   requirePassword = false,
   confirmLabel = 'Verify',
   danger = false,
+  actionFirst = danger,
   allowPasskey = false,
   allowRecoveryReset = false,
   level = 'page',
@@ -160,7 +167,6 @@ export function StepUpModal({
       acknowledgements: getAcknowledgementItemId(ackGroupId, RECOVERY_ACK_KEY),
     },
   )
-  const actionButtonClass = `${danger ? 'app-danger-button' : 'app-primary-button'} ${verifyingPath === 'code' ? 'app-primary-button-loading' : 'w-full'}`
 
   /**
    * Clears the transient inputs so the modal opens clean next time
@@ -298,6 +304,75 @@ export function StepUpModal({
       <FormError message={error} className="text-center" />
     )
 
+  /**
+   * The way out of every step, held off while a check runs, as the close button is
+   */
+  const renderCancel = (widthClassName: string) => (
+    <button
+      type="button"
+      className={`app-secondary-button ${widthClassName}`}
+      onClick={handleClose}
+      disabled={verifying || resetting}
+    >
+      Cancel
+    </button>
+  )
+  const cancelButton = renderCancel('w-full sm:w-auto')
+
+  /**
+   * Lays a footer out with halves on a phone, then its two buttons at either edge. Cancel comes first and
+   * the primary last. A button that removes or ends something comes first instead, with Cancel last
+   */
+  const footerRow = (primary: ReactNode, { leadsWithAction }: { leadsWithAction: boolean }) => (
+    <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-between">
+      {leadsWithAction ? (
+        <>
+          {primary}
+          {cancelButton}
+        </>
+      ) : (
+        <>
+          {cancelButton}
+          {primary}
+        </>
+      )}
+    </div>
+  )
+
+  /**
+   * A footer button's look: its label's width from sm, shrinking to a spinner circle while it runs
+   */
+  const footerButtonClass = (tone: 'primary' | 'danger', pending: boolean) =>
+    `${tone === 'danger' ? 'app-danger-button' : 'app-primary-button'} ${pending ? 'app-primary-button-loading justify-self-center sm:justify-self-auto' : 'w-full sm:w-auto'}`
+
+  /**
+   * The look of a footer's action that spans a two-column row at every width, above Back and Cancel
+   */
+  const fullWidthButtonClass = (tone: 'primary' | 'danger', pending: boolean) =>
+    `${tone === 'danger' ? 'app-danger-button' : 'app-primary-button'} col-span-2 ${pending ? 'app-primary-button-loading justify-self-center' : 'w-full'}`
+
+  /**
+   * Returns from the code step to the password step, dropping the typed password so it is not held while the
+   * user is away
+   */
+  const backToPassword = (
+    <button
+      type="button"
+      onClick={onUserPress(() => {
+        refusal.reset()
+        setStep('password')
+        setPassword('')
+        setOtp('')
+        setError('')
+        setLockoutRemaining(null)
+      })}
+      disabled={verifying}
+      className="app-secondary-button w-full"
+    >
+      Back
+    </button>
+  )
+
   return (
     <ModalContentPanel
       open={open}
@@ -308,13 +383,15 @@ export function StepUpModal({
       RailIcon={replacement ? replacement.RailIcon : ShieldCheck}
       railLabel={replacement ? replacement.eyebrow : 'Verify'}
       phoneHeader
+      closeAtEveryWidth
     >
       <StepTransition
         fillPhone
         stepKey={replacement ? 'replacement' : confirmingReset ? 'reset' : step}
         header={
           <div className="flex flex-col gap-1 max-[1049px]:gap-5">
-            <div className="app-modal-phone-header">
+            {/* Room on the right of the title for the close button. On wide screens the button sits beside it */}
+            <div className="app-modal-phone-header min-[1050px]:pr-10">
               <p
                 className="app-modal-phone-eyebrow mb-2 text-xs font-semibold uppercase"
                 style={{ color: 'var(--app-accent)' }}
@@ -338,7 +415,7 @@ export function StepUpModal({
         {replacement ? (
           replacement.body
         ) : confirmingReset ? (
-          <div className="space-y-5">
+          <div className="flex flex-col gap-5 max-[1049px]:flex-1">
             <WarningCallout>
               This removes all your authenticators and passkeys and signs you out everywhere. You'll sign back in with a
               recovery code, then set up a new factor.
@@ -359,30 +436,35 @@ export function StepUpModal({
                 },
               ]}
             />
-            <div className="flex justify-center">
-              <DisabledReasonButton
-                onClick={handleRecoveryReset}
-                disabled={resetting}
-                disabledReason={resetting ? undefined : refusal.blockedReason}
-                className={`app-danger-button ${resetting ? 'app-primary-button-loading' : 'w-full'}`}
-              >
-                <PendingLabel pending={resetting} name="Sign out to recover">
-                  Sign out to recover
-                </PendingLabel>
-              </DisabledReasonButton>
-            </div>
-            <button
-              type="button"
-              onClick={onUserPress(() => {
-                refusal.reset()
-                setConfirmingReset(false)
-              })}
-              disabled={resetting}
-              className="mx-auto block text-center text-sm font-medium underline underline-offset-2"
-              style={{ color: 'var(--app-text-muted)' }}
-            >
-              Back
-            </button>
+            {/* Three buttons don't fit one row of the compact dialogue, so at every width Sign out to recover
+                takes the full width on top. Back returns to the code step and Cancel closes the check, in
+                halves on the row under it */}
+            <ModalContentFooter>
+              <div className="grid grid-cols-2 gap-3">
+                <DisabledReasonButton
+                  onClick={handleRecoveryReset}
+                  disabled={resetting}
+                  disabledReason={resetting ? undefined : refusal.blockedReason}
+                  className={fullWidthButtonClass('danger', resetting)}
+                >
+                  <PendingLabel pending={resetting} name="Sign out to recover">
+                    Sign out to recover
+                  </PendingLabel>
+                </DisabledReasonButton>
+                <button
+                  type="button"
+                  onClick={onUserPress(() => {
+                    refusal.reset()
+                    setConfirmingReset(false)
+                  })}
+                  disabled={resetting}
+                  className="app-secondary-button w-full"
+                >
+                  Back
+                </button>
+                {renderCancel('w-full')}
+              </div>
+            </ModalContentFooter>
           </div>
         ) : step === 'password' ? (
           <form onSubmit={handleContinue} className="flex flex-col gap-5 max-[1049px]:flex-1">
@@ -407,28 +489,31 @@ export function StepUpModal({
             </div>
             {feedback}
             <ModalContentFooter>
-              {passwordOnly ? (
-                <div className="flex justify-center">
-                  <DisabledReasonButton
-                    type="submit"
-                    disabled={verifying}
-                    disabledReason={verifying ? undefined : refusal.blockedReason}
-                    className={`${danger ? 'app-danger-button' : 'app-primary-button'} ${verifyingPath === 'code' ? 'app-primary-button-loading' : 'w-full'}`}
-                  >
-                    <PendingLabel pending={verifyingPath === 'code'} name={confirmLabel}>
-                      {confirmLabel}
-                    </PendingLabel>
-                  </DisabledReasonButton>
-                </div>
-              ) : (
-                <DisabledReasonButton
-                  type="submit"
-                  disabledReason={refusal.blockedReason}
-                  className="app-primary-button w-full"
-                >
-                  Continue
-                </DisabledReasonButton>
-              )}
+              {/* With no factor to present this step runs the action, so its button takes the action's side */}
+              {passwordOnly
+                ? footerRow(
+                    <DisabledReasonButton
+                      type="submit"
+                      disabled={verifying}
+                      disabledReason={verifying ? undefined : refusal.blockedReason}
+                      className={footerButtonClass(danger ? 'danger' : 'primary', verifyingPath === 'code')}
+                    >
+                      <PendingLabel pending={verifyingPath === 'code'} name={confirmLabel}>
+                        {confirmLabel}
+                      </PendingLabel>
+                    </DisabledReasonButton>,
+                    { leadsWithAction: actionFirst },
+                  )
+                : footerRow(
+                    <DisabledReasonButton
+                      type="submit"
+                      disabledReason={refusal.blockedReason}
+                      className={footerButtonClass('primary', false)}
+                    >
+                      Continue
+                    </DisabledReasonButton>,
+                    { leadsWithAction: false },
+                  )}
             </ModalContentFooter>
           </form>
         ) : (
@@ -480,63 +565,67 @@ export function StepUpModal({
               {feedback}
             </form>
 
-            {(showCodeEntry || requirePassword || allowRecoveryReset) && (
-              <ModalContentFooter>
-                <div className="space-y-5">
-                  {/* Submits the form above from the footer, which sits outside it with the links */}
-                  {showCodeEntry && (
-                    <div className="flex justify-center">
-                      <DisabledReasonButton
-                        type="submit"
-                        form={codeFormId}
-                        disabled={verifying}
-                        disabledReason={verifying ? undefined : refusal.blockedReason}
-                        className={actionButtonClass}
-                      >
-                        <PendingLabel pending={verifyingPath === 'code'} name={confirmLabel}>
-                          {confirmLabel}
-                        </PendingLabel>
-                      </DisabledReasonButton>
-                    </div>
-                  )}
-
-                  {/* Links sit outside the form so a password manager's autofill-and-submit cannot land on them */}
-                  {requirePassword && (
-                    <button
-                      type="button"
-                      onClick={onUserPress(() => {
-                        // Drop the entered password when stepping back so it is not held while the user is away
-                        refusal.reset()
-                        setStep('password')
-                        setPassword('')
-                        setOtp('')
-                        setError('')
-                        setLockoutRemaining(null)
-                      })}
-                      disabled={verifying}
-                      className="mx-auto block text-center text-sm underline underline-offset-2"
-                      style={{ color: 'var(--app-text-muted)' }}
-                    >
-                      Back
-                    </button>
-                  )}
-                  {allowRecoveryReset && (
-                    <button
-                      type="button"
-                      onClick={onUserPress(() => {
-                        refusal.reset()
-                        setConfirmingReset(true)
-                      })}
-                      disabled={verifying}
-                      className="mx-auto block text-center text-sm font-medium underline underline-offset-2"
-                      style={{ color: 'var(--app-text-muted)' }}
-                    >
-                      Lost your authenticator?
-                    </button>
-                  )}
-                </div>
-              </ModalContentFooter>
+            {/* The link sits outside the form so a password manager's autofill-and-submit cannot land on it */}
+            {allowRecoveryReset && (
+              <button
+                type="button"
+                onClick={onUserPress(() => {
+                  refusal.reset()
+                  setConfirmingReset(true)
+                })}
+                disabled={verifying}
+                className="mx-auto block text-center text-sm font-medium underline underline-offset-2"
+                style={{ color: 'var(--app-text-muted)' }}
+              >
+                Lost your authenticator?
+              </button>
             )}
+
+            <ModalContentFooter>
+              {/* The confirm submits the form above from the footer outside it. A passkey alone verifies from its
+                  own button above, so the footer then holds only the ways out. With Back as well, three buttons
+                  don't fit one row of the compact dialogue, so the confirm takes the full width on top, with Back
+                  and Cancel in halves under it */}
+              {showCodeEntry && requirePassword ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <DisabledReasonButton
+                    type="submit"
+                    form={codeFormId}
+                    disabled={verifying}
+                    disabledReason={verifying ? undefined : refusal.blockedReason}
+                    className={fullWidthButtonClass(danger ? 'danger' : 'primary', verifyingPath === 'code')}
+                  >
+                    <PendingLabel pending={verifyingPath === 'code'} name={confirmLabel}>
+                      {confirmLabel}
+                    </PendingLabel>
+                  </DisabledReasonButton>
+                  {backToPassword}
+                  {renderCancel('w-full')}
+                </div>
+              ) : showCodeEntry ? (
+                footerRow(
+                  <DisabledReasonButton
+                    type="submit"
+                    form={codeFormId}
+                    disabled={verifying}
+                    disabledReason={verifying ? undefined : refusal.blockedReason}
+                    className={footerButtonClass(danger ? 'danger' : 'primary', verifyingPath === 'code')}
+                  >
+                    <PendingLabel pending={verifyingPath === 'code'} name={confirmLabel}>
+                      {confirmLabel}
+                    </PendingLabel>
+                  </DisabledReasonButton>,
+                  { leadsWithAction: actionFirst },
+                )
+              ) : requirePassword ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {backToPassword}
+                  {renderCancel('w-full')}
+                </div>
+              ) : (
+                <div className="flex justify-center">{renderCancel('w-full')}</div>
+              )}
+            </ModalContentFooter>
           </div>
         )}
       </StepTransition>

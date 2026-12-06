@@ -29,11 +29,13 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
       RailIcon={ShieldCheck}
       railLabel="Verify"
       phoneHeader
+      closeAtEveryWidth
     >
       <div className="space-y-5">
-        {/* Drawn as the step-up check is, since this chooser is that check for an account with no password */}
+        {/* Drawn as the step-up check is, since this chooser is that check for an account with no password,
+            with the same room on the right for the close button beside the title on wide screens */}
         <div className="flex flex-col gap-1 max-[1049px]:gap-5">
-          <div className="app-modal-phone-header">
+          <div className="app-modal-phone-header min-[1050px]:pr-10">
             <p
               className="app-modal-phone-eyebrow mb-2 text-xs font-semibold uppercase"
               style={{ color: 'var(--app-accent)' }}
