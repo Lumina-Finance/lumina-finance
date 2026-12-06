@@ -68,8 +68,9 @@ function getReasonKey(reason: string) {
  * Give the control `controlProps` and no `disabled` attribute, route its click through
  * `handleBlockedClick` while `isUnavailable`, and draw `tooltip` beside it. The reason shows under the
  * cursor, on keyboard focus and on a tap, where it stays until the next tap elsewhere. Escape puts it
- * away. A scroll puts it away too, except that a focused control in view keeps it, moved along with the control. A control with no reason is left as it is, so a control held off only while its
- * own request runs keeps the native `disabled` and shows nothing
+ * away, and so does a dialogue opening. A scroll puts it away too, except that a focused control in view
+ * keeps it, moved along with the control. A control with no reason is left as it is, so a control held off
+ * only while its own request runs keeps the native `disabled` and shows nothing
  */
 export function useDisabledReason(
   reason: string | null | undefined,
@@ -236,6 +237,10 @@ function useControlTooltip(
       hideTooltip()
     }
   }
+
+  // A reason held by a tap is held only while it shows. One put away by anything else, such as a dialogue
+  // opening, must not leave the next hover holding it on screen
+  if (isPinned && !tooltipVisible) setIsPinned(false)
 
   // A reason that changes to another while it shows, such as a form moving on to its next unmet rule,
   // is read afresh, so the tooltip never states a reason that no longer holds

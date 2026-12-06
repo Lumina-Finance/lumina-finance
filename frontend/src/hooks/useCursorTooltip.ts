@@ -1,11 +1,13 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type RefObject,
   type TransitionEvent as ReactTransitionEvent,
 } from 'react'
+import { subscribeToModalOpening } from '@/components/modal/stack'
 import { applyCursorTooltipPosition } from '@/utils/tooltipPosition'
 
 export type CursorTooltipPointer = {
@@ -88,6 +90,13 @@ export function useCursorTooltip<TItem, TOrigin extends HTMLElement = HTMLElemen
   const hideTooltip = useCallback(() => {
     setTooltipVisible(false)
   }, [])
+
+  // Tooltips are drawn above every dialogue, and a pointer resting on the page sends no leave when a
+  // dialogue opens over it, so a tooltip that shows would stay over the dialogue until the pointer moved
+  useEffect(() => {
+    if (!tooltipVisible) return undefined
+    return subscribeToModalOpening(hideTooltip)
+  }, [hideTooltip, tooltipVisible])
 
   /**
    * Shows the selected tooltip item and repositions after React updates the portal content

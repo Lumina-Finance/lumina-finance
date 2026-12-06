@@ -181,7 +181,11 @@ function LinkedView({
         )}
         {showsImport && (
           <Unfold key="import">
-            <ImportProgress progress={shownImport} range={link.range_import} />
+            <ImportProgress
+              progress={shownImport}
+              waitingCount={link.sync.waiting_new_count}
+              range={link.range_import}
+            />
           </Unfold>
         )}
         {link.sync.import_starts_at !== null && (

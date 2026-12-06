@@ -13,6 +13,10 @@ const openModalLayers: { token: string; blurPage: boolean; inertPage: boolean }[
 
 const stackListeners = new Set<() => void>()
 
+// Told each time a modal opens, and never when one closes, so a tooltip showing under a pointer that
+// rests on the page puts itself away. The pointer sends no leave when a modal opens over it
+const openingListeners = new Set<() => void>()
+
 /**
  * Adds a dialog to the open stack with its own page blur and inert policy
  */
@@ -20,6 +24,20 @@ export function registerOpenModal(token: string, { blurPage = true, inertPage = 
   openModalLayers.push({ token, blurPage, inertPage })
   syncPageBehindModals()
   notifyStackListeners()
+  openingListeners.forEach((listener) => listener())
+}
+
+/**
+ * Subscribes to modals opening, whether from the page or from another modal
+ *
+ * @returns Unsubscribes
+ */
+export function subscribeToModalOpening(listener: () => void) {
+  openingListeners.add(listener)
+
+  return () => {
+    openingListeners.delete(listener)
+  }
 }
 
 /**
@@ -68,8 +86,14 @@ function syncPageBehindModals() {
   const appRoot = document.getElementById(APP_ROOT_ID)
   if (!appRoot) return
 
-  appRoot.toggleAttribute('inert', openModalLayers.some((layer) => layer.inertPage))
-  appRoot.classList.toggle(PAGE_BEHIND_MODAL_CLASS, openModalLayers.some((layer) => layer.blurPage))
+  appRoot.toggleAttribute(
+    'inert',
+    openModalLayers.some((layer) => layer.inertPage),
+  )
+  appRoot.classList.toggle(
+    PAGE_BEHIND_MODAL_CLASS,
+    openModalLayers.some((layer) => layer.blurPage),
+  )
 }
 
 /**
