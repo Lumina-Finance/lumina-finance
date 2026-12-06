@@ -20,7 +20,7 @@ export type SuppliedDays = {
   /** Why the calendar refuses a day, worded for the account that supplies it, null for a day it allows */
   getDateDisabledReason: ((iso: string) => string | null) | undefined
 
-  /** Why the form's date can't be saved, null when it can */
+  /** Why the form's date can't be saved and what to choose instead, null when it can be saved */
   message: string | null
 }
 
@@ -99,9 +99,23 @@ export function getSuppliedDays({
       const day = findSupplying(iso)
       return day ? describeSuppliedDays(day) : null
     },
-    message: supplying ? describeSuppliedDays(supplying) : null,
+    message: supplying ? `${describeSuppliedDays(supplying)}. ${SUPPLIED_DAYS_STEP}` : null,
   }
 }
+
+/**
+ * The supplied-days message the form shows under its date row, shown as soon as the account and date
+ * fall on days the bank supplies, without waiting for a press. The date usually starts on today, and
+ * nothing else would tell the person until they had filled in everything. A date problem of the form's
+ * own, such as a partly typed date, comes first, so the message waits until that is fixed
+ */
+export function getShownSuppliedDaysError(suppliedDays: SuppliedDays, formDateProblem: string | undefined) {
+  return formDateProblem ? null : suppliedDays.message
+}
+
+// What the form's message asks for. A struck day in the calendar gives only its reason, since the
+// calendar already shows which days can be picked
+const SUPPLIED_DAYS_STEP = 'Please choose an earlier date or another account.'
 
 /**
  * Words the refusal, with the date's spaces unbreakable so a narrow field never leaves its month on

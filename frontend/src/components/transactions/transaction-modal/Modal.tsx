@@ -48,7 +48,11 @@ import { getBankDeleteRefusal } from '@/components/transactions/transaction-moda
 import { getBankMoveRefusal } from '@/components/transactions/transaction-modal/utils/bankMove'
 import { getBankValueCaptions, getReviewAmountNote } from '@/components/transactions/transaction-modal/utils/bankValues'
 import { amountToInputString } from '@/components/transactions/transaction-modal/utils/money'
-import { NO_SUPPLIED_DAYS, getSuppliedDays } from '@/components/transactions/transaction-modal/utils/suppliedDays'
+import {
+  NO_SUPPLIED_DAYS,
+  getShownSuppliedDaysError,
+  getSuppliedDays,
+} from '@/components/transactions/transaction-modal/utils/suppliedDays'
 import type {
   CreateTransactionModalProps,
   TransactionFormFieldErrors,
@@ -349,8 +353,11 @@ export default function CreateTransactionModal({
     selectedAccount,
     selectedCounterpartyAccount,
   })
-  // A date on days a linked account's bank supplies is a problem like any other, so a press refuses it
-  if (suppliedDays.message && !problems.date) problems.date = suppliedDays.message
+  // A date on days a linked account's bank supplies is shown at once under the date row. It names a
+  // provider and a date, too long for the label row beside Date. It is a problem like any other too, so
+  // a press refuses it
+  const suppliedDaysError = getShownSuppliedDaysError(suppliedDays, problems.date)
+  if (suppliedDaysError) problems.date = suppliedDaysError
   // So is a bank transaction moved out of its linked account. The account field shows it at once
   if (bankMoveRefusal && !problems.account_id) problems.account_id = bankMoveRefusal
   const refusedSubmit = useRefusedSubmit(
@@ -397,11 +404,6 @@ export default function CreateTransactionModal({
       Boolean(prefersReducedMotion),
     )
   }, [submitError, isBankItem, prefersReducedMotion, submitErrorId])
-
-  // The supplied-days message names a provider and a date, too long for the label row beside Date, so
-  // the section shows it under the date row instead
-  const suppliedDaysError =
-    suppliedDays.message && showError('date') === suppliedDays.message ? suppliedDays.message : null
 
   const { openRef, recordCreatedAccountId, flushDeferredRefresh, closeModal } = useDeferredTransactionRefresh({
     open,

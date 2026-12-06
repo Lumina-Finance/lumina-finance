@@ -35,7 +35,9 @@ const SAMPLE_CHEQUING = 'Everyday Chequing'
 const SAMPLE_COFFEE = 'EFTPOS BEAN THERE CAFE'
 const IMPORT_START_DAYS_AGO = 10
 
-const MESSAGE_FROM_TODAY = `SimpleFIN supplies this account's transactions from ${formatToday()} to today`
+// A struck calendar day gives the reason alone, and the form's message adds the step to take instead
+const REASON_FROM_TODAY = `SimpleFIN supplies this account's transactions from ${formatToday()} to today`
+const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Please choose an earlier date or another account.`
 const MOVE_REFUSAL = 'While the account is linked, transactions from SimpleFIN stay in Everyday'
 const ARCHIVE_LINKED_REASON = 'This account is linked to SimpleFIN. Please unlink the account first.'
 const DELETE_LINKED_REASON = 'Imported from SimpleFIN. While Everyday is linked, please edit this transaction instead'
@@ -138,11 +140,11 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
       const calendar = page.getByRole('dialog', { name: 'Choose date', exact: true })
       const todayCell = calendar.locator(`[data-iso="${todayInTestTimezone()}"]`)
       const tomorrowCell = calendar.locator(`[data-iso="${daysFromTodayInTestTimezone(1)}"]`)
-      const reason = page.getByTestId('disabled-reason-tooltip').filter({ hasText: MESSAGE_FROM_TODAY })
+      const reason = page.getByTestId('disabled-reason-tooltip').filter({ hasText: REASON_FROM_TODAY })
 
       // A screen reader hears the reason on the struck day, and a day the bank has not supplied has none
       await expect(todayCell).toHaveAttribute('aria-disabled', 'true')
-      await expect(todayCell).toHaveAccessibleDescription(MESSAGE_FROM_TODAY)
+      await expect(todayCell).toHaveAccessibleDescription(REASON_FROM_TODAY)
       await expect(tomorrowCell).not.toHaveAttribute('aria-describedby')
       await expect(reason).toHaveCount(0)
 
@@ -181,16 +183,16 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
       if (sent.url() === `${API_BASE_URL}/transactions` && sent.method() === 'POST') sentDates.push(sent.postDataJSON().dt)
     })
 
-    // The date starts on today, the last day the bank supplies, and says nothing until a save is tried
-    await expect(message).toBeHidden()
-    await chooseFromDropdown(dialog, 'Category', 'Groceries')
-    await chooseFromDropdown(dialog, 'Merchant', 'Unknown')
-    await amount.fill('12.34')
-    await dialog.getByTestId('transaction-submit').click()
+    // The date starts on today, the last day the bank supplies, so the message shows as soon as the
+    // account is chosen, before anything else is filled in, and pressing Add still refuses the date
     await expect(message).toBeVisible()
     const year = date.getByRole('textbox', { name: 'Year' })
     await expect(year).toHaveAttribute('aria-invalid', 'true')
     await expect(year).toHaveAccessibleDescription(MESSAGE_FROM_TODAY)
+    await chooseFromDropdown(dialog, 'Category', 'Groceries')
+    await chooseFromDropdown(dialog, 'Merchant', 'Unknown')
+    await amount.fill('12.34')
+    await dialog.getByTestId('transaction-submit').click()
 
     // Under the whole row once the fields sit side by side, keeping Date, Currency and Amount level, and
     // between the date and the currency on a phone. Read once the message has finished opening, within
