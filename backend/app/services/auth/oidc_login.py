@@ -52,6 +52,7 @@ from app.services.auth.token_hashing import hash_token
 from app.services.auth.tokens import ProviderLink, SignupConfirmationClaims, decode_signup_confirmation_token
 from app.services.auth.user_lookup import find_user_id_by_email, fold_email, normalize_typed_spelling
 from app.services.auth.webauthn import is_passkey_registered
+from app.services.bank_sync.two_factor_requirement import UNLINK_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, refuse_leaving_bank_sync_unprotected
 from app.signup_check_hook import SignupKind, is_signup_allowed
 from app.unlink_check_hook import ProviderUnlink, find_unlink_refusal
 
@@ -775,7 +776,8 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
         The identity row and the number of the account's other links, those that can't sign in included
 
     Raises:
-        HTTPException: The identity is not the user's, or removing it would leave the account with no way to sign in
+        HTTPException: The identity is not the user's, removing it would leave the account with no way to sign in,
+            or bank connections rely on it in place of two-factor sign-in
     """
     identity = (await db.execute(select(OidcIdentity).where(OidcIdentity.id == identity_id))).scalar_one_or_none()
     if identity is None or identity.user_id != user.id:
@@ -788,6 +790,9 @@ async def _find_removable_identity(db: AsyncSession, user: User, identity_id: uu
             status_code=status.HTTP_409_CONFLICT,
             detail="Set a password before removing the only way to sign in",
         )
+
+    # Bank connections must keep two-factor sign-in, and single sign-on stands in for it only while it is the way in
+    await refuse_leaving_bank_sync_unprotected(db, user.id, UNLINK_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_identity_id=identity_id)
     return identity, other_identity_count
 
 

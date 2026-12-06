@@ -84,6 +84,7 @@ from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, ProviderError
 from app.models.user import User
 from app.services.allowance.currency import find_foreign_currencies_reason, is_other_currency
 from app.services.allowance.require import find_feature_refusal
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.action_needed import (
     ActionEmail,
     choose_account_emails,
@@ -197,8 +198,8 @@ async def run_sync_job(job: ClaimedJob) -> None:
     The worker has already set the owner's identity, so every session opened here works under
     row-level security as that user. A rejected credential can't work until the user reconnects, so
     nothing is sent with it, and nothing is sent for an owner the allowance check refuses bank sync,
-    whose job ends as finished. A scheduled job of an owner whose syncing is paused ends the same way,
-    and so does a retry the app queued after a failed attempt, while work the user began runs. A job
+    or whose account lacks two-factor sign-in, whose job ends as finished. A scheduled job of an owner
+    whose syncing is paused ends the same way, and so does a retry the app queued after a failed attempt, while work the user began runs. A job
     that met an answer to a credential since replaced ends there, neither failed nor queued again, so
     whatever replaces a connection's credential has to queue the connection's next sync itself. The
     action-needed emails a save recorded are sent right after it commits, within the job's time
@@ -223,6 +224,7 @@ async def run_sync_job(job: ClaimedJob) -> None:
         tz, base_currency = (await db.execute(select(User.tz, User.base_currency).where(User.id == job.owner_id))).one()
         timezone = resolve_timezone(tz)
         currency_exponents = await get_all_currency_exponents(db)
+        meets_bar = await two_factor_requirement.meets_bank_sync_bar(db, job.owner_id)
 
     # The emails of each save that committed, until they are sent
     outbox: list[ActionEmail] = []
@@ -231,12 +233,13 @@ async def run_sync_job(job: ClaimedJob) -> None:
         # A scheduled job fails when the check does, as a scan does. Any other kind never depends on the
         # answer to run, so a check that is down reads as the daily schedule for it
         ask = find_sync_interval if job.kind == BankSyncJobKind.SCHEDULED else find_sync_interval_or_daily
-        # The allowance is asked first, as a scan asks it, so a refused owner's job never depends on the interval check
-        refused = await find_feature_refusal(job.owner_id, AllowanceKind.BANK_SYNC) is not None
+        # The account's two-factor sign-in and the allowance are asked first, as a scan asks them, so a
+        # refused owner's job never depends on the interval check
+        refused = not meets_bar or await find_feature_refusal(job.owner_id, AllowanceKind.BANK_SYNC) is not None
         interval = None if refused else await ask(job.owner_id)
         if refused:
-            # Asked of every job, so a retry, a continuation and a job queued before the refusal stop
-            # too. It ends without an error, so no link records a failed attempt and nobody is emailed
+            # Asked of every job, so a retry, a continuation and a job queued before the refusal or the
+            # pause stop too. It ends without an error, so no link records a failed attempt and nobody is emailed
             await _end_job(job, started_at=now, outbox=outbox)
         elif isinstance(interval, SyncPause) and await _is_held_by_a_pause(job):
             # A scheduled job or an automatic retry queued before the pause ends the same way. Work the

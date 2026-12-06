@@ -31,6 +31,7 @@ from app.models.base import Base
 from app.profile_deletion_hook import ProfileDeletion, observe_profile_deletions
 from app.request_hook import RequestRecord, observe_requests
 from app.services import service_name
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.availability import installed_providers
 from app.services.categories.defaults import seed_system_categories
 from app.services.email import RenderedEmail
@@ -42,6 +43,9 @@ from tests.valkey_fakes import fake_valkey_cluster
 
 # Import all models so Base.metadata has the full schema
 import_all_models()
+
+# The real two-factor rule for bank sync, kept before any test stands in for it
+_MEETS_BANK_SYNC_BAR = two_factor_requirement.meets_bank_sync_bar
 
 # Every run draws the same examples, so a property passing on one machine passes on every machine
 # and a failure in CI reproduces from its log
@@ -229,6 +233,25 @@ def no_export_ceilings(monkeypatch):
 def no_read_only_check(monkeypatch):
     """Start each test with no read-only check installed, as a server nobody installed one on has, and put back whatever a test installs"""
     monkeypatch.setattr(read_only_hook, "_check", None)
+
+
+@pytest.fixture(autouse=True)
+def two_factor_assumed(monkeypatch):
+    """Treat every account as protected well enough for bank sync, so a bank test needn't set up a second factor first
+
+    A test of the two-factor rule itself asks for `two_factor_rule`, which puts the real rule back
+    """
+
+    async def protected(*_args, **_kwargs) -> bool:
+        return True
+
+    monkeypatch.setattr(two_factor_requirement, "meets_bank_sync_bar", protected)
+
+
+@pytest.fixture
+def two_factor_rule(two_factor_assumed, monkeypatch):
+    """Ask the real two-factor rule for bank sync, worked out from the account's factors and sign-in links"""
+    monkeypatch.setattr(two_factor_requirement, "meets_bank_sync_bar", _MEETS_BANK_SYNC_BAR)
 
 
 @pytest.fixture(autouse=True)

@@ -75,7 +75,7 @@ async def claim_connection(db: AsyncSession, user: User, request: CreateBankConn
     """
     adapter = get_enabled_adapter(request.provider)
     _refuse_pasting(adapter)
-    await require_bank_linking(user.id)
+    await require_bank_linking(db, user.id)
     nickname = read_nickname(request.nickname)
     require_offered(request.provider, adapter)
 
@@ -185,7 +185,7 @@ async def check_reconnectable(db: AsyncSession, user: User, connection_id: uuid.
         HTTPException 409: The connection's provider is no longer installed, or its credential still works
         HTTPException 422: The provider isn't enabled
     """
-    await require_bank_linking(user.id)
+    await require_bank_linking(db, user.id)
     connection = await get_own_connection(db, user.id, connection_id)
     if adapter_for(connection.provider) is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PROVIDER_GONE_DETAIL)

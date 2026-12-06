@@ -118,7 +118,7 @@ async def start_authorization(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"{adapter.provider_name} connects by pasting a credential, not by signing in at your bank",
         )
-    await require_bank_linking(user.id)
+    await require_bank_linking(db, user.id)
     redirect_url = _build_redirect_url(origin)
     nickname = await _check_target(db, user, adapter, request)
     if request.return_account_id is not None:
@@ -214,7 +214,7 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
 
     if taken.connection_id is None:
         adapter = get_enabled_adapter(taken.provider)
-        await require_bank_linking(user.id)
+        await require_bank_linking(db, user.id)
         require_offered(taken.provider, adapter)
 
         # Asked again here, since the start's answer may be old by the time the user returns, and

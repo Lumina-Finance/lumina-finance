@@ -61,7 +61,7 @@ async def import_bank_range(db: AsyncSession, user: User, account_id: uuid.UUID,
         HTTPException 429: The connection's request budget is spent, saying when a request frees up
     """
     account, link = await lock_live_link(db, user, account_id)
-    await require_bank_linking(user.id)
+    await require_bank_linking(db, user.id)
     await require_writable_record(db, user, account)
     if link.range_next_day is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=RANGE_RUNNING)

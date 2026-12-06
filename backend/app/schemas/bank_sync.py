@@ -316,6 +316,10 @@ class BankProvidersResponse(BaseModel):
     # The single "may this user link bank accounts?" check
     may_link: bool
 
+    # Whether the account needs two-factor sign-in before it may use bank sync. Providers are still
+    # listed, so the page can say why and offer the way to set it up. With connections, bank sync is paused
+    two_factor_required: bool = False
+
     # False once the worker hasn't scanned for due work in 15 minutes, so no sync or import would run
     sync_running: bool
 

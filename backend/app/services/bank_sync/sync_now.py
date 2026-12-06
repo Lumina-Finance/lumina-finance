@@ -88,7 +88,7 @@ async def sync_account_now(db: AsyncSession, user: User, account_id: uuid.UUID) 
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ACCOUNT_NOT_LINKED)
 
     # Asked before the import-waiting branch below, since that branch starts an import at once
-    await require_bank_linking(user.id)
+    await require_bank_linking(db, user.id)
     await require_writable_record(db, user, account)
 
     # Shared, so a disconnect waits until the sync is queued and then deletes it with the connection
