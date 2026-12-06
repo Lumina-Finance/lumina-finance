@@ -21,9 +21,25 @@ from app.services.auth.recovery_codes import generate_recovery_codes
 from tests.conftest import TestSession
 from tests.routes.support import SIGNUP_PAYLOAD, _fresh_totp_code, _link_sign_in_providers
 from tests.routes.support.allowance_helpers import install_check
-from tests.routes.support.bank_sync_helpers import _commit_link, _commit_listed_connection, _new_account, _sign_up, _stored_connections
+from tests.routes.support.authorization_helpers import (
+    _commit_rejected_connection,
+    _finish,
+    _start,
+    _started_state,
+    _stored_authorizations,
+)
+from tests.routes.support.bank_sync_helpers import (
+    _commit_link,
+    _commit_listed_connection,
+    _link,
+    _new_account,
+    _queued_jobs,
+    _sign_up,
+    _stored_connections,
+)
 from tests.routes.support.oidc_helpers import empty_sign_in_registry  # noqa: F401  (a fixture every test here runs under, so linked providers don't outlive it)
 from tests.routes.support.passkey_helpers import _seed_passkey
+from tests.services.bank_sync.authorizing_provider import AuthorizingProviderAdapter
 from tests.services.bank_sync.fake_provider import ACCESS_KEY, FakeProviderAdapter, _returned
 
 pytestmark = pytest.mark.usefixtures("two_factor_rule")
@@ -127,24 +143,26 @@ async def _turn_on_authenticator(client, headers) -> str:
     return secret
 
 
+async def _single_sign_on_under_a_former_issuer(user_id: uuid.UUID) -> None:
+    """Link through a provider that has since moved to a new issuer, so the old link no longer signs in"""
+    await _single_sign_on_only(user_id)
+    async with TestSession() as session:
+        await session.execute(update(OidcProvider).values(issuer="https://moved-idp.test"))
+        await session.commit()
+
+
 @pytest.mark.parametrize(
-    ("arrange", "allowed"),
+    "arrange",
     [
-        pytest.param(_nothing, False, id="password-only"),
-        pytest.param(_add_authenticator, True, id="authenticator"),
-        pytest.param(_confirmed_passkey, True, id="passkey"),
-        pytest.param(_single_sign_on_only, True, id="single-sign-on-only"),
-        pytest.param(_single_sign_on_and_password, False, id="single-sign-on-and-password"),
-        pytest.param(_add_recovery_codes, False, id="recovery-codes-only"),
-        pytest.param(_staged_authenticator, False, id="authenticator-being-set-up"),
-        pytest.param(_add_staged_passkey, False, id="passkey-being-set-up"),
-        pytest.param(_single_sign_on_through_a_disabled_provider, False, id="single-sign-on-through-a-disabled-provider"),
+        pytest.param(_add_authenticator, id="authenticator"),
+        pytest.param(_confirmed_passkey, id="passkey"),
+        pytest.param(_single_sign_on_only, id="single-sign-on-only"),
     ],
 )
-async def test_a_new_connection_needs_a_second_factor_or_single_sign_on_as_the_only_way_in(
-    client, fake_provider: FakeProviderAdapter, arrange: Callable[[uuid.UUID], Awaitable[None]], allowed: bool
+async def test_a_new_connection_is_allowed_with_a_second_factor_or_single_sign_on_as_the_only_way_in(
+    client, fake_provider: FakeProviderAdapter, arrange: Callable[[uuid.UUID], Awaitable[None]]
 ):
-    """A refused account stores no connection and spends no credential, and the provider list says two-factor sign-in is needed"""
+    """The provider list doesn't ask for two-factor sign-in, and the connection is stored"""
     fake_provider.claimable[_CREDENTIAL] = "fake-stored-access"
     fake_provider.outcomes = [_returned("ACT-1")]
     headers, user_id = await _sign_up(client)
@@ -152,13 +170,114 @@ async def test_a_new_connection_needs_a_second_factor_or_single_sign_on_as_the_o
 
     response = await _claim(client, headers)
 
-    assert await _two_factor_required(client, headers) is not allowed
-    if allowed:
-        assert response.status_code == 201, response.text
-    else:
-        assert (response.status_code, response.json()["detail"]) == (403, _NEEDS_TWO_FACTOR)
-        assert await _stored_connections() == []
-        assert fake_provider.claimable == {_CREDENTIAL: "fake-stored-access"}, "the credential was claimed before the refusal"
+    assert response.status_code == 201, response.text
+    assert await _two_factor_required(client, headers) is False
+
+
+@pytest.mark.parametrize(
+    "arrange",
+    [
+        pytest.param(_nothing, id="password-only"),
+        pytest.param(_single_sign_on_and_password, id="single-sign-on-and-password"),
+        pytest.param(_add_recovery_codes, id="recovery-codes-only"),
+        pytest.param(_staged_authenticator, id="authenticator-being-set-up"),
+        pytest.param(_add_staged_passkey, id="passkey-being-set-up"),
+        pytest.param(_single_sign_on_through_a_disabled_provider, id="single-sign-on-through-a-disabled-provider"),
+        pytest.param(_single_sign_on_under_a_former_issuer, id="single-sign-on-under-a-former-issuer"),
+    ],
+)
+async def test_a_new_connection_is_refused_without_a_second_factor_or_single_sign_on_as_the_only_way_in(
+    client, fake_provider: FakeProviderAdapter, arrange: Callable[[uuid.UUID], Awaitable[None]]
+):
+    """A refused account stores no connection and spends no credential, and the provider list says two-factor sign-in is needed"""
+    fake_provider.claimable[_CREDENTIAL] = "fake-stored-access"
+    headers, user_id = await _sign_up(client)
+    await arrange(user_id)
+
+    response = await _claim(client, headers)
+
+    assert (response.status_code, response.json()["detail"]) == (403, _NEEDS_TWO_FACTOR)
+    assert await _two_factor_required(client, headers) is True
+    assert await _stored_connections() == []
+    assert fake_provider.claimable == {_CREDENTIAL: "fake-stored-access"}, "the credential was claimed before the refusal"
+
+
+async def _start_sign_in(client, headers, user_id, account_id, connection):
+    return await _start(client, headers)
+
+
+async def _reconnect_by_sign_in(client, headers, user_id, account_id, connection):
+    rejected = await _commit_rejected_connection(user_id)
+    return await _start(client, headers, connection_id=str(rejected.id))
+
+
+async def _reconnect_by_credential(client, headers, user_id, account_id, connection):
+    return await client.post(
+        f"/bank-sync/connections/{connection.id}/reconnect", json={"credentials": {ACCESS_KEY: _CREDENTIAL}}, headers=headers
+    )
+
+
+async def _list_bank_accounts(client, headers, user_id, account_id, connection):
+    return await client.get(f"/bank-sync/connections/{connection.id}/accounts", params={"for_account_id": account_id}, headers=headers)
+
+
+async def _link_account(client, headers, user_id, account_id, connection):
+    return await _link(client, headers, account_id, connection.id)
+
+
+async def _read_import_range(client, headers, user_id, account_id, connection):
+    return await client.get(f"/accounts/{account_id}/bank-link/import-range", params={"provider": "fake"}, headers=headers)
+
+
+async def _import_a_date_range(client, headers, user_id, account_id, connection):
+    await _commit_link(account_id, connection, importing=False)
+    return await client.post(
+        f"/accounts/{account_id}/bank-link/range-import", json={"first_day": "2026-03-01", "last_day": "2026-03-31"}, headers=headers
+    )
+
+
+@pytest.mark.parametrize(
+    "request_it",
+    [
+        pytest.param(_start_sign_in, id="start-a-bank-sign-in"),
+        pytest.param(_reconnect_by_sign_in, id="reconnect-by-bank-sign-in"),
+        pytest.param(_reconnect_by_credential, id="reconnect-by-credential"),
+        pytest.param(_list_bank_accounts, id="list-bank-accounts-to-link"),
+        pytest.param(_link_account, id="link-an-account"),
+        pytest.param(_read_import_range, id="read-where-an-import-may-start"),
+        pytest.param(_import_a_date_range, id="import-a-date-range"),
+    ],
+)
+@pytest.mark.usefixtures("authorizing_provider")
+async def test_every_bank_sync_request_of_a_password_only_account_is_refused_and_queues_nothing(client, request_it):
+    """Each route that connects, links or imports asks the rule, not only adding a connection and Sync now"""
+    headers, user_id = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    connection = await _commit_listed_connection(user_id)
+
+    refused = await request_it(client, headers, user_id, account_id, connection)
+
+    assert (refused.status_code, refused.json()["detail"]) == (403, _NEEDS_TWO_FACTOR)
+    assert await _queued_jobs() == []
+    assert await _stored_authorizations() == []
+
+
+async def test_finishing_a_bank_sign_in_after_the_second_factor_went_is_refused_before_the_code_is_spent(
+    client, authorizing_provider: AuthorizingProviderAdapter
+):
+    """The return asks the rule again, since the start's answer may be old by the time the user comes back"""
+    headers, user_id = await _sign_up(client)
+    await _add_authenticator(user_id)
+    state = await _started_state(client, headers, authorizing_provider)
+    async with TestSession() as session:
+        await session.execute(delete(TotpCredential).where(TotpCredential.user_id == user_id))
+        await session.commit()
+
+    refused = await _finish(client, headers, state)
+
+    assert (refused.status_code, refused.json()["detail"]) == (403, _NEEDS_TWO_FACTOR)
+    assert authorizing_provider.authorized == [], "the bank's code was exchanged for a connection the account may not have"
+    assert await _stored_connections() == []
 
 
 async def test_a_user_the_allowance_check_refuses_is_not_told_to_set_up_two_factor_sign_in(client):

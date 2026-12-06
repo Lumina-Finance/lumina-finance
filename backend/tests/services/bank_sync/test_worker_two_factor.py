@@ -13,13 +13,15 @@ from sqlalchemy import select, update
 
 from app.encryption import encrypt
 from app.models.auth import PasswordCredential, TotpCredential
-from app.models.bank_connection import BankConnection, BankProviderRequest
+from app.models.bank_connection import BankConnection
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.models.oidc import OidcIdentity, OidcProvider
 from app.services.bank_sync.worker import enqueue_due_work, run_jobs
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import _seed_job
 from tests.routes.support.oidc_helpers import empty_sign_in_registry  # noqa: F401  (every test here runs with no provider registered, as the worker does)
+from tests.services.bank_sync.fake_provider import FakeProviderAdapter, _returned
+from tests.services.bank_sync.support import _CREDENTIAL, _link
 
 pytestmark = pytest.mark.usefixtures("worker_sessions", "two_factor_rule")
 
@@ -94,20 +96,43 @@ async def test_enqueue_due_work_queues_only_owners_with_a_second_factor_or_singl
 
 
 async def test_run_jobs_ends_a_queued_job_of_an_owner_without_two_factor_sign_in_without_failing_it(
-    connections, frozen_now, sent_action_emails
+    connection, connections, fake_provider: FakeProviderAdapter, sent_action_emails
 ):
-    """A job queued before the pause ends as finished with no error, fetches nothing and emails nobody, and the other owner's job runs"""
-    paused = await _seed_job(connections[0], BankSyncJobKind.MANUAL)
-    allowed = await _seed_job(connections[1], BankSyncJobKind.SCHEDULED)
-    await _add_authenticator(connections[1].owner_id)
+    """A job queued before the pause ends as finished with no error, fetches nothing and emails nobody, and the other owner's job runs
+
+    Both connections hold a working credential and a linked bank account, so only the rule tells them apart
+    """
+    async with TestSession() as session:
+        await session.execute(
+            update(BankConnection).where(BankConnection.id == connections[1].id).values(credential_encrypted=encrypt(_CREDENTIAL))
+        )
+        await session.commit()
+    await _link(connection, "ACT-allowed", importing=False)
+    await _link(connections[1], "ACT-paused", importing=False)
+    await _add_authenticator(connection.owner_id)
+    fake_provider.outcomes = [_returned("ACT-allowed")]
+    allowed = await _seed_job(connection, BankSyncJobKind.MANUAL)
+    paused = await _seed_job(connections[1], BankSyncJobKind.MANUAL)
 
     assert await run_jobs(10) == 2
 
     async with TestSession() as session:
         stored = await session.get_one(BankSyncJob, paused.id)
-        requests = list(await session.scalars(select(BankProviderRequest.connection_id)))
         other = await session.get_one(BankSyncJob, allowed.id)
     assert (stored.status, stored.last_error_kind) == (BankSyncJobStatus.SUCCEEDED, None)
-    assert connections[0].id not in requests, "a paused owner's job fetched from the provider"
+    assert other.status == BankSyncJobStatus.SUCCEEDED
+    assert [call.account_ids for call in fake_provider.fetches] == [("ACT-allowed",)], "only the owner with an authenticator fetches"
     assert sent_action_emails == []
-    assert other.status != BankSyncJobStatus.QUEUED
+
+
+async def test_enqueue_due_work_pauses_an_owner_whose_provider_moved_to_a_new_issuer(connections, frozen_now):
+    """A link made under the provider's old issuer can't sign in any more, so it no longer stands in for a second factor"""
+    await _make_due(connections[:1], frozen_now)
+    await _link_single_sign_on(connections[0].owner_id, "moved-idp")
+    async with TestSession() as session:
+        await session.execute(update(OidcProvider).values(issuer="https://moved-idp.example"))
+        await session.commit()
+
+    await enqueue_due_work()
+
+    assert await _connections_with_jobs() == set()
