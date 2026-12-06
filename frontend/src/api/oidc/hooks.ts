@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidateBankSyncSignInHold } from '@/api/cache/invalidation'
 import { oidcKeys } from '@/api/cache/queryKeys'
 import { fetchOidcIdentities, fetchOidcProviders } from '@/api/oidc/requests'
 
@@ -33,9 +34,13 @@ export function useOidcIdentities() {
 }
 
 /**
- * Invalidates the cached linked-identity list so the next read refetches it
+ * Invalidates the cached linked-identity list so the next read refetches it, with bank sync's hold for
+ * two-factor sign-in, since a link, an unlink and a first password each move it
  */
 export function useRefreshOidcIdentities() {
   const queryClient = useQueryClient()
-  return useCallback(() => queryClient.invalidateQueries({ queryKey: oidcKeys.identities() }), [queryClient])
+  return useCallback(() => {
+    invalidateBankSyncSignInHold(queryClient)
+    return queryClient.invalidateQueries({ queryKey: oidcKeys.identities() })
+  }, [queryClient])
 }

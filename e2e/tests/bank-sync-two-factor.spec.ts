@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { asUser, signUpUser } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { addPasskeyAuthenticator, logInViaApi, openPage } from '../support/app'
 import { claimSetupToken, createSampleBridgeScenario } from '../support/bankSync'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL } from '../support/target'
@@ -32,11 +32,39 @@ test('tells a password-only user to set up two-factor sign-in, holds Add a conne
   // Forced, since Playwright waits for a control marked unavailable to become available before pressing it
   await add.click({ force: true })
   await add.press('Enter')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await section.getByRole('link', { name: 'Set up two-factor sign-in' }).click()
   await expect(page).toHaveURL(/\/settings#security$/)
   await expect(page.locator('#security').getByRole('button', { name: 'Manage' })).toBeVisible()
+  // The link has landed, so a connection dialogue opened by either press would show by now
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  await addPasskeyAuthenticator(page)
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+  const section = page.locator('#bank-connections')
+  await expect(section.getByText(NOTICE)).toBeVisible()
+
+  await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Multi-factor authentication' })
+  await dialog.getByRole('button', { name: 'Add passkey' }).click()
+  await dialog.getByLabel('New passkey name').fill('Laptop')
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  const stepUp = page.getByRole('dialog', { name: 'Add a passkey' })
+  await stepUp.getByLabel('Current password').fill(user.password)
+  await stepUp.getByRole('button', { name: 'Add passkey' }).click()
+  await page.getByLabel("I've saved my new recovery codes").check()
+  await page.getByLabel(/I understand that losing my recovery codes/).check()
+  await page.getByRole('button', { name: 'Done' }).last().click()
+  await expect(dialog.getByText('Laptop')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await expect(section.getByText(NOTICE)).toHaveCount(0)
+  await expect(section.getByRole('button', { name: 'Add a connection' })).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 test('refuses turning off the authenticator while a bank connection relies on it, leaving it on', NEEDS_BANK_SYNC, async ({ page, request }) => {

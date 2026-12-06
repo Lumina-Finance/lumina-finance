@@ -1,5 +1,6 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidateBankSyncSignInHold } from '@/api/cache/invalidation'
 import { passkeyKeys } from '@/api/cache/queryKeys'
 import {
   authenticatePasskey,
@@ -118,7 +119,10 @@ export function useRegisterPasskey() {
         // options failures; prompt cancellation remains immediate
         return withMinDelay(() => registerPasskey({ name, credential }))
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeyKeys.list() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: passkeyKeys.list() })
+    },
   })
 }
 
@@ -129,7 +133,10 @@ export function useConfirmPasskeyRegistration() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => withMinDelay(confirmPasskeyRegistration),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeyKeys.list() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: passkeyKeys.list() })
+    },
   })
 }
 
@@ -153,6 +160,9 @@ export function useRemovePasskey() {
   return useMutation({
     mutationFn: ({ passkeyId, payload }: { passkeyId: string; payload: StepUpPayload }) =>
       removePasskey(passkeyId, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeyKeys.list() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: passkeyKeys.list() })
+    },
   })
 }

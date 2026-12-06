@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidateBankSyncSignInHold } from '@/api/cache/invalidation'
 import { twoFactorKeys } from '@/api/cache/queryKeys'
 import {
   completeTotp,
@@ -61,7 +62,10 @@ export function useConfirmTotp() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: confirmTotp,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() })
+    },
   })
 }
 
@@ -72,7 +76,10 @@ export function useCompleteTotp() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: completeTotp,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() })
+    },
   })
 }
 
@@ -83,7 +90,10 @@ export function useDisableTotp() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: disableTotp,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
+    onSuccess: () => {
+      invalidateBankSyncSignInHold(queryClient)
+      return queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() })
+    },
   })
 }
 

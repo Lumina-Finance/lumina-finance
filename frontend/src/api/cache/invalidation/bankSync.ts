@@ -69,3 +69,16 @@ export function invalidateBankLinks(queryClient: QueryClient) {
 export function invalidateAccountBankLink(queryClient: QueryClient, accountId: string) {
   invalidateTargets(queryClient, [{ queryKey: bankSyncKeys.accountStatus(accountId), exact: true }, linkListTarget])
 }
+
+/**
+ * Invalidates what hangs on the user's way of signing in: whether bank sync is held for two-factor
+ * sign-in, and each link's state, paused or not. Adding or removing an authenticator app or a passkey,
+ * linking or unlinking a sign-in provider and setting a password each change it
+ */
+export function invalidateBankSyncSignInHold(queryClient: QueryClient) {
+  invalidateTargets(queryClient, [
+    { queryKey: bankSyncKeys.providers(), exact: true },
+    { queryKey: bankSyncKeys.accountAll },
+    linkListTarget,
+  ])
+}
