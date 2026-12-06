@@ -1,4 +1,5 @@
 import type { BaseBudget } from '@/api/budgets'
+import { formatDateLabel } from '@/utils/date'
 
 // Most budgets a person keeps and most categories one tracks, mirroring the backend. The budgets page
 // holds back its add control at the first, and the forms and the import refuse a pick past either
@@ -12,6 +13,16 @@ export const MAX_BUDGET_PERIODS = 1200
 
 /** Why a one-off budget can't repeat, when repeating it would start more periods back than a budget keeps */
 export const BUDGET_REPEAT_LIMIT_REASON = `This budget can't repeat: a budget can go back at most ${MAX_BUDGET_PERIODS.toLocaleString('en-CA')} periods.`
+
+/**
+ * Why a recurring budget can't start on a chosen day, with the step to take, for a day that would make more
+ * periods than a budget keeps
+ *
+ * @param earliestYmd - The earliest start that keeps within the most periods, as "YYYY-MM-DD"
+ */
+export function getBudgetPeriodLimitReason(earliestYmd: string) {
+  return `A budget can go back at most ${MAX_BUDGET_PERIODS.toLocaleString('en-CA')} periods. Please choose a date on or after ${formatDateLabel(earliestYmd)}.`
+}
 
 /**
  * Whether a budget is held to the most periods one keeps, as on the server. Only a person's own budgets

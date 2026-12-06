@@ -11,6 +11,7 @@ import {
 import {
   BUDGET_REPEAT_LIMIT_REASON,
   MAX_BUDGET_PERIODS,
+  getBudgetPeriodLimitReason,
   getBudgetCategoryLimitError,
   isPeriodLimited,
 } from '@/utils/budgetLimits'
@@ -21,12 +22,12 @@ import { EARLIEST_ALLOWED_YMD, getDateWindowError, getEarliestDateError } from '
 export const NO_CATEGORY_ERROR = 'Select at least one category'
 
 /**
- * The refusal for a recurring budget whose periods from its start to today would pass the most one keeps,
- * naming the earliest start that works, or undefined when the start is fine. A period length that is not
- * a whole number of at least 1 has its own error, so it is not counted
+ * The earliest start that keeps a recurring budget within the most periods one keeps, or null when the
+ * start already does. A period length that is not a whole number of at least 1 has its own error, so it
+ * is not counted
  */
-function getPeriodLimitStartError(form: BudgetFormState, instanceLength: number, todayYmd: string) {
-  if (!Number.isInteger(instanceLength) || instanceLength < 1) return undefined
+function getPeriodLimitEarliestStart(form: BudgetFormState, instanceLength: number, todayYmd: string) {
+  if (!Number.isInteger(instanceLength) || instanceLength < 1) return null
 
   const cadence = {
     recurrence_freq: form.recurrenceFreq,
@@ -34,10 +35,30 @@ function getPeriodLimitStartError(form: BudgetFormState, instanceLength: number,
     recurrence_dom: recurrenceAnchorsFromStart(form.recurrenceFreq, form.periodStart).recurrence_dom,
   }
   const count = countRecurringPeriodsThrough(cadence, form.periodStart, todayYmd, MAX_BUDGET_PERIODS)
-  if (count === null || count <= MAX_BUDGET_PERIODS) return undefined
+  if (count === null || count <= MAX_BUDGET_PERIODS) return null
 
-  const earliest = getEarliestStartWithinPeriodLimit(cadence, todayYmd, EARLIEST_ALLOWED_YMD, MAX_BUDGET_PERIODS)
+  return getEarliestStartWithinPeriodLimit(cadence, todayYmd, EARLIEST_ALLOWED_YMD, MAX_BUDGET_PERIODS)
+}
+
+/**
+ * The short refusal for a recurring budget whose periods from its start to today would pass the most one
+ * keeps, naming the earliest start that works, or undefined when the start is fine
+ */
+function getPeriodLimitStartError(form: BudgetFormState, instanceLength: number, todayYmd: string) {
+  const earliest = getPeriodLimitEarliestStart(form, instanceLength, todayYmd)
   return earliest === null ? undefined : getEarliestDateError(earliest)
+}
+
+/**
+ * The reason Create budget stays unavailable when the start date is refused for passing the most periods
+ * one keeps, with the step to take, or undefined for any other start. The date's own message stays short,
+ * so the limit behind the message appears in this reason
+ */
+export function getPeriodLimitStartReason(form: BudgetFormState, todayYmd: string) {
+  if (!form.recurs || getDateWindowError(form.periodStart, todayYmd)) return undefined
+
+  const earliest = getPeriodLimitEarliestStart(form, Number(form.instanceLength), todayYmd)
+  return earliest === null ? undefined : getBudgetPeriodLimitReason(earliest)
 }
 
 /**
