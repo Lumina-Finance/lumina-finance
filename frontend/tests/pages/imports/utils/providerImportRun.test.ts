@@ -54,12 +54,11 @@ describe('the completed provider import summary', () => {
     )
   })
 
-  it('says how many notes were cut, only when some were', () => {
+  // Cut notes are said apart from the summary, in the warning colour, since the summary is shown in
+  // the success one
+  it('leaves cut notes out of the summary, which is shown as a success', () => {
     const result = createImportResult({ rows_imported: 1, transactions_created: 1 })
 
-    expect(withPlainSpaces(formatProviderImportSummary(result, 0, 2))).toBe(
-      '1 row migrated · 1 transaction created · 0 skipped · 2 notes cut to 500 characters',
-    )
     expect(withPlainSpaces(formatProviderImportSummary(result, 0))).not.toContain('cut')
   })
 

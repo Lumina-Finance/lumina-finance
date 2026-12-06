@@ -640,6 +640,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
           phase={overlayWorkflow.importOverlayPhase}
           steps={overlayWorkflow.importOverlaySteps}
           summary={overlayWorkflow.importSummary}
+          warning={overlayWorkflow.importSummaryWarning}
           error={overlayWorkflow.importOverlayError}
           errorReason={overlayWorkflow.importOverlayErrorReason}
           errorEmphasis={overlayWorkflow.importOverlayErrorEmphasis}

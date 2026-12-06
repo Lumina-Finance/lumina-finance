@@ -446,17 +446,23 @@ export function getImportMerchantTooLongReason(length: number, wording: FlowWord
 }
 
 /**
- * Names the notes cut to the limit, as one part of a finished import's summary, with the count
- * written ungrouped like the summary's other counts
+ * Names the notes cut to the limit, said under a finished import's summary in the warning colour, since the
+ * summary's green says all is well while text was lost. The count is written ungrouped like the summary's own
  */
-export function getNotesCutSummaryPart(count: number) {
+export function getNotesCutWarning(count: number) {
   return `${count} note${count === 1 ? '' : 's'} cut to ${TRANSACTION_NOTES_MAX_LENGTH} characters`
 }
+
+/**
+ * Says why a row is listed as worth a look before the import: its note is over the limit, so the import keeps the
+ * first characters and drops the rest
+ */
+export const ROW_NOTE_CUT_REASON = `The note is over ${TRANSACTION_NOTES_MAX_LENGTH} characters, so the import keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
 
 /** The line every import's expectations card gives for a note over the limit. The import cuts it and keeps the row */
 export const NOTES_CUT_EXPECTATION = {
   source: `A note over ${TRANSACTION_NOTES_MAX_LENGTH} characters`,
-  lumina: `Kept, cut to its first ${TRANSACTION_NOTES_MAX_LENGTH} characters. The import says how many were cut`,
+  lumina: `Kept, cut to its first ${TRANSACTION_NOTES_MAX_LENGTH} characters. The preview lists these rows`,
 }
 
 /**

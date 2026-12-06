@@ -1,16 +1,18 @@
 import type { CsvRow, ImportRowProblem } from '@/pages/imports/types'
 import { FIREFLY_MISSING_REQUIRED_VALUES_REASON, FIREFLY_TAG_TOO_LONG_REASON } from '@/pages/imports/firefly/constants'
-import { ROW_DATE_OUTSIDE_WINDOW_REASON } from '@/pages/imports/constants'
+import { ROW_DATE_OUTSIDE_WINDOW_REASON, ROW_NOTE_CUT_REASON } from '@/pages/imports/constants'
 import { getImportRowId } from '@/pages/imports/utils/common'
 import { getDebtPaymentImportNote } from '@/pages/imports/utils/categoryMatching'
 import { getTodayYmd } from '@/utils/date'
 import { getDateWindowError } from '@/utils/dateWindow'
 import {
+  cutFireflyRowNotes,
   getFireflyMissingRequiredFields,
   getFireflyRowDate,
   getFireflyOverlongTag,
   getFireflyRowOverLimitReason,
   getFireflyRowShapeSkipReason,
+  getFireflySplitGroupSizes,
 } from './derivation'
 import {
   getFireflyCategoryUsedByResolution,
@@ -66,6 +68,7 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
   let rowCount = 0
   let transactionEstimate = 0
   const todayYmd = getTodayYmd(options.timeZone)
+  const groupSizes = getFireflySplitGroupSizes(rows)
 
   // The id only has to tell the skipped rows apart, which the row index does before a file is staged too
   const rowFileId = options.fileId ?? ''
@@ -132,14 +135,18 @@ export function forecastFireflyImport(rows: CsvRow[], options: FireflyImportFore
     } else if (resolution.legs) {
       transactionEstimate += resolution.legs.length
 
+      // One row keeps one warning, joining every note that applies to it
       const category = getFireflyCategoryUsedByResolution(row, resolution.legs, options)
-      const debtPaymentNote = getDebtPaymentImportNote(category)
-      if (debtPaymentNote && options.fileId) {
+      const warningReasons = [
+        getDebtPaymentImportNote(category),
+        cutFireflyRowNotes(row, groupSizes).isCut ? ROW_NOTE_CUT_REASON : null,
+      ].filter((reason) => reason !== null)
+      if (warningReasons.length > 0 && options.fileId) {
         rowWarnings.push({
           id: getImportRowId(options.fileId, index),
           rowNumber: index + FIRST_DATA_ROW_LINE_NUMBER,
           cells: row,
-          reason: debtPaymentNote,
+          reason: warningReasons.join(' '),
         })
       }
     }

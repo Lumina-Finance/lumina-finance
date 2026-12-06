@@ -17,16 +17,15 @@ import type {
 } from '@/pages/imports/types'
 import { FIREFLY_TYPE_DEPOSIT } from '@/pages/imports/firefly/constants'
 import type { FireflyAccountSources, FireflyImportBuildResult } from '@/pages/imports/firefly/types'
-import { cutNotes } from '@/pages/imports/utils/cutNotes'
 import { buildImportAccountMapping, buildImportCategoryMapping } from '@/pages/imports/utils/importMappings'
 import { MIGRATE_WORDING } from '@/pages/imports/utils/flowWording'
 import { buildImportTagPayload, getJournalImportedTags, type ImportTagAnswers } from '@/pages/imports/utils/tagMatching'
 import {
+  cutFireflyRowNotes,
   getFireflyRowAmounts,
   getFireflyRowCategorySource,
   getFireflyRowDate,
   getFireflyRowMerchantName,
-  getFireflyRowSentNotes,
   getFireflySplitGroupSizes,
   isFireflyMerchantRow,
   isFireflyRowUploadable,
@@ -242,10 +241,10 @@ function buildFireflyImportRows(
     if (destinationAccount) rowAccountSources.add(destinationAccount.id)
     if (category) writtenCategorySources.add(category)
 
-    // Notes over the limit are cut and the row kept, so the import says how many were cut. The commit
+    // Notes over the limit are cut and the row kept, so the preview lists the row. The commit
     // writes the description ahead of the notes in the one stored note, so it takes its room from them
     const description = cleanOptional(row.description)
-    const sentNotes = cutNotes(getFireflyRowSentNotes(row, groupSizes), description)
+    const sentNotes = cutFireflyRowNotes(row, groupSizes)
     if (sentNotes.isCut) cutNoteCount += 1
 
     payloadRows.push({

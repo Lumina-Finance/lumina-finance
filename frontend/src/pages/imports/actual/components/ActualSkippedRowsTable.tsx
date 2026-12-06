@@ -14,12 +14,24 @@ export function ActualSkippedRowsTable({
   title,
   rows,
   decimals,
+  tone,
+  toggleLabel = 'skipped rows',
+  reasonHeader,
 }: {
   title: string
   rows: ActualSkippedRow[]
 
   /** Decimal places the budget's amounts are shown in */
   decimals: number
+
+  /** Whether these rows are refused or merely worth a look. The icon takes its colour from it */
+  tone?: 'warning' | 'danger'
+
+  /** What the collapse control calls the rows */
+  toggleLabel?: string
+
+  /** What the note a row sits under is called to a screen reader */
+  reasonHeader?: string
 }) {
   const tableRows: ImportSkippedTableRow[] = rows.map((row) => ({
     key: row.transactionId,
@@ -37,7 +49,7 @@ export function ActualSkippedRowsTable({
   return (
     <ImportSkippedTable
       title={title}
-      toggleLabel="skipped rows"
+      toggleLabel={toggleLabel}
       leadHeader="Date"
       leadColumnWidth="6.5rem"
       leadCellClassName="font-financial tabular-nums"
@@ -45,7 +57,9 @@ export function ActualSkippedRowsTable({
       amountHeaders={SKIPPED_ROW_AMOUNT_HEADERS}
       rows={tableRows}
       totalCount={rows.length}
-      revealsOnReview
+      tone={tone}
+      reasonHeader={reasonHeader}
+      revealsOnReview={tone !== 'warning'}
     />
   )
 }

@@ -67,6 +67,18 @@ export function ActualPreviewStep({
           decimals={budget?.budgetDecimals ?? ACTUAL_TRANSACTION_DECIMALS}
         />
       )}
+      {importBuild.cutNoteRows.length > 0 && (
+        <div className="mb-4">
+          <ActualSkippedRowsTable
+            title={`${importBuild.cutNoteRows.length} row${importBuild.cutNoteRows.length === 1 ? '' : 's'} worth a look`}
+            rows={importBuild.cutNoteRows}
+            decimals={budget?.budgetDecimals ?? ACTUAL_TRANSACTION_DECIMALS}
+            tone="warning"
+            toggleLabel="rows worth a look"
+            reasonHeader="Note"
+          />
+        </div>
+      )}
     </ImportPreviewLayout>
   )
 }

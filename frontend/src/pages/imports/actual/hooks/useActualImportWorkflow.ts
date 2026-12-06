@@ -91,6 +91,7 @@ const EMPTY_BUILD: ActualImportBuild = {
   archiveAccountSources: [],
   budgetCategoryMappings: [],
   cutNoteCount: 0,
+  cutNoteRows: [],
 }
 
 /**

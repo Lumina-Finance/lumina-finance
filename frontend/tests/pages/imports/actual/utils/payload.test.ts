@@ -37,6 +37,7 @@ import {
   getImportGroupCategoryError,
   getImportReadOnlyAccountMappingError,
   JOURNAL_ROW_FIELD_MAX_LENGTHS,
+  ROW_NOTE_CUT_REASON,
   SKIP_TAG_VALUE,
 } from '@/pages/imports/constants'
 import type { ImportCategoryKind } from '@/pages/imports/types'
@@ -231,6 +232,7 @@ describe('Actual Budget import payload', () => {
       TRANSACTION_NOTES_MAX_LENGTH,
     ])
     expect(build.cutNoteCount).toBe(1)
+    expect(build.cutNoteRows.map((row) => [row.transactionId, row.reason])).toEqual([['long', ROW_NOTE_CUT_REASON]])
   })
 
   it('writes yen rows in whole yen', async () => {

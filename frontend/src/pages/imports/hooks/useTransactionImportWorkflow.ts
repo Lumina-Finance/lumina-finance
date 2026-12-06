@@ -390,8 +390,8 @@ export function useTransactionImportWorkflow(fixedAccount: AccountsOverview | nu
     answers: importAnswers,
     uploadLabel: CSV_UPLOAD_LABEL,
     mutations: [importTransactions, commitStagedImport],
-    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit, cutNoteCountAtCommit }) =>
-      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit, cutNoteCountAtCommit),
+    formatSummary: ({ result, skippedRowsAtCommit, outsideRangeCountAtCommit }) =>
+      formatImportSummary(result, skippedRowsAtCommit.length, outsideRangeCountAtCommit),
   })
 
   const categoryMappings = useMemo(

@@ -72,6 +72,18 @@ export function OfxPreviewStep({
       <OfxReveal show={skipped.totalCount > 0}>
         <OfxSkippedRowsTable title={skipped.title} rows={skipped.rows} areFilesNamed={stagedFiles.length > 1} />
       </OfxReveal>
+      {importBuild.cutNoteRows.length > 0 && (
+        <div className="mb-4">
+          <OfxSkippedRowsTable
+            title={`${importBuild.cutNoteRows.length} row${importBuild.cutNoteRows.length === 1 ? '' : 's'} worth a look`}
+            rows={importBuild.cutNoteRows}
+            areFilesNamed={stagedFiles.length > 1}
+            tone="warning"
+            toggleLabel="rows worth a look"
+            reasonHeader="Note"
+          />
+        </div>
+      )}
       {!ruleCheckState && ruleCounts.length > 0 && (
         <div className="mb-4">
           <ImportRulesNotice rules={ruleCounts} />
