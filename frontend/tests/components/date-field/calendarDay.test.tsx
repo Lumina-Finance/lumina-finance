@@ -30,7 +30,8 @@ describe('calendar day', () => {
 
   it('gives a refused day its reason to a screen reader and keeps its press from picking it', () => {
     const onPick = vi.fn()
-    const reason = 'SimpleFIN supplies this account’s transactions from Jun 1, 2026 to today'
+    const reason =
+      'Bank sync adds this account’s transactions from Jun 1, 2026 to today, so they can’t be added by hand'
     const markup = renderToStaticMarkup(<CalendarDay {...DAY} isDisabled disabledReason={reason} onPick={onPick} />)
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1]
 

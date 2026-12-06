@@ -1,6 +1,7 @@
 import type { AccountsOverview } from '@/api/accounts'
 import type { TaxAdvantagedCategory } from '@/api/tax-advantaged-categories'
 import { TYPE_OPTIONS } from '@/pages/accounts/utils/filters'
+import type { ShownInstitution } from '@/pages/accounts/utils/shownInstitutions'
 import { humanizeAccountType } from '@/utils/formatAccountType'
 
 export type AccountGrouping = 'institution' | 'type'
@@ -12,8 +13,9 @@ export const ACCOUNT_GROUPINGS: { id: AccountGrouping; label: string }[] = [
 
 export const DEFAULT_ACCOUNT_GROUPING: AccountGrouping = 'type'
 
-// Accounts with no linked institution gather here, after every named institution
+// Accounts with neither a chosen institution nor a bank link gather here, after every named institution
 export const NO_INSTITUTION_ID = 'no-institution'
+const NO_INSTITUTION_TITLE = 'No institution'
 
 // A group holding both assets and debt, such as one institution's, has no single accent
 export type AccountGroupAccent = 'positive' | 'negative' | 'neutral'
@@ -103,21 +105,28 @@ export function getAccountGroups({
   filteredRows,
   grouping,
   thenBy = null,
+  shownInstitutions,
 }: {
   rows: AccountsOverview[]
   filteredRows: AccountsOverview[]
   grouping: AccountGrouping
   // An optional second level that splits each group by another grouping, listing only what it holds
   thenBy?: AccountGrouping | null
+
+  // The institution the list names for each account, worked out across every account by `getShownInstitutions`
+  shownInstitutions: ReadonlyMap<string, ShownInstitution>
 }): AccountGroup[] {
-  const groups = getTopLevelGroups({ rows, filteredRows, grouping })
+  const groups = getTopLevelGroups({ rows, filteredRows, grouping, shownInstitutions })
   if (!thenBy || thenBy === grouping || rows.length === 0) return groups
 
   return groups.map((group) => ({
     ...group,
-    children: getTopLevelGroups({ rows: group.members, filteredRows: group.rows, grouping: thenBy }).filter(
-      (child) => child.members.length > 0,
-    ),
+    children: getTopLevelGroups({
+      rows: group.members,
+      filteredRows: group.rows,
+      grouping: thenBy,
+      shownInstitutions,
+    }).filter((child) => child.members.length > 0),
   }))
 }
 
@@ -125,10 +134,12 @@ function getTopLevelGroups({
   rows,
   filteredRows,
   grouping,
+  shownInstitutions,
 }: {
   rows: AccountsOverview[]
   filteredRows: AccountsOverview[]
   grouping: AccountGrouping
+  shownInstitutions: ReadonlyMap<string, ShownInstitution>
 }): AccountGroup[] {
   if (rows.length === 0) return buildGroups(rows, filteredRows, [PLACEHOLDER_GROUP], () => PLACEHOLDER_GROUP.id, true)
 
@@ -139,13 +150,20 @@ function getTopLevelGroups({
 
   const institutions = new Map<string, string>()
   for (const account of rows) {
-    if (account.institution) institutions.set(account.institution.id, account.institution.name)
+    const shown = shownInstitutions.get(account.id)
+    if (shown && !institutions.has(shown.key)) institutions.set(shown.key, shown.name)
   }
   const definitions: GroupDefinition[] = [...institutions]
     .map(([id, title]) => ({ id, title }))
     .sort((a, b) => a.title.localeCompare(b.title))
-  definitions.push({ id: NO_INSTITUTION_ID, title: 'No institution' })
-  return buildGroups(rows, filteredRows, definitions, (account) => account.institution?.id ?? NO_INSTITUTION_ID, false)
+  definitions.push({ id: NO_INSTITUTION_ID, title: NO_INSTITUTION_TITLE })
+  return buildGroups(
+    rows,
+    filteredRows,
+    definitions,
+    (account) => shownInstitutions.get(account.id)?.key ?? NO_INSTITUTION_ID,
+    false,
+  )
 }
 
 /**
@@ -176,13 +194,19 @@ export function isGroupOpen({
 
 /**
  * Returns the second line of an account in a group, leaving out what the grouping already says
+ *
+ * @param shownInstitution - The institution the list names for the account, if any
  */
-export function getAccountRowMeta(account: AccountsOverview, levels: AccountGrouping[]): string | undefined {
+export function getAccountRowMeta(
+  account: AccountsOverview,
+  levels: AccountGrouping[],
+  shownInstitution: ShownInstitution | undefined,
+): string | undefined {
   const isTypeKnown = levels.includes('type')
   const isInstitutionKnown = levels.includes('institution')
   if (isTypeKnown && isInstitutionKnown) return ''
   if (isInstitutionKnown) return humanizeAccountType(account.account_type)
-  if (isTypeKnown) return account.institution?.name ?? 'No institution'
+  if (isTypeKnown) return shownInstitution?.name ?? NO_INSTITUTION_TITLE
   return undefined
 }
 

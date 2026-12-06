@@ -5,7 +5,7 @@ import { isSymmetricTransferForm } from '@/components/transactions/transaction-m
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 import { formatDateLabel } from '@/utils/date'
 
-type SupplyingLink = Pick<BankLink, 'provider_name' | 'import_start'>
+type SupplyingLink = Pick<BankLink, 'import_start'>
 
 // A linked account the save would write into, named when the message has to say which account it means
 type SuppliedAccount = {
@@ -20,7 +20,7 @@ export type SuppliedDays = {
   /** Why the calendar refuses a day, worded for the account that supplies it, null for a day it allows */
   getDateDisabledReason: ((iso: string) => string | null) | undefined
 
-  /** Why the form's date can't be saved, null when it can */
+  /** Why the form's date can't be saved and what to choose instead, null when it can be saved */
   message: string | null
 }
 
@@ -99,16 +99,37 @@ export function getSuppliedDays({
       const day = findSupplying(iso)
       return day ? describeSuppliedDays(day) : null
     },
-    message: supplying ? describeSuppliedDays(supplying) : null,
+    message: supplying ? `${describeSuppliedDays(supplying)}. ${SUPPLIED_DAYS_STEP}` : null,
   }
 }
 
 /**
+ * The supplied-days message the form shows under its date row, shown as soon as the account and date
+ * fall on days the bank supplies, without waiting for a press. The date usually starts on today, and
+ * nothing else would tell the person until they had filled in everything. A date problem of the form's
+ * own, such as a partly typed date, comes first, so the message waits until that is fixed
+ */
+export function getShownSuppliedDaysError(suppliedDays: SuppliedDays, formDateProblem: string | undefined) {
+  return formDateProblem ? null : suppliedDays.message
+}
+
+// What the form's message asks for. A struck day in the calendar gives only its reason, since the
+// calendar already shows which days can be picked
+const SUPPLIED_DAYS_STEP = 'Please choose an earlier date or another account.'
+
+/**
  * Words the refusal, with the date's spaces unbreakable so a narrow field never leaves its month on
- * one line and its day on the next
+ * one line and its day on the next. It names bank sync and says the days are closed to entries by
+ * hand, so a person who forgot the account is linked sees why. The server's refusal keeps its own
+ * wording, since it also answers imports, where "by hand" doesn't fit
  */
 function describeSuppliedDays({ link, accountName }: SuppliedAccount): string {
-  const transactions = accountName ? `the transactions in ${accountName}` : "this account's transactions"
+  const transactions = accountName ? `${possessive(accountName)} transactions` : "this account's transactions"
   const start = formatDateLabel(link.import_start).replaceAll(' ', ' ')
-  return `${link.provider_name} supplies ${transactions} from ${start} to today`
+  return `Bank sync adds ${transactions} from ${start} to today, so they can't be added by hand`
+}
+
+/** An account's name as its owner, so "Savings" reads "Savings'" rather than "Savings's" */
+function possessive(name: string): string {
+  return name.endsWith('s') ? `${name}'` : `${name}'s`
 }

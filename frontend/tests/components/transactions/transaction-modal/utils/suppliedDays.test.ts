@@ -7,17 +7,23 @@ import { describe, expect, it } from 'vitest'
 import type { Transaction } from '@/api/transactions'
 import { INITIAL_TRANSACTION_FORM } from '@/components/transactions/transaction-modal/constants'
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
-import { getSuppliedDays, type SuppliedDays } from '@/components/transactions/transaction-modal/utils/suppliedDays'
+import {
+  getShownSuppliedDaysError,
+  getSuppliedDays,
+  type SuppliedDays,
+} from '@/components/transactions/transaction-modal/utils/suppliedDays'
 import { BANK_SOURCE, createAccount, createTransaction } from './fixtures'
 
 const TODAY = '2026-10-04'
 const EVERYDAY = createAccount({ id: 'everyday', name: 'Everyday' })
 const SAVINGS = createAccount({ id: 'savings', name: 'Savings' })
 const VISA = createAccount({ id: 'visa', name: 'Visa' })
-const ACCOUNTS = [EVERYDAY, SAVINGS, VISA]
+const JOINT_SAVINGS = createAccount({ id: 'joint-savings', name: 'Joint Savings' })
+const ACCOUNTS = [EVERYDAY, SAVINGS, VISA, JOINT_SAVINGS]
 const LINKS = new Map([
-  [EVERYDAY.id, { provider_name: 'SimpleFIN', import_start: '2026-06-01' }],
-  [VISA.id, { provider_name: 'SimpleFIN', import_start: '2026-09-01' }],
+  [EVERYDAY.id, { import_start: '2026-06-01' }],
+  [VISA.id, { import_start: '2026-09-01' }],
+  [JOINT_SAVINGS.id, { import_start: '2026-09-01' }],
 ])
 
 /**
@@ -28,7 +34,15 @@ function unbroken(date: string): string {
   return date.replaceAll(' ', ' ')
 }
 
-const EVERYDAY_MESSAGE = `SimpleFIN supplies this account's transactions from ${unbroken('Jun 1, 2026')} to today`
+// A struck day gives only its reason. The form's message adds the step to take instead
+const EVERYDAY_REASON = `Bank sync adds this account's transactions from ${unbroken('Jun 1, 2026')} to today, so they can't be added by hand`
+const STEP = 'Please choose an earlier date or another account.'
+const EVERYDAY_MESSAGE = `${EVERYDAY_REASON}. ${STEP}`
+
+/** The reason a struck day gives when the message names the account it means */
+function namedReason(account: string, date: string): string {
+  return `Bank sync adds ${account}'s transactions from ${unbroken(date)} to today, so they can't be added by hand`
+}
 
 /**
  * Works out the refused days for a form recorded in Everyday unless it says otherwise, finding its
@@ -81,8 +95,8 @@ describe('days a linked account’s bank supplies', () => {
     const days = check({ date: '2026-05-31' })
 
     expect(days.getDateDisabledReason?.('2026-05-31')).toBeNull()
-    expect(days.getDateDisabledReason?.('2026-06-01')).toBe(EVERYDAY_MESSAGE)
-    expect(days.getDateDisabledReason?.(TODAY)).toBe(EVERYDAY_MESSAGE)
+    expect(days.getDateDisabledReason?.('2026-06-01')).toBe(EVERYDAY_REASON)
+    expect(days.getDateDisabledReason?.(TODAY)).toBe(EVERYDAY_REASON)
     expect(days.getDateDisabledReason?.('2026-10-05')).toBeNull()
   })
 
@@ -91,9 +105,7 @@ describe('days a linked account’s bank supplies', () => {
     const days = pair(SAVINGS.id, VISA.id, '2026-08-15')
 
     expect(days.message).toBeNull()
-    expect(days.getDateDisabledReason?.('2026-09-15')).toBe(
-      `SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today`,
-    )
+    expect(days.getDateDisabledReason?.('2026-09-15')).toBe(namedReason('Visa', 'Sep 1, 2026'))
   })
 
   it('leaves an account without a link alone', () => {
@@ -131,23 +143,25 @@ describe('days a linked account’s bank supplies', () => {
   it('checks the other account of a new symmetric transfer, naming it', () => {
     const days = pair(SAVINGS.id, VISA.id, '2026-09-15')
 
-    expect(days.message).toBe(`SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today`)
+    expect(days.message).toBe(`${namedReason('Visa', 'Sep 1, 2026')}. ${STEP}`)
     expect(days.isDateDisabled?.('2026-09-15')).toBe(true)
     expectNothingRefused(pair(SAVINGS.id, VISA.id, '2026-09-15', false))
+  })
+
+  it('names an account ending in "s" as its owner without a second "s"', () => {
+    expect(pair(SAVINGS.id, JOINT_SAVINGS.id, '2026-09-15').message).toBe(
+      `Bank sync adds Joint Savings' transactions from ${unbroken('Sep 1, 2026')} to today, so they can't be added by hand. ${STEP}`,
+    )
   })
 
   it('checks both linked accounts of a new pair, each from its own start, naming the recorded one first', () => {
     // Visa's bank supplies nothing before September, Everyday's does from June
     const july = pair(VISA.id, EVERYDAY.id, '2026-07-01')
-    expect(july.message).toBe(
-      `SimpleFIN supplies the transactions in Everyday from ${unbroken('Jun 1, 2026')} to today`,
-    )
+    expect(july.message).toBe(`${namedReason('Everyday', 'Jun 1, 2026')}. ${STEP}`)
     expect(july.isDateDisabled?.('2026-07-01')).toBe(true)
 
     // Both supply mid-September, and the message names the account the transfer is recorded in
-    expect(pair(VISA.id, EVERYDAY.id, '2026-09-15').message).toBe(
-      `SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today`,
-    )
+    expect(pair(VISA.id, EVERYDAY.id, '2026-09-15').message).toBe(`${namedReason('Visa', 'Sep 1, 2026')}. ${STEP}`)
   })
 
   it('leaves the other account alone when a transfer is edited, since only the one transaction changes', () => {
@@ -163,5 +177,28 @@ describe('days a linked account’s bank supplies', () => {
     )
 
     expectNothingRefused(days)
+  })
+})
+
+/**
+ * Guards when the form shows the message under its date row. It showed only after a press, so a
+ * person filled in a whole transaction before learning its date could not be saved
+ */
+describe('the supplied-days message the form shows', () => {
+  it('shows as soon as the account and date fall on supplied days, with no form problem to wait for', () => {
+    expect(getShownSuppliedDaysError(check({ date: TODAY }), undefined)).toBe(EVERYDAY_MESSAGE)
+  })
+
+  it('shows as soon as the account switches to a linked one on a date already entered', () => {
+    expect(getShownSuppliedDaysError(check({ account_id: SAVINGS.id, date: TODAY }), undefined)).toBeNull()
+    expect(getShownSuppliedDaysError(check({ account_id: EVERYDAY.id, date: TODAY }), undefined)).toBe(EVERYDAY_MESSAGE)
+  })
+
+  it('waits while the form has a date problem of its own, such as a partly typed date', () => {
+    expect(getShownSuppliedDaysError(check({ date: TODAY }), 'Enter a full date')).toBeNull()
+  })
+
+  it('shows nothing on a day the bank does not supply', () => {
+    expect(getShownSuppliedDaysError(check({ date: '2026-05-31' }), undefined)).toBeNull()
   })
 })

@@ -3,6 +3,8 @@ import type { FxStatus } from '@/api/shared/fx'
 import type { TaxAdvantagedCategory } from '@/api/tax-advantaged-categories'
 
 export interface FilterValues {
+  // The keys of the institutions the list names, so a bank only linked to has a key of its own
+  // (`shownInstitutions.ts`) beside the ids of chosen institutions
   institution_id?: string[]
   account_kind?: AccountKind[]
   account_type?: AccountType[]

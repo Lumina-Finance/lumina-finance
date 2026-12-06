@@ -23,6 +23,7 @@ import {
   getGroupPlanNames,
   isGroupOpen,
 } from '@/pages/accounts/utils/accountGroups'
+import { getShownInstitutions } from '@/pages/accounts/utils/shownInstitutions'
 import { createAccount, createInstitution, createTaxAdvantagedCategory } from './fixtures'
 
 const alpha = createInstitution('a', 'Alpha Bank')
@@ -30,6 +31,17 @@ const zeta = createInstitution('z', 'Zeta Bank')
 
 function createTypedAccount(id: string, account_type: AccountType, overrides = {}) {
   return createAccount({ id, account_type, account_kind: ACCOUNT_KIND_BY_TYPE[account_type], ...overrides })
+}
+
+/**
+ * Groups the accounts as the page does, naming each account's institution from the accounts and the
+ * names of the banks they are linked to, none unless a test gives them
+ */
+function groupsOf(
+  options: Omit<Parameters<typeof getAccountGroups>[0], 'shownInstitutions'>,
+  bankNames: ReadonlyMap<string, string> = new Map(),
+) {
+  return getAccountGroups({ ...options, shownInstitutions: getShownInstitutions(options.rows, bankNames) })
 }
 
 describe('account groups', () => {
@@ -40,7 +52,7 @@ describe('account groups', () => {
       createTypedAccount('card', 'credit_card', { current_balance: -50 }),
       createTypedAccount('big-card', 'credit_card', { current_balance: -500 }),
     ]
-    const groups = getAccountGroups({ rows, filteredRows: rows, grouping: 'type' })
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'type' })
 
     expect(groups[0].rows.map((account) => account.id)).toEqual(['big', 'small'])
     expect(groups[1].rows.map((account) => account.id)).toEqual(['big-card', 'card'])
@@ -54,7 +66,7 @@ describe('account groups', () => {
       createTypedAccount('a-card', 'credit_card', { institution: alpha, current_balance: -120 }),
       createTypedAccount('wallet', 'cash', { current_balance: 40 }),
     ]
-    const groups = getAccountGroups({ rows, filteredRows: rows, grouping: 'institution' })
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'institution' })
 
     expect(groups.map((group) => group.title)).toEqual(['Alpha Bank', 'Zeta Bank', 'No institution'])
     expect(groups[0].accent).toBe('neutral')
@@ -70,7 +82,7 @@ describe('account groups', () => {
       createTypedAccount('chq', 'checking'),
       createTypedAccount('card', 'credit_card'),
     ]
-    const groups = getAccountGroups({ rows, filteredRows: rows, grouping: 'type' })
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'type' })
 
     expect(groups.map((group) => group.title)).toEqual(['Checking', 'Credit card', 'Mortgage'])
     expect(groups.map((group) => group.accent)).toEqual(['positive', 'negative', 'negative'])
@@ -81,7 +93,7 @@ describe('account groups', () => {
       createTypedAccount('chq', 'checking', { institution: alpha, current_balance: 100 }),
       createTypedAccount('sav', 'savings', { institution: zeta, current_balance: 250 }),
     ]
-    const groups = getAccountGroups({ rows, filteredRows: [rows[0]], grouping: 'institution' })
+    const groups = groupsOf({ rows, filteredRows: [rows[0]], grouping: 'institution' })
 
     expect(groups.map((group) => group.title)).toEqual(['Alpha Bank', 'Zeta Bank'])
     expect(groups[1].rows).toEqual([])
@@ -90,7 +102,7 @@ describe('account groups', () => {
   })
 
   it('holds one placeholder group when there are no accounts to group', () => {
-    const groups = getAccountGroups({ rows: [], filteredRows: [], grouping: 'institution' })
+    const groups = groupsOf({ rows: [], filteredRows: [], grouping: 'institution' })
 
     expect(groups.map((group) => group.title)).toEqual(['Accounts'])
     expect(groups[0].emptyLabel).toBe('No accounts yet')
@@ -136,7 +148,7 @@ describe('second grouping level', () => {
   ]
 
   it('splits each group by the second grouping and lists only the sub-groups that hold an account', () => {
-    const groups = getAccountGroups({ rows, filteredRows: rows, grouping: 'institution', thenBy: 'type' })
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'institution', thenBy: 'type' })
 
     expect(groups.map((group) => group.title)).toEqual(['Alpha Bank', 'Zeta Bank'])
     expect(groups[0].children.map((child) => child.title)).toEqual(['Checking', 'Savings'])
@@ -148,13 +160,13 @@ describe('second grouping level', () => {
 
   it('leaves the groups one level deep when the second grouping is none or repeats the first', () => {
     for (const thenBy of [null, 'type' as const]) {
-      const groups = getAccountGroups({ rows, filteredRows: rows, grouping: 'type', thenBy })
+      const groups = groupsOf({ rows, filteredRows: rows, grouping: 'type', thenBy })
       expect(groups.every((group) => group.children.length === 0)).toBe(true)
     }
   })
 
   it('keeps the sub-groups of a group whose rows the filters all remove', () => {
-    const groups = getAccountGroups({ rows, filteredRows: [rows[2]], grouping: 'institution', thenBy: 'type' })
+    const groups = groupsOf({ rows, filteredRows: [rows[2]], grouping: 'institution', thenBy: 'type' })
 
     expect(groups[0].children.map((child) => child.title)).toEqual(['Checking', 'Savings'])
     expect(groups[0].children.every((child) => child.rows.length === 0)).toBe(true)
@@ -197,13 +209,54 @@ describe('which groups are open', () => {
 describe('an account row inside a group', () => {
   const account = createTypedAccount('a-chq', 'checking', { institution: alpha })
   const unfiled = createTypedAccount('wallet', 'cash')
+  const linked = createTypedAccount('everyday', 'checking')
+  const shown = getShownInstitutions([account, unfiled, linked], new Map([['everyday', 'Harbour Bank']]))
 
   it('leaves out the type, the institution or both, whichever the groups above already say', () => {
-    expect(getAccountRowMeta(account, ['type'])).toBe('Alpha Bank')
-    expect(getAccountRowMeta(unfiled, ['type'])).toBe('No institution')
-    expect(getAccountRowMeta(account, ['institution'])).toBe('Checking')
-    expect(getAccountRowMeta(account, ['institution', 'type'])).toBe('')
-    expect(getAccountRowMeta(account, ['type', 'institution'])).toBe('')
+    expect(getAccountRowMeta(account, ['type'], shown.get(account.id))).toBe('Alpha Bank')
+    expect(getAccountRowMeta(unfiled, ['type'], shown.get(unfiled.id))).toBe('No institution')
+    expect(getAccountRowMeta(account, ['institution'], shown.get(account.id))).toBe('Checking')
+    expect(getAccountRowMeta(account, ['institution', 'type'], shown.get(account.id))).toBe('')
+    expect(getAccountRowMeta(account, ['type', 'institution'], shown.get(account.id))).toBe('')
+  })
+
+  it('names the linked bank for an account with no institution of its own', () => {
+    expect(getAccountRowMeta(linked, ['type'], shown.get(linked.id))).toBe('Harbour Bank')
+  })
+})
+
+describe('accounts linked to a bank', () => {
+  const harbour = createInstitution('harbour', 'Harbour Bank')
+  const northern = createInstitution('northern', 'Northern Credit Union')
+  const everyday = createTypedAccount('everyday', 'checking', { current_balance: 100 })
+  const cash = createTypedAccount('cash', 'cash', { current_balance: 20 })
+  const bankNames = new Map([
+    ['everyday', 'Harbour Bank'],
+    ['visa', 'Harbour Bank'],
+  ])
+
+  it('groups an account with no institution under the bank it is linked to, and one with neither under No institution', () => {
+    const rows = [everyday, cash]
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'institution' }, bankNames)
+
+    expect(groups.map((group) => group.title)).toEqual(['Harbour Bank', 'No institution'])
+    expect(groups[0].rows.map((account) => account.id)).toEqual(['everyday'])
+    expect(groups[1].rows.map((account) => account.id)).toEqual(['cash'])
+  })
+
+  it('keeps a linked bank apart from a chosen institution of the same name, and a chosen institution over the link', () => {
+    // A bank's card and its chequing accounts can be separate institutions, so only a person's choice joins them
+    const savings = createTypedAccount('savings', 'savings', { institution: harbour, current_balance: 50 })
+    const visa = createTypedAccount('visa', 'credit_card', { institution: northern, current_balance: -30 })
+    const rows = [everyday, savings, visa]
+    const groups = groupsOf({ rows, filteredRows: rows, grouping: 'institution' }, bankNames)
+
+    expect(groups.map((group) => group.title)).toEqual(['Harbour Bank', 'Harbour Bank', 'Northern Credit Union'])
+    expect(groups.map((group) => group.rows.map((account) => account.id))).toEqual([
+      ['everyday'],
+      ['savings'],
+      ['visa'],
+    ])
   })
 })
 
@@ -213,7 +266,7 @@ describe('the tax-advantaged tags on a bank header', () => {
   const planById = new Map([tfsa, rrsp].map((plan) => [plan.id, plan]))
 
   function groupOf(members: ReturnType<typeof createTypedAccount>[]) {
-    return getAccountGroups({ rows: members, filteredRows: members, grouping: 'institution' })[0]
+    return groupsOf({ rows: members, filteredRows: members, grouping: 'institution' })[0]
   }
 
   it('names each category once, in the order the group lists its rows', () => {
