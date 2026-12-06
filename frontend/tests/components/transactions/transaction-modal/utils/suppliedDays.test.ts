@@ -18,10 +18,12 @@ const TODAY = '2026-10-04'
 const EVERYDAY = createAccount({ id: 'everyday', name: 'Everyday' })
 const SAVINGS = createAccount({ id: 'savings', name: 'Savings' })
 const VISA = createAccount({ id: 'visa', name: 'Visa' })
-const ACCOUNTS = [EVERYDAY, SAVINGS, VISA]
+const JOINT_SAVINGS = createAccount({ id: 'joint-savings', name: 'Joint Savings' })
+const ACCOUNTS = [EVERYDAY, SAVINGS, VISA, JOINT_SAVINGS]
 const LINKS = new Map([
-  [EVERYDAY.id, { provider_name: 'SimpleFIN', import_start: '2026-06-01' }],
-  [VISA.id, { provider_name: 'SimpleFIN', import_start: '2026-09-01' }],
+  [EVERYDAY.id, { import_start: '2026-06-01' }],
+  [VISA.id, { import_start: '2026-09-01' }],
+  [JOINT_SAVINGS.id, { import_start: '2026-09-01' }],
 ])
 
 /**
@@ -34,13 +36,13 @@ function unbroken(date: string): string {
 
 // A struck day gives only its reason. The form's message adds the step to take instead
 const EVERYDAY_REASON = `Bank sync adds this account's transactions from ${unbroken('Jun 1, 2026')} to today, so they can't be added by hand`
-const STEP = 'Choose an earlier date or another account.'
+const STEP = 'Please choose an earlier date or another account.'
+const EVERYDAY_MESSAGE = `${EVERYDAY_REASON}. ${STEP}`
 
 /** The reason a struck day gives when the message names the account it means */
 function namedReason(account: string, date: string): string {
   return `Bank sync adds ${account}'s transactions from ${unbroken(date)} to today, so they can't be added by hand`
 }
-const EVERYDAY_MESSAGE = `${EVERYDAY_REASON}. ${STEP}`
 
 /**
  * Works out the refused days for a form recorded in Everyday unless it says otherwise, finding its
@@ -144,6 +146,12 @@ describe('days a linked account’s bank supplies', () => {
     expect(days.message).toBe(`${namedReason('Visa', 'Sep 1, 2026')}. ${STEP}`)
     expect(days.isDateDisabled?.('2026-09-15')).toBe(true)
     expectNothingRefused(pair(SAVINGS.id, VISA.id, '2026-09-15', false))
+  })
+
+  it('names an account ending in "s" as its owner without a second "s"', () => {
+    expect(pair(SAVINGS.id, JOINT_SAVINGS.id, '2026-09-15').message).toBe(
+      `Bank sync adds Joint Savings' transactions from ${unbroken('Sep 1, 2026')} to today, so they can't be added by hand. ${STEP}`,
+    )
   })
 
   it('checks both linked accounts of a new pair, each from its own start, naming the recorded one first', () => {

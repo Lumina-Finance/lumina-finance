@@ -115,7 +115,7 @@ export function getShownSuppliedDaysError(suppliedDays: SuppliedDays, formDatePr
 
 // What the form's message asks for. A struck day in the calendar gives only its reason, since the
 // calendar already shows which days can be picked
-const SUPPLIED_DAYS_STEP = 'Choose an earlier date or another account.'
+const SUPPLIED_DAYS_STEP = 'Please choose an earlier date or another account.'
 
 /**
  * Words the refusal, with the date's spaces unbreakable so a narrow field never leaves its month on
@@ -124,7 +124,12 @@ const SUPPLIED_DAYS_STEP = 'Choose an earlier date or another account.'
  * wording, since it also answers imports, where "by hand" doesn't fit
  */
 function describeSuppliedDays({ link, accountName }: SuppliedAccount): string {
-  const transactions = accountName ? `${accountName}'s transactions` : "this account's transactions"
+  const transactions = accountName ? `${possessive(accountName)} transactions` : "this account's transactions"
   const start = formatDateLabel(link.import_start).replaceAll(' ', ' ')
   return `Bank sync adds ${transactions} from ${start} to today, so they can't be added by hand`
+}
+
+/** An account's name as its owner, so "Savings" reads "Savings'" rather than "Savings's" */
+function possessive(name: string): string {
+  return name.endsWith('s') ? `${name}'` : `${name}'s`
 }

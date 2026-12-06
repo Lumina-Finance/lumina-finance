@@ -42,7 +42,7 @@ const IMPORT_START_DAYS_AGO = 10
 
 // A struck calendar day gives the reason alone, and the form's message adds the step to take instead
 const REASON_FROM_TODAY = `Bank sync adds this account's transactions from ${formatToday()} to today, so they can't be added by hand`
-const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Choose an earlier date or another account.`
+const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Please choose an earlier date or another account.`
 const MOVE_REFUSAL = 'While the account is linked, transactions from SimpleFIN stay in Everyday'
 const ARCHIVE_LINKED_REASON = 'This account is linked to SimpleFIN. Please unlink the account first.'
 const DELETE_LINKED_REASON = 'Imported from SimpleFIN. While Everyday is linked, please edit this transaction instead'
