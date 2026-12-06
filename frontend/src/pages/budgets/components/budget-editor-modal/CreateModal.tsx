@@ -19,7 +19,7 @@ import { CREATE_BUDGET_MIN_LOADING_MS, MODAL_SURFACE_TRANSITION_MS } from '@/pag
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import type { BudgetFormState } from '@/pages/budgets/types'
 import { recurrenceAnchorsFromStart } from '@/pages/budgets/utils/budgetPeriods'
-import { getCreateCategoryError, validateBudgetCreateForm } from '@/pages/budgets/utils/budgetFormValidation'
+import { getPeriodLimitStartReason, validateBudgetCreateForm } from '@/pages/budgets/utils/budgetFormValidation'
 import { BUDGET_FORM_FIELD_ORDER, getBudgetControlIds } from '@/pages/budgets/utils/form'
 import { getTodayYmd } from '@/utils/date'
 import { currencySymbol, toMinorUnits } from '@/pages/budgets/utils/money'
@@ -84,8 +84,10 @@ export default function BudgetCreateModal({
   const [categorySearch, setCategorySearch] = useState('')
   const [form, setForm] = useState<BudgetFormState>(initialForm)
   const [createInProgress, setCreateInProgress] = useState(false)
+  const todayYmd = getTodayYmd(timeZone)
+  const startReason = getPeriodLimitStartReason(form, todayYmd)
   const refusal = useRefusedSubmit(
-    validateBudgetCreateForm(form, currencies, expenseCategories, getTodayYmd(timeZone)),
+    validateBudgetCreateForm(form, currencies, expenseCategories, todayYmd),
     BUDGET_FORM_FIELD_ORDER,
     getBudgetControlIds(CREATE_FIELD_IDS),
   )
@@ -106,11 +108,7 @@ export default function BudgetCreateModal({
     filteredCategories: filteredExpenseCategories,
     currencies,
   }
-  // A pick past the category limit is shown at once, since the person has just made it so
-  const showError: BudgetEditorModalErrorGetter = (field) =>
-    field === 'categoryIds'
-      ? getCreateCategoryError(form.categoryIds.length, refusal.errors[field])
-      : refusal.errors[field]
+  const showError: BudgetEditorModalErrorGetter = (field) => refusal.errors[field]
 
   /**
    * Restores the create form to the latest default currency and local start date
@@ -245,7 +243,13 @@ export default function BudgetCreateModal({
           level="page"
           isPending={isPending}
           submitDisabled={isPending}
-          submitDisabledReason={refusal.blockedReason}
+          // A start date the dialogue refuses holds Create budget off while its message shows, so no press waits to
+          // fail. The date's own message is one short line, so the limit behind it appears here in its place
+          submitDisabledReason={
+            startReason && (!refusal.blockedReason || refusal.blockedReason === refusal.errors.periodStart)
+              ? startReason
+              : (refusal.blockedReason ?? refusal.errors.periodStart)
+          }
           submitLabel="Create budget"
           onClose={closeAndReset}
         />

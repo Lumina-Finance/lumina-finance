@@ -39,6 +39,17 @@ export function getLatestAllowedYmd(todayYmd: string): string | null {
 }
 
 /**
+ * Says a date must not come before the given day, in the words every date field uses
+ *
+ * The day's name is kept on one line, so a narrow field's label row wraps before it rather than inside it
+ *
+ * @param ymd - The earliest day allowed, as "YYYY-MM-DD"
+ */
+export function getEarliestDateError(ymd: string): string {
+  return `Must be on or after ${formatDateLabel(ymd).replaceAll(' ', ' ')}`
+}
+
+/**
  * Says why a day is outside the window, or returns null for a day inside it and for text that is not
  * yet a whole date. The field's own checks answer for that text
  *
@@ -47,10 +58,7 @@ export function getLatestAllowedYmd(todayYmd: string): string | null {
  */
 export function getDateWindowError(ymd: string, todayYmd: string): string | null {
   if (!YMD_PARTS_PATTERN.test(ymd)) return null
-  // The date is kept on one line, so a narrow field's label row wraps before it rather than inside it
-  if (ymd < EARLIEST_ALLOWED_YMD) {
-    return `Must be on or after ${formatDateLabel(EARLIEST_ALLOWED_YMD).replaceAll(' ', ' ')}`
-  }
+  if (ymd < EARLIEST_ALLOWED_YMD) return getEarliestDateError(EARLIEST_ALLOWED_YMD)
 
   const latest = getLatestAllowedYmd(todayYmd)
   if (latest !== null && ymd > latest) return 'Must be within ten years of today'

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { EyeOff } from 'lucide-react'
-import { Unfold } from '@/components/display/Unfold'
 import { Switch } from '@/components/forms/Switch'
+import { useDisabledReason } from '@/hooks/useDisabledReason'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
+import { getDisabledReasonProps } from '@/utils/disabledReasonControl'
 import { useRevealWhenGrown } from '@/pages/accounts/detail/hooks/useRevealWhenGrown'
 import { EDIT_ACCOUNT_IDENTITY_FIELD_IDS, EASE } from '@/pages/accounts/detail/constants/accountDetail'
 import { ArchiveBalanceWarning } from '@/pages/accounts/detail/components/edit-identity/controls/ArchiveBalanceWarning'
@@ -12,16 +13,11 @@ type AccountArchiveSectionProps = {
   sectionNumber: string
   isArchived: boolean
   isArchiving: boolean
-  /** Locks the switch off while later-dated transactions would leave the archived balance off zero. Never true for a linked account */
-  isArchiveBlocked: boolean
 
   /** Locks the switch until the account's bank link has been read, since a link holds archiving back */
   isLinkLoading: boolean
 
-  /** Why the account can't be archived while it is linked, printed under the switch like the other reason */
-  archiveLinkedReason: string | null
-
-  /** The one reason archiving is unavailable, the link's or the later transactions', or null when it is available */
+  /** The one reason archiving is unavailable, the link's or the later transactions', or null when it is available. The switch shows it in a tooltip */
   archiveReason: string | null
   currentBalance: number
   currency: string
@@ -36,9 +32,7 @@ export function AccountArchiveSection({
   sectionNumber,
   isArchived,
   isArchiving,
-  isArchiveBlocked,
   isLinkLoading,
-  archiveLinkedReason,
   archiveReason,
   currentBalance,
   currency,
@@ -46,27 +40,32 @@ export function AccountArchiveSection({
 }: AccountArchiveSectionProps) {
   const { ref: warningRef, reveal: revealWarning } = useRevealWhenGrown<HTMLDivElement>(isArchiving)
 
-  // A user who may only read their data can't archive or restore, and the switch says why under itself as
+  // A user who may only read their data can't archive or restore, and the switch says why in its tooltip as
   // the other reasons do
   const readOnlyReason = useReadOnlyReason()
   const shownReason = readOnlyReason ?? archiveReason
+  const reason = useDisabledReason(shownReason)
+  const reasonProps = getDisabledReasonProps<HTMLElement>(reason, {})
 
   return (
     <EditModalSection number={sectionNumber} title="Archive">
       {/* The switch's input is visually hidden, so a press lands on the row, and the row refuses it as well,
-          whether the switch is held for a reason or only until the link has been read. A switch held off by a
-          link stays focusable, so its row keeps its ring whole and the text inside fades */}
+          whether the switch is held for a reason or only until the link has been read. The row shows the reason
+          under the pointer, and the switch shows it on keyboard focus. A switch held off for a reason stays
+          focusable, so it keeps its ring whole and only the track, thumb and text fade */}
       <label
         htmlFor={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archive}
-        className={`flex items-center justify-between gap-4 rounded-xl p-4 ${shownReason || isLinkLoading ? 'cursor-not-allowed' : 'cursor-pointer'} ${isArchiveBlocked || readOnlyReason ? 'opacity-60' : ''}`}
+        className={`flex items-center justify-between gap-4 rounded-xl p-4 ${shownReason || isLinkLoading ? 'cursor-not-allowed' : 'cursor-pointer'}`}
         style={{
           background: 'var(--app-input-bg)',
           border: '1px solid var(--app-input-border)',
         }}
+        onClick={reasonProps.onClick}
+        onMouseEnter={reasonProps.onMouseEnter}
+        onMouseMove={reasonProps.onMouseMove}
+        onMouseLeave={reasonProps.onMouseLeave}
       >
-        <span
-          className={`min-w-0 transition-opacity motion-reduce:transition-none ${archiveLinkedReason !== null ? 'opacity-60' : ''}`}
-        >
+        <span className={`min-w-0 transition-opacity motion-reduce:transition-none ${shownReason ? 'opacity-60' : ''}`}>
           <span className="flex items-center gap-2 font-medium">
             <EyeOff size={16} style={{ color: 'var(--app-text-muted)' }} aria-hidden />
             Archive account
@@ -78,26 +77,15 @@ export function AccountArchiveSection({
         <Switch
           id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archive}
           checked={isArchived}
-          disabled={isArchiveBlocked || isLinkLoading}
-          unavailable={archiveLinkedReason !== null || readOnlyReason !== null}
-          describedBy={shownReason ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason : undefined}
+          disabled={isLinkLoading}
+          unavailable={shownReason !== null}
+          describedBy={reasonProps['aria-describedby']}
           onChange={onToggle}
+          onFocus={reasonProps.onFocus}
+          onBlur={reasonProps.onBlur}
         />
       </label>
-
-      <AnimatePresence initial={false}>
-        {shownReason && (
-          <Unfold key="reason" flush>
-            <p
-              id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason}
-              className="mt-2 text-sm font-medium"
-              style={{ color: 'var(--app-negative)' }}
-            >
-              {shownReason}
-            </p>
-          </Unfold>
-        )}
-      </AnimatePresence>
+      {reason.tooltip}
 
       <AnimatePresence initial={false}>
         {isArchiving && (

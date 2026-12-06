@@ -524,8 +524,8 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     // A later-dated transaction would block archiving too, but the switch gives one reason at a time
     await expect(dialog.getByText(/future dated transactions/)).toHaveCount(0)
 
-    // The reason shows under the row, in the layout rather than over it, so it covers nothing
-    await expect(archiveReason).toBeVisible()
+    // The reason is not printed in the dialogue. Only the hidden description holds it, and a tooltip shows it
+    await expect(archiveReason).toBeHidden()
 
     // A press can't change the switch, so pointing at its row leaves the track as it rests. The hover rule
     // sets the fill properties at once, so reading them needs no wait for the colour to transition
@@ -538,6 +538,9 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     const restingFill = await trackFill()
     await row.hover()
     expect(await trackFill()).toEqual(restingFill)
+    await expect(
+      page.getByTestId('disabled-reason-tooltip').filter({ hasText: ARCHIVE_LINKED_REASON }),
+    ).toHaveCSS('opacity', '1')
 
     // Forced, because the switch is marked unavailable and pressing it anyway is what is checked
     await row.click({ force: true })
@@ -550,9 +553,9 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     await expect(archiveInstead).toHaveAccessibleDescription(ARCHIVE_LINKED_REASON)
   })
 
-  // With no link to hold it, only the later-dated transactions block archiving, and the switch is disabled
-  // outright, so its whole row fades
-  await test.step('fades the whole Archive row when later-dated transactions block it', async () => {
+  // With no link to hold it, only the later-dated transactions block archiving, and the switch is held back
+  // the same way, so its text fades alone
+  await test.step('fades the Archive row’s text alone when later-dated transactions block it', async () => {
     // The app keeps what it last read across a reload, so this load starts without that copy and reads
     // the link afresh, as it does once unlinking refreshes it
     const unlinked = await request.delete(`${API_BASE_URL}/accounts/${account.id}/bank-link`, { headers: asUser(user) })
@@ -563,7 +566,7 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     await page.getByRole('button', { name: 'Edit account', exact: true }).click()
 
     await expect(archive).toBeDisabled()
-    await expect.poll(() => readArchiveRow(archive)).toEqual({ cursor: 'not-allowed', row: '0.6', text: '1' })
+    await expect.poll(() => readArchiveRow(archive)).toEqual({ cursor: 'not-allowed', row: '1', text: '0.6' })
   })
 
   await test.step('offers it again once unlinked', async () => {
@@ -576,7 +579,7 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     await expect(page.getByRole('button', { name: /^Bank sync: No bank link/ })).toBeVisible()
     await page.getByRole('button', { name: 'Edit account', exact: true }).click()
     await expect(archive).toBeEnabled()
-    await expect(archiveReason).toBeHidden()
+    await expect(archive).toHaveAccessibleDescription('')
     await dialog.getByText('Archive account', { exact: true }).click()
     await expect(archive).toBeChecked()
     await expect(warning).toBeVisible()

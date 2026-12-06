@@ -8,13 +8,15 @@ import type { BudgetFormState } from '@/pages/budgets/types'
 import {
   budgetCadenceLabel,
   cadenceSummary,
+  countRecurringPeriodsThrough,
+  getEarliestStartWithinPeriodLimit,
   missingRecurringPeriodStarts,
   nextBudgetPeriods,
   nextRecurringPeriodStart,
   oneOffPeriodEnd,
   recurrenceAnchorsFromStart,
 } from '@/pages/budgets/utils/budgetPeriods'
-import { formatYmd } from '@/utils/date'
+import { addDays, formatYmd, parseYmd } from '@/utils/date'
 import {
   calendarDays,
   getDaysInUtcMonth,
@@ -303,5 +305,60 @@ describe('budget period helpers', () => {
 
     expect(nextRecurringPeriodStart(baseBudget, '2024-01-29')).toBe('2024-02-29')
     expect(nextRecurringPeriodStart(baseBudget, '2024-02-29')).toBe('2024-03-29')
+  })
+})
+
+describe('earliest start within a period limit', () => {
+  const FLOOR = '1900-01-01'
+  const monthly = { recurrence_freq: 'monthly', instance_length: 1 } as const
+  const weekly = { recurrence_freq: 'weekly', instance_length: 1 } as const
+
+  it('names the earliest first start that keeps within 1,200 periods, the same days the backend counts', () => {
+    // The same today and boundary days as the backend's period limit service tests, where 1926-05-01 and
+    // 2003-05-05 are the first starts past the limit
+    expect(getEarliestStartWithinPeriodLimit(monthly, '2026-05-04', FLOOR, 1200)).toBe('1926-05-05')
+    expect(getEarliestStartWithinPeriodLimit(weekly, '2026-05-04', FLOOR, 1200)).toBe('2003-05-06')
+  })
+
+  it('names the day just after the last period that would count when only one period fits', () => {
+    expect(getEarliestStartWithinPeriodLimit(weekly, '2026-05-04', FLOOR, 1)).toBe('2026-04-28')
+  })
+
+  it('names the floor when every start from it keeps within the limit', () => {
+    expect(
+      getEarliestStartWithinPeriodLimit({ recurrence_freq: 'monthly', instance_length: 2 }, '2026-05-04', FLOOR, 1200),
+    ).toBe(FLOOR)
+  })
+
+  it('names a day that keeps within the limit with the day before it past the limit', () => {
+    const todays = fc.oneof(calendarDays, lateMonthDays, leapDays).map(toYmd)
+    fc.assert(
+      fc.property(
+        fc.constantFrom<RecurrenceFreq>('weekly', 'monthly', 'yearly'),
+        fc.integer({ min: 1, max: 6 }),
+        fc.integer({ min: 1, max: 80 }),
+        todays,
+        (recurrence_freq, instance_length, limit, today) => {
+          const earliest = getEarliestStartWithinPeriodLimit({ recurrence_freq, instance_length }, today, FLOOR, limit)
+          expect(earliest).not.toBeNull()
+          const countFrom = (start: string) =>
+            countRecurringPeriodsThrough(
+              {
+                recurrence_freq,
+                instance_length,
+                recurrence_dom: recurrenceAnchorsFromStart(recurrence_freq, start).recurrence_dom,
+              },
+              start,
+              today,
+              limit,
+            )
+
+          expect(countFrom(earliest!)).toBeLessThanOrEqual(limit)
+          if (earliest === FLOOR) return
+          const dayBefore = formatYmd(addDays(parseYmd(earliest!)!, -1))
+          expect(countFrom(dayBefore)).toBeGreaterThan(limit)
+        },
+      ),
+    )
   })
 })

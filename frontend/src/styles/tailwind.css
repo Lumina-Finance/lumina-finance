@@ -3323,6 +3323,12 @@
     @apply relative h-5 w-5 rounded-full bg-white shadow-sm transition-transform;
   }
 
+  /* A switch held off for a reason stays focusable, so only its track and thumb fade and the ring around
+     it keeps its strength */
+  .app-switch-input[aria-disabled="true"] ~ :is(.app-switch-track, .app-switch-thumb) {
+    opacity: 0.6;
+  }
+
   .app-switch-input:checked ~ .app-switch-thumb {
     transform: translateX(1.25rem);
   }

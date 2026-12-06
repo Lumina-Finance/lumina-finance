@@ -3,26 +3,31 @@ import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { BudgetFormFieldErrors, BudgetFormState } from '@/pages/budgets/types'
 import { sameStringSet } from '@/pages/budgets/utils/form'
-import { countRecurringPeriodsThrough, recurrenceAnchorsFromStart } from '@/pages/budgets/utils/budgetPeriods'
 import {
-  BUDGET_PERIOD_LIMIT_ERROR,
+  countRecurringPeriodsThrough,
+  getEarliestStartWithinPeriodLimit,
+  recurrenceAnchorsFromStart,
+} from '@/pages/budgets/utils/budgetPeriods'
+import {
   BUDGET_REPEAT_LIMIT_REASON,
   MAX_BUDGET_PERIODS,
+  getBudgetPeriodLimitReason,
   getBudgetCategoryLimitError,
   isPeriodLimited,
 } from '@/utils/budgetLimits'
 import { toMinorUnits } from '@/pages/budgets/utils/money'
-import { getDateWindowError } from '@/utils/dateWindow'
+import { EARLIEST_ALLOWED_YMD, getDateWindowError, getEarliestDateError } from '@/utils/dateWindow'
 
 /** Shown in Tracked categories whenever no expense category is chosen */
 export const NO_CATEGORY_ERROR = 'Select at least one category'
 
 /**
- * Whether a recurring budget's periods from its start to today would pass the most one keeps. A period
- * length that is not a whole number of at least 1 has its own error, so it is not counted
+ * The earliest start that keeps a recurring budget within the most periods one keeps, or null when the
+ * start already does. A period length that is not a whole number of at least 1 has its own error, so it
+ * is not counted
  */
-function isPastPeriodLimit(form: BudgetFormState, instanceLength: number, todayYmd: string) {
-  if (!Number.isInteger(instanceLength) || instanceLength < 1) return false
+function getPeriodLimitEarliestStart(form: BudgetFormState, instanceLength: number, todayYmd: string) {
+  if (!Number.isInteger(instanceLength) || instanceLength < 1) return null
 
   const cadence = {
     recurrence_freq: form.recurrenceFreq,
@@ -30,7 +35,30 @@ function isPastPeriodLimit(form: BudgetFormState, instanceLength: number, todayY
     recurrence_dom: recurrenceAnchorsFromStart(form.recurrenceFreq, form.periodStart).recurrence_dom,
   }
   const count = countRecurringPeriodsThrough(cadence, form.periodStart, todayYmd, MAX_BUDGET_PERIODS)
-  return count !== null && count > MAX_BUDGET_PERIODS
+  if (count === null || count <= MAX_BUDGET_PERIODS) return null
+
+  return getEarliestStartWithinPeriodLimit(cadence, todayYmd, EARLIEST_ALLOWED_YMD, MAX_BUDGET_PERIODS)
+}
+
+/**
+ * The short refusal for a recurring budget whose periods from its start to today would pass the most one
+ * keeps, naming the earliest start that works, or undefined when the start is fine
+ */
+function getPeriodLimitStartError(form: BudgetFormState, instanceLength: number, todayYmd: string) {
+  const earliest = getPeriodLimitEarliestStart(form, instanceLength, todayYmd)
+  return earliest === null ? undefined : getEarliestDateError(earliest)
+}
+
+/**
+ * The reason Create budget stays unavailable when the start date is refused for passing the most periods
+ * one keeps, with the step to take, or undefined for any other start. The date's own message stays short,
+ * so the limit behind the message appears in this reason
+ */
+export function getPeriodLimitStartReason(form: BudgetFormState, todayYmd: string) {
+  if (!form.recurs || getDateWindowError(form.periodStart, todayYmd)) return undefined
+
+  const earliest = getPeriodLimitEarliestStart(form, Number(form.instanceLength), todayYmd)
+  return earliest === null ? undefined : getBudgetPeriodLimitReason(earliest)
 }
 
 /**
@@ -76,8 +104,7 @@ export function validateBudgetCreateForm(
     // A start far in the past would make a period for every cadence step since, so it is held to the window every date must sit in
     const windowError = getDateWindowError(form.periodStart, todayYmd)
     if (windowError) errors.periodStart = windowError
-    else if (form.recurs && isPastPeriodLimit(form, instanceLength, todayYmd))
-      errors.periodStart = BUDGET_PERIOD_LIMIT_ERROR
+    else if (form.recurs) errors.periodStart = getPeriodLimitStartError(form, instanceLength, todayYmd)
   }
   if (form.recurs && (!Number.isInteger(instanceLength) || instanceLength < 1)) {
     errors.instanceLength = 'Enter at least 1'
@@ -102,15 +129,4 @@ export function validateBudgetCreateForm(
 export function getEditCategoryError(selectedIds: string[], savedIds: string[], hasCategory: boolean) {
   if (!hasCategory) return NO_CATEGORY_ERROR
   return getBudgetCategoryLimitError(selectedIds.length, !sameStringSet(selectedIds, savedIds)) ?? undefined
-}
-
-/**
- * The error on the create form's category field. A pick past the limit shows at once, as well as on submit,
- * since the person has just made it so
- *
- * @param selectedCount - Categories chosen in the form
- * @param shownError - What the form shows by its own rules, after a refused submit or leaving the field
- */
-export function getCreateCategoryError(selectedCount: number, shownError: string | undefined) {
-  return getBudgetCategoryLimitError(selectedCount) ?? shownError
 }

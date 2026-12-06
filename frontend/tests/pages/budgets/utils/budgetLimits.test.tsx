@@ -1,6 +1,6 @@
 /**
- * Tests the budget and category limits: the add control held off at 100 budgets with its reason, and
- * the field refusing a 101st category
+ * Tests the budget and category limits: the add control held off at 100 budgets with its reason, the
+ * picker held off at 100 categories, and the forms still refusing a budget with more
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,14 +8,16 @@ import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import type { BudgetFormState } from '@/pages/budgets/types'
+import { getEditCategoryError, validateBudgetCreateForm } from '@/pages/budgets/utils/budgetFormValidation'
 import {
-  getCreateCategoryError,
-  getEditCategoryError,
-  validateBudgetCreateForm,
-} from '@/pages/budgets/utils/budgetFormValidation'
-import { countOwnedBaseBudgets, getBudgetCategoryLimitError, getBudgetCountLimitReason } from '@/utils/budgetLimits'
+  countOwnedBaseBudgets,
+  getBudgetCategoryLimitError,
+  getBudgetCategoryPickReason,
+  getBudgetCountLimitReason,
+} from '@/utils/budgetLimits'
 
 const BUDGET_REASON = 'You can keep up to 100 budgets. Please delete one to add another.'
+const PICK_REASON = 'A budget can track up to 100 categories. Please untick one to pick another.'
 const CATEGORY_ERROR = 'Select up to 100 categories'
 
 const currencies: Currency[] = [{ id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 }]
@@ -96,10 +98,10 @@ describe('the most categories a budget tracks', () => {
 describe('the category field of the budget forms', () => {
   const ids = (count: number) => Array.from({ length: count }, (_, index) => `category-${index}`)
 
-  it('shows a 101st pick on the create form at once, and otherwise what the form shows', () => {
-    expect(getCreateCategoryError(101, undefined)).toBe(CATEGORY_ERROR)
-    expect(getCreateCategoryError(100, undefined)).toBeUndefined()
-    expect(getCreateCategoryError(100, 'Select at least one category')).toBe('Select at least one category')
+  it('holds the picker off from 100 categories with the reason, and not before', () => {
+    expect(getBudgetCategoryPickReason(99)).toBeNull()
+    expect(getBudgetCategoryPickReason(100)).toBe(PICK_REASON)
+    expect(getBudgetCategoryPickReason(101)).toBe(PICK_REASON)
   })
 
   it('lets a budget tracking 101 categories be renamed, with its categories unchanged', () => {

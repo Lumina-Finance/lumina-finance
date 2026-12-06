@@ -42,7 +42,6 @@ export const EDIT_ACCOUNT_IDENTITY_FIELD_IDS = {
   creditLimit: 'edit-credit-limit',
   creditLimitError: 'edit-credit-limit-error',
   archive: 'edit-account-archived',
-  archiveBlockedReason: 'edit-account-archive-blocked-reason',
   deleteName: 'delete-account-name',
   deleteNameError: 'delete-account-name-error',
 } as const
