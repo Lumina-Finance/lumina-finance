@@ -119,7 +119,7 @@ function LinkedView({
   const navigate = useNavigate()
   const viewRef = useRef<HTMLDivElement>(null)
   const actionsRef = useRef<HTMLDivElement>(null)
-  const notSetUpReasonId = useId()
+  const holdReasonId = useId()
   const readOnlyReasonId = useId()
 
   // A user who may only read their data holds back every action on the link that changes anything, before
@@ -335,7 +335,7 @@ function LinkedView({
           connection={connection}
           providers={providers}
           focusProps={{ ...ACTION_PROPS, ...initialFocus }}
-          notSetUpReasonId={notSetUpReasonId}
+          holdReasonId={holdReasonId}
           readOnlyReason={readOnlyReason}
         />
         {/* Held back, it takes no initial focus, since focus would open its reason over the section */}
@@ -345,7 +345,7 @@ function LinkedView({
           {...(rangeImportBlock === null ? initialFocus : {})}
           disabledReason={rangeImportBlock}
           reasonShownById={
-            readOnlyReason ? readOnlyReasonId : isBankSyncHoldReason(rangeImportBlock) ? notSetUpReasonId : undefined
+            readOnlyReason ? readOnlyReasonId : isBankSyncHoldReason(rangeImportBlock) ? holdReasonId : undefined
           }
           onClick={onImportRange}
         >
@@ -366,7 +366,7 @@ function LinkedView({
       <AnimatePresence initial={false}>
         {syncHoldReason && (
           <Unfold key="not-set-up">
-            <BankSyncHold id={notSetUpReasonId} reason={syncHoldReason} className="pt-3" />
+            <BankSyncHold id={holdReasonId} reason={syncHoldReason} className="pt-3" />
           </Unfold>
         )}
       </AnimatePresence>

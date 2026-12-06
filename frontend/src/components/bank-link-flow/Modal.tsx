@@ -169,8 +169,8 @@ export function BankLinkFlowModal({
   // else it also links to where the user fixes it
   const holdReason = findBankSyncHoldReason(providers)
   const linkingPaused = holdReason !== null
-  const notSetUpReasonId = useId()
-  const showsNotSetUp = step === 'start' && linkingPaused
+  const holdReasonId = useId()
+  const showsHold = step === 'start' && linkingPaused
 
   const goTo = (next: LinkFlowStep) => {
     setError(null)
@@ -226,7 +226,7 @@ export function BankLinkFlowModal({
   // Held back before any press only for a reason a press can't fix: bank sync is held back for the
   // account, or the step is still loading what it needs
   const stillLoading = step === null || (step === 'start' && !range)
-  const heldBackReason = showsNotSetUp ? holdReason : stillLoading ? 'Still loading' : null
+  const heldBackReason = showsHold ? holdReason : stillLoading ? 'Still loading' : null
   const backsToAccount = step === 'start' && !chosen
 
   return (
@@ -248,7 +248,7 @@ export function BankLinkFlowModal({
           submitDisabled={busy}
           submitReason={heldBackReason}
           submitBlockedReason={refusal.blockedReason}
-          submitReasonShownById={showsNotSetUp ? notSetUpReasonId : undefined}
+          submitReasonShownById={showsHold ? holdReasonId : undefined}
           submitWidthClassName="w-full sm:w-auto"
           error={error}
           holdsButtonWidth
@@ -319,14 +319,13 @@ export function BankLinkFlowModal({
                   </LoadingRegion>
                 ))}
             </StepTransition>
-            {showsNotSetUp &&
-              holdReason &&
+            {showsHold &&
               (chosen ? (
-                <p id={notSetUpReasonId} className="pt-3 text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                <p id={holdReasonId} className="pt-3 text-sm" style={{ color: 'var(--app-text-muted)' }}>
                   {holdReason}
                 </p>
               ) : (
-                <BankSyncHold id={notSetUpReasonId} reason={holdReason} className="pt-3" onNavigate={onClose} />
+                <BankSyncHold id={holdReasonId} reason={holdReason} className="pt-3" onNavigate={onClose} />
               ))}
           </div>
         </LoadingRegion>

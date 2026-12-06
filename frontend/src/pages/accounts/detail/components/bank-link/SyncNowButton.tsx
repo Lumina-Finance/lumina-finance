@@ -28,8 +28,8 @@ type SyncNowButtonProps = {
    */
   focusProps: Record<string, string>
 
-  /** The id of the line under the actions that prints the reason bank sync isn't set up */
-  notSetUpReasonId: string
+  /** The id of the line under the actions that prints why every bank action is held back */
+  holdReasonId: string
 
   /** Why the account's currency keeps it read-only. The sync waits while a reason is given */
   readOnlyReason?: string | null
@@ -45,14 +45,15 @@ type SyncNowButtonProps = {
  * tooltip, and a press the server refuses says why in a toast. A spent request budget lets it go
  * once a request frees up, whether or not the connection has been read again since, and its reason is
  * worded again each minute until then, so when more requests are available stays current. When bank
- * sync isn't set up the reason is printed under the actions, so the button points at that line
+ * sync isn't set up, or the account needs two-factor sign-in, the reason is printed under the
+ * actions, so the button points at that line
  */
 export function SyncNowButton({
   link,
   connection,
   providers,
   focusProps,
-  notSetUpReasonId,
+  holdReasonId,
   readOnlyReason = null,
 }: SyncNowButtonProps) {
   const { buttonRef, style, measure } = useFittedButtonWidth(SYNC_NOW_LABEL, renderLabel)
@@ -72,7 +73,7 @@ export function SyncNowButton({
       {...actionProps}
       data-modal-initial-focus={block === null ? initialFocus : undefined}
       disabledReason={block}
-      reasonShownById={isBankSyncHoldReason(block) ? notSetUpReasonId : undefined}
+      reasonShownById={isBankSyncHoldReason(block) ? holdReasonId : undefined}
       onClick={busy ? undefined : syncNow}
     >
       <span className="inline-flex items-center gap-2">{renderLabel(SYNC_NOW_LABEL)}</span>

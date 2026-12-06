@@ -6,7 +6,7 @@ export const BANK_SYNC_NOT_SET_UP_REASON = "Bank sync isn't set up on this serve
 
 /**
  * Why bank actions are held back while the account has no second factor, and single sign-on isn't its
- * only way in. The server refuses them with the same sentence
+ * only way in. The server's refusal gives the same words, without the full stop
  */
 export const TWO_FACTOR_REQUIRED_REASON = 'Please set up two-factor sign-in to use bank sync.'
 

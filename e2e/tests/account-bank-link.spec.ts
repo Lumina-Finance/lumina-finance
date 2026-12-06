@@ -69,9 +69,6 @@ const WIDEST_FULL_SCREEN_MODAL_SIZE = { width: 1049, height: 800 }
 const NARROWEST_CENTRED_MODAL_SIZE = { width: 1050, height: 800 }
 
 /**
- * The first day of the month a number of months before this one, as YYYY-MM-DD
- */
-/**
  * Sign the browser in as a user with no bank connection yet, who bank sync is open to only with a second factor.
  * Getting one ends the user's other sessions, so it comes before the sign-in
  */
@@ -80,6 +77,9 @@ async function logInWithSecondFactor(page: Page, user: TestUser): Promise<void> 
   await logInViaApi(page, user)
 }
 
+/**
+ * The first day of the month a number of months before this one, as YYYY-MM-DD
+ */
 function firstOfMonthsAgo(months: number): string {
   const [year, month] = todayInTestTimezone().split('-').map(Number)
   return new Date(Date.UTC(year, month - 1 - months, 1)).toISOString().slice(0, 10)
