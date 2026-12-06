@@ -191,7 +191,6 @@ export default function SettingsPage() {
             email={{
               value: email.value,
               error: email.error,
-              sentMessage: email.sentMessage,
               onChange: email.setEmail,
               onBlur: email.touch,
             }}
