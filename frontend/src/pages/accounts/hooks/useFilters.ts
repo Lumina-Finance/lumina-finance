@@ -28,10 +28,7 @@ export function useFilters(rows: AccountsOverview[]) {
   const kindOptions = useMemo(() => getKindOptions(rows), [rows])
   const typeOptions = useMemo(() => getTypeOptions(rows), [rows])
 
-  const filteredRows = useMemo(
-    () => getFilteredRows(rows, filters, search),
-    [filters, rows, search],
-  )
+  const filteredRows = useMemo(() => getFilteredRows(rows, filters, search), [filters, rows, search])
 
   // Counts the facets carrying a selection so the filter pill can show a badge, leaving the search
   // text out since it has its own field

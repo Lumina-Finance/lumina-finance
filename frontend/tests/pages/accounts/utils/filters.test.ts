@@ -14,11 +14,13 @@ import { createAccount, createInstitution } from './fixtures'
 
 describe('filter helpers', () => {
   it('removes empty filters before filtering accounts', () => {
-    expect(getActiveFilters({
-      institution_id: [],
-      account_kind: ['asset'],
-      account_type: undefined,
-    })).toEqual({ account_kind: ['asset'] })
+    expect(
+      getActiveFilters({
+        institution_id: [],
+        account_kind: ['asset'],
+        account_type: undefined,
+      }),
+    ).toEqual({ account_kind: ['asset'] })
   })
 
   it('derives sorted and present-only filter options', () => {
@@ -43,19 +45,9 @@ describe('filter helpers', () => {
       }),
     ]
 
-    expect(getInstitutionOptions(rows).map((option) => option.label)).toEqual([
-      'Alpha Bank',
-      'Zeta Bank',
-    ])
-    expect(getKindOptions(rows).map((option) => option.value)).toEqual([
-      'asset',
-      'revolving',
-    ])
-    expect(getTypeOptions(rows).map((option) => option.value)).toEqual([
-      'checking',
-      'cash',
-      'credit_card',
-    ])
+    expect(getInstitutionOptions(rows).map((option) => option.label)).toEqual(['Alpha Bank', 'Zeta Bank'])
+    expect(getKindOptions(rows).map((option) => option.value)).toEqual(['asset', 'revolving'])
+    expect(getTypeOptions(rows).map((option) => option.value)).toEqual(['checking', 'cash', 'credit_card'])
   })
 
   it('applies institution, kind, and type filters together', () => {
@@ -80,11 +72,17 @@ describe('filter helpers', () => {
       }),
     ]
 
-    expect(getFilteredRows(rows, {
-      institution_id: ['bank'],
-      account_kind: ['asset'],
-      account_type: ['checking'],
-    }, '').map((account) => account.id)).toEqual(['checking'])
+    expect(
+      getFilteredRows(
+        rows,
+        {
+          institution_id: ['bank'],
+          account_kind: ['asset'],
+          account_type: ['checking'],
+        },
+        '',
+      ).map((account) => account.id),
+    ).toEqual(['checking'])
   })
 
   it('keeps accounts matching any selected value within a facet', () => {
@@ -94,8 +92,10 @@ describe('filter helpers', () => {
       createAccount({ id: 'savings', account_type: 'savings' }),
     ]
 
-    expect(getFilteredRows(rows, { account_type: ['checking', 'cash'] }, '').map((account) => account.id))
-      .toEqual(['checking', 'cash'])
+    expect(getFilteredRows(rows, { account_type: ['checking', 'cash'] }, '').map((account) => account.id)).toEqual([
+      'checking',
+      'cash',
+    ])
   })
 
   it('narrows accounts by search across name and institution, ignoring case', () => {
