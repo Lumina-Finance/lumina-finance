@@ -10,7 +10,11 @@ const SKIPPED_ROW_AMOUNT_HEADERS = ['Amount']
  * the date on the left while what Actual shows for each scrolls beside it, with the rows grouped
  * under the reason they share
  */
-export function ActualSkippedRowsTable({ title, rows, decimals }: {
+export function ActualSkippedRowsTable({
+  title,
+  rows,
+  decimals,
+}: {
   title: string
   rows: ActualSkippedRow[]
 
@@ -22,11 +26,11 @@ export function ActualSkippedRowsTable({ title, rows, decimals }: {
     lead: row.date,
     reason: row.reason,
     cells: {
-      'Account': row.accountName,
-      'Amount': formatHundredths(row.amount, decimals),
-      'Merchant': row.merchantName ?? '',
-      'Category': row.categoryName ?? '',
-      'Notes': row.notes ?? '',
+      Account: row.accountName,
+      Amount: formatHundredths(row.amount, decimals),
+      Merchant: row.merchantName ?? '',
+      Category: row.categoryName ?? '',
+      Notes: row.notes ?? '',
     },
   }))
 

@@ -16,16 +16,24 @@ const SKIPPED_ROW_AMOUNT_HEADERS = ['Amount']
  *
  * @param areFilesNamed - Names each row's file under its date, for an import of several files
  */
-export function OfxSkippedRowsTable({ title, rows, areFilesNamed }: { title: string; rows: OfxSkippedRow[]; areFilesNamed: boolean }) {
+export function OfxSkippedRowsTable({
+  title,
+  rows,
+  areFilesNamed,
+}: {
+  title: string
+  rows: OfxSkippedRow[]
+  areFilesNamed: boolean
+}) {
   const tableRows: ImportSkippedTableRow[] = rows.map((row) => ({
     key: row.id,
     lead: areFilesNamed ? <SkippedFileNamedLead lead={row.postedLabel} fileName={row.fileName} /> : row.postedLabel,
     reason: row.reason,
     cells: {
-      'Account': row.statementLabel,
-      'Amount': row.amountText,
-      'Merchant': row.payee ?? '',
-      'Notes': row.memo ?? '',
+      Account: row.statementLabel,
+      Amount: row.amountText,
+      Merchant: row.payee ?? '',
+      Notes: row.memo ?? '',
     },
   }))
 
