@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest'
 import type { Category } from '@/api/categories'
 import type { Currency } from '@/api/currency'
 import type { BudgetFormState } from '@/pages/budgets/types'
-import { getRepeatLimitReason, validateBudgetCreateForm } from '@/pages/budgets/utils/budgetFormValidation'
+import {
+  getPeriodLimitStartReason,
+  getRepeatLimitReason,
+  validateBudgetCreateForm,
+} from '@/pages/budgets/utils/budgetFormValidation'
 
 // A fixed today, since the far edge of the window moves with it
 const TODAY = '2026-06-10'
@@ -112,6 +116,26 @@ describe('create budget validation', () => {
     expect(startError({ periodStart: '1996-05-06', recurrenceFreq: 'weekly' }), '30 years of weeks').toBe(weeklyRefusal)
     expect(startError({ periodStart: '1926-05-01', instanceLength: '2' }), '601 two-month periods').toBeUndefined()
     expect(startError({ periodStart: '1926-05-01', recurs: false }), 'one-off').toBeUndefined()
+  })
+
+  it('gives Create budget the limit and the earliest start as its reason, only for a start the period limit refuses', () => {
+    const periodLimitToday = '2026-05-04'
+    const reason = (overrides: Partial<BudgetFormState>) =>
+      getPeriodLimitStartReason(createForm(overrides), periodLimitToday)
+
+    expect(reason({ periodStart: '1926-05-01' })).toBe(
+      'A budget can go back at most 1,200 periods. Please choose a date on or after May 5, 1926.',
+    )
+    expect(reason({ periodStart: '2003-05-05', recurrenceFreq: 'weekly' })).toBe(
+      'A budget can go back at most 1,200 periods. Please choose a date on or after May 6, 2003.',
+    )
+    expect(reason({ periodStart: '1926-05-05' }), 'the earliest start named').toBeUndefined()
+    expect(reason({ periodStart: '1926-05-01', recurs: false }), 'one-off').toBeUndefined()
+    expect(reason({ periodStart: '1850-01-01' }), 'before the earliest date any field takes').toBeUndefined()
+    expect(
+      reason({ periodStart: '1926-05-01', instanceLength: '0' }),
+      'a period length with its own error',
+    ).toBeUndefined()
   })
 })
 

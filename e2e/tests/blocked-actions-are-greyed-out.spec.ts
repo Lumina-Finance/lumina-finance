@@ -115,9 +115,11 @@ test('refuses a recurring start too far back in one line with the earliest day, 
     expect(Math.abs(startBox.y - lengthBox.y)).toBeLessThanOrEqual(1)
   })
 
-  await test.step('holds Create budget off with the same message, and a click opens nothing new', async () => {
+  await test.step('holds Create budget off with the limit and the same day as its reason, and a click opens nothing new', async () => {
     await expect(create).toHaveAttribute('aria-disabled', 'true')
-    await expect(create).toHaveAccessibleDescription(/^Must be on or after /)
+    await expect(create).toHaveAccessibleDescription(
+      `A budget can go back at most 1,200 periods. Please choose a date on or after ${earliest}.`,
+    )
     await create.click({ force: true })
     await create.focus()
     await page.keyboard.press('Enter')
@@ -134,6 +136,36 @@ test('refuses a recurring start too far back in one line with the earliest day, 
     await expect(message).toHaveCount(0)
     await expect(create).not.toHaveAttribute('aria-disabled', 'true')
   })
+})
+
+test('keeps the limit as Create budget’s reason after a refused press, once the start date is the first problem', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/budgets')
+  await page.getByRole('button', { name: 'New budget', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add budget', exact: true })
+  const create = dialog.getByTestId('budget-submit')
+
+  await create.click()
+  await expect(dialog.getByText('Name is required').first()).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Weekly', exact: true }).click()
+  await dialog.getByLabel('Name', { exact: true }).fill('Old budget')
+  await dialog.getByLabel('Limit', { exact: true }).fill('500')
+  // No category is chosen, so the refusal stands while the start date becomes the first field with a problem
+  const start = dialog.getByRole('group', { name: 'First period start', exact: true })
+  await start.getByRole('textbox', { name: 'Year', exact: true }).fill('1960')
+  await start.getByRole('textbox', { name: 'Month', exact: true }).fill('01')
+  await start.getByRole('textbox', { name: 'Day', exact: true }).fill('01')
+  await dialog.getByLabel('Period length').click()
+
+  await expect(create).toHaveAttribute('aria-disabled', 'true')
+  await expect(create).toHaveAccessibleDescription(
+    /^A budget can go back at most 1,200 periods\. Please choose a date on or after /,
+  )
 })
 
 test('holds the categories not yet chosen off once a budget tracks 100, and frees them when one is unticked', async ({
