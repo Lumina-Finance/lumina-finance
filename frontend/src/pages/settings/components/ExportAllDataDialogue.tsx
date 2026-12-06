@@ -158,8 +158,8 @@ export function ExportAllDataDialogue({
       ) : (
         <div className="space-y-4 pb-2">
           <p id={descriptionId} className="text-sm leading-6" style={{ color: 'var(--app-text)' }}>
-            Everything you own downloads as one ZIP of CSV files. If you untick "Export all", transactions, budget
-            periods and bank items with a date are kept only between the two dates, and a date left empty has no limit.
+            Everything you own downloads as one ZIP of CSV files. A range limits the transactions, budget periods and
+            bank items that have a date, and a date left empty has no limit.
           </p>
           {/* Remounted on each change of hands, so a date begun in the fields is not carried across */}
           <BankDateRangeFields

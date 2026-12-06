@@ -42,4 +42,14 @@ test('marks the row whose note is cut in the preview, and says so in the warning
   expect(summary, 'the summary is drawn').toBeDefined()
   expect(summary?.text).not.toContain('cut')
   expect(warning?.colour, 'the cut notes are not drawn in the summary colour').not.toBe(summary?.colour)
+  // The warning colour is the app's own, as a probe given the token draws it
+  const warningToken = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--app-warning-text)'
+    document.body.appendChild(probe)
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  })
+  expect(warning?.colour).toBe(warningToken)
 })

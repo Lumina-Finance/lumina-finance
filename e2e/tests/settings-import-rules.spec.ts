@@ -401,7 +401,7 @@ test('shows each rule name in full, so rules named alike tell apart by their las
     expect(fit.ellipsis, `"${name}" is cut with an ellipsis`).toBe(false)
   }
 
-  // The narrowed Actions slot still holds the two buttons of a delete confirmation at their full size, inside it
+  // The narrowed Actions slot still holds the two buttons of a delete confirmation at their full size, inside their row
   await (await openRowMenu(page, section, names[0])).getByRole('menuitem', { name: 'Delete' }).click()
   const confirmButtons = [`Cancel deleting ${names[0]}`, `Confirm delete ${names[0]}`].map((name) =>
     section.getByRole('button', { name, exact: true }),
