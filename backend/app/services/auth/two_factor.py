@@ -27,7 +27,11 @@ from app.services.auth.totp import (
     mark_totp_confirmed,
 )
 from app.services.auth.webauthn import is_passkey_registered, remove_passkey, revoke_all_passkeys
-from app.services.bank_sync.two_factor_requirement import REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, refuse_leaving_bank_sync_unprotected
+from app.services.bank_sync.two_factor_requirement import (
+    REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL,
+    TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL,
+    refuse_leaving_bank_sync_unprotected,
+)
 
 # Shared message so disabling and regenerating reject identically when 2FA is off
 _NOT_ENABLED_DETAIL = "Two-factor authentication is not enabled"
@@ -203,12 +207,12 @@ async def disable_two_factor(db: AsyncSession, user: User, password: str, *, cod
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_NOT_ENABLED_DETAIL)
 
     # Asked before the step-up too, so nobody spends a code only to be refused
-    await refuse_leaving_bank_sync_unprotected(db, user.id, REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
+    await refuse_leaving_bank_sync_unprotected(db, user.id, TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
     await verify_step_up(db, user, password, code=code, passkey=passkey)
 
     # Asked again under the user's row, so two removals at once can't each leave the other's factor as the last
     await lock_user_for_session_changes(db, user.id)
-    await refuse_leaving_bank_sync_unprotected(db, user.id, REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
+    await refuse_leaving_bank_sync_unprotected(db, user.id, TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
     await disable_totp(db, user.id)
 
     # The recovery batch is shared with passkeys, so keep it while a passkey still relies on it

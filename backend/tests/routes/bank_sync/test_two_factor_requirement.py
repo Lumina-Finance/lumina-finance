@@ -46,6 +46,9 @@ pytestmark = pytest.mark.usefixtures("two_factor_rule")
 
 _PASSWORD = SIGNUP_PAYLOAD["password"]
 _NEEDS_TWO_FACTOR = "Please set up two-factor sign-in to use bank sync"
+_TOTP_REMOVAL_REFUSED = (
+    "Bank sync needs two-factor sign-in. Please add a passkey, or disconnect your bank connections, before turning off your authenticator app"
+)
 _REMOVAL_REFUSED = (
     "Bank sync needs two-factor sign-in. Please add another authenticator app or passkey, or disconnect your bank connections, "
     "before removing this one"
@@ -318,7 +321,7 @@ async def test_turning_off_the_last_authenticator_with_bank_connections_is_refus
 
     refused = await client.post("/auth/2fa/disable", headers=headers, json={"password": _PASSWORD, "code": "000000"})
 
-    assert (refused.status_code, refused.json()["detail"]) == (409, _REMOVAL_REFUSED)
+    assert (refused.status_code, refused.json()["detail"]) == (409, _TOTP_REMOVAL_REFUSED)
     assert await _totp_enabled(user_id)
 
 

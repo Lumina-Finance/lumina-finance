@@ -26,7 +26,13 @@ _IS_UNDER_CURRENT_ISSUER = OidcIdentity.issuer == OidcProvider.issuer
 # Why a bank sync request is refused, shown greyed out on every bank sync control
 BANK_SYNC_NEEDS_TWO_FACTOR_DETAIL = "Please set up two-factor sign-in to use bank sync"
 
-# Why removing a second factor is refused while bank connections rely on it
+# Why turning off the authenticator is refused while bank connections rely on it. An account holds one
+# authenticator at most, so only a passkey can take its place
+TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL = (
+    "Bank sync needs two-factor sign-in. Please add a passkey, or disconnect your bank connections, before turning off your authenticator app"
+)
+
+# Why removing a passkey is refused while bank connections rely on it
 REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL = (
     "Bank sync needs two-factor sign-in. Please add another authenticator app or passkey, or disconnect your bank connections, "
     "before removing this one"

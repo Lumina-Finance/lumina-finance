@@ -16,7 +16,7 @@ import { nextTotp } from '../support/totp'
 const NOTICE = 'Bank sync needs two-factor sign-in. Please add an authenticator app or a passkey first.'
 const ADD_REASON = 'Please set up two-factor sign-in to use bank sync.'
 const REMOVAL_REFUSED =
-  'Bank sync needs two-factor sign-in. Please add another authenticator app or passkey, or disconnect your bank connections, before removing this one'
+  'Bank sync needs two-factor sign-in. Please add a passkey, or disconnect your bank connections, before turning off your authenticator app'
 
 test('tells a password-only user to set up two-factor sign-in, holds Add a connection back and links to Security', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
