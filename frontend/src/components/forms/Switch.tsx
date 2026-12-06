@@ -1,3 +1,5 @@
+import type { FocusEvent } from 'react'
+
 /**
  * Toggle switch drawn over a visually hidden checkbox with the switch role, so the browser still
  * handles the keyboard and the label that wraps it, which every caller supplies as the row that toggles it
@@ -12,15 +14,24 @@ export function Switch({
   unavailable,
   describedBy,
   onChange,
+  onFocus,
+  onBlur,
 }: {
   id: string
   checked: boolean
   disabled?: boolean
 
-  /** Holds the switch off while it stays focusable, so the reason it is off can reach a keyboard and a screen reader */
+  /**
+   * Holds the switch off and draws it faded while it stays focusable, so the reason it is off can reach a
+   * keyboard and a screen reader
+   */
   unavailable?: boolean
   describedBy?: string
   onChange: (checked: boolean) => void
+
+  /** Where a switch that is unavailable shows its reason on keyboard focus */
+  onFocus?: (event: FocusEvent<HTMLInputElement>) => void
+  onBlur?: (event: FocusEvent<HTMLInputElement>) => void
 }) {
   return (
     <span className="app-switch">
@@ -32,6 +43,8 @@ export function Switch({
         disabled={disabled}
         aria-disabled={unavailable || undefined}
         aria-describedby={describedBy}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onChange={(event) => {
           if (!unavailable) onChange(event.target.checked)
         }}

@@ -319,7 +319,7 @@ export default function EditAccountIdentityModal({
   // Left until the account is unlinked, so the switch gives one reason at a time
   const isArchiveBlocked = !archiveLinkedReason && !account.is_archived && account.has_transactions_after_today
 
-  // The one reason archiving is unavailable, if any. The switch prints it and the delete panel's shortcut points to it
+  // The one reason archiving is unavailable, if any. The switch and the delete panel's shortcut each show it in a tooltip
   const archiveReason = getArchiveReason(archiveLinkedReason, isArchiveBlocked)
 
   // A link holds archiving back, so archiving waits until the link has been read, but only where a
@@ -418,9 +418,7 @@ export default function EditAccountIdentityModal({
                 sectionNumber={visibilitySectionNumber}
                 isArchived={form.is_archived}
                 isArchiving={isArchiving}
-                isArchiveBlocked={isArchiveBlocked}
                 isLinkLoading={isLinkLoading}
-                archiveLinkedReason={archiveLinkedReason}
                 archiveReason={archiveReason}
                 currentBalance={account.current_balance}
                 currency={account.currency}

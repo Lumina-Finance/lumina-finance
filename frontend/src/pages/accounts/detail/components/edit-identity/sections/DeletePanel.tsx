@@ -26,7 +26,7 @@ type DeleteAccountPanelProps = {
   /** Disables the archive shortcut until the account's bank link has been read, as the switch is */
   isLinkLoading: boolean
 
-  /** Why the account can't be archived, or null when it can. The archive switch shows it under its row */
+  /** Why the account can't be archived, or null when it can. The archive switch shows it in its own tooltip */
   archiveReason: string | null
   onArchiveInstead: () => void
   onContinue: () => void
@@ -128,8 +128,6 @@ export function DeleteAccountPanel({
                               onClick={onArchiveInstead}
                               disabled={isBusy || isLinkLoading}
                               disabledReason={!isBusy && !isLinkLoading ? (archiveReason ?? undefined) : undefined}
-                              // The archive section above already prints this reason, so it describes the button
-                              reasonShownById={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.archiveBlockedReason}
                             >
                               {/* The faded label stands for unavailable, and the button itself stays whole so its focus ring does not fade */}
                               <span className="inline-flex items-center gap-2 group-aria-disabled:opacity-60">

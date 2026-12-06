@@ -8,6 +8,12 @@ import {
   getArchiveReason,
 } from '@/pages/accounts/detail/constants/accountDetail'
 
+/**
+ * Guards the Archive switch in Edit account. A switch that can't be used used to print its reason in red
+ * under itself the moment the dialogue opened. That read as a mistake the user had made, and the switch
+ * itself still looked usable. The reason now belongs to the held-off switch's tooltip
+ */
+
 // Static rendering escapes the apostrophe in the reason, so markup is matched against the escaped text
 const RENDERED_REASON = ARCHIVE_BLOCKED_BY_LATER_TRANSACTIONS_REASON.replaceAll("'", '&#x27;')
 
@@ -23,9 +29,7 @@ function renderArchiveSection(
       sectionNumber="02"
       isArchived={false}
       isArchiving={false}
-      isArchiveBlocked={isArchiveBlocked}
       isLinkLoading={isLinkLoading}
-      archiveLinkedReason={archiveLinkedReason}
       archiveReason={getArchiveReason(archiveLinkedReason, isArchiveBlocked)}
       currentBalance={0}
       currency="CAD"
@@ -62,6 +66,21 @@ function getArchiveInsteadButton(markup: string) {
   return markup.match(/<button[^>]*>(?:(?!<\/button>).)*Archive instead(?:<\/span>)?<\/button>/s)?.[0] ?? ''
 }
 
+function getSwitch(markup: string) {
+  return markup.match(/<input[^>]*role="switch"[^>]*>/)?.[0] ?? ''
+}
+
+/** The text of the hidden element that describes a control. A screen reader reads it for the control */
+function getDescription(markup: string, control: string) {
+  const id = control.match(/aria-describedby="([^"]+)"/)?.[1]
+  if (!id) return null
+  return markup.match(new RegExp(`<span id="${id}" hidden="">(.*?)</span>`))?.[1] ?? null
+}
+
+function countOf(markup: string, text: string) {
+  return markup.split(text).length - 1
+}
+
 describe('the one reason archiving is unavailable', () => {
   it("is the link's when linked, the later transactions' when only they block it, and none otherwise", () => {
     expect(getArchiveReason(LINKED_REASON, false)).toBe(LINKED_REASON)
@@ -72,28 +91,33 @@ describe('the one reason archiving is unavailable', () => {
 })
 
 describe('archive blocked by later-dated transactions', () => {
-  it('locks the archive switch and explains why', () => {
+  it('holds the archive switch off, focusable, and describes it with the reason instead of printing it', () => {
     const markup = renderArchiveSection(true)
-    expect(markup).toContain(RENDERED_REASON)
-    expect(markup).toMatch(/<input[^>]*role="switch"[^>]*disabled=""/)
-    expect(markup).toContain('aria-describedby="edit-account-archive-blocked-reason"')
+    const archiveSwitch = getSwitch(markup)
+    expect(archiveSwitch).toContain('aria-disabled="true"')
+    // A native disabled switch could not be focused, so its reason would never reach a keyboard
+    expect(archiveSwitch).not.toContain('disabled=""')
+    expect(getDescription(markup, archiveSwitch)).toBe(RENDERED_REASON)
+    // Said once, in the hidden description and the tooltip, never as a line under the switch
+    expect(countOf(markup, RENDERED_REASON)).toBe(1)
   })
 
   it('leaves the archive switch available without later-dated transactions', () => {
     const markup = renderArchiveSection(false)
+    const archiveSwitch = getSwitch(markup)
     expect(markup).not.toContain(RENDERED_REASON)
-    expect(markup).not.toMatch(/<input[^>]*role="switch"[^>]*disabled=""/)
+    expect(archiveSwitch).not.toContain('aria-disabled')
+    expect(archiveSwitch).not.toContain('disabled=""')
+    expect(archiveSwitch).not.toContain('aria-describedby')
   })
 
   // It stays focusable and hoverable so the reason can be shown, which a native disabled button can't be
-  it('holds off the archive shortcut in the delete confirmation and explains why', () => {
-    const blocked = getArchiveInsteadButton(renderDeletePanel(true))
+  it('holds off the archive shortcut in the delete confirmation with its own reason', () => {
+    const markup = renderDeletePanel(true)
+    const blocked = getArchiveInsteadButton(markup)
     expect(blocked).toContain('aria-disabled="true"')
     expect(blocked).not.toContain('disabled=""')
-    // The reason is the line the archive section prints, so the button is described by that line and
-    // the panel adds no hidden copy of it for a screen reader to read twice
-    expect(blocked).toContain('aria-describedby="edit-account-archive-blocked-reason"')
-    expect(renderDeletePanel(true)).not.toContain(RENDERED_REASON)
+    expect(getDescription(markup, blocked)).toBe(RENDERED_REASON)
 
     const available = getArchiveInsteadButton(renderDeletePanel(false))
     expect(available).not.toContain('aria-disabled="true"')
@@ -102,20 +126,21 @@ describe('archive blocked by later-dated transactions', () => {
 })
 
 describe('archive held back by a link', () => {
-  it('shows the reason under the switch row and leaves the switch focusable', () => {
+  it('holds the switch off and describes it with the link reason, without printing it', () => {
     const markup = renderArchiveSection(false, LINKED_REASON)
-    expect(markup).toMatch(
-      /<\/label><div[^>]*><div[^>]*><p id="edit-account-archive-blocked-reason"[^>]*>This account is linked to SimpleFIN\. Please unlink the account first\.<\/p>/,
-    )
-    expect(markup).toMatch(/<input[^>]*role="switch"[^>]*aria-disabled="true"/)
-    expect(markup).not.toMatch(/<input[^>]*role="switch"[^>]*disabled=""/)
+    const archiveSwitch = getSwitch(markup)
+    expect(archiveSwitch).toContain('aria-disabled="true"')
+    expect(archiveSwitch).not.toContain('disabled=""')
+    expect(getDescription(markup, archiveSwitch)).toBe(LINKED_REASON)
+    expect(countOf(markup, LINKED_REASON)).toBe(1)
   })
 
-  it('points the archive shortcut at the same reason without disabling it', () => {
-    const button = getArchiveInsteadButton(renderDeletePanel(false, LINKED_REASON))
+  it('describes the archive shortcut with the same reason without disabling it', () => {
+    const markup = renderDeletePanel(false, LINKED_REASON)
+    const button = getArchiveInsteadButton(markup)
     expect(button).toContain('aria-disabled="true"')
-    expect(button).toContain('aria-describedby="edit-account-archive-blocked-reason"')
     expect(button).not.toContain('disabled=""')
+    expect(getDescription(markup, button)).toBe(LINKED_REASON)
   })
 })
 
