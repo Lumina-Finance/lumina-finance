@@ -1,11 +1,5 @@
-import {
-  REVIEW_RESUME_COUNT,
-  isBankSyncNotSetUp,
-  type BankConnection,
-  type BankLink,
-  type BankProvidersResponse,
-} from '@/api/bank-sync'
-import { BANK_SYNC_NOT_SET_UP_REASON } from '@/components/bank-link-flow/constants'
+import { REVIEW_RESUME_COUNT, type BankConnection, type BankLink, type BankProvidersResponse } from '@/api/bank-sync'
+import { findBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import type { ActionFeedbackStatus } from '@/components/feedback/ActionButton'
 import { PROVIDER_UNAVAILABLE_DETAIL } from '@/utils/bankSync'
 import { formatRelativeFutureTime } from '@/utils/relativeTime'
@@ -27,7 +21,7 @@ export const SYNC_FAILED_MESSAGE = 'Sync could not start. Please try again.'
  *
  * @param link - The live link
  * @param connection - Its connection, the owner of the request budget a sync spends, undefined until read
- * @param providers - Whether the bank sync worker is running, undefined until read
+ * @param providers - Whether the bank sync worker is running and the account needs two-factor sign-in, undefined until read
  */
 export function describeSyncNowBlock(
   link: BankLink,
@@ -48,7 +42,8 @@ export function describeSyncNowBlock(
     default:
       break
   }
-  if (isBankSyncNotSetUp(providers)) return BANK_SYNC_NOT_SET_UP_REASON
+  const holdReason = findBankSyncHoldReason(providers)
+  if (holdReason) return holdReason
 
   const budget = connection?.request_budget
   if (budget?.available_again_at && Date.parse(budget.available_again_at) > Date.now()) {
@@ -87,7 +82,7 @@ export function describeRangeImportBlock(
 /**
  * What Sync now shows, and why it is held back while it shows nothing under way. It reads Starting
  * sync while this press or another window's waits for a worker to start the sync. While bank sync
- * isn't set up nothing starts it, so the button shows why instead
+ * isn't set up, or the account needs two-factor sign-in, nothing starts it, so the button shows why instead
  *
  * @param feedback - What this window's own press shows
  * @param link - The live link
@@ -100,7 +95,7 @@ export function describeSyncNow(
   connection: BankConnection | undefined,
   providers: BankProvidersResponse | undefined,
 ): { status: ActionFeedbackStatus; block: string | null } {
-  const status = chooseSyncNowStatus(feedback, link, isBankSyncNotSetUp(providers))
+  const status = chooseSyncNowStatus(feedback, link, findBankSyncHoldReason(providers) !== null)
   return { status, block: status === 'idle' ? describeSyncNowBlock(link, connection, providers) : null }
 }
 

@@ -35,6 +35,8 @@ import {
   BANK_CONNECTIONS_SETTINGS_PATH,
   BANK_SYNC_NOT_SET_UP_REASON,
   GROUP_ACCOUNT_LINK_REASON,
+  SECURITY_SETTINGS_PATH,
+  TWO_FACTOR_REQUIRED_REASON,
 } from '@/components/bank-link-flow/constants'
 import { AuthContext, type AuthContextValue } from '@/contexts/AuthContext'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
@@ -136,6 +138,17 @@ function expectNotSetUpNote(markup: string, button: string): void {
   expect(note).toContain(escaped(BANK_SYNC_NOT_SET_UP_REASON))
   expect(note).toContain(`href="${BANK_CONNECTIONS_SETTINGS_PATH}"`)
   expect(note).toContain('Open bank connections')
+}
+
+// The same paragraph while the account needs two-factor sign-in, with a link to Security instead. It
+// comes before bank sync not being set up, since the user can fix it
+function expectTwoFactorNote(markup: string, button: string): void {
+  const reasonId = button.match(/aria-describedby="([^"]+)"/)?.[1]
+  const note = markup.split(`<p id="${reasonId}"`)[1]?.split('</p>')[0] ?? ''
+  expect(note).toContain(TWO_FACTOR_REQUIRED_REASON)
+  expect(note).toContain(`href="${SECURITY_SETTINGS_PATH}"`)
+  expect(note).toContain('Set up two-factor sign-in')
+  expect(note).not.toContain('Open bank connections')
 }
 
 // Writes a date as the reminders do, with non-breaking spaces, so a phone never wraps it between its
@@ -668,6 +681,21 @@ describe('BankLinkSection', () => {
     expect(getSyncNowButton(markup)).toContain('aria-disabled="true"')
     expect(getSyncNowButton(markup)).not.toContain('aria-label="Starting sync"')
     expectNotSetUpNote(markup, getSyncNowButton(markup))
+  })
+
+  it('disables Sync now and Link bank account while the account needs two-factor sign-in, linking under each to Security', () => {
+    read.status = linkSynced(createSync())
+    read.providers = createProviders({ two_factor_required: true, sync_running: false })
+    const linked = renderSection()
+    const syncNow = getSyncNowButton(linked)
+    expect(syncNow).toContain('aria-disabled="true"')
+    expectTwoFactorNote(linked, syncNow)
+
+    read.status = createStatus()
+    const unlinked = renderSection()
+    const linkButton = getButton(unlinked, 'Link bank account')
+    expect(linkButton).toContain('aria-disabled="true"')
+    expectTwoFactorNote(unlinked, linkButton)
   })
 
   it('prints no reason under the actions while another reason holds Sync now back first', () => {

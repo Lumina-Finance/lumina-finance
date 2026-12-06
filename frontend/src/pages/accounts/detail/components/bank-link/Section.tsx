@@ -6,7 +6,6 @@ import type { Account } from '@/api/accounts'
 import {
   REVIEW_PAUSE_COUNT,
   REVIEW_RESUME_COUNT,
-  isBankSyncNotSetUp,
   useBankConnections,
   type BankBalance,
   type BankConnection,
@@ -16,8 +15,9 @@ import {
   type BankSyncState,
 } from '@/api/bank-sync'
 import { openBankConnections } from '@/components/bank-link-flow/bankConnectionsRequest'
-import { BankSyncNotSetUp } from '@/components/bank-link-flow/BankSyncNotSetUp'
-import { BANK_SYNC_NOT_SET_UP_REASON, GROUP_ACCOUNT_LINK_REASON } from '@/components/bank-link-flow/constants'
+import { BankSyncHold } from '@/components/bank-link-flow/BankSyncHold'
+import { findBankSyncHoldReason, isBankSyncHoldReason } from '@/components/bank-link-flow/hold'
+import { GROUP_ACCOUNT_LINK_REASON } from '@/components/bank-link-flow/constants'
 import { BankLinkFlowModal } from '@/components/bank-link-flow/Modal'
 import { Unfold } from '@/components/display/Unfold'
 import LoadFailure from '@/components/errors/LoadFailure'
@@ -125,7 +125,8 @@ function LinkedView({
   // A user who may only read their data holds back every action on the link that changes anything, before
   // any reason of the account's own
   const personReason = useReadOnlyReason()
-  const syncNotSetUp = describeSyncNowBlock(link, connection, providers) === BANK_SYNC_NOT_SET_UP_REASON
+  const syncNowBlock = describeSyncNowBlock(link, connection, providers)
+  const syncHoldReason = isBankSyncHoldReason(syncNowBlock) ? syncNowBlock : null
   const rangeImportBlock = personReason ?? readOnlyReason ?? describeRangeImportBlock(link, connection, providers)
   const shownImport = useLingeringImport(link.import, link.state)
   const { state, paused, review_warning: warned } = link.sync
@@ -344,11 +345,7 @@ function LinkedView({
           {...(rangeImportBlock === null ? initialFocus : {})}
           disabledReason={rangeImportBlock}
           reasonShownById={
-            readOnlyReason
-              ? readOnlyReasonId
-              : rangeImportBlock === BANK_SYNC_NOT_SET_UP_REASON
-                ? notSetUpReasonId
-                : undefined
+            readOnlyReason ? readOnlyReasonId : isBankSyncHoldReason(rangeImportBlock) ? notSetUpReasonId : undefined
           }
           onClick={onImportRange}
         >
@@ -367,9 +364,9 @@ function LinkedView({
         </DisabledReasonButton>
       </div>
       <AnimatePresence initial={false}>
-        {syncNotSetUp && (
+        {syncHoldReason && (
           <Unfold key="not-set-up">
-            <BankSyncNotSetUp id={notSetUpReasonId} className="pt-3" />
+            <BankSyncHold id={notSetUpReasonId} reason={syncHoldReason} className="pt-3" />
           </Unfold>
         )}
       </AnimatePresence>
@@ -423,7 +420,8 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
 
   const link = status?.link ?? null
   const previous = status?.previous_link ?? null
-  const linkingPaused = isBankSyncNotSetUp(providers)
+  const holdReason = findBankSyncHoldReason(providers)
+  const linkingPaused = holdReason !== null
   // Archiving and paused bank sync last, so either one holding the button back is printed under it, with
   // the tooltip and the button's description pointing at that text. A read-only account's reason only
   // needs learning once, so it stays in the button's own tooltip
@@ -431,7 +429,7 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
   const personReason = useReadOnlyReason()
   const accountBlockReason = account.is_archived
     ? ARCHIVED_REASON
-    : (account.read_only_reason ?? (linkingPaused ? BANK_SYNC_NOT_SET_UP_REASON : undefined))
+    : (account.read_only_reason ?? holdReason ?? undefined)
   const linkBlockReason = personReason ?? accountBlockReason
   const linkBlockReasonShown =
     personReason === null && (account.is_archived || (linkingPaused && !account.read_only_reason))
@@ -537,7 +535,7 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
                       {accountBlockReason}
                     </p>
                   ) : (
-                    linkingPaused && <BankSyncNotSetUp id={blockReasonId} />
+                    holdReason && <BankSyncHold id={blockReasonId} reason={holdReason} />
                   )}
                 </div>
               )}

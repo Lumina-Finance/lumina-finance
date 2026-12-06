@@ -333,8 +333,8 @@ type InstitutionListProps = {
   query: string
   accountNameFor: AccountNameLookup
 
-  /** True while bank sync isn't set up. That holds every dropdown with the reason */
-  linkingPaused: boolean
+  /** Why bank sync is held back for the account, or null. It holds every dropdown with the reason */
+  holdReason: string | null
 
   /** The bank account just linked through the flow, shown as linking until its account settles in */
   linkingExternalId: string | null
@@ -357,7 +357,7 @@ export function InstitutionList({
   institutionsInUse,
   query,
   accountNameFor,
-  linkingPaused,
+  holdReason,
   linkingExternalId,
   onLink,
   prefersReducedMotion,
@@ -381,7 +381,7 @@ export function InstitutionList({
             <BankAccountRow
               bankAccount={bankAccount}
               overLimit={group.overLimit}
-              heldReason={readOnlyReason ?? describeLinkingHeld({ linkingPaused, connection, group, institutionLimit })}
+              heldReason={readOnlyReason ?? describeLinkingHeld({ holdReason, connection, group, institutionLimit })}
               linking={linkingExternalId === bankAccount.external_id}
               accountNameFor={accountNameFor}
               onLink={onLink}

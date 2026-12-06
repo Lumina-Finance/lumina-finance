@@ -8,7 +8,6 @@ import {
   type CredentialField,
   type StartBankAuthorizationPayload,
 } from '@/api/bank-sync'
-import { BANK_SYNC_NOT_SET_UP_REASON } from '@/components/bank-link-flow/constants'
 import type { SyncStatusTone } from '@/components/display/SyncStatusDot'
 import { countNoun, credentialNoun, providerSiteName } from '@/utils/bankSync'
 import { formatRelativeFutureTime } from '@/utils/relativeTime'
@@ -341,21 +340,21 @@ const RECONNECT_TO_LINK_REASON = 'Please reconnect this connection to link an ac
 
 /**
  * Why a bank account's Link an account dropdown is faded, or undefined when it can be used. Every faded
- * control gives its reason, the first that applies: bank sync not set up, a rejected connection, or an
- * institution that would go over the limit
+ * control gives its reason, the first that applies: bank sync held back for the account, a rejected
+ * connection, or an institution that would go over the limit
  */
 export function describeLinkingHeld({
-  linkingPaused,
+  holdReason,
   connection,
   group,
   institutionLimit,
 }: {
-  linkingPaused: boolean
+  holdReason: string | null
   connection: BankConnection
   group: InstitutionGroup
   institutionLimit: number | null
 }): string | undefined {
-  if (linkingPaused) return BANK_SYNC_NOT_SET_UP_REASON
+  if (holdReason) return holdReason
   if (connection.status !== 'active') return RECONNECT_TO_LINK_REASON
   if (group.overLimit && institutionLimit !== null) return describeOverLimit(institutionLimit)
   return undefined

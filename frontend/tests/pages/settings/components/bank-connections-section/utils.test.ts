@@ -490,10 +490,10 @@ describe('describeLinkingHeld', () => {
   })
   const held = (
     overrides: Partial<BankConnection> = {},
-    { linkingPaused = false, overLimit = false, institutionLimit = null as number | null } = {},
+    { holdReason = null as string | null, overLimit = false, institutionLimit = null as number | null } = {},
   ) =>
     describeLinkingHeld({
-      linkingPaused,
+      holdReason,
       connection: connection(overrides),
       group: group(overLimit),
       institutionLimit,
@@ -504,7 +504,12 @@ describe('describeLinkingHeld', () => {
   })
 
   it('gives each faded dropdown the reason its state calls for', () => {
-    expect(held({}, { linkingPaused: true })).toBe("Bank sync isn't set up on this server yet.")
+    expect(held({}, { holdReason: "Bank sync isn't set up on this server yet." })).toBe(
+      "Bank sync isn't set up on this server yet.",
+    )
+    expect(held({}, { holdReason: 'Please set up two-factor sign-in to use bank sync.' })).toBe(
+      'Please set up two-factor sign-in to use bank sync.',
+    )
     expect(held({ status: 'credential_rejected' })).toBe('Please reconnect this connection to link an account.')
     expect(held({}, { overLimit: true, institutionLimit: 2 })).toBe(
       'Linking here would go over your limit of 2 institutions.',
@@ -512,7 +517,7 @@ describe('describeLinkingHeld', () => {
   })
 
   it('names bank sync first when the connection is rejected too', () => {
-    expect(held({ status: 'credential_rejected' }, { linkingPaused: true })).toBe(
+    expect(held({ status: 'credential_rejected' }, { holdReason: "Bank sync isn't set up on this server yet." })).toBe(
       "Bank sync isn't set up on this server yet.",
     )
   })

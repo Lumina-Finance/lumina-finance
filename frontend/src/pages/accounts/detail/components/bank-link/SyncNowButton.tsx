@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import type { BankConnection, BankLink, BankProvidersResponse } from '@/api/bank-sync'
-import { BANK_SYNC_NOT_SET_UP_REASON } from '@/components/bank-link-flow/constants'
+import { isBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import ActionFeedbackButton from '@/components/feedback/ActionButton'
 import { useFittedButtonWidth } from '@/hooks/useFittedButtonWidth'
 import { useSyncNow } from '@/pages/accounts/detail/components/bank-link/useSyncNow'
@@ -72,7 +72,7 @@ export function SyncNowButton({
       {...actionProps}
       data-modal-initial-focus={block === null ? initialFocus : undefined}
       disabledReason={block}
-      reasonShownById={block === BANK_SYNC_NOT_SET_UP_REASON ? notSetUpReasonId : undefined}
+      reasonShownById={isBankSyncHoldReason(block) ? notSetUpReasonId : undefined}
       onClick={busy ? undefined : syncNow}
     >
       <span className="inline-flex items-center gap-2">{renderLabel(SYNC_NOW_LABEL)}</span>

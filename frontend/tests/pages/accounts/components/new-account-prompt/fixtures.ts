@@ -30,6 +30,7 @@ export function createAccount(overrides: Partial<AccountsOverview> = {}): Accoun
 export function createProviders({ mayLink = true, offered = true } = {}): BankProvidersResponse {
   return {
     may_link: mayLink,
+    two_factor_required: false,
     sync_running: true,
     has_waiting_items: false,
     providers: [
