@@ -14,7 +14,7 @@ import { IMPORT_INSET_STYLE } from '@/pages/imports/constants'
 import { useFlashWhenVisible } from '@/pages/imports/hooks/useFlashWhenVisible'
 import { useUndoableEntry } from '@/pages/imports/hooks/useUndoableEntry'
 import { UndoImportConfirm } from '@/pages/imports/components/UndoImportConfirm'
-import { getSavedImportWording, useFlowWording } from '@/pages/imports/utils/flowWording'
+import { getSavedImportWording, isSavedImportOfPage, useFlowWording } from '@/pages/imports/utils/flowWording'
 import { IMPORT_SOURCE_LABELS, UNNAMED_IMPORT_FILE, formatImportedTransactions } from '@/pages/imports/utils/lastImport'
 import { joinImportSummaryParts } from '@/pages/imports/utils/common'
 import { DATE_FORMATS, formatDate } from '@/utils/date'
@@ -75,7 +75,10 @@ export function LastImportCard({
     })
   }
 
-  const entry = useUndoableEntry(lastImport.data ?? null)
+  // Only an import of this page's own kind, since a CSV import on the migrate page would say "import" there
+  const entry = useUndoableEntry(
+    lastImport.data && isSavedImportOfPage(lastImport.data.source, wording) ? lastImport.data : null,
+  )
   const reveal = {
     // Ends where the steps below it do, which keep a gutter on desktop beside the files step's scrolling box
     className: 'xl:pr-1',

@@ -379,7 +379,7 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
   // An import saved in another tab shows as the last import here: the setup panel opens so the card
   // is in view, the card flashes, and a screen reader hears it, since the card sits in a panel that
   // may be folded away. The importer here being finished with its own import is no arrival
-  const { arrivalCount, arrivedEntry } = useLastImportArrival(finishedRunId)
+  const { arrivalCount, arrivedEntry } = useLastImportArrival(finishedRunId, wording)
 
   // The undo button leaves with its import, and the confirmation hands focus back to it, so focus
   // would end on the document. It is put on the page instead, a frame after the confirmation has

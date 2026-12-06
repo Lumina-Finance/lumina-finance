@@ -88,6 +88,30 @@ const ON_SCREEN_CSV = [
   '2024-03-16,-4.00,Market',
 ].join('\n')
 
+test('keeps a CSV import off the Migrate page, which offers to undo only a migration', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday', startingBalance: 10000 })
+  await logInViaApi(page, user)
+  await openPage(page, `/settings/imports?account=${account.id}`)
+
+  const csv = ['Date,Amount,Category,Merchant,Notes', '2024-03-15,-12.50,Groceries,Unknown,Page test'].join('\n')
+  const upload = page.locator('input[type="file"][accept=".csv,text/csv"]')
+  await expect(upload).toBeEnabled()
+  await upload.setInputFiles({ name: 'page-test.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  expect((await commitImport(page)).status()).toBe(200)
+
+  // The import page offers the undo, and the Migrate page, opened afresh, says nothing of a CSV import
+  await openPage(page, `/settings/imports?account=${account.id}`)
+  await expect(page.getByRole('region', { name: 'Last import' })).toContainText('Can be undone until')
+  const lastRead = page.waitForResponse((response) => response.url().endsWith('/transactions/import/last'))
+  await openPage(page, '/settings/migrate')
+  expect((await lastRead).status()).toBe(200)
+  await expect(page.getByText('Data source', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('region', { name: /^Last (import|migration)$/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Undo (import|migration)/ })).toHaveCount(0)
+  await expect(page.getByText(/Any other change makes this (import|migration) permanent/)).toHaveCount(0)
+})
+
 test('gives the importer back with its files and answers when the import it ran is undone', async ({ page, request }) => {
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday', startingBalance: 10000 })

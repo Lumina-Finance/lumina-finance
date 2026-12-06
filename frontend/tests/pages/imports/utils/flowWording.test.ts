@@ -10,9 +10,27 @@ import {
   getSavedImportWording,
   getUndoneWording,
   IMPORT_WORDING,
+  isSavedImportOfPage,
   MIGRATE_WORDING,
 } from '@/pages/imports/utils/flowWording'
 import { getImportUndoneMessage } from '@/pages/imports/utils/lastImport'
+
+describe('which saved imports a page offers to undo', () => {
+  it.each([
+    ['generic', IMPORT_WORDING, true],
+    ['ofx', IMPORT_WORDING, true],
+    ['qif', IMPORT_WORDING, true],
+    ['firefly', IMPORT_WORDING, false],
+    ['actual_budget', IMPORT_WORDING, false],
+    ['generic', MIGRATE_WORDING, false],
+    ['ofx', MIGRATE_WORDING, false],
+    ['qif', MIGRATE_WORDING, false],
+    ['firefly', MIGRATE_WORDING, true],
+    ['actual_budget', MIGRATE_WORDING, true],
+  ] as const)('%s on the page with wording %#: %s', (source, wording, isShown) => {
+    expect(isSavedImportOfPage(source, wording)).toBe(isShown)
+  })
+})
 
 describe('the words each page uses', () => {
   it('says import on the import page and migrate on the migrate page', () => {
