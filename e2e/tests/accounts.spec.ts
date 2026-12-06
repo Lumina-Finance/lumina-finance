@@ -27,7 +27,7 @@ const PROVIDERS_URL = `${API_BASE_URL}/bank-sync/providers`
 // new account opens the starting balance prompt. A test routing the providers itself takes over from
 // this, and the one test about a server offering bank sync removes it
 test.beforeEach(async ({ page }) => {
-  await page.route(PROVIDERS_URL, (route) => route.fulfill({ json: { may_link: false, sync_running: false, providers: [] } }))
+  await page.route(PROVIDERS_URL, (route) => route.fulfill({ json: { may_link: false, linkable_account_types: [], sync_running: false, providers: [] } }))
 })
 
 /**
@@ -220,7 +220,7 @@ test('names no institution as the account page first shows on a server without b
   const providersHeld = new Promise<void>((resolve) => { releaseProviders = resolve })
   await page.route(`${API_BASE_URL}/bank-sync/providers`, async (route) => {
     await providersHeld
-    await route.fulfill({ json: { may_link: false, providers: [] } })
+    await route.fulfill({ json: { may_link: false, linkable_account_types: [], providers: [] } })
   })
   await logInViaApi(page, user)
   const accountRead = page.waitForResponse((response) =>

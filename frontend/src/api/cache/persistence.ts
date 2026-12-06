@@ -53,7 +53,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 16 adds the logo address every sign-in provider and every linked sign-in carries
 // Version 17 adds whether the account needs two-factor sign-in to the bank provider list, and the
 // state of a link paused until it has
-const PERSISTED_CACHE_SHAPE = '17'
+// Version 18 adds the account types a bank account can be linked to to every bank providers answer
+const PERSISTED_CACHE_SHAPE = '18'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

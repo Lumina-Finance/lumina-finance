@@ -16,6 +16,12 @@ export const SECURITY_SETTINGS_PATH = '/settings#security'
 /** Why a group account can't be linked, wherever linking it would be offered */
 export const GROUP_ACCOUNT_LINK_REASON = "Accounts shared with a group can't be linked to a bank yet."
 
+/** Why an account of a type bank sync doesn't take yet can't be linked, wherever linking it would be offered */
+export const ACCOUNT_TYPE_LINK_REASON = "Accounts of this type can't be linked to a bank yet."
+
+/** What the account page's Bank link section says in place of its invitation to link, for such an account */
+export const ACCOUNT_TYPE_LINK_INTRO = "Transactions on this type of account can't be brought in from a bank yet."
+
 /** Why nothing can be linked for a user with no working connection while no provider takes new ones */
 export const NOTHING_TO_LINK_REASON =
   "No bank provider is taking new connections right now, so this account can't be linked yet."

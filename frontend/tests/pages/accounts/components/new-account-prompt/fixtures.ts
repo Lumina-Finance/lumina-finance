@@ -31,6 +31,7 @@ export function createProviders({ mayLink = true, offered = true } = {}): BankPr
   return {
     may_link: mayLink,
     two_factor_required: false,
+    linkable_account_types: ['checking', 'savings', 'credit_card'],
     sync_running: true,
     has_waiting_items: false,
     providers: [
