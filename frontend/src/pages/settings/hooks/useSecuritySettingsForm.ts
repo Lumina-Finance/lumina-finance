@@ -47,7 +47,13 @@ function getChangePasswordErrorMessage(error: unknown): string {
  * mutation feedback, and save actions the card's one Save and Discard pair runs
  */
 export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmail: string; hasPassword: boolean }) {
-  const email = useEmailChangeForm({ savedEmail, hasPassword })
+  const [passwordForm, setPasswordForm] = useState<PasswordFormState>(emptyPasswordForm)
+  // Current password typed beside a new email was typed for that change, so it goes once the email is sent
+  const email = useEmailChangeForm({
+    savedEmail,
+    hasPassword,
+    onSent: () => setPasswordForm((form) => ({ ...form, currentPassword: '' })),
+  })
   const changePassword = useChangePassword()
   const passwordFeedback = useActionFeedback()
   const totpStatus = useTotpStatus()
@@ -56,16 +62,19 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
   // Any active second factor gates a password change behind a step-up, so a passkey-only account is
   // protected the same as a TOTP one
   const hasSecondFactor = (totpStatus.data?.totp_enabled ?? false) || (passkeys.data?.length ?? 0) > 0
-  const [passwordForm, setPasswordForm] = useState<PasswordFormState>(emptyPasswordForm)
   const [isStepUpOpen, setIsStepUpOpen] = useState(false)
 
   const newPasswordValid = isNewPasswordValid(passwordForm.newPassword)
   const confirmMatches = passwordForm.confirmPassword === passwordForm.newPassword
   const currentPasswordFilled = passwordForm.currentPassword.length > 0
 
-  // A password form has no backend base to diff against, so any filled field counts as dirty
-  const isPasswordDirty =
-    currentPasswordFilled || passwordForm.newPassword.length > 0 || passwordForm.confirmPassword.length > 0
+  // A password change starts with a new password. People often fill in Current password for an email
+  // change too, so that alone never holds an email change off
+  const isPasswordStarted = passwordForm.newPassword.length > 0 || passwordForm.confirmPassword.length > 0
+
+  // A password form has no backend base to diff against, so any filled field counts as dirty, and
+  // Discard clears a lone Current password
+  const isPasswordDirty = currentPasswordFilled || isPasswordStarted
   const isPasswordPending = passwordFeedback.isPending || changePassword.isPending
   const canSavePassword =
     isPasswordDirty && !isPasswordPending && currentPasswordFilled && newPasswordValid && confirmMatches
@@ -150,9 +159,10 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
   // since each asks to confirm it's the user, so they go one at a time
   const isSecurityDirty = isPasswordDirty || email.isDirty
   const isSecurityPending = isPasswordPending || email.isPending
-  const canSaveSecurity = email.isDirty ? email.canSave && !isPasswordDirty : canSavePassword
+  const canSaveSecurity = email.isDirty ? email.canSave && !isPasswordStarted : canSavePassword
   const securitySaveBlockedReason = getSecuritySaveBlockedReason({
     emailDirty: email.isDirty,
+    passwordStarted: isPasswordStarted,
     passwordDirty: isPasswordDirty,
     emailDraft: email.draft,
     hasPassword,

@@ -19,7 +19,16 @@ const FALLBACK_ERROR = 'Oops, something went wrong. Please try again.'
  * The address on the account stays as it was until the emailed link is used, so a sent request only
  * clears the draft and says where the email went
  */
-export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: string; hasPassword: boolean }) {
+export function useEmailChangeForm({
+  savedEmail,
+  hasPassword,
+  onSent,
+}: {
+  savedEmail: string
+  hasPassword: boolean
+  /** Runs once a request is sent, by either way of confirming */
+  onSent: () => void
+}) {
   const location = useLocation()
   const navigate = useNavigate()
   const requestEmailChange = useRequestEmailChange()
@@ -49,6 +58,11 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
 
   // Mutate through a stable reference so the resume effect below does not rerun with the mutation's state
   const { mutateAsync: sendRequest } = requestEmailChange
+  // Read through a ref for the same reason, since the caller passes a new function each render
+  const onSentRef = useRef(onSent)
+  useEffect(() => {
+    onSentRef.current = onSent
+  })
   const { run: runWithFeedback, status: feedbackStatus } = feedback
 
   useEffect(() => {
@@ -71,6 +85,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
       await sendRequest({ new_email: resumeAddress })
       setDraft(null)
       sentAddressRef.current = resumeAddress
+      onSentRef.current()
     }).catch((error: Error) => {
       // The field shows the address that was refused, so the reason sits beside what it is about
       setDraft(resumeAddress)
@@ -123,6 +138,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
         await sendRequest({ new_email: address, step_up: credentials })
         setDraft(null)
         sentAddressRef.current = address
+        onSentRef.current()
         setIsStepUpOpen(false)
       })
     } catch (error) {

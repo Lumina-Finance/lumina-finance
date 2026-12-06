@@ -1,7 +1,9 @@
 /**
  * Guards changing the account email from the Security card: Save asks for the password, the new address
  * is emailed a link, opening it in the signed-in browser and clicking Confirm email changes the address
- * and signs the browser out, and from then on only the new address logs in. It also guards a wrong password
+ * and signs the browser out, and from then on only the new address logs in. Current password filled in beside
+ * the new address once held Save off as if it were a password change. It also guards that case, a new password
+ * typed beside the address holding Save off, a wrong password
  * keeping the dialogue open, the notice clearing on the next edit, a request past the daily cap refused on
  * the field, a spent link's invalid view, a browser holding another account staying signed in, and a
  * passwordless account sending the request on its return
@@ -55,6 +57,71 @@ test('changes the email through the Security card and the emailed link', async (
 
   await logIn(page, { ...user, email: newEmail })
   await expectSignedIn(page)
+})
+
+test('sends an email change with Current password filled in beside it, then empties Current password', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  const currentPassword = card.getByLabel('Current password')
+  await card.getByLabel('Email', { exact: true }).fill(newEmail)
+  await currentPassword.fill(user.password)
+  // A lone Current password is not a password change, so Save is open for the email
+  const save = card.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+  await save.click()
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
+
+  // A refused check sends nothing, so the card keeps what was typed in it
+  await dialog.getByLabel('Current password').fill('WrongPassw0rd!')
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Your password was incorrect.')
+  await expect(currentPassword).toHaveValue(user.password)
+
+  await dialog.getByLabel('Current password').fill(user.password)
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'sent a confirmation email' })).toBeVisible()
+  await expect(currentPassword).toHaveValue('')
+  await waitForEmailChangeLink(newEmail)
+})
+
+test('holds an email change off while a new password is typed beside it, and sends nothing', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  const save = card.getByRole('button', { name: 'Save', exact: true })
+  await card.getByLabel('Email', { exact: true }).fill(newEmail)
+  await card.getByLabel('Current password').fill(user.password)
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+
+  // Either new password field alone starts a password change
+  for (const label of ['New password', 'Confirm new password']) {
+    await test.step(`${label} holds the email change off`, async () => {
+      const passwordField = card.getByLabel(label, { exact: true })
+      await passwordField.fill('An0ther-Passw0rd!')
+      await expect(save).toHaveAttribute('aria-disabled', 'true')
+      await expect(save).toHaveAccessibleDescription('Save the email and the password changes one at a time')
+      await save.click({ force: true })
+      await nextFrame(page)
+      await expect(page.getByRole('dialog', { name: "Confirm it's you" })).toHaveCount(0)
+      await passwordField.fill('')
+      await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+    })
+  }
+  expect(await countEmailsTo(newEmail)).toBe(0)
 })
 
 test('keeps the dialogue open with its error after a wrong password, and clears the notice when the email is edited again', async ({

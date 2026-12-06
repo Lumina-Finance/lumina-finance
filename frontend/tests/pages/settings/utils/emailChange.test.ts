@@ -1,7 +1,8 @@
 /**
  * Guards when the Security card counts the Email field as changed, and why its Save is held off.
  * Typing the saved address back is no change, and an email change and a password change never run
- * together, since each asks the user to confirm it's them
+ * together, since each asks the user to confirm it's them. Current password typed beside a new email
+ * once held the email change off as if it were a password change
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,6 +13,7 @@ import {
 
 const ready = {
   emailDirty: true,
+  passwordStarted: false,
   passwordDirty: false,
   emailDraft: 'new@example.com',
   hasPassword: true,
@@ -48,10 +50,14 @@ describe('getSecuritySaveBlockedReason', () => {
     expect(getSecuritySaveBlockedReason({ ...ready, hasPassword: false, linkedProviderCount: 1 })).toBeUndefined()
   })
 
-  it('holds a changed email and a changed password off, one at a time', () => {
-    expect(getSecuritySaveBlockedReason({ ...ready, passwordDirty: true })).toBe(
+  it('holds a changed email and a started password change off, one at a time', () => {
+    expect(getSecuritySaveBlockedReason({ ...ready, passwordStarted: true, passwordDirty: true })).toBe(
       'Save the email and the password changes one at a time',
     )
+  })
+
+  it('lets a changed email go ahead beside a lone Current password', () => {
+    expect(getSecuritySaveBlockedReason({ ...ready, passwordDirty: true, passwordReason: 'Fix it' })).toBeUndefined()
   })
 
   it('holds a badly formed or empty address off', () => {
@@ -85,7 +91,14 @@ describe('getSecuritySaveBlockedReason', () => {
       expect(getSecuritySaveBlockedReason({ ...ready, emailDraft: 'not-an-address', emailPausedReason: PAUSED })).toBe(
         PAUSED,
       )
-      expect(getSecuritySaveBlockedReason({ ...ready, passwordDirty: true, emailPausedReason: PAUSED })).toBe(PAUSED)
+      expect(
+        getSecuritySaveBlockedReason({
+          ...ready,
+          passwordStarted: true,
+          passwordDirty: true,
+          emailPausedReason: PAUSED,
+        }),
+      ).toBe(PAUSED)
     })
 
     it('never holds a password change or a form with nothing edited', () => {

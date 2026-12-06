@@ -23,11 +23,13 @@ export function getEmailChangeSentMessage(address: string): string {
  * Says why Save is held off on the Security card, or nothing once it can run
  *
  * An email change and a password change each ask the user to confirm it's them, so they go one at a
- * time. A changed email also needs an address with the shape of one and a way to confirm: a password or
- * a linked sign-in provider
+ * time. A password change has started only once a new password is typed, since people often fill in
+ * Current password for an email change too. A changed email also needs an address with the shape of one
+ * and a way to confirm: a password or a linked sign-in provider
  */
 export function getSecuritySaveBlockedReason({
   emailDirty,
+  passwordStarted,
   passwordDirty,
   emailDraft,
   hasPassword,
@@ -36,6 +38,11 @@ export function getSecuritySaveBlockedReason({
   emailPausedReason,
 }: {
   emailDirty: boolean
+
+  /** New password or its confirmation holds text */
+  passwordStarted: boolean
+
+  /** Any password field holds text, Current password included */
   passwordDirty: boolean
   emailDraft: string
   hasPassword: boolean
@@ -46,7 +53,7 @@ export function getSecuritySaveBlockedReason({
   emailPausedReason?: string
 }): string | undefined {
   if (emailDirty && emailPausedReason) return emailPausedReason
-  if (emailDirty && passwordDirty) return 'Save the email and the password changes one at a time'
+  if (emailDirty && passwordStarted) return 'Save the email and the password changes one at a time'
   if (emailDirty) {
     if (getEmailAddressError(emailDraft.trim())) return 'Enter a valid email address to save'
     return getEndOtherSessionsBlockedReason(hasPassword, linkedProviderCount)
