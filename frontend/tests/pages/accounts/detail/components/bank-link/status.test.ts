@@ -293,7 +293,7 @@ describe('describeBankSync for a live link', () => {
         label: 'Needs two-factor sign-in',
         tone: 'stopped',
         pulse: false,
-        details: ['Bank sync is paused until you set up two-factor sign-in', 'Synced 1 hour ago'],
+        details: ['Please set up two-factor sign-in in Settings to sync again', 'Synced 1 hour ago'],
       },
     ],
     [

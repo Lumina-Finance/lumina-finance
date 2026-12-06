@@ -120,7 +120,7 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
       return label('stopped', 'Needs bank sign-in', ['The app checks again each day', failure])
     case 'two_factor_needed':
       return label('stopped', 'Needs two-factor sign-in', [
-        'Bank sync is paused until you set up two-factor sign-in',
+        'Please set up two-factor sign-in in Settings to sync again',
         synced,
       ])
     // The attempt that found the bank account missing can only read its absence as an error of its

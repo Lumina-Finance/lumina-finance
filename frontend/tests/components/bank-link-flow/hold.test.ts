@@ -25,7 +25,7 @@ describe('findBankSyncHoldReason', () => {
       { two_factor_required: false, sync_running: true },
       null,
     ],
-  ])('gives %s the reason the user can act on, or none',(_name, overrides, expected) => {
+  ])('gives %s the reason the user can act on, or none', (_name, overrides, expected) => {
     expect(findBankSyncHoldReason({ ...createProviders(), ...overrides })).toBe(expected)
   })
 

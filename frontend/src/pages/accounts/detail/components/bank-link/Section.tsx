@@ -365,7 +365,7 @@ function LinkedView({
       </div>
       <AnimatePresence initial={false}>
         {syncHoldReason && (
-          <Unfold key="not-set-up">
+          <Unfold key="bank-sync-hold">
             <BankSyncHold id={holdReasonId} reason={syncHoldReason} className="pt-3" />
           </Unfold>
         )}
