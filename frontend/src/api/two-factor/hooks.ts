@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { twoFactorKeys } from '@/api/cache/queryKeys';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { twoFactorKeys } from '@/api/cache/queryKeys'
 import {
   completeTotp,
   confirmRecoveryCodes,
@@ -8,21 +8,21 @@ import {
   fetchTotpStatus,
   regenerateRecoveryCodes,
   setupTotp,
-} from '@/api/two-factor/requests';
-import type { StepUpPayload } from '@/api/two-factor/types';
-import { useAuth } from '@/hooks/useAuth';
-import { withMinDelay } from '@/utils/timing';
+} from '@/api/two-factor/requests'
+import type { StepUpPayload } from '@/api/two-factor/types'
+import { useAuth } from '@/hooks/useAuth'
+import { withMinDelay } from '@/utils/timing'
 
 /**
  * Reads whether the current user has two-factor authentication enabled
  */
 export function useTotpStatus() {
-  const { accessToken } = useAuth();
+  const { accessToken } = useAuth()
   return useQuery({
     queryKey: twoFactorKeys.status(),
     queryFn: ({ signal }) => fetchTotpStatus(signal),
     enabled: !!accessToken,
-  });
+  })
 }
 
 /**
@@ -37,7 +37,7 @@ export function useTotpStatus() {
  * result instead, while signup passes its password-only step-up here
  */
 export function useSetupTotp(options?: { enabled?: boolean; stepUp?: StepUpPayload }) {
-  const { accessToken } = useAuth();
+  const { accessToken } = useAuth()
   return useQuery({
     queryKey: twoFactorKeys.setup(),
     // eslint-disable-next-line no-restricted-syntax -- an abandoned setup is sent again, minting a second secret
@@ -48,7 +48,7 @@ export function useSetupTotp(options?: { enabled?: boolean; stepUp?: StepUpPaylo
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     retry: false,
-  });
+  })
 }
 
 /**
@@ -58,45 +58,45 @@ export function useSetupTotp(options?: { enabled?: boolean; stepUp?: StepUpPaylo
  * batch, so the enabled status is refreshed here rather than waiting for a completion step
  */
 export function useConfirmTotp() {
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: confirmTotp,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
-  });
+  })
 }
 
 /**
  * Completes enrolment so two-factor turns on, then refreshes the enabled status
  */
 export function useCompleteTotp() {
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: completeTotp,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
-  });
+  })
 }
 
 /**
  * Disables two-factor authentication and refreshes the enabled status
  */
 export function useDisableTotp() {
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: disableTotp,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: twoFactorKeys.status() }),
-  });
+  })
 }
 
 /**
  * Stages a fresh recovery code batch for the current user
  */
 export function useRegenerateRecoveryCodes() {
-  return useMutation({ mutationFn: regenerateRecoveryCodes });
+  return useMutation({ mutationFn: regenerateRecoveryCodes })
 }
 
 /**
  * Activates the staged recovery code batch once the user acknowledges it
  */
 export function useConfirmRecoveryCodes() {
-  return useMutation({ mutationFn: () => withMinDelay(confirmRecoveryCodes) });
+  return useMutation({ mutationFn: () => withMinDelay(confirmRecoveryCodes) })
 }
