@@ -49,7 +49,7 @@ describe('the Actual Budget preview', () => {
     expect(preview).toContain('1 row worth a look')
     expect(preview).toContain('Wordy Merchant')
     expect(preview).toContain(`The note is ${(TRANSACTION_NOTES_MAX_LENGTH + 1).toLocaleString()} characters`)
-    expect(preview).toContain('so the migration keeps only its first 500')
+    expect(preview).toContain('so the migration keeps only its first 500 characters')
   })
 
   it('lists no row worth a look where no note is cut', () => {

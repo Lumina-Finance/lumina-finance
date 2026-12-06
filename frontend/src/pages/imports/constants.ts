@@ -458,7 +458,7 @@ export function getNotesCutWarning(count: number) {
  * first characters and drops the rest
  */
 export function getRowNoteCutReason(length: number, wording: FlowWording = IMPORT_WORDING) {
-  return `The note is ${length.toLocaleString()} characters, so the ${wording.noun} keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH}`
+  return `The note is ${length.toLocaleString()} characters, so the ${wording.noun} keeps only its first ${TRANSACTION_NOTES_MAX_LENGTH} characters`
 }
 
 /**

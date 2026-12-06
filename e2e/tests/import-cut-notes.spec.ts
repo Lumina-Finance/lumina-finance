@@ -26,7 +26,7 @@ test('marks the row whose note is cut in the preview, and says so in the warning
   // Only the first row is over the limit, the second sits on it, so one row is worth a look
   await expect(page.getByRole('button', { name: 'Collapse rows worth a look' })).toBeVisible()
   await expect(page.getByText('1 row worth a look', { exact: true })).toBeVisible()
-  await expect(page.getByText('The note is 620 characters, so the import keeps only its first 500')).toBeVisible()
+  await expect(page.getByText('The note is 620 characters, so the import keeps only its first 500 characters')).toBeVisible()
 
   expect((await commitImport(page)).status()).toBe(200)
   const dialog = page.getByRole('dialog')
