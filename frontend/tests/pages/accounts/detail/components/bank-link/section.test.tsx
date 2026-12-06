@@ -846,6 +846,15 @@ describe('the import start reminder', () => {
     expect(markup).not.toContain('0 found')
   })
 
+  it('holds Sync now back while the import waits, once the account needs two-factor sign-in, linking under it to Security', () => {
+    read.status = waiting()
+    read.providers = createProviders({ two_factor_required: true })
+    const markup = renderSection()
+    const syncNow = getSyncNowButton(markup)
+    expect(syncNow).toContain('aria-disabled="true"')
+    expectTwoFactorNote(markup, syncNow)
+  })
+
   it('offers Sync now while the import waits, though the connection has spent its requests', () => {
     read.status = waiting()
     read.connections = [

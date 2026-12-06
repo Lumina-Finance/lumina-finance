@@ -28,7 +28,8 @@ export function describeSyncNowBlock(
   connection: BankConnection | undefined,
   providers: BankProvidersResponse | undefined,
 ): string | null {
-  if (link.sync.import_starts_at !== null) return null
+  // An import waiting for the user's other accounts starts at once, unless every bank action is held back
+  if (link.sync.import_starts_at !== null) return findBankSyncHoldReason(providers)
   if (!link.provider_available) return PROVIDER_UNAVAILABLE_DETAIL
   if (link.sync.state === 'importing') return 'The import is still in progress'
   if (link.sync.state === 'syncing' || link.sync.sync_running) return 'A sync is already in progress'
