@@ -119,9 +119,10 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
     case 'bank_signin_needed':
       return label('stopped', 'Needs bank sign-in', ['The app checks again each day', failure])
     case 'two_factor_needed':
+      // Last synced, as a sync under way says it, since the account doesn't sync again until then
       return label('stopped', 'Needs two-factor sign-in', [
-        'Please set up two-factor sign-in in Settings to sync again',
-        synced,
+        'Please set up two-factor sign-in to sync again',
+        sync.last_success_at ? `Last synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet',
       ])
     // The attempt that found the bank account missing can only read its absence as an error of its
     // own, such as refused dates, which the change of listing explains instead, so it isn't repeated
