@@ -46,7 +46,9 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
   await logInViaApi(page, user)
   await openPage(page, '/settings#security')
   const section = page.locator('#bank-connections')
+  const add = section.getByRole('button', { name: 'Add a connection' })
   await expect(section.getByText(NOTICE)).toBeVisible()
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
 
   await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Multi-factor authentication' })
@@ -64,7 +66,51 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
   await expect(dialog).toHaveCount(0)
 
   await expect(section.getByText(NOTICE)).toHaveCount(0)
-  await expect(section.getByRole('button', { name: 'Add a connection' })).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(add).toBeVisible()
+  await expect(add).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+test('lifts the hold as soon as an authenticator is turned on, and brings it back when it is turned off', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+  const section = page.locator('#bank-connections')
+  const add = section.getByRole('button', { name: 'Add a connection' })
+  await expect(section.getByText(NOTICE)).toBeVisible()
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
+
+  await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
+  await page.getByRole('button', { name: 'Enable' }).click()
+  await page.getByRole('dialog').getByLabel('Current password').fill(user.password)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  const setup = page.getByRole('dialog', { name: /Set up two-factor authentication|Save your recovery codes/ })
+  const key = setup.getByRole('button', { name: 'Copy key' })
+  await expect(key).toBeVisible()
+  const secret = ((await key.textContent()) ?? '').replace(/\s/g, '')
+  await setup.getByLabel('One-time code').pressSequentially(await nextTotp(secret))
+  await setup.getByRole('button', { name: 'Confirm' }).click()
+  await setup.getByLabel("I've saved my recovery codes").check()
+  await setup.getByLabel(/I understand I may be permanently locked out/).check()
+  await setup.getByRole('button', { name: 'Done' }).click()
+  await expect(setup).toHaveCount(0)
+
+  await expect(section.getByText(NOTICE)).toHaveCount(0)
+  await expect(add).toBeVisible()
+  await expect(add).not.toHaveAttribute('aria-disabled', 'true')
+
+  // With no connection to protect, turning the authenticator off is allowed and the hold comes back
+  const manage = page.getByRole('dialog', { name: 'Multi-factor authentication' })
+  await expect(manage).toBeVisible()
+  await manage.getByRole('button', { name: 'Disable' }).click()
+  const turnOff = page.getByRole('dialog', { name: 'Turn off two-factor authentication' })
+  await turnOff.getByLabel('Current password').fill(user.password)
+  await turnOff.getByRole('button', { name: 'Continue' }).click()
+  await turnOff.getByLabel('One-time code').pressSequentially(await nextTotp(secret))
+  await turnOff.getByRole('button', { name: 'Turn off' }).click()
+  await expect(turnOff).toHaveCount(0)
+
+  await expect(section.getByText(NOTICE)).toBeVisible()
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('refuses turning off the authenticator while a bank connection relies on it, leaving it on', NEEDS_BANK_SYNC, async ({ page, request }) => {
