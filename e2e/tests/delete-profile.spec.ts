@@ -90,8 +90,11 @@ test('keeps the export dialogue over the deletion until the export has finished'
   // The export asks for its range in a dialogue over this one, and all time is already chosen
   const rangeDialog = page.getByRole('dialog', { name: 'Export all data', exact: true })
   await rangeDialog.getByRole('button', { name: 'Export', exact: true }).click()
-  // The identity check of the export takes the range dialogue's place over the deletion's
-  const exportCheck = page.getByRole('dialog', { name: 'Export all data', exact: true })
+  // The identity check of the export takes the range dialogue's place over the deletion's. Both carry the same
+  // name, and the range dialogue stays in the page while it fades, so the check is the one asking for the password
+  const exportCheck = page
+    .getByRole('dialog', { name: 'Export all data', exact: true })
+    .filter({ has: page.getByLabel('Current password') })
   await exportCheck.getByLabel('Current password').fill(user.password)
   await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
   // The check turns into the export's progress at once, preparing the export while the first part is on its way,
@@ -121,7 +124,7 @@ test('exports the data from the delete dialogue only after the password is confi
   await dialog.getByRole('button', { name: 'Export all data' }).click()
   // The range dialogue comes first, with all time chosen, and the identity check takes its place
   await page.getByRole('dialog', { name: 'Export all data', exact: true }).getByRole('button', { name: 'Export', exact: true }).click()
-  const exportCheck = page.getByRole('dialog', { name: 'Export all data' })
+  const exportCheck = page.getByRole('dialog', { name: 'Export all data' }).filter({ has: page.getByLabel('Current password') })
   await expect(exportCheck.getByText("Please confirm it's you to export your data.")).toBeVisible()
 
   // A wrong password stays in the check, and no file is made

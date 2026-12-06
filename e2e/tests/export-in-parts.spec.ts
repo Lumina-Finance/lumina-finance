@@ -235,8 +235,9 @@ test('cancelling the export taken before deleting the profile saves nothing and 
   await page.locator('#delete-profile').getByRole('button', { name: 'Delete profile', exact: true }).click()
   await page.getByRole('dialog', { name: 'Delete your profile and all your data?' }).getByRole('button', { name: 'Export all data' }).click()
   await page.getByRole('dialog', RANGE_DIALOGUE).getByRole('button', { name: 'Export', exact: true }).click()
-  // The range dialogue closes for the identity check. Both carry the same name
-  const exportCheck = page.getByRole('dialog', { name: 'Export all data' })
+  // The range dialogue closes for the identity check. Both carry the same name, and the range dialogue stays in
+  // the page while it fades, so the check is the one asking for the password
+  const exportCheck = page.getByRole('dialog', { name: 'Export all data' }).filter({ has: page.getByLabel('Current password') })
   await exportCheck.getByLabel('Current password').fill(user.password)
   await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
   // The identity check itself turns into the progress once the first part has passed the check, named as
