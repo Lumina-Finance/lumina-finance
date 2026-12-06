@@ -6,6 +6,7 @@ import { chooseFromDropdown, logInViaApi, openPage } from '../support/app'
 import { linkBankAccount, reviewBlock, waitForReviewItems, type SeededConnection } from '../support/bankSync'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only: the connect dialogue and the review block take the same steps at every size,
 // and the SimpleFIN specs already measure them
@@ -26,6 +27,8 @@ test('connects Akahu with a personal app, links an account and shows an imported
   const everyday = await createAccount(request, user, { name: 'Everyday', currency: 'NZD' })
   const scenario = await createSampleAkahuScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')

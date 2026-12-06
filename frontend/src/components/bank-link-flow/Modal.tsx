@@ -3,7 +3,6 @@ import { Landmark } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import type { AccountsOverview } from '@/api/accounts'
 import {
-  isBankSyncNotSetUp,
   useAccountBankStatus,
   useBankConnections,
   useBankProviders,
@@ -15,11 +14,11 @@ import {
 } from '@/api/bank-sync'
 import { BankAccountStep } from '@/components/bank-link-flow/BankAccountStep'
 import { openBankConnections } from '@/components/bank-link-flow/bankConnectionsRequest'
-import { BankSyncNotSetUp } from '@/components/bank-link-flow/BankSyncNotSetUp'
+import { BankSyncHold } from '@/components/bank-link-flow/BankSyncHold'
+import { findBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import {
   BANK_ACCOUNT_REQUIRED_MESSAGE,
   nothingLinkableMessage,
-  BANK_SYNC_NOT_SET_UP_REASON,
   LINK_FLOW_FIELD_IDS,
   LINK_FLOW_FIELDS,
   START_CHOICE_REQUIRED_MESSAGE,
@@ -165,11 +164,13 @@ export function BankLinkFlowModal({
 
   const busy = link.isPending
 
-  // Linking waits for the worker that imports the history, so it is held back while bank sync isn't
-  // set up. Opened from Settings it gives the reason alone. Anywhere else it also links to Settings
-  const linkingPaused = isBankSyncNotSetUp(providers)
-  const notSetUpReasonId = useId()
-  const showsNotSetUp = step === 'start' && linkingPaused
+  // Linking waits for the worker that imports the history, and for the account's two-factor sign-in, so
+  // it is held back while either is missing. Opened from Settings it gives the reason alone. Anywhere
+  // else it also links to where the user fixes it
+  const holdReason = findBankSyncHoldReason(providers)
+  const linkingPaused = holdReason !== null
+  const holdReasonId = useId()
+  const showsHold = step === 'start' && linkingPaused
 
   const goTo = (next: LinkFlowStep) => {
     setError(null)
@@ -222,10 +223,10 @@ export function BankLinkFlowModal({
           }
         : { label: wording.submitLabel, onPrimary: confirmLink }
 
-  // Held back before any press only for a reason a press can't fix: bank sync isn't set up, or the step
-  // is still loading what it needs
+  // Held back before any press only for a reason a press can't fix: bank sync is held back for the
+  // account, or the step is still loading what it needs
   const stillLoading = step === null || (step === 'start' && !range)
-  const heldBackReason = showsNotSetUp ? BANK_SYNC_NOT_SET_UP_REASON : stillLoading ? 'Still loading' : null
+  const heldBackReason = showsHold ? holdReason : stillLoading ? 'Still loading' : null
   const backsToAccount = step === 'start' && !chosen
 
   return (
@@ -247,7 +248,7 @@ export function BankLinkFlowModal({
           submitDisabled={busy}
           submitReason={heldBackReason}
           submitBlockedReason={refusal.blockedReason}
-          submitReasonShownById={showsNotSetUp ? notSetUpReasonId : undefined}
+          submitReasonShownById={showsHold ? holdReasonId : undefined}
           submitWidthClassName="w-full sm:w-auto"
           error={error}
           holdsButtonWidth
@@ -318,13 +319,13 @@ export function BankLinkFlowModal({
                   </LoadingRegion>
                 ))}
             </StepTransition>
-            {showsNotSetUp &&
+            {showsHold &&
               (chosen ? (
-                <p id={notSetUpReasonId} className="pt-3 text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                  {BANK_SYNC_NOT_SET_UP_REASON}
+                <p id={holdReasonId} className="pt-3 text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                  {holdReason}
                 </p>
               ) : (
-                <BankSyncNotSetUp id={notSetUpReasonId} className="pt-3" onNavigate={onClose} />
+                <BankSyncHold id={holdReasonId} reason={holdReason} className="pt-3" onNavigate={onClose} />
               ))}
           </div>
         </LoadingRegion>

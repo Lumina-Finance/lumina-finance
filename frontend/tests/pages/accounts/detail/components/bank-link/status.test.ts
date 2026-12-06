@@ -287,6 +287,16 @@ describe('describeBankSync for a live link', () => {
       },
     ],
     [
+      'a sync paused until the owner sets up two-factor sign-in, with when it last synced',
+      { sync: createSync({ state: 'two_factor_needed', next_attempt_at: null }) },
+      {
+        label: 'Needs two-factor sign-in',
+        tone: 'stopped',
+        pulse: false,
+        details: ['Please set up two-factor sign-in to sync again', 'Last synced 1 hour ago'],
+      },
+    ],
+    [
       "a deployment's pause of automatic sync",
       { sync: createSync({ state: 'sync_paused', next_attempt_at: null }) },
       { label: 'Sync paused', tone: 'review', pulse: false, details: ['Automatic sync is paused'] },

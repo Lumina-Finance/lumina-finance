@@ -4,13 +4,15 @@ import { AlertTriangle, Check, PencilLine, RefreshCw, Unplug } from 'lucide-reac
 import { useAccounts } from '@/api/accounts'
 import { getSaveFailureMessage } from '@/utils/createFailure'
 import {
-  isBankSyncNotSetUp,
   useBankProviders,
   useDisconnectBankConnection,
   useRenameBankConnection,
   type BankConnection,
   type ConnectionBankAccount,
 } from '@/api/bank-sync'
+import { TWO_FACTOR_REQUIRED_REASON } from '@/components/bank-link-flow/constants'
+import { SecuritySettingsLink } from '@/components/bank-link-flow/BankSyncHold'
+import { findBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import { BankLinkFlowModal, type BankLinkTarget } from '@/components/bank-link-flow/Modal'
 import { SyncStatusDot } from '@/components/display/SyncStatusDot'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
@@ -222,9 +224,11 @@ export function ConnectionModal({
   const disconnectEffect = describeDisconnectEffect(linkedCount)
   useRelativeTimeRefresh(() => describeRequestBudget(connection))
 
-  // Linking waits for the worker that imports the history, while renaming, reconnecting and
-  // disconnecting carry on without it
-  const linkingPaused = isBankSyncNotSetUp(providers)
+  // Linking waits for the worker that imports the history and for the account's two-factor sign-in,
+  // while renaming and disconnecting carry on without either. Reconnecting gives the server a new
+  // credential, so it waits for two-factor sign-in too
+  const holdReason = findBankSyncHoldReason(providers)
+  const twoFactorReason = providers?.two_factor_required ? TWO_FACTOR_REQUIRED_REASON : null
 
   const handleDisconnect = () => {
     if (disconnect.isPending) return
@@ -366,7 +370,7 @@ export function ConnectionModal({
       institutionsInUse={institutionsInUse}
       query={isStopped ? '' : query}
       accountNameFor={accountNameFor}
-      linkingPaused={linkingPaused}
+      holdReason={holdReason}
       linkingExternalId={linkingExternalId}
       onLink={openLinkFlow}
       prefersReducedMotion={prefersReducedMotion}
@@ -446,15 +450,25 @@ export function ConnectionModal({
                   : `${connection.provider_name} rejected this connection`}
               </p>
               <p className="mt-1.5 max-w-sm text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                {isUnavailable
-                  ? PROVIDER_UNAVAILABLE_DETAIL
-                  : 'Every linked account has stopped syncing. Please reconnect to pick up where syncing left off.'}
+                {isUnavailable ? (
+                  PROVIDER_UNAVAILABLE_DETAIL
+                ) : twoFactorReason ? (
+                  // Reconnecting waits for two-factor sign-in, so the link to set it up names the step
+                  <>
+                    Every linked account has stopped syncing. Reconnecting needs two-factor sign-in first.{' '}
+                    <SecuritySettingsLink onNavigate={onClose} />
+                  </>
+                ) : (
+                  'Every linked account has stopped syncing. Please reconnect to pick up where syncing left off.'
+                )}
               </p>
               <DisabledReasonButton
                 type="button"
                 className="app-primary-button mt-4 h-9 justify-center px-4 text-sm"
-                disabled={isUnavailable || disconnect.isPending}
-                disabledReason={readOnlyReason ?? (isUnavailable ? PROVIDER_UNAVAILABLE_DETAIL : null)}
+                disabled={isUnavailable || twoFactorReason !== null || disconnect.isPending}
+                disabledReason={
+                  readOnlyReason ?? twoFactorReason ?? (isUnavailable ? PROVIDER_UNAVAILABLE_DETAIL : null)
+                }
                 onClick={onReconnect}
               >
                 <RefreshCw size={14} aria-hidden />

@@ -4,14 +4,11 @@ import { Landmark } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { StartingBalanceNotSavedError, useRecordStartingBalance, type AccountsOverview } from '@/api/accounts'
 import { getSaveFailureMessage } from '@/utils/createFailure'
-import { isBankSyncNotSetUp, offersBankSync, useBankConnections, useBankProviders } from '@/api/bank-sync'
-import { BankConnectionsLink } from '@/components/bank-link-flow/BankSyncNotSetUp'
+import { offersBankSync, useBankConnections, useBankProviders } from '@/api/bank-sync'
+import { BankSyncHoldLink } from '@/components/bank-link-flow/BankSyncHold'
+import { findBankSyncHoldReason, isBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
-import {
-  BANK_SYNC_NOT_SET_UP_REASON,
-  GROUP_ACCOUNT_LINK_REASON,
-  NOTHING_TO_LINK_REASON,
-} from '@/components/bank-link-flow/constants'
+import { GROUP_ACCOUNT_LINK_REASON, NOTHING_TO_LINK_REASON } from '@/components/bank-link-flow/constants'
 import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import { Unfold } from '@/components/display/Unfold'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
@@ -92,15 +89,16 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
     ? formatCurrencySymbol(account.currency)
     : ''
   const isLiability = account.account_kind !== 'asset'
-  // Linking is refused, saying why, for a group account, while bank sync isn't set up, as the account
-  // page's Link bank account is, and when there is no working connection to link through and no
-  // provider open to a new one. A failed read leaves the account manual rather than holding the
+  // Linking is refused, saying why, for a group account, while bank sync is held back for the account,
+  // as the account page's Link bank account is, and when there is no working connection to link through
+  // and no provider open to a new one. A failed read leaves the account manual rather than holding the
   // prompt back
   const hasWorkingConnection = connections?.some((connection) => connection.status === 'active') ?? false
+  const holdReason = findBankSyncHoldReason(providers)
   const linkReason = !(user !== null && isOwnPersonalAccount(account, user.id))
     ? GROUP_ACCOUNT_LINK_REASON
-    : isBankSyncNotSetUp(providers)
-      ? BANK_SYNC_NOT_SET_UP_REASON
+    : holdReason
+      ? holdReason
       : !hasWorkingConnection && !providers?.providers.some((provider) => provider.offered)
         ? NOTHING_TO_LINK_REASON
         : null
@@ -239,9 +237,9 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
               </ChoiceCard>
               {/* Outside the card, since a link can't sit inside its button. The card prints the reason,
                   and the link starts where the card's text does, under the radio mark */}
-              {linkReason === BANK_SYNC_NOT_SET_UP_REASON && (
+              {isBankSyncHoldReason(linkReason) && (
                 <p className="mt-1.5 pl-[2.625rem] text-xs">
-                  <BankConnectionsLink onNavigate={onClose} />
+                  <BankSyncHoldLink reason={linkReason} onNavigate={onClose} />
                 </p>
               )}
             </div>

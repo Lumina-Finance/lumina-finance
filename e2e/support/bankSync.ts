@@ -11,6 +11,7 @@ import { expect, type APIRequestContext, type APIResponse, type Locator, type Pa
 import { asUser, findReferenceId, todayInTestTimezone, type TestUser } from './api'
 import { openPage } from './app'
 import { API_BASE_URL, FAKE_SIMPLEFIN_BRIDGE_URL } from './target'
+import { ensureAuthenticator } from './totp'
 
 /** Sep 21 of today's year, a bank date the app shows without a year */
 export const SEP_21 = `${todayInTestTimezone().slice(0, 4)}-09-21`
@@ -21,7 +22,7 @@ export function isRead(path: string): (url: URL) => boolean {
 }
 
 /** The bank providers read, as far as a spec changes it */
-export type ProvidersAnswer = { may_link: boolean; sync_running: boolean; providers: Record<string, unknown>[] }
+export type ProvidersAnswer = { may_link: boolean; sync_running: boolean; two_factor_required: boolean; providers: Record<string, unknown>[] }
 
 /**
  * Changes the server's answer to the bank providers read before the page sees it, such as whether the
@@ -575,7 +576,9 @@ export async function clearBridgeFault(request: APIRequestContext, scenarioId: s
 }
 
 /**
- * Claim a setup token as a user, adding a connection.
+ * Claim a setup token as a user, adding a connection. Bank sync refuses a user with no second factor, so the
+ * user gets an authenticator first. Enrolling ends the user's other sessions, so a spec that signs the
+ * browser in before its first connection enrols the user before that, with `ensureAuthenticator`
  *
  * @returns The connection, with the bank accounts the claim listed
  * @throws When the claim does not answer 201
@@ -586,6 +589,7 @@ export async function claimSetupToken(
   setupToken: string,
   nickname?: string,
 ): Promise<SeededConnection> {
+  await ensureAuthenticator(request, user)
   const response = await request.post(`${API_BASE_URL}/bank-sync/connections`, {
     headers: asUser(user),
     data: { provider: 'simplefin', credentials: { setup_token: setupToken }, nickname },

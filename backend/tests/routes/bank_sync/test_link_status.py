@@ -167,6 +167,37 @@ async def test_sync_status_of_an_owner_whose_syncing_is_paused_shows_the_pause_u
     assert (await _read_sync(client, headers, account_id))["state"] == state
 
 
+@pytest.mark.parametrize(
+    ("link_values", "connection_values", "waiting", "state"),
+    [
+        pytest.param(_SYNCED, {}, 0, "two_factor_needed", id="two-factor-over-synced"),
+        pytest.param({}, {}, 0, "two_factor_needed", id="two-factor-over-import"),
+        pytest.param(_SYNCED | _STOPPED, {}, 0, "two_factor_needed", id="two-factor-over-stopped"),
+        pytest.param(_SYNCED | {"paused": True}, {}, 105, "two_factor_needed", id="two-factor-over-review-pause"),
+        pytest.param(
+            {"state": BankLinkState.CHOOSE_ACCOUNT, "importing": False}, {}, 0, "two_factor_needed", id="two-factor-over-choose-bank-account"
+        ),
+        pytest.param({"signin_needed_since": _NOW}, {}, 0, "bank_signin_needed", id="bank-sign-in-over-two-factor"),
+        pytest.param(_SYNCED, {"credential_rejected_at": _NOW}, 0, "reconnect_needed", id="reconnect-over-two-factor"),
+    ],
+)
+@pytest.mark.usefixtures("two_factor_rule")
+async def test_sync_status_of_an_owner_without_two_factor_sign_in_shows_the_pause_under_what_only_the_bank_can_fix(
+    client, link_values, connection_values, waiting, state
+):
+    """An account signed in with a password alone stops every sync, so its links say so over every state but the bank's own"""
+    headers, user_id = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    connection = await _commit_listed_connection(user_id, discovered_at=_NOW)
+    link = await _commit_link(account_id, connection, **link_values)
+    if connection_values:
+        await _update_connection(connection, **connection_values)
+    await _commit_waiting_items(link, waiting)
+    await _commit_bank_balance(connection, balance=25000, balance_at=_NOW - timedelta(hours=3))
+
+    assert (await _read_sync(client, headers, account_id))["state"] == state
+
+
 async def test_sync_status_with_a_check_that_answers_a_gap_or_nothing_is_never_the_pause(client):
     """Only a pause changes the state, so a longer gap and no answer leave the link as synced"""
     headers, user_id = await _sign_up(client)

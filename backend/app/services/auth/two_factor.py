@@ -17,7 +17,7 @@ from app.services.auth.recovery_codes import (
     has_pending_recovery_codes,
     staging_cutoff,
 )
-from app.services.auth.sessions import delete_all_user_auth_sessions, delete_other_user_auth_sessions
+from app.services.auth.sessions import delete_all_user_auth_sessions, delete_other_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.step_up import verify_step_up
 from app.services.auth.totp import (
     disable_totp,
@@ -27,6 +27,11 @@ from app.services.auth.totp import (
     mark_totp_confirmed,
 )
 from app.services.auth.webauthn import is_passkey_registered, remove_passkey, revoke_all_passkeys
+from app.services.bank_sync.two_factor_requirement import (
+    REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL,
+    TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL,
+    refuse_leaving_bank_sync_unprotected,
+)
 
 # Shared message so disabling and regenerating reject identically when 2FA is off
 _NOT_ENABLED_DETAIL = "Two-factor authentication is not enabled"
@@ -195,12 +200,19 @@ async def disable_two_factor(db: AsyncSession, user: User, password: str, *, cod
         passkey: A passkey assertion, when stepping up by passkey
 
     Raises:
-        HTTPException: Two-factor is not enabled, or the step-up check fails
+        HTTPException: Two-factor is not enabled, the step-up check fails, or bank connections rely on
+            the authenticator as the account's last second factor
     """
     if not await is_totp_enabled(db, user.id):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_NOT_ENABLED_DETAIL)
 
+    # Asked before the step-up too, so nobody spends a code only to be refused
+    await refuse_leaving_bank_sync_unprotected(db, user.id, TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
     await verify_step_up(db, user, password, code=code, passkey=passkey)
+
+    # Asked again under the user's row, so two removals at once can't each leave the other's factor as the last
+    await lock_user_for_session_changes(db, user.id)
+    await refuse_leaving_bank_sync_unprotected(db, user.id, TOTP_REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_totp=True)
     await disable_totp(db, user.id)
 
     # The recovery batch is shared with passkeys, so keep it while a passkey still relies on it
@@ -234,9 +246,16 @@ async def remove_passkey_with_step_up(
         passkey: A passkey assertion, when stepping up by passkey
 
     Raises:
-        HTTPException: The passkey is missing, or the step-up check fails
+        HTTPException: The passkey is missing, the step-up check fails, or bank connections rely on the
+            passkey as the account's last second factor
     """
+    # Asked before the step-up too, so nobody spends a code only to be refused
+    await refuse_leaving_bank_sync_unprotected(db, user.id, REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_passkey_id=passkey_id)
     await verify_step_up(db, user, password, code=code, passkey=passkey)
+
+    # Asked again under the user's row, so two removals at once can't each leave the other's factor as the last
+    await lock_user_for_session_changes(db, user.id)
+    await refuse_leaving_bank_sync_unprotected(db, user.id, REMOVAL_LEAVES_BANK_SYNC_UNPROTECTED_DETAIL, without_passkey_id=passkey_id)
     await remove_passkey(db, user.id, passkey_id)
 
     # The recovery batch is shared, so drop it only once removal leaves no second factor at all

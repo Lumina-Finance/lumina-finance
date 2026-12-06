@@ -23,11 +23,13 @@ from app.utils.date_window import WindowDate
 BankImportState = Literal["running", "waiting", "waiting_on_budget"]
 
 # The one state every surface shows for a live link, in the order the first that applies wins: what
-# only the user can fix, a sync the provider refused that waits for Sync now, an import fetching or
-# waiting on the request budget, a pause of the owner's automatic syncing, the review pause, a sync
-# fetching, the review warning, a retry, and otherwise synced
+# only the user can fix, bank sync paused until the owner sets up two-factor sign-in, a sync the
+# provider refused that waits for Sync now, an import fetching or waiting on the request budget, a
+# pause of the owner's automatic syncing, the review pause, a sync fetching, the review warning, a
+# retry, and otherwise synced
 BankSyncState = Literal[
     "reconnect_needed",
+    "two_factor_needed",
     "bank_signin_needed",
     "choose_account",
     "sync_stopped",
@@ -315,6 +317,10 @@ class BankProvidersResponse(BaseModel):
 
     # The single "may this user link bank accounts?" check
     may_link: bool
+
+    # Whether the account needs two-factor sign-in before it may use bank sync. Providers are still
+    # listed, so the page can say why and offer the way to set it up. With connections, bank sync is paused
+    two_factor_required: bool = False
 
     # False once the worker hasn't scanned for due work in 15 minutes, so no sync or import would run
     sync_running: bool

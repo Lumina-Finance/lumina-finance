@@ -30,6 +30,7 @@ from app.db.rls.functions import LIST_DUE_BANK_CONNECTIONS, MIGRATION_REVISIONS,
 from app.models import import_all_models
 from app.models.bank_sync_job import ProviderErrorKind
 from app.services.allowance.require import find_feature_refusal
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.availability import enabled_adapters
 from app.services.bank_sync.heartbeat import is_sync_worker_running
 from app.services.bank_sync.jobs import ClaimedJob, JobNotHeld, claim_bank_sync_job
@@ -104,19 +105,26 @@ async def enqueue_due_work() -> None:
     each sync is queued as its connection's owner, for once a request is free, merging into any job
     already queued for it, as the schedule module describes. A connection that fails to queue is
     logged and skipped, so the rest are still queued and the heartbeat still stamped. A connection
-    whose owner the allowance check refuses bank sync, or whose syncing the sync interval check
-    pauses, is skipped quietly. The interval check is asked once for each owner in a scan
+    whose owner the allowance check refuses bank sync, whose owner's account lacks two-factor
+    sign-in, or whose syncing the sync interval check pauses, is skipped quietly. The two-factor and
+    interval checks are asked once for each owner in a scan
     """
     now = datetime.now(UTC)
     async with async_session() as db:
         due = (await db.execute(text(f"SELECT connection_id, owner_id FROM {LIST_DUE_BANK_CONNECTIONS}(:now)"), {"now": now})).all()  # noqa: S608
 
+    meets_bar: dict[uuid.UUID, bool] = {}
     is_paused: dict[uuid.UUID, bool] = {}
     for connection_id, owner_id in due:
         try:
             with acting_as(owner_id):
                 # Left unqueued, and asked again at the next scan. A check that raises falls to the
                 # handler below as any other failure of this connection does
+                if owner_id not in meets_bar:
+                    async with async_session() as db:
+                        meets_bar[owner_id] = await two_factor_requirement.meets_bank_sync_bar(db, owner_id)
+                if not meets_bar[owner_id]:
+                    continue
                 if await find_feature_refusal(owner_id, AllowanceKind.BANK_SYNC) is not None:
                     continue
                 if owner_id not in is_paused:

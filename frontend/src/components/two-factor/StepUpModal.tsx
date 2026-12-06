@@ -3,6 +3,7 @@ import { PendingLabel } from '@/components/loading/PendingLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/browser'
+import { ApiError } from '@/api/auth/errors'
 import { requestPasskeyStepUpAssertion, usePasskeyConfig, usePasskeys } from '@/api/passkeys'
 import { useTotpStatus } from '@/api/two-factor'
 import { OtpInput, OTP_LENGTH } from '@/components/OtpInput'
@@ -208,6 +209,9 @@ export function StepUpModal({
         setError(describeStepUpFailure(path, passwordOnly))
         setLockoutRemaining(remaining)
         if (requirePassword) setStep('password')
+      } else if (stepUpError instanceof ApiError && stepUpError.status === 409 && stepUpError.detail) {
+        // The action itself was refused, such as removing the factor bank sync relies on, so its reason is shown
+        setError(stepUpError.detail)
       } else if (!isPasskeyCeremonyCancelled(stepUpError)) {
         setError(GENERIC_STEP_UP_ERROR)
       }

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Plus } from 'lucide-react'
-import { useLocation, useNavigate } from 'react-router'
+import { Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useAccounts } from '@/api/accounts'
-import { isBankSyncNotSetUp, useBankConnections, useBankProviders, type BankConnection } from '@/api/bank-sync'
+import { useBankConnections, useBankProviders, type BankConnection } from '@/api/bank-sync'
+import { findBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import { readBankConnectionsRequest, returnToBankLink } from '@/components/bank-link-flow/bankConnectionsRequest'
-import { BANK_SYNC_NOT_SET_UP_REASON } from '@/components/bank-link-flow/constants'
+import { SECURITY_SETTINGS_PATH } from '@/components/bank-link-flow/constants'
 import LoadFailure from '@/components/errors/LoadFailure'
+import { INFO_CALLOUT_ACTION_CLASS, InfoCallout } from '@/components/InfoCallout'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import LoadingRegion from '@/components/loading/Region'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
@@ -33,7 +35,9 @@ import { useMeasuredHeight } from '@/pages/settings/components/shared/hooks/useM
  * rather than from an account's own link flow. A provider no longer offered stays listed for users who
  * already connected it. While bank sync isn't set up, adding a connection and linking a bank account
  * are held back with the reason, since nothing would import or sync what they set up, and existing connections can still
- * be renamed, reconnected and disconnected
+ * be renamed, reconnected and disconnected. While the account needs two-factor sign-in, a notice asks the
+ * user to set it up and offers the way to Security. Adding and linking are held back the same way, and
+ * existing connections are paused, though they can still be renamed and disconnected
  */
 export function BankConnectionsSection() {
   const prefersReducedMotion = useReducedMotion()
@@ -50,10 +54,14 @@ export function BankConnectionsSection() {
     ? providers.providers.filter((provider) => provider.offered && provider.connects_from === 'settings')
     : []
   const noneOffered = providers !== undefined && offeredProviders.length === 0
-  const notSetUp = offeredProviders.length > 0 && isBankSyncNotSetUp(providers)
+  const holdReason = offeredProviders.length > 0 ? findBankSyncHoldReason(providers) : null
   // The page shows this section only once the providers have loaded
   const readOnlyReason = useReadOnlyReason()
-  const addReason = readOnlyReason ?? (notSetUp ? BANK_SYNC_NOT_SET_UP_REASON : null)
+  const addReason = readOnlyReason ?? holdReason
+
+  // Bank sync needs two-factor sign-in. An account with connections has them paused until it is set up
+  const twoFactorRequired = providers?.two_factor_required === true
+  const syncPaused = twoFactorRequired && (connections?.length ?? 0) > 0
 
   // Connections are few and already loaded, so the search filters them here rather than on the server
   const [search, setSearch] = useState('')
@@ -146,6 +154,22 @@ export function BankConnectionsSection() {
 
       <SettingsCard>
         <div className="space-y-4">
+          {twoFactorRequired && (
+            <InfoCallout
+              tone={syncPaused ? 'stopped' : 'info'}
+              icon={syncPaused ? ShieldAlert : ShieldCheck}
+              action={
+                <Link to={SECURITY_SETTINGS_PATH} className={INFO_CALLOUT_ACTION_CLASS}>
+                  Set up two-factor sign-in
+                </Link>
+              }
+            >
+              {syncPaused
+                ? 'Bank sync is paused until you set up two-factor sign-in. Please add an authenticator app or a passkey to sync your accounts again.'
+                : 'Bank sync needs two-factor sign-in. Please add an authenticator app or a passkey first.'}
+            </InfoCallout>
+          )}
+
           <div className="flex flex-col gap-3 sm:flex-row">
             <GlassSearchField
               value={search}

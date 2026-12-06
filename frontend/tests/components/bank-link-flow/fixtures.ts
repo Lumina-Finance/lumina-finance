@@ -86,6 +86,7 @@ export function createStatus(overrides: Partial<AccountBankStatus> = {}): Accoun
 export function createProviders(offered = true): BankProvidersResponse {
   return {
     may_link: true,
+    two_factor_required: false,
     sync_running: true,
     has_waiting_items: false,
     providers: [

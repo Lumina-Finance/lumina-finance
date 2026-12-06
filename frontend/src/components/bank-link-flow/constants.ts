@@ -4,6 +4,15 @@
  */
 export const BANK_SYNC_NOT_SET_UP_REASON = "Bank sync isn't set up on this server yet."
 
+/**
+ * Why bank actions are held back while the account has no second factor, and single sign-on isn't its
+ * only way in. The server's refusal gives the same words, without the full stop
+ */
+export const TWO_FACTOR_REQUIRED_REASON = 'Please set up two-factor sign-in to use bank sync.'
+
+/** Where two-factor sign-in is set up */
+export const SECURITY_SETTINGS_PATH = '/settings#security'
+
 /** Why a group account can't be linked, wherever linking it would be offered */
 export const GROUP_ACCOUNT_LINK_REASON = "Accounts shared with a group can't be linked to a bank yet."
 

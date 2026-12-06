@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-import { asUser, createAccount, createInstitution, formatDateLabel, formatToday, signUpUser, todayInTestTimezone } from '../support/api'
+import { asUser, createAccount, createInstitution, formatDateLabel, formatToday, signUpUser, todayInTestTimezone, type TestUser } from '../support/api'
 import { chooseFromDropdown, fact, logInViaApi, openModal, openPage, typeDate } from '../support/app'
 import {
   addBridgeBankAccount,
@@ -26,6 +26,7 @@ import {
 import { isUncovered, MESSAGE_IN_CORNER, readMessageInset } from '../support/selectors'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only, apart from the test linking an account from its page, and the test of the reason
 // on Link bank account while sync isn't set up. The first runs at every size since the linked view is taller
@@ -66,6 +67,15 @@ const IMPORT_REMINDER =
 // Either side of where a modal stops filling the screen and sits in the middle of it, at a laptop's height
 const WIDEST_FULL_SCREEN_MODAL_SIZE = { width: 1049, height: 800 }
 const NARROWEST_CENTRED_MODAL_SIZE = { width: 1050, height: 800 }
+
+/**
+ * Sign the browser in as a user with no bank connection yet, who bank sync is open to only with a second factor.
+ * Getting one ends the user's other sessions, so it comes before the sign-in
+ */
+async function logInWithSecondFactor(page: Page, user: TestUser): Promise<void> {
+  await ensureAuthenticator(page.request, user)
+  await logInViaApi(page, user)
+}
 
 /**
  * The first day of the month a number of months before this one, as YYYY-MM-DD
@@ -204,7 +214,7 @@ async function openImportingLink(page: Page, request: APIRequestContext): Promis
     json: { account_id: everyday.id, link: answer.link, previous_link: null },
   }))
 
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   const providersRead = page.waitForResponse(`${API_BASE_URL}/bank-sync/providers`)
   await openPage(page, `/accounts/${everyday.id}`)
   await page.getByRole('button', { name: /^Bank sync: / }).click()
@@ -569,7 +579,7 @@ test("brings an account sent to settings for its first connection back to its li
     createAccount(request, user, { name: 'Everyday' }),
     createSampleBridgeScenario(request),
   ])
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   const dialog = await openBankLink(page, everyday.id, 'No bank link')
   await dialog.getByRole('button', { name: 'Link bank account' }).click()
   await page.getByRole('dialog', { name: 'Link bank account' }).getByRole('button', { name: 'Open settings' }).click()
@@ -619,7 +629,7 @@ test('brings an account sent to settings for another connection back to its link
 test('sends an account with no connection to settings first', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   const dialog = await openBankLink(page, everyday.id, 'No bank link')
   await dialog.getByRole('button', { name: 'Link bank account' }).click()
   const flow = page.getByRole('dialog', { name: 'Link bank account' })
@@ -865,7 +875,7 @@ async function openBeforeLinkLoads(page: Page, request: APIRequestContext): Prom
   })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   await openPage(page, `/accounts/${everyday.id}`)
   await page.getByRole('button', { name: /^Bank sync: / }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit account', exact: true })
@@ -916,7 +926,7 @@ test('holds the loading Bank link section at its real height while the dialog sc
   const everyday = await createAccount(request, user, { name: 'Everyday' })
   await page.route(`${API_BASE_URL}/accounts/${everyday.id}/bank-link`, () => {})
   await page.clock.install()
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   await openPage(page, `/accounts/${everyday.id}`)
   const bankSync = page.getByRole('button', { name: /^Bank sync: / })
   await expect(bankSync).toBeVisible()
@@ -1004,8 +1014,10 @@ test('opens the link flow on the new account’s page when the new-account promp
 test("prints the reason on Link bank account while bank sync isn't set up, and shows it on hover", AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
+  // Answered as an account with two-factor sign-in, since needing it would be the reason shown first
   await changeProviders(page, (body) => {
     body.sync_running = false
+    body.two_factor_required = false
   })
   await logInViaApi(page, user)
   const dialog = page.getByRole('dialog', { name: 'Edit account', exact: true })
@@ -1057,8 +1069,10 @@ test("prints the reason on Link bank account while bank sync isn't set up, and s
 
 test("keeps the new account's prompt manual while bank sync isn't set up, linking to Settings, Bank connections", NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
+  // Answered as an account with two-factor sign-in, since needing it would be the reason shown first
   await changeProviders(page, (body) => {
     body.sync_running = false
+    body.two_factor_required = false
   })
   await logInViaApi(page, user)
   await openPage(page, '/accounts')
@@ -1230,7 +1244,7 @@ test("names the institution on the identity card for a linked and an unlinked ac
 test('sets the Bank sync fact on a row of its own across the identity card', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
-  await logInViaApi(page, user)
+  await logInWithSecondFactor(page, user)
   await openPage(page, `/accounts/${everyday.id}`)
   const bankSync = bankSyncFact(page, 'No bank link')
   await expect(bankSync).toBeVisible()

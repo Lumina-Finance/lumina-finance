@@ -25,6 +25,7 @@ from app.models.user import User
 from app.schemas.bank_sync import BankProviderResponse, BankProvidersResponse, CredentialFieldResponse
 from app.services.accounts.access import own_personal_account_condition
 from app.services.allowance.require import find_feature_refusal, require_feature
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.heartbeat import is_sync_worker_running
 from app.services.bank_sync.providers.contract import ProviderAdapter, is_iso_currency_code
 from app.services.bank_sync.providers.registry import load_adapters
@@ -148,13 +149,16 @@ def is_offered(provider: str) -> bool:
     return installed is not None and installed.offered
 
 
-async def require_bank_linking(user_id: uuid.UUID) -> None:
-    """Refuse a user who may not use bank sync, as every linking request does
+async def require_bank_linking(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Refuse a user who may not use bank sync, as every linking and syncing request does
 
     Raises:
-        HTTPException 403: The installed allowance check refused, with its reason as the detail
+        HTTPException 403: The installed allowance check refused, with its reason as the detail, or the
+            account has neither a second factor nor single sign-on as its only way in
     """
     await require_feature(user_id, AllowanceKind.BANK_SYNC)
+    if not await two_factor_requirement.meets_bank_sync_bar(db, user_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=two_factor_requirement.BANK_SYNC_NEEDS_TWO_FACTOR_DETAIL)
 
 
 def get_enabled_adapter(provider: str) -> ProviderAdapter:
@@ -292,8 +296,8 @@ async def list_providers(db: AsyncSession, user: User) -> BankProvidersResponse:
         user: User choosing a provider
 
     Returns:
-        The bank-linking check, whether sync is running, and each enabled provider's facts with
-        whether it is offered and the user's institution limit for it. A user who may not link
+        The bank-linking check, whether the account still needs two-factor sign-in, whether sync is
+        running, and each enabled provider's facts with whether it is offered and the user's institution limit for it. A user who may not link
         bank accounts is offered no provider
     """
     may_link = await find_feature_refusal(user.id, AllowanceKind.BANK_SYNC) is None
@@ -330,6 +334,7 @@ async def list_providers(db: AsyncSession, user: User) -> BankProvidersResponse:
         )
     return BankProvidersResponse(
         may_link=may_link,
+        two_factor_required=may_link and not await two_factor_requirement.meets_bank_sync_bar(db, user.id),
         sync_running=await is_sync_worker_running(db, datetime.now(UTC)),
         has_waiting_items=bool(
             await db.scalar(

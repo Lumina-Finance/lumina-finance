@@ -24,6 +24,7 @@ import {
 import { expectMessageInCorner, readBoxes } from '../support/selectors'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL, BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only, apart from the list name, status dot and actions test, the linked account tile test
 // (on the phone) and the linking and reconnect tests (at every size): the institutions sit below the connection and its actions
@@ -69,6 +70,8 @@ function firstOfMonthsAgo(months: number): string {
 }
 
 async function openBankConnections(page: Page, user: TestUser): Promise<Locator> {
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(page.request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')

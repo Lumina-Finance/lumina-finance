@@ -6,6 +6,7 @@ import { linkBankAccount, reviewBlock, waitForReviewItems, type SeededConnection
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { createSampleLunchFlowScenario, isLunchFlowOffered } from '../support/lunchFlow'
 import { API_BASE_URL } from '../support/target'
+import { ensureAuthenticator } from '../support/totp'
 
 // Runs on desktop only: the connect dialogue and the review block take the same steps at every size,
 // and the SimpleFIN specs already measure them
@@ -26,6 +27,8 @@ test('connects Lunch Flow with an API key, links an account and shows an importe
   const everyday = await createAccount(request, user, { name: 'Everyday' })
   const scenario = await createSampleLunchFlowScenario(request)
 
+  // Bank sync needs a second factor, and getting one ends the user's other sessions, so it comes before the sign-in
+  await ensureAuthenticator(request, user)
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')

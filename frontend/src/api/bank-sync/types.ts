@@ -93,6 +93,13 @@ export type BankProvidersResponse = {
   may_link: boolean
 
   /**
+   * True while the account needs two-factor sign-in before it may use bank sync. Providers are still
+   * listed, and an account with connections has its bank sync paused until an authenticator or passkey
+   * is set up
+   */
+  two_factor_required: boolean
+
+  /**
    * False when the sync worker has not checked in for 15 minutes, so nothing would run a new import or
    * sync. Adding a connection and linking are refused with a reason until it is back
    */
@@ -354,6 +361,7 @@ export type BankRangeImport = {
  */
 export type BankSyncState =
   | 'reconnect_needed'
+  | 'two_factor_needed'
   | 'bank_signin_needed'
   | 'choose_account'
   | 'sync_stopped'
