@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.providers import registry
 from app.services.bank_sync.providers.contract import ExternalAccount, FetchResult, ProviderRecord
 
@@ -166,8 +167,18 @@ def _demo_adapter(adapter: type) -> type:
     return DemoAdapter
 
 
+async def _demo_meets_bank_sync_bar(*_args: object, **_kwargs: object) -> bool:
+    """Lets the demo's visitor use bank sync without a second factor"""
+    return True
+
+
 def install() -> None:
-    """Replace each installed provider's adapter with its demo version"""
+    """Replace each installed provider's adapter with its demo version
+
+    Bank sync here reaches only made-up banks, and the demo signs its visitor in with a password and no
+    code, so the two-factor sign-in bank sync needs on a real install is treated as met
+    """
     adapters = registry.load_adapters()
     for provider_id, adapter in list(adapters.items()):
         adapters[provider_id] = _demo_adapter(adapter)
+    two_factor_requirement.meets_bank_sync_bar = _demo_meets_bank_sync_bar
