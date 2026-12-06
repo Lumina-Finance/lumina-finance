@@ -453,10 +453,10 @@ export function ConnectionModal({
                 {isUnavailable ? (
                   PROVIDER_UNAVAILABLE_DETAIL
                 ) : twoFactorReason ? (
-                  // Reconnecting waits for two-factor sign-in, so the step before it comes first, with the way to it
+                  // Reconnecting waits for two-factor sign-in, so the link to set it up names the step
                   <>
-                    Every linked account has stopped syncing. Please set up two-factor sign-in, then reconnect to pick
-                    up where syncing left off. <SecuritySettingsLink onNavigate={onClose} />
+                    Every linked account has stopped syncing. Reconnecting needs two-factor sign-in first.{' '}
+                    <SecuritySettingsLink onNavigate={onClose} />
                   </>
                 ) : (
                   'Every linked account has stopped syncing. Please reconnect to pick up where syncing left off.'

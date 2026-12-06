@@ -71,7 +71,7 @@ describe('a rejected bank connection dialogue', () => {
     expect(buttonTagNamed(markup, 'Reconnect')).toContain('aria-disabled="true"')
     expect(descriptionOf(markup, 'Reconnect')).toBe(TWO_FACTOR_REQUIRED_REASON)
     expect(buttonTagNamed(markup, 'Disconnect')).not.toContain('aria-disabled="true"')
-    expect(markup).toContain('Please set up two-factor sign-in, then reconnect')
+    expect(markup).toContain('Reconnecting needs two-factor sign-in first.')
     expect(markup).toContain(`href="${SECURITY_SETTINGS_PATH}"`)
   })
 
