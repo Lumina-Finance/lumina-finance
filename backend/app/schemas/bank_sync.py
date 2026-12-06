@@ -23,11 +23,13 @@ from app.utils.date_window import WindowDate
 BankImportState = Literal["running", "waiting", "waiting_on_budget"]
 
 # The one state every surface shows for a live link, in the order the first that applies wins: what
-# only the user can fix, a sync the provider refused that waits for Sync now, an import fetching or
-# waiting on the request budget, a pause of the owner's automatic syncing, the review pause, a sync
-# fetching, the review warning, a retry, and otherwise synced
+# only the user can fix, bank sync paused until the owner sets up two-factor sign-in, a sync the
+# provider refused that waits for Sync now, an import fetching or waiting on the request budget, a
+# pause of the owner's automatic syncing, the review pause, a sync fetching, the review warning, a
+# retry, and otherwise synced
 BankSyncState = Literal[
     "reconnect_needed",
+    "two_factor_needed",
     "bank_signin_needed",
     "choose_account",
     "sync_stopped",

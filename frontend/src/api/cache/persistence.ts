@@ -51,7 +51,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 15 adds the fill of the import rules to every waiting bank item, and the facts and version of
 // the rules to the first page of the review list
 // Version 16 adds the logo address every sign-in provider and every linked sign-in carries
-// Version 17 adds whether the account needs two-factor sign-in to the bank provider list
+// Version 17 adds whether the account needs two-factor sign-in to the bank provider list, and the
+// state of a link paused until it has
 const PERSISTED_CACHE_SHAPE = '17'
 
 /**

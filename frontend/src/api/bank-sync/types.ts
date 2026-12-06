@@ -361,6 +361,7 @@ export type BankRangeImport = {
  */
 export type BankSyncState =
   | 'reconnect_needed'
+  | 'two_factor_needed'
   | 'bank_signin_needed'
   | 'choose_account'
   | 'sync_stopped'

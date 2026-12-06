@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.bank_connection import BankAccountLink, BankConnection, BankImportKind, BankLinkState
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.schemas.bank_sync import BankImportState, BankSyncFailureResponse, BankSyncState, BankSyncStatusResponse
+from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.action_needed import ActionNeededKind, read_actions_needed
 from app.services.bank_sync.provider_requests import RequestBudget, read_request_budgets
 from app.services.bank_sync.retries import is_waiting_to_retry
@@ -76,6 +77,7 @@ async def read_link_statuses(db: AsyncSession, links: Sequence[BankAccountLink],
     backlogs = await read_review_backlogs(db, account_ids, actions_needed=needed)
     owners = {connection.owner_id for connection in connections}
     paused_owners = {owner_id for owner_id in owners if isinstance(await find_sync_interval_or_daily(owner_id), SyncPause)}
+    unprotected_owners = {owner_id for owner_id in owners if not await two_factor_requirement.meets_bank_sync_bar(db, owner_id)}
     owner_of = {connection.id: connection.owner_id for connection in connections}
 
     statuses = {}
@@ -90,6 +92,7 @@ async def read_link_statuses(db: AsyncSession, links: Sequence[BankAccountLink],
             backlogs[link.account_id],
             syncing=link.id in syncing,
             is_sync_paused=owner_of[link.connection_id] in paused_owners,
+            needs_two_factor=owner_of[link.connection_id] in unprotected_owners,
         )
         sync = _describe_sync(
             link,
@@ -126,14 +129,18 @@ def _choose_state(
     *,
     syncing: bool,
     is_sync_paused: bool,
+    needs_two_factor: bool,
 ) -> BankSyncState:
     """Return the first state that applies to a live link
 
     An import held by a retry shows the retry. The retry says when the import goes on. A pause of the
-    owner's syncing shows while no sync is fetching, since one the user asked for still runs
+    owner's syncing shows while no sync is fetching, since one the user asked for still runs. Missing
+    two-factor sign-in stops every sync and import, so it shows over everything the sync would change
     """
     if action is not None:
         return _ACTION_STATES[action]
+    if needs_two_factor:
+        return "two_factor_needed"
     if link.state == BankLinkState.CHOOSE_ACCOUNT:
         return "choose_account"
     if is_stopped(link) and not syncing:
