@@ -382,6 +382,7 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
         description="Confirm it's you to replace your recovery codes."
         requirePassword
         confirmLabel="Regenerate"
+        actionFirst
         allowPasskey
         allowRecoveryReset
         onClose={totp.closeModal}

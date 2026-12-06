@@ -5,6 +5,7 @@ import { ApiError } from '@/api/auth'
 import { useRequestEmailChange } from '@/api/user'
 import type { StepUpCredentials } from '@/components/two-factor/StepUpModal'
 import { useActionFeedback } from '@/hooks/useActionFeedback'
+import { useToast } from '@/hooks/useToast'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { getEmailChangeSentMessage, isEmailDraftDirty } from '@/pages/settings/utils/emailChange'
 import { getEmailAddressError } from '@/utils/emailAddress'
@@ -17,9 +18,18 @@ const FALLBACK_ERROR = 'Oops, something went wrong. Please try again.'
  * An account with a password confirms with the step-up dialogue. A passwordless account re-confirms with
  * a linked provider. That leaves the app, so the address rides along and the request is sent on return.
  * The address on the account stays as it was until the emailed link is used, so a sent request only
- * clears the draft and says where the email went
+ * clears the draft and says where the email went, in the pop-up at the bottom right of the screen
  */
-export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: string; hasPassword: boolean }) {
+export function useEmailChangeForm({
+  savedEmail,
+  hasPassword,
+  onSent,
+}: {
+  savedEmail: string
+  hasPassword: boolean
+  /** Runs once a request is sent, by either way of confirming */
+  onSent: () => void
+}) {
   const location = useLocation()
   const navigate = useNavigate()
   const requestEmailChange = useRequestEmailChange()
@@ -30,9 +40,9 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
   const [draft, setDraft] = useState<string | null>(null)
   const [touched, setTouched] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  // The address a request went to, held until the Save button reaches its success state, so the notice
-  // and the button's success appear together rather than the notice showing while Save still spins
+  const { showToast } = useToast()
+  // The address a request went to, held until the Save button reaches its success state, so the pop-up
+  // and the button's success appear together rather than the pop-up showing while Save still spins
   const sentAddressRef = useRef<string | null>(null)
   const [isStepUpOpen, setIsStepUpOpen] = useState(false)
 
@@ -49,13 +59,18 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
 
   // Mutate through a stable reference so the resume effect below does not rerun with the mutation's state
   const { mutateAsync: sendRequest } = requestEmailChange
+  // Read through a ref for the same reason, since the caller passes a new function each render
+  const onSentRef = useRef(onSent)
+  useEffect(() => {
+    onSentRef.current = onSent
+  })
   const { run: runWithFeedback, status: feedbackStatus } = feedback
 
   useEffect(() => {
     if (feedbackStatus !== 'success' || sentAddressRef.current === null) return
-    setSentTo(sentAddressRef.current)
+    showToast({ status: 'success', text: getEmailChangeSentMessage(sentAddressRef.current) })
     sentAddressRef.current = null
-  }, [feedbackStatus])
+  }, [feedbackStatus, showToast])
 
   // A passwordless reauth returns here with the address, then clears the state so a reload does not send
   // it again
@@ -71,6 +86,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
       await sendRequest({ new_email: resumeAddress })
       setDraft(null)
       sentAddressRef.current = resumeAddress
+      onSentRef.current()
     }).catch((error: Error) => {
       // The field shows the address that was refused, so the reason sits beside what it is about
       setDraft(resumeAddress)
@@ -80,13 +96,11 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
   }, [location.state, location.pathname, navigate, runWithFeedback, sendRequest])
 
   /**
-   * Applies an edit to the Email field, clearing the last request's reason and sent notice
+   * Applies an edit to the Email field, clearing the last request's reason
    */
   function setEmail(next: string) {
     setDraft(next)
     setRequestError(null)
-    setSentTo(null)
-    sentAddressRef.current = null
   }
 
   /**
@@ -123,6 +137,7 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
         await sendRequest({ new_email: address, step_up: credentials })
         setDraft(null)
         sentAddressRef.current = address
+        onSentRef.current()
         setIsStepUpOpen(false)
       })
     } catch (error) {
@@ -157,7 +172,6 @@ export function useEmailChangeForm({ savedEmail, hasPassword }: { savedEmail: st
     value,
     draft: address,
     error: requestError ?? formatError ?? null,
-    sentMessage: sentTo === null ? null : getEmailChangeSentMessage(sentTo),
     isDirty,
     isPending,
     canSave,

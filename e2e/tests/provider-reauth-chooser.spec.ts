@@ -1,7 +1,7 @@
 /**
  * Guards the providers an account with no password may re-confirm with in Security settings: a linked
  * provider the server no longer offers stays listed and marked, and is never offered as a way to confirm,
- * since it can't sign anyone in
+ * since it can't sign anyone in. From 1050px wide the chooser once had no close button
  */
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 
@@ -35,6 +35,12 @@ test('offers only the linked providers the server still offers when an account w
 
     await expect(chooser).toBeHidden()
     expect(authRequests).toEqual([])
+  })
+
+  await test.step('Close beside the title closes the chooser on a computer too', async () => {
+    await rows.filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' }).click()
+    await chooser.getByRole('button', { name: 'Close' }).click()
+    await expect(chooser).toBeHidden()
   })
 })
 

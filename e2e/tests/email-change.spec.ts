@@ -1,10 +1,12 @@
 /**
  * Guards changing the account email from the Security card: Save asks for the password, the new address
  * is emailed a link, opening it in the signed-in browser and clicking Confirm email changes the address
- * and signs the browser out, and from then on only the new address logs in. It also guards a wrong password
- * keeping the dialogue open, the notice clearing on the next edit, a request past the daily cap refused on
- * the field, a spent link's invalid view, a browser holding another account staying signed in, and a
- * passwordless account sending the request on its return
+ * and signs the browser out, and from then on only the new address logs in. Current password filled in beside
+ * the new address once held Save off as if it were a password change, and the sent notice once showed below the
+ * whole card, out of view. The pop-up at the bottom right now shows it. It also guards both cases, a new
+ * password typed beside the address holding Save off, a wrong password keeping the dialogue open, a request past
+ * the daily cap refused on the field, a spent link's invalid view, a browser holding another account staying
+ * signed in, and a passwordless account sending the request on its return
  */
 import { expect, test } from '@playwright/test'
 
@@ -14,7 +16,11 @@ import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
-// Runs on desktop only: the card, its dialogue and the confirm page behave the same at every size
+// Runs on desktop only: the card, its dialogue and the confirm page behave the same at every size. The sent
+// notice's place is the exception, and its test sets each width it checks
+
+const COMPUTER_SIZE = { width: 1280, height: 800 }
+const PHONE_SIZE = { width: 390, height: 844 }
 
 test('changes the email through the Security card and the emailed link', async ({ page, request }) => {
   const user = await signUpUser(request)
@@ -57,7 +63,101 @@ test('changes the email through the Security card and the emailed link', async (
   await expectSignedIn(page)
 })
 
-test('keeps the dialogue open with its error after a wrong password, and clears the notice when the email is edited again', async ({
+test('sends an email change with Current password filled in beside it, then empties Current password', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  const currentPassword = card.getByLabel('Current password')
+  await card.getByLabel('Email', { exact: true }).fill(newEmail)
+  await currentPassword.fill(user.password)
+  // A lone Current password is not a password change, so Save is open for the email
+  const save = card.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+  await save.click()
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
+
+  // A refused check sends nothing, so the card keeps what was typed in it
+  await dialog.getByLabel('Current password').fill('WrongPassw0rd!')
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Your password was incorrect.')
+  await expect(currentPassword).toHaveValue(user.password)
+
+  await dialog.getByLabel('Current password').fill(user.password)
+  await dialog.getByRole('button', { name: 'Send email' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'sent a confirmation email' })).toBeVisible()
+  await expect(currentPassword).toHaveValue('')
+  await waitForEmailChangeLink(newEmail)
+})
+
+test('holds an email change off while a new password is typed beside it, and sends nothing', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#security')
+
+  const card = page.locator('#security')
+  const save = card.getByRole('button', { name: 'Save', exact: true })
+  await card.getByLabel('Email', { exact: true }).fill(newEmail)
+  await card.getByLabel('Current password').fill(user.password)
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+
+  // Either new password field alone starts a password change
+  for (const label of ['New password', 'Confirm new password']) {
+    await test.step(`${label} holds the email change off`, async () => {
+      const passwordField = card.getByLabel(label, { exact: true })
+      await passwordField.fill('An0ther-Passw0rd!')
+      await expect(save).toHaveAttribute('aria-disabled', 'true')
+      await expect(save).toHaveAccessibleDescription('Save the email and the password changes one at a time')
+      await save.click({ force: true })
+      await nextFrame(page)
+      await expect(page.getByRole('dialog', { name: "Confirm it's you" })).toHaveCount(0)
+      await passwordField.fill('')
+      await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+    })
+  }
+  expect(await countEmailsTo(newEmail)).toBe(0)
+})
+
+for (const size of [COMPUTER_SIZE, PHONE_SIZE]) {
+  test(`shows the sent notice in the pop-up at the bottom of the screen, in view, at ${size.width}px`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(size)
+    const user = await signUpUser(request)
+    const newEmail = `e2e-${crypto.randomUUID()}@example.com`
+    await logInViaApi(page, user)
+    await openPage(page, '/settings#security')
+
+    const card = page.locator('#security')
+    await card.getByLabel('Email', { exact: true }).fill(newEmail)
+    await card.getByRole('button', { name: 'Save', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
+    await dialog.getByLabel('Current password').fill(user.password)
+    await dialog.getByRole('button', { name: 'Send email' }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // The pop-up sits whole in the screen's bottom half
+    const notice = page.getByRole('status').filter({ hasText: 'sent a confirmation email' })
+    await expect(notice).toHaveText(
+      `We've sent a confirmation email to ${newEmail}. Please confirm your email using the link included in the email.`,
+    )
+    await expect(notice).toBeInViewport({ ratio: 1 })
+    await expect.poll(async () => (await notice.boundingBox())!.y > size.height / 2).toBe(true)
+  })
+}
+
+test('keeps the dialogue open with its error after a wrong password, then sends once the right one is typed', async ({
   page,
   request,
 }) => {
@@ -81,12 +181,7 @@ test('keeps the dialogue open with its error after a wrong password, and clears 
   await dialog.getByLabel('Current password').fill(user.password)
   await dialog.getByRole('button', { name: 'Send email' }).click()
   await expect(dialog).toHaveCount(0)
-  const notice = page.getByRole('status').filter({ hasText: 'sent a confirmation email' })
-  await expect(notice).toBeVisible()
-
-  // Editing the field again withdraws the notice, since it no longer describes what is typed
-  await field.fill(`other-${newEmail}`)
-  await expect(notice).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'sent a confirmation email' })).toBeVisible()
 })
 
 test('refuses the own address typed with its domain in capitals, on the field, and sends no email', async ({
