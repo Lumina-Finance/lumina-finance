@@ -11,6 +11,7 @@ import {
   type ConnectionBankAccount,
 } from '@/api/bank-sync'
 import { TWO_FACTOR_REQUIRED_REASON } from '@/components/bank-link-flow/constants'
+import { SecuritySettingsLink } from '@/components/bank-link-flow/BankSyncHold'
 import { findBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import { BankLinkFlowModal, type BankLinkTarget } from '@/components/bank-link-flow/Modal'
 import { SyncStatusDot } from '@/components/display/SyncStatusDot'
@@ -449,9 +450,17 @@ export function ConnectionModal({
                   : `${connection.provider_name} rejected this connection`}
               </p>
               <p className="mt-1.5 max-w-sm text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                {isUnavailable
-                  ? PROVIDER_UNAVAILABLE_DETAIL
-                  : 'Every linked account has stopped syncing. Please reconnect to pick up where syncing left off.'}
+                {isUnavailable ? (
+                  PROVIDER_UNAVAILABLE_DETAIL
+                ) : twoFactorReason ? (
+                  // Reconnecting waits for two-factor sign-in, so the step before it comes first, with the way to it
+                  <>
+                    Every linked account has stopped syncing. Please set up two-factor sign-in, then reconnect to pick
+                    up where syncing left off. <SecuritySettingsLink onNavigate={onClose} />
+                  </>
+                ) : (
+                  'Every linked account has stopped syncing. Please reconnect to pick up where syncing left off.'
+                )}
               </p>
               <DisabledReasonButton
                 type="button"

@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { bankSyncKeys, userKeys } from '@/api/cache/queryKeys'
-import { TWO_FACTOR_REQUIRED_REASON } from '@/components/bank-link-flow/constants'
+import { SECURITY_SETTINGS_PATH, TWO_FACTOR_REQUIRED_REASON } from '@/components/bank-link-flow/constants'
 import { AuthContext, type AuthContextValue } from '@/contexts/AuthContext'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
 import { buttonTagNamed } from '@tests/hooks/readOnlyFixtures'
@@ -71,9 +71,14 @@ describe('a rejected bank connection dialogue', () => {
     expect(buttonTagNamed(markup, 'Reconnect')).toContain('aria-disabled="true"')
     expect(descriptionOf(markup, 'Reconnect')).toBe(TWO_FACTOR_REQUIRED_REASON)
     expect(buttonTagNamed(markup, 'Disconnect')).not.toContain('aria-disabled="true"')
+    expect(markup).toContain('Please set up two-factor sign-in, then reconnect')
+    expect(markup).toContain(`href="${SECURITY_SETTINGS_PATH}"`)
   })
 
-  it('leaves Reconnect open once the account has two-factor sign-in', () => {
-    expect(buttonTagNamed(render(false), 'Reconnect')).not.toContain('aria-disabled="true"')
+  it('leaves Reconnect open once the account has two-factor sign-in, asking only to reconnect', () => {
+    const markup = render(false)
+    expect(buttonTagNamed(markup, 'Reconnect')).not.toContain('aria-disabled="true"')
+    expect(markup).toContain('Please reconnect to pick up where syncing left off.')
+    expect(markup).not.toContain(`href="${SECURITY_SETTINGS_PATH}"`)
   })
 })
