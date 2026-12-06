@@ -129,7 +129,8 @@ export function RuleRow({
         disabled={deleting}
         onClick={() => onEdit(rule)}
       >
-        <span className="block truncate font-medium">{rule.name}</span>
+        {/* Wraps, since a name cut short at its end hides what sets it apart from a rule named alike */}
+        <span className="block break-words font-medium">{rule.name}</span>
         <span className="sr-only">. </span>
         <span className="grid grid-cols-[2.75rem_minmax(0,1fr)] text-sm min-[750px]:block">
           <span aria-hidden className="text-[var(--app-text-muted)] min-[750px]:hidden">

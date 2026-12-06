@@ -376,6 +376,32 @@ test('gives a condition value room to read in full, at every size and inside a g
   expect(tags.box.x + tags.box.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width)
 })
 
+test('shows each rule name in full, so rules named alike tell apart by their last words', AT_EVERY_SIZE, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const merchantId = await createMerchant(request, user, 'Corner Market')
+  const names = [
+    'Monthly standing order for the flat on Cedar Street to Hollis Property Management',
+    'Monthly standing order for the flat on Cedar Street to Hollis Property Maintenance',
+  ]
+  for (const name of names) await createRule(request, user, name, merchantId)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings#import-rules')
+  const section = page.locator('#import-rules')
+  await expect(section.getByRole('listitem')).toHaveCount(2)
+  await page.waitForLoadState('networkidle')
+
+  for (const name of names) {
+    const label = section.getByRole('listitem').getByText(name, { exact: true })
+    await expect(label).toBeVisible()
+    const fit = await label.evaluate((node) => ({
+      overflowsSideways: node.scrollWidth > node.clientWidth + 1,
+      ellipsis: getComputedStyle(node).textOverflow === 'ellipsis',
+    }))
+    expect(fit.overflowsSideways, `"${name}" runs past its column`).toBe(false)
+    expect(fit.ellipsis, `"${name}" is cut with an ellipsis`).toBe(false)
+  }
+})
+
 test('keeps every rule to one line of summary from 750px and to two below, at every size', AT_EVERY_SIZE, async ({ page, request }) => {
   const user = await signUpUser(request)
   const merchantId = await createMerchant(request, user, 'Corner Market')
