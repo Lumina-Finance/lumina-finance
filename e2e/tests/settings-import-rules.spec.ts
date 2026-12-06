@@ -412,9 +412,10 @@ test('shows each rule name in full, so rules named alike tell apart by their las
     expect(box.width, 'a confirmation button is squeezed').toBeGreaterThanOrEqual(32)
     expect(box.height).toBeGreaterThanOrEqual(32)
   }
-  const slot = (await confirmButtons[1].locator('xpath=ancestor::div[contains(@class, "gap-1.5")][1]').boundingBox())!
-  const last = (await confirmButtons[1].boundingBox())!
-  expect(last.x + last.width, 'the confirmation spills out of its slot').toBeLessThanOrEqual(slot.x + slot.width + 1)
+  const [cancel, confirm] = await Promise.all(confirmButtons.map(async (button) => (await button.boundingBox())!))
+  expect(cancel.x + cancel.width, 'the two buttons overlap').toBeLessThanOrEqual(confirm.x)
+  const row = (await section.getByRole('listitem').first().boundingBox())!
+  expect(confirm.x + confirm.width, 'the confirmation spills out of its row').toBeLessThanOrEqual(row.x + row.width)
 })
 
 test('keeps every rule to one line of summary from 750px and to two below, at every size', AT_EVERY_SIZE, async ({ page, request }) => {

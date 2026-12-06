@@ -56,12 +56,12 @@ describe('the overlay of a finished import', () => {
     )
   }
 
-  it('says what was cut in the warning colour, apart from the summary in the success colour', () => {
+  // The colours are checked in the browser, by the import-cut-notes spec
+  it('says what was cut on a line of its own, apart from the summary', () => {
     const markup = renderFinished('1 note cut to 500 characters')
 
-    expect(markup).toMatch(/color:var\(--app-warning-text\)[^>]*>1 note cut to 500 characters<\/p>/)
-    expect(markup).toMatch(/color:var\(--app-positive\)[^>]*><span[^>]*>2 transactions imported/)
-    expect(markup).not.toMatch(/color:var\(--app-positive\)[^>]*>1 note cut/)
+    expect(markup).toMatch(/<p[^>]*>1 note cut to 500 characters<\/p>/)
+    expect(markup).toMatch(/<p[^>]*><span[^>]*>2 transactions imported<\/span><\/p>/)
   })
 
   it('reads the cut notes to a screen reader after the summary', () => {
@@ -73,7 +73,6 @@ describe('the overlay of a finished import', () => {
   it('draws no warning where nothing was cut', () => {
     const markup = renderFinished()
 
-    expect(markup).not.toContain('--app-warning-text')
     expect(markup).not.toContain('cut to')
   })
 })
