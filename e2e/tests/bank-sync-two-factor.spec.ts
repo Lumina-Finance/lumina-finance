@@ -60,7 +60,7 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
   await page.getByLabel(/I understand that losing my recovery codes/).check()
   await page.getByRole('button', { name: 'Done' }).last().click()
   await expect(dialog.getByText('Laptop')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
 
   await expect(section.getByText(NOTICE)).toHaveCount(0)
