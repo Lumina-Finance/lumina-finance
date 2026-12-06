@@ -13,9 +13,11 @@ import {
 import { chooseFromDropdown, logInViaApi, openModal, openPage, readSettledBox, typeDate, waitForInitialFocus } from '../support/app'
 import { addImportedItem, answerLinksWith, linkToSampleBankAccount } from '../support/bankSync'
 import { faintestText } from '../support/contrast'
+import { getAccountRow } from '../support/selectors'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL } from '../support/target'
 
+// Also checks the accounts list names a linked account's bank where the account chose no institution.
 // Runs on desktop only, apart from the new manual entry's refusal, the refused move and the greyed Delete.
 // Those run at every size, since the transaction modal's fields, messages and reasons sit differently at
 // each width. The struck day's reason and the bulk delete run on desktop alone, since they read nothing
@@ -29,6 +31,9 @@ import { API_BASE_URL } from '../support/target'
 // what the browser should, and the requests sent show which refusals were the browser's own. Those
 // checking that archiving waits only on a link that can be read link nothing
 const SAMPLE_CHEQUING = 'Everyday Chequing'
+
+// Where the accounts list keeps its grouping choice
+const ACCOUNT_GROUPING_KEY = 'lumina:settings:accountGrouping'
 
 // A sample item dated 9 days before the Bridge's today. An import from 10 days back brings it in
 // even when the Bridge's UTC day has moved on from the test timezone's
@@ -653,5 +658,44 @@ test('decides Archive from how an account’s link reads, across three kinds of 
 
     await expect(dialog.getByRole('switch', { name: /^Archive account/ })).toBeChecked()
     await expect(dialog.getByRole('switch', { name: /^Archive account/ })).toBeEnabled()
+  })
+})
+
+test('names a linked account’s bank in the accounts list where the account chose no institution', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday' })
+  await createAccount(request, user, { name: 'Rainy day savings', accountType: 'savings' })
+  await linkToSampleBankAccount(request, user, { accountId: account.id, bankAccountName: SAMPLE_CHEQUING })
+  await logInViaApi(page, user)
+  const everyday = getAccountRow(page, 'Everyday')
+  const savings = getAccountRow(page, 'Rainy day savings')
+  const bankGroup = page.getByRole('heading').filter({ hasText: /^Harbour Bank/ })
+  const unfiledGroup = page.getByRole('heading').filter({ hasText: /^No institution/ })
+
+  // A page that has read the links keeps them when a later read fails, so this runs before any read
+  await test.step('lists every account under No institution when the links can’t be read', async () => {
+    await page.addInitScript((key) => localStorage.getItem(key) ?? localStorage.setItem(key, 'institution'), ACCOUNT_GROUPING_KEY)
+    await page.route(`${API_BASE_URL}/bank-sync/links`, (route) => route.fulfill({ status: 500, json: {} }))
+    await openPage(page, '/accounts')
+    await expect(unfiledGroup).toContainText('2 accounts')
+    await expect(bankGroup).toHaveCount(0)
+    await page.unroute(`${API_BASE_URL}/bank-sync/links`)
+  })
+
+  await test.step('lists the linked account under its bank when grouped by institution, and finds it by the bank’s name', async () => {
+    await openPage(page, '/accounts')
+    await expect(bankGroup).toContainText('1 account')
+    await expect(unfiledGroup).toContainText('1 account')
+
+    await page.getByPlaceholder('Search accounts...').fill('harbour')
+    await expect(everyday).toBeVisible()
+    await expect(savings).toHaveCount(0)
+  })
+
+  await test.step('names the bank under the linked account’s name when grouped by type', async () => {
+    await page.evaluate((key) => localStorage.setItem(key, 'type'), ACCOUNT_GROUPING_KEY)
+    await openPage(page, '/accounts')
+    await expect(everyday).toContainText('Harbour Bank')
+    await expect(savings).toContainText('No institution')
   })
 })

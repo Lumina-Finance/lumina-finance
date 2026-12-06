@@ -8,13 +8,14 @@ import {
   getKindOptions,
   getTypeOptions,
 } from '@/pages/accounts/utils/filters'
+import type { ShownInstitution } from '@/pages/accounts/utils/shownInstitutions'
 
 /**
  * Owns account filter state, the account search text, and the derived option lists for the visible
  * account list. Filters and search are kept apart so the search field stays separate from the filter
  * pill, mirroring the transactions toolbar
  */
-export function useFilters(rows: AccountsOverview[]) {
+export function useFilters(rows: AccountsOverview[], shownInstitutions: ReadonlyMap<string, ShownInstitution>) {
   const [filters, setFilters] = useState<FilterValues>({})
   const [search, setSearch] = useState('')
 
@@ -24,11 +25,14 @@ export function useFilters(rows: AccountsOverview[]) {
     })
   }, [])
 
-  const institutionOptions = useMemo(() => getInstitutionOptions(rows), [rows])
+  const institutionOptions = useMemo(() => getInstitutionOptions(rows, shownInstitutions), [rows, shownInstitutions])
   const kindOptions = useMemo(() => getKindOptions(rows), [rows])
   const typeOptions = useMemo(() => getTypeOptions(rows), [rows])
 
-  const filteredRows = useMemo(() => getFilteredRows(rows, filters, search), [filters, rows, search])
+  const filteredRows = useMemo(
+    () => getFilteredRows(rows, filters, search, shownInstitutions),
+    [filters, rows, search, shownInstitutions],
+  )
 
   // Counts the facets carrying a selection so the filter pill can show a badge, leaving the search
   // text out since it has its own field

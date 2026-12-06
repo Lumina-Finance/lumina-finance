@@ -9,6 +9,7 @@ import { InstitutionMark } from '@/pages/accounts/components/InstitutionMark'
 import AccountRow from '@/pages/accounts/components/Row'
 import { TaxAdvantagedTag } from '@/pages/accounts/components/TaxAdvantagedTag'
 import { getRegroupTransition } from '@/pages/accounts/components/regroupMotion'
+import type { ShownInstitution } from '@/pages/accounts/utils/shownInstitutions'
 import {
   getAccountRowMeta,
   getGroupDots,
@@ -85,6 +86,7 @@ export default function AccountListSection({
   showLogos,
   displayCurrency,
   taxAdvantagedCategoryById,
+  shownInstitutions,
   loading = false,
   stickyTop,
 }: {
@@ -105,6 +107,8 @@ export default function AccountListSection({
   showLogos: boolean
   displayCurrency: string
   taxAdvantagedCategoryById: Map<string, TaxAdvantagedCategory>
+  // The institution the list names for each account, chosen or linked. A row names it under the account
+  shownInstitutions: ReadonlyMap<string, ShownInstitution>
   loading?: boolean
   // Where the list toolbar ends once it sticks. A top-level header given it sticks there while its open
   // group's rows scroll past, as a day's total does on the transactions list
@@ -291,6 +295,7 @@ export default function AccountListSection({
                         showLogos={showLogos}
                         displayCurrency={displayCurrency}
                         taxAdvantagedCategoryById={taxAdvantagedCategoryById}
+                        shownInstitutions={shownInstitutions}
                       />
                     </motion.div>
                   ))}
@@ -331,7 +336,7 @@ export default function AccountListSection({
                       showBankLogo={showLogos && !levels.includes('institution')}
                       // Under a bank with no type level, the row's mark says its type instead
                       showTypeIcon={levels.includes('institution') && !levels.includes('type')}
-                      meta={getAccountRowMeta(account, levels)}
+                      meta={getAccountRowMeta(account, levels, shownInstitutions.get(account.id))}
                     />
                   </motion.div>
                 ))}

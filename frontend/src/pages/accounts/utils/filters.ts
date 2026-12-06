@@ -1,7 +1,7 @@
 import type { AccountKind, AccountType, AccountsOverview } from '@/api/accounts'
-import type { Institution } from '@/api/institutions'
 import type { OptionItem } from '@/components/filters/OptionList'
 import type { FilterValues } from '@/pages/accounts/types/accounts'
+import type { ShownInstitution } from '@/pages/accounts/utils/shownInstitutions'
 import { resolveInstitutionLogoUrl } from '@/utils/institutionLogo'
 
 const KIND_OPTIONS: OptionItem[] = [
@@ -37,17 +37,22 @@ export function getActiveFilters(filters: FilterValues) {
 }
 
 /**
- * Builds sorted institution filter options from accounts with linked institutions
+ * Builds sorted institution filter options from the institutions the list names, chosen or linked,
+ * one for each institution the grouping gives a group of its own
  */
-export function getInstitutionOptions(rows: AccountsOverview[]): OptionItem[] {
-  const seen = new Map<string, Institution>()
+export function getInstitutionOptions(
+  rows: AccountsOverview[],
+  shownInstitutions: ReadonlyMap<string, ShownInstitution>,
+): OptionItem[] {
+  const seen = new Map<string, ShownInstitution>()
   for (const account of rows) {
-    if (account.institution) seen.set(account.institution.id, account.institution)
+    const shown = shownInstitutions.get(account.id)
+    if (shown && !seen.has(shown.key)) seen.set(shown.key, shown)
   }
-  return Array.from(seen.values(), (institution) => ({
-    value: institution.id,
-    label: institution.name,
-    imageUrl: resolveInstitutionLogoUrl(institution),
+  return Array.from(seen.values(), (shown) => ({
+    value: shown.key,
+    label: shown.name,
+    imageUrl: resolveInstitutionLogoUrl(shown.institution),
   })).sort((a, b) => a.label.localeCompare(b.label))
 }
 
@@ -68,27 +73,38 @@ export function getTypeOptions(rows: AccountsOverview[]): OptionItem[] {
 }
 
 /**
- * Matches an account against the search text by its name and linked institution, so a query narrows
- * the list the same way whether the user types the account or its bank
+ * Matches an account against the search text by its name and the institution the list names for it,
+ * so a query narrows the list the same way whether the user types the account or its bank
  */
-function isAccountMatchingSearch(account: AccountsOverview, query: string): boolean {
+function isAccountMatchingSearch(
+  account: AccountsOverview,
+  shown: ShownInstitution | undefined,
+  query: string,
+): boolean {
   if (account.name.toLowerCase().includes(query)) return true
-  return account.institution?.name.toLowerCase().includes(query) ?? false
+  return shown?.name.toLowerCase().includes(query) ?? false
 }
 
 /**
  * Applies the active facet selections and the search text, keeping an account only when it matches at
- * least one selected value in every active facet. Accounts with no linked institution stay hidden
- * once an institution facet is active, since they cannot match any selected institution
+ * least one selected value in every active facet. Accounts the list names no institution for stay
+ * hidden once an institution facet is active, since they cannot match any selected institution
+ *
+ * @param shownInstitutions - The institution the list names for each account, from `getShownInstitutions`
  */
-export function getFilteredRows(rows: AccountsOverview[], filters: FilterValues, search: string) {
+export function getFilteredRows(
+  rows: AccountsOverview[],
+  filters: FilterValues,
+  search: string,
+  shownInstitutions: ReadonlyMap<string, ShownInstitution>,
+) {
   const query = search.trim().toLowerCase()
   return rows.filter((account) => {
-    if (filters.institution_id && !(account.institution && filters.institution_id.includes(account.institution.id)))
-      return false
+    const shown = shownInstitutions.get(account.id)
+    if (filters.institution_id && !(shown && filters.institution_id.includes(shown.key))) return false
     if (filters.account_kind && !filters.account_kind.includes(account.account_kind)) return false
     if (filters.account_type && !filters.account_type.includes(account.account_type)) return false
-    if (query && !isAccountMatchingSearch(account, query)) return false
+    if (query && !isAccountMatchingSearch(account, shown, query)) return false
     return true
   })
 }

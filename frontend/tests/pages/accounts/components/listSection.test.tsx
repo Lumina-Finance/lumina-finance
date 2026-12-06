@@ -32,6 +32,7 @@ vi.mock('motion/react', async (importOriginal) => {
 
 import AccountListSection from '@/pages/accounts/components/ListSection'
 import { getAccountGroups } from '@/pages/accounts/utils/accountGroups'
+import { getShownInstitutions } from '@/pages/accounts/utils/shownInstitutions'
 import { createForeignAccount } from './fixtures'
 
 const VOID_TAG = /^<(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/
@@ -49,7 +50,12 @@ function openTagsAt(markup: string, marker: string): string[] {
 describe('account list section', () => {
   it('leaves nothing around a settled row’s FX badge that would clip its tooltip', () => {
     const accounts = [createForeignAccount(), createForeignAccount({ id: 'account-2', name: 'Savings' })]
-    const [group] = getAccountGroups({ rows: accounts, filteredRows: accounts, grouping: 'type' })
+    const [group] = getAccountGroups({
+      rows: accounts,
+      filteredRows: accounts,
+      grouping: 'type',
+      shownInstitutions: new Map(),
+    })
     const markup = renderToStaticMarkup(
       <MemoryRouter>
         <AccountListSection
@@ -62,6 +68,7 @@ describe('account list section', () => {
           showLogos={false}
           displayCurrency="CAD"
           taxAdvantagedCategoryById={new Map()}
+          shownInstitutions={new Map()}
         />
       </MemoryRouter>,
     )
@@ -77,7 +84,12 @@ describe('account list section', () => {
 
   it('clips a group body while it opens and lets go of the clip once it has settled', () => {
     const accounts = [createForeignAccount(), createForeignAccount({ id: 'account-2', name: 'Savings' })]
-    const [group] = getAccountGroups({ rows: accounts, filteredRows: accounts, grouping: 'type' })
+    const [group] = getAccountGroups({
+      rows: accounts,
+      filteredRows: accounts,
+      grouping: 'type',
+      shownInstitutions: new Map(),
+    })
     groupBodies.length = 0
     renderToStaticMarkup(
       <MemoryRouter>
@@ -91,6 +103,7 @@ describe('account list section', () => {
           showLogos={false}
           displayCurrency="CAD"
           taxAdvantagedCategoryById={new Map()}
+          shownInstitutions={new Map()}
         />
       </MemoryRouter>,
     )
@@ -98,5 +111,65 @@ describe('account list section', () => {
     expect(groupBodies).toHaveLength(1)
     expect(groupBodies[0].style.overflow).toBe('hidden')
     expect(groupBodies[0].animate.transitionEnd?.overflow).toBe('visible')
+  })
+})
+
+/**
+ * A linked account with no institution of its own is named by its bank in the list, but stays apart
+ * from an institution another account chose, even one with the same name, so it never borrows that
+ * institution's logo. A bank's card and its chequing accounts can be separate institutions
+ */
+describe('a linked account’s bank logo', () => {
+  const harbour = {
+    id: 'harbour',
+    status: 'active',
+    name: 'Harbour Bank',
+    country_code: 'CA',
+    website: 'https://harbour.example.com',
+    logo_url: null,
+  } as const
+  // Savings chose Harbour Bank. Everyday chose nothing and is linked to an account there
+  const accounts = [
+    createForeignAccount({ id: 'everyday', name: 'Everyday' }),
+    createForeignAccount({ id: 'savings', name: 'Savings', account_type: 'savings', institution: harbour }),
+  ]
+  const shownInstitutions = getShownInstitutions(accounts, new Map([['everyday', 'Harbour Bank']]))
+
+  function renderChequing(thenBy: 'institution' | null) {
+    const groups = getAccountGroups({
+      rows: accounts,
+      filteredRows: accounts,
+      grouping: 'type',
+      thenBy,
+      shownInstitutions,
+    })
+    const chequing = groups.find((group) => group.members.some((member) => member.id === 'everyday'))!
+    return renderToStaticMarkup(
+      <MemoryRouter>
+        <AccountListSection
+          group={chequing}
+          grouping="type"
+          thenBy={thenBy}
+          toggledKeys={new Set()}
+          keepExpanded
+          onToggle={() => {}}
+          showLogos
+          displayCurrency="CAD"
+          taxAdvantagedCategoryById={new Map()}
+          shownInstitutions={shownInstitutions}
+        />
+      </MemoryRouter>,
+    )
+  }
+
+  it('names the bank on the linked account’s row without the chosen institution’s logo', () => {
+    const markup = renderChequing(null)
+
+    expect(markup).toContain('Harbour Bank')
+    expect(markup).not.toContain('alt="Harbour Bank logo"')
+  })
+
+  it('draws no logo on a bank group under a type that holds only the linked account', () => {
+    expect(renderChequing('institution')).not.toContain('alt="Harbour Bank logo"')
   })
 })

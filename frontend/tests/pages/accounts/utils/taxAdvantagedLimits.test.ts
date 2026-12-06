@@ -11,6 +11,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { getFilteredRows } from '@/pages/accounts/utils/filters'
+import { getShownInstitutions } from '@/pages/accounts/utils/shownInstitutions'
 import {
   formatTaxAdvantagedMeterMoney,
   getLifetimeAvailableBoundary,
@@ -206,7 +207,7 @@ describe('tax-advantaged limit helpers', () => {
         tax_advantaged_category_id: 'rrsp',
       }),
     ]
-    const filteredRows = getFilteredRows(rows, { institution_id: ['bank'] }, '')
+    const filteredRows = getFilteredRows(rows, { institution_id: ['bank'] }, '', getShownInstitutions(rows, new Map()))
     const summaries = getTaxAdvantagedLimitSummaries(rows, [
       createTaxAdvantagedCategory({
         id: 'fhsa',

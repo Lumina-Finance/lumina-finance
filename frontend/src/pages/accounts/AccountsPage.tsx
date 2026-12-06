@@ -3,6 +3,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/r
 import { getRegroupTransition } from '@/pages/accounts/components/regroupMotion'
 import { useAuth } from '@/hooks/useAuth'
 import { useAccounts, type AccountsOverview } from '@/api/accounts'
+import { useBankLinks } from '@/api/bank-sync'
 import { useTaxAdvantagedCategories } from '@/api/tax-advantaged-categories'
 import CreateAccountModal from '@/pages/accounts/components/create-account-modal/Modal'
 import NewAccountPromptModal from '@/pages/accounts/components/new-account-prompt/Modal'
@@ -17,6 +18,7 @@ import { useFilters } from '@/pages/accounts/hooks/useFilters'
 import { useAccountGrouping } from '@/pages/accounts/hooks/useAccountGrouping'
 import { useAccountSections } from '@/pages/accounts/hooks/useAccountSections'
 import { getAccountGroups } from '@/pages/accounts/utils/accountGroups'
+import { getShownInstitutions } from '@/pages/accounts/utils/shownInstitutions'
 import { useAccountsMetrics } from '@/pages/accounts/hooks/useAccountsMetrics'
 import { useTaxAdvantagedLimitSummaries } from '@/pages/accounts/hooks/useTaxAdvantagedLimitSummaries'
 import { useMinimumVisibleFlag } from '@/hooks/useMinimumVisibleFlag'
@@ -53,8 +55,20 @@ export default function AccountsPage() {
   // A fetch that already has rows to show leaves them in place, so adding an account no longer
   // drops the whole list through its exit animation and plays it back in. A fetch with nothing to
   // show still gets the spinner, which covers first load and the retry after a failed one alike
-  const accountsLoading = useMinimumVisibleFlag(isFetching && allRows.length === 0, LOADING_ANIMATION_MIN_MS)
+  // An account with no institution of its own is listed under the bank it is linked to, as its own page
+  // names it, so the list waits for the first read of the links rather than filing those accounts under
+  // No institution and moving them once it lands. A failed read stops the wait, leaving them unnamed
+  const { data: links, isPending: linksPending, failureCount: linksFailures } = useBankLinks()
+  const awaitsLinks = linksPending && linksFailures === 0
+  const accountsLoading = useMinimumVisibleFlag(
+    (isFetching && allRows.length === 0) || awaitsLinks,
+    LOADING_ANIMATION_MIN_MS,
+  )
   const rows = useMemo(() => allRows.filter((account) => !account.is_archived), [allRows])
+  const shownInstitutions = useMemo(
+    () => getShownInstitutions(rows, new Map((links ?? []).map((link) => [link.account_id, link.institution_name]))),
+    [links, rows],
+  )
   const archivedRows = useMemo(() => allRows.filter((account) => account.is_archived), [allRows])
   const displayCurrency = user!.base_currency
 
@@ -68,7 +82,7 @@ export default function AccountsPage() {
     kindOptions,
     typeOptions,
     filteredRows,
-  } = useFilters(rows)
+  } = useFilters(rows, shownInstitutions)
   const {
     grouping,
     setGrouping,
@@ -94,8 +108,8 @@ export default function AccountsPage() {
   const regroupTransition = getRegroupTransition(useReducedMotion())
   const accountSections = useAccountSections(rows)
   const accountGroups = useMemo(
-    () => getAccountGroups({ rows, filteredRows, grouping, thenBy }),
-    [filteredRows, grouping, rows, thenBy],
+    () => getAccountGroups({ rows, filteredRows, grouping, thenBy, shownInstitutions }),
+    [filteredRows, grouping, rows, shownInstitutions, thenBy],
   )
   const accountMetrics = useAccountsMetrics(rows, displayCurrency)
   const { taxAdvantagedCategoryById, taxAdvantagedLimitSummaries } = useTaxAdvantagedLimitSummaries({
@@ -188,6 +202,7 @@ export default function AccountsPage() {
                     showLogos={showLogos}
                     displayCurrency={displayCurrency}
                     taxAdvantagedCategoryById={taxAdvantagedCategoryById}
+                    shownInstitutions={shownInstitutions}
                     loading={accountsLoading}
                     stickyTop={groupHeaderStickyTop}
                   />
