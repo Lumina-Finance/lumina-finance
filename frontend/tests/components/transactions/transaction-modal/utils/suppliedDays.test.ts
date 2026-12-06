@@ -33,8 +33,13 @@ function unbroken(date: string): string {
 }
 
 // A struck day gives only its reason. The form's message adds the step to take instead
-const EVERYDAY_REASON = `SimpleFIN supplies this account's transactions from ${unbroken('Jun 1, 2026')} to today`
-const STEP = 'Please choose an earlier date or another account.'
+const EVERYDAY_REASON = `Bank sync adds this account's transactions from ${unbroken('Jun 1, 2026')} to today, so they can't be added by hand`
+const STEP = 'Choose an earlier date or another account.'
+
+/** The reason a struck day gives when the message names the account it means */
+function namedReason(account: string, date: string): string {
+  return `Bank sync adds ${account}'s transactions from ${unbroken(date)} to today, so they can't be added by hand`
+}
 const EVERYDAY_MESSAGE = `${EVERYDAY_REASON}. ${STEP}`
 
 /**
@@ -98,9 +103,7 @@ describe('days a linked account’s bank supplies', () => {
     const days = pair(SAVINGS.id, VISA.id, '2026-08-15')
 
     expect(days.message).toBeNull()
-    expect(days.getDateDisabledReason?.('2026-09-15')).toBe(
-      `SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today`,
-    )
+    expect(days.getDateDisabledReason?.('2026-09-15')).toBe(namedReason('Visa', 'Sep 1, 2026'))
   })
 
   it('leaves an account without a link alone', () => {
@@ -138,9 +141,7 @@ describe('days a linked account’s bank supplies', () => {
   it('checks the other account of a new symmetric transfer, naming it', () => {
     const days = pair(SAVINGS.id, VISA.id, '2026-09-15')
 
-    expect(days.message).toBe(
-      `SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today. ${STEP}`,
-    )
+    expect(days.message).toBe(`${namedReason('Visa', 'Sep 1, 2026')}. ${STEP}`)
     expect(days.isDateDisabled?.('2026-09-15')).toBe(true)
     expectNothingRefused(pair(SAVINGS.id, VISA.id, '2026-09-15', false))
   })
@@ -148,15 +149,11 @@ describe('days a linked account’s bank supplies', () => {
   it('checks both linked accounts of a new pair, each from its own start, naming the recorded one first', () => {
     // Visa's bank supplies nothing before September, Everyday's does from June
     const july = pair(VISA.id, EVERYDAY.id, '2026-07-01')
-    expect(july.message).toBe(
-      `SimpleFIN supplies the transactions in Everyday from ${unbroken('Jun 1, 2026')} to today. ${STEP}`,
-    )
+    expect(july.message).toBe(`${namedReason('Everyday', 'Jun 1, 2026')}. ${STEP}`)
     expect(july.isDateDisabled?.('2026-07-01')).toBe(true)
 
     // Both supply mid-September, and the message names the account the transfer is recorded in
-    expect(pair(VISA.id, EVERYDAY.id, '2026-09-15').message).toBe(
-      `SimpleFIN supplies the transactions in Visa from ${unbroken('Sep 1, 2026')} to today. ${STEP}`,
-    )
+    expect(pair(VISA.id, EVERYDAY.id, '2026-09-15').message).toBe(`${namedReason('Visa', 'Sep 1, 2026')}. ${STEP}`)
   })
 
   it('leaves the other account alone when a transfer is edited, since only the one transaction changes', () => {

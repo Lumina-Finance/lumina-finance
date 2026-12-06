@@ -41,8 +41,8 @@ const SAMPLE_COFFEE = 'EFTPOS BEAN THERE CAFE'
 const IMPORT_START_DAYS_AGO = 10
 
 // A struck calendar day gives the reason alone, and the form's message adds the step to take instead
-const REASON_FROM_TODAY = `SimpleFIN supplies this account's transactions from ${formatToday()} to today`
-const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Please choose an earlier date or another account.`
+const REASON_FROM_TODAY = `Bank sync adds this account's transactions from ${formatToday()} to today, so they can't be added by hand`
+const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Choose an earlier date or another account.`
 const MOVE_REFUSAL = 'While the account is linked, transactions from SimpleFIN stay in Everyday'
 const ARCHIVE_LINKED_REASON = 'This account is linked to SimpleFIN. Please unlink the account first.'
 const DELETE_LINKED_REASON = 'Imported from SimpleFIN. While Everyday is linked, please edit this transaction instead'
@@ -253,7 +253,7 @@ test('refuses the days the other account’s bank supplies once a new transfer i
   // Recorded in both, the transfer writes a transaction into Visa too, so Visa's days count
   const recordInBoth = dialog.getByRole('checkbox', { name: /Record in both accounts/ })
   const message = dialog.getByRole('alert').filter({
-    hasText: `SimpleFIN supplies the transactions in Visa from ${formatToday()} to today`,
+    hasText: `Bank sync adds Visa's transactions from ${formatToday()} to today, so they can't be added by hand`,
   })
   await recordInBoth.check()
   await expect(message).toBeVisible()
@@ -305,7 +305,7 @@ test('lets an edit keep a date the linked account’s bank supplies, and refuses
   await openPage(page, `/accounts/${account.id}`)
   const row = page.getByTestId(`transaction-row-${id}`)
   const dialog = page.getByRole('dialog', { name: 'Edit transaction', exact: true })
-  const message = dialog.getByRole('alert').filter({ hasText: "SimpleFIN supplies this account's transactions from Jan 1, 2026 to today" })
+  const message = dialog.getByRole('alert').filter({ hasText: "Bank sync adds this account's transactions from Jan 1, 2026 to today" })
 
   // Changing only the notes dates nothing anew, so it saves where the transaction already sits
   await row.click()
