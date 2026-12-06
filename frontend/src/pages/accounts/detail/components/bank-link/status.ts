@@ -98,6 +98,8 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
   // A link that never synced can still be retrying its import, or reconnected and waiting on its
   // catch-up. That reads as synced until the catch-up runs
   const synced = sync.last_success_at ? `Synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet'
+  // When the account last synced, for a state whose own label already says what happens now
+  const lastSynced = sync.last_success_at ? `Last synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet'
   const failure = sync.last_failure
     ? `Last attempt failed ${formatRelativeTime(sync.last_failure.at)}: ${sync.last_failure.reason}`
     : null
@@ -119,10 +121,9 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
     case 'bank_signin_needed':
       return label('stopped', 'Needs bank sign-in', ['The app checks again each day', failure])
     case 'two_factor_needed':
-      // Last synced, as a sync under way says it, since the account doesn't sync again until then
       return label('stopped', 'Needs two-factor sign-in', [
         'Please set up two-factor sign-in to sync again',
-        sync.last_success_at ? `Last synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet',
+        lastSynced,
       ])
     // The attempt that found the bank account missing can only read its absence as an error of its
     // own, such as refused dates, which the change of listing explains instead, so it isn't repeated
@@ -157,12 +158,7 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
         failure,
       ])
     case 'syncing':
-      return label(
-        'working',
-        'Syncing',
-        [sync.last_success_at ? `Last synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet'],
-        true,
-      )
+      return label('working', 'Syncing', [lastSynced], true)
     case 'review_warning':
       return label('review', `${waiting} new to review`, [`Sync pauses at ${REVIEW_PAUSE_COUNT}`, failure, next])
     case 'retrying':
