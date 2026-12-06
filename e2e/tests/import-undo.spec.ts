@@ -365,6 +365,23 @@ test('opens the setup panel and flashes the last import when another tab saves o
   await expect(page.getByRole('status').filter({ hasText: 'Your last import changed to saved-elsewhere.csv.' })).toBeAttached()
 })
 
+test('says nothing on the Migrate page of a CSV import another tab saves', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday', startingBalance: 10000 })
+  await logInViaApi(page, user)
+  await openPage(page, '/settings/migrate')
+  await expect(page.getByText('Data source', { exact: true }).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+
+  const otherTab = await page.context().newPage()
+  await importAndKeepFinished(otherTab, 'saved-elsewhere.csv', account.id)
+  await returnToTab(page)
+
+  // The page has read the new import and has no card, no flash and no word for it, since it is not a migration
+  await expect(page.getByRole('region', { name: /^Last (import|migration)$/ })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'saved-elsewhere.csv' })).toHaveCount(0)
+})
+
 test('opens the setup panel without flashing the last import under reduced motion', async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const lastImport = await receiveImportFromAnotherTab(page, request)

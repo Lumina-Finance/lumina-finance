@@ -344,8 +344,8 @@ export default function ImportsPage({ kind = 'import' }: { kind?: ImportFlowKind
       qif: qifWorkflow.resetOfxWorkflow,
     }
     // The toast is in the words of the flow that was opened again, since that is the one whose import
-    // was undone. Where none was, the undone import's own source gives them, since a saved import of
-    // the other page can be last, and the page's own words say it where even that is unknown
+    // was undone. Where none was, the undone import's own source gives them, and the page's own words
+    // say it where even that is unknown
     let reopenedWording: FlowWording | null = null
     for (const flow of Object.keys(overlayWorkflows) as ImportDataSource[]) {
       const importer = overlayWorkflows[flow]

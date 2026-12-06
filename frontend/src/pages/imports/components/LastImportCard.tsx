@@ -75,7 +75,7 @@ export function LastImportCard({
     })
   }
 
-  // Only an import of this page's own kind, since a CSV import on the migrate page would say "import" there
+  // Each page offers to undo only the imports of its own kind: the files of the import page, the migrations of the migrate page
   const entry = useUndoableEntry(
     lastImport.data && isSavedImportOfPage(lastImport.data.source, wording) ? lastImport.data : null,
   )
