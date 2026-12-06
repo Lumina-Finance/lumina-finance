@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Plus, ShieldCheck } from 'lucide-react'
+import { Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAccounts } from '@/api/accounts'
 import { useBankConnections, useBankProviders, type BankConnection } from '@/api/bank-sync'
@@ -157,7 +157,7 @@ export function BankConnectionsSection() {
           {twoFactorRequired && (
             <InfoCallout
               tone={syncPaused ? 'stopped' : 'info'}
-              icon={ShieldCheck}
+              icon={syncPaused ? ShieldAlert : ShieldCheck}
               action={
                 <Link to={SECURITY_SETTINGS_PATH} className={INFO_CALLOUT_ACTION_CLASS}>
                   Set up two-factor sign-in
