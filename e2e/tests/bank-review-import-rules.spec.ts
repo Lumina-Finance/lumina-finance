@@ -277,6 +277,13 @@ test('ends Approve all and the tinted offer where the rows end, with Approve all
   expect(apply.y).toBeGreaterThanOrEqual(tinted.y)
   expect(bottom(apply)).toBeLessThanOrEqual(bottom(tinted))
 
+  // A button a finger taps is 44px tall on a phone, and the 32px of the other buttons from 640px
+  const PHONE_BUTTON_HEIGHT = 44
+  const WIDE_BUTTON_HEIGHT = 32
+  const buttonHeight = page.viewportSize()!.width < 640 ? PHONE_BUTTON_HEIGHT : WIDE_BUTTON_HEIGHT
+  expect(approve.height).toBe(buttonHeight)
+  if (page.viewportSize()!.width < 640) expect(apply.height).toBe(PHONE_BUTTON_HEIGHT)
+
   if (page.viewportSize()!.width < 640) {
     // Approve all closes the notices, as wide as the sentence's line, and sits just over the first row
     expect(approve.y).toBeGreaterThanOrEqual(bottom(tinted))

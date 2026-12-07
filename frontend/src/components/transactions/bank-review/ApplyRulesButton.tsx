@@ -24,7 +24,7 @@ const LINK_CLASS =
 // Drawn as Approve all is, the block's own button, across the tint under the sentence. Held off, the secondary
 // button's own rule fades its text, border and fill, never the focus ring
 const PHONE_BUTTON_CLASS =
-  'app-secondary-button h-8 w-full justify-center whitespace-nowrap px-3.5 text-sm aria-disabled:cursor-default'
+  'app-secondary-button h-11 w-full justify-center whitespace-nowrap px-3.5 text-sm aria-disabled:cursor-default'
 
 /**
  * Puts the waiting items through the import rules as they stand now and saves what the rules give.

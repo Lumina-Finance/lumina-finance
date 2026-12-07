@@ -36,7 +36,7 @@ export function ApproveAllButton({ rules, isApproving, isHeldOff, onApprove }: A
     <DisabledReasonButton
       ref={buttonRef}
       type="button"
-      className="app-secondary-button relative h-8 w-full shrink-0 justify-center whitespace-nowrap px-3.5 text-sm sm:w-(--fit-width)"
+      className="app-secondary-button relative h-11 w-full shrink-0 justify-center whitespace-nowrap px-3.5 text-sm sm:h-8 sm:w-(--fit-width)"
       style={style}
       aria-busy={isApproving}
       disabled={isBusy}
