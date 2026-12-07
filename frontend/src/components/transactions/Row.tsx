@@ -723,8 +723,11 @@ export function TransactionRowView({
         {wide && (
           <>
             <span
-              // A part's icon sits in from its split's and a size smaller, so it clears the part's text
-              className={`hidden leading-none min-[750px]:block ${isSplitPart ? 'ml-3 text-xl' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
+              // The icon sits 8px from the category, at the end of its track, reaching past it by what the
+              // column gap adds over 8px. It centres on the category line: the cell's second line and the
+              // gap above it are 22px, so the icon rises 11px from the cell's middle. A part's icon is a size
+              // smaller, so with the same right edge it starts further in than its split's
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 ${isSplitPart ? 'text-lg' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
@@ -853,7 +856,8 @@ export function TransactionRowView({
           className={`-my-0.5 grid grid-cols-[2.125rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
         >
           <span
-            className={`row-span-3 pt-0.5 text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
+            // At the end of its column and 2px past it, so it sits 8px from the first line it centres on
+            className={`row-span-3 -mr-0.5 justify-self-end text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
             style={categoryIconStyle}
             aria-hidden
           >

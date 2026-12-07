@@ -219,22 +219,36 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
   expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
-  // and only its icon sits in from its split's icon
-  const iconLeft = async (row: string) =>
+  // Every icon sits 8px from its category and centres on that line, and a part's smaller icon starts further in
+  const iconBox = async (row: string) =>
     (await page
       .getByTestId(`transaction-row-${row}`)
       .locator('span[aria-hidden]:not([data-testid])')
       .filter({ visible: true })
       .first()
-      .boundingBox())!.x
-  const iconIndent = (await iconLeft(gardenPart.id)) - (await iconLeft(id))
-  expect(iconIndent).toBeGreaterThanOrEqual(10)
-  expect(iconIndent).toBeLessThanOrEqual(14)
+      .boundingBox())!
+  const lineBox = async (text: string, row: string) =>
+    (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!
+  for (const [row, text] of [
+    [id, 'Split into 2'],
+    [gardenPart.id, 'Garden supplies'],
+  ]) {
+    const [icon, line] = [await iconBox(row), await lineBox(text, row)]
+    expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
+    expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
+  }
+  expect((await iconBox(gardenPart.id)).x - (await iconBox(id)).x).toBeGreaterThanOrEqual(4)
 
   // On a phone the part's whole content sits in from its split's
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, '/transactions')
   expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeGreaterThanOrEqual(12)
+  // There each icon sits 8px from the row's first line, the merchant, and centres on it
+  for (const row of [id, gardenPart.id]) {
+    const [icon, line] = [await iconBox(row), await lineBox('Unknown', row)]
+    expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
+    expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
+  }
 
   // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
   const add = await openModal(page, ['Add transaction'], 'Add transaction')
