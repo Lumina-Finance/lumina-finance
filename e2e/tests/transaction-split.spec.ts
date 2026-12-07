@@ -7,6 +7,7 @@ import {
   createTransaction,
   findReferenceId,
   signUpUser,
+  TEST_CURRENCY,
   todayInTestTimezone,
   type TestUser,
 } from '../support/api'
@@ -98,13 +99,14 @@ test("holds a part's amount, date, account and delete to its split transaction",
       category_id: groceriesId,
       merchant_id: merchantId,
       amount: -12000,
+      currency: TEST_CURRENCY,
       parts: [
         { category_id: groceriesId, merchant_id: merchantId, amount: -8000 },
         { category_id: gardenId, merchant_id: merchantId, amount: -4000 },
       ],
     },
   })
-  expect(created.status()).toBe(201)
+  expect(created.status(), await created.text()).toBe(201)
   const id = ((await created.json()) as { id: string }).id
   const [, gardenPart] = await readParts(request, user, id)
   await logInViaApi(page, user)
@@ -113,7 +115,10 @@ test("holds a part's amount, date, account and delete to its split transaction",
   const part = await openEdit(page, gardenPart.id)
   await expect(part).toContainText('Part of a split transaction')
   await expect(part.getByLabel('Amount')).toBeDisabled()
-  await expect(part.getByLabel('Date')).toBeDisabled()
+  // The date is a group of segment fields, so each segment is what the user can't change
+  const dateSegments = part.getByRole('group', { name: 'Date', exact: true }).locator('input')
+  await expect(dateSegments.first()).toBeVisible()
+  for (const segment of await dateSegments.all()) await expect(segment).toBeDisabled()
   await expect(part.getByRole('combobox', { name: 'Account' })).toBeDisabled()
   await expect(part).toContainText('A part takes its amount, date and account from its split transaction')
   await expect(part.getByTestId('split-transaction')).toHaveCount(0)
@@ -124,7 +129,8 @@ test("holds a part's amount, date, account and delete to its split transaction",
   })
   const remove = part.getByRole('button', { name: 'Delete' })
   await expect(remove).toHaveAttribute('aria-disabled', 'true')
-  await remove.click()
+  // Playwright waits on a button marked unavailable, so the press is forced to try it as a user would
+  await remove.click({ force: true })
   await remove.press('Enter')
   await expect(part).toBeVisible()
   expect(deletes).toBe(0)
