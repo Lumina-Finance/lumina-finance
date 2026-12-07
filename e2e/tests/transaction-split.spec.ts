@@ -221,7 +221,8 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await openPage(page, '/transactions')
   expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
   // Every icon sits 8px from its category and centres on that line, and a part's smaller icon starts further in
-  // The box of what the icon draws. An svg's shapes sit inside its box, so they are measured. An emoji fills its own box
+  // The box of what the icon draws. An svg's shapes sit inside its box, so they are measured, grown by half their
+  // line's width, since a shape's own box runs along the middle of its line. An emoji fills its own box
   const iconBox = async (row: string) =>
     page
       .getByTestId(`transaction-row-${row}`)
@@ -229,7 +230,12 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
       .filter({ visible: true })
       .first()
       .evaluate((icon) => {
-        const shapes = Array.from(icon.querySelectorAll('svg > *')).map((shape) => shape.getBoundingClientRect())
+        const shapes = Array.from(icon.querySelectorAll<SVGGraphicsElement>('svg > *')).map((shape) => {
+          const svg = shape.ownerSVGElement!
+          const half = (parseFloat(getComputedStyle(shape).strokeWidth) * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width / 2
+          const box = shape.getBoundingClientRect()
+          return { left: box.left - half, top: box.top - half, right: box.right + half, bottom: box.bottom + half }
+        })
         const boxes = shapes.length > 0 ? shapes : [icon.getBoundingClientRect()]
         const [left, top] = [Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top))]
         const [right, bottom] = [Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom))]
