@@ -36,7 +36,7 @@ interface ModalTitledPanelProps {
   eyebrow: string
   /** Note appended to the eyebrow in warning colour, for something to take in before saving */
   headerStatus?: string
-  /** Controls for the header, drawn beside the close button, or on their own line under the title on a phone */
+  /** Controls for the header, 40px tall, drawn beside the close button, or on their own line under the title on a phone */
   headerAction?: ReactNode
   /** Icon for the labelled edge of the panel. Left out together with railLabel by a panel with no rail */
   RailIcon?: LucideIcon
@@ -125,7 +125,7 @@ export function ModalTitledPanel({
           <button
             type="button"
             onClick={onClose}
-            // Beside the 40px header buttons it drops 4px, so the three share one centre line
+            // Beside the 40px header buttons it drops 4px, so they share one centre line
             className={`app-icon-button shrink-0 ${headerAction ? 'sm:mt-1' : ''}`}
             disabled={closeDisabled}
             aria-label="Close"
