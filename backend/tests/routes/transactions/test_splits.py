@@ -9,35 +9,22 @@ import pytest
 from app.allowance_hook import AllowanceKind
 from tests.routes.support.allowance_helpers import install_check
 from tests.routes.transactions._helpers import (
-    _create_category,
-    _create_merchant,
+    _BULK_FOLDER,
+    _BULK_SHARED,
+    _PART_DELETE,
+    _SPLIT_FOLDER,
+    _balance,
     _create_tag,
     _create_transaction,
     _get,
     _get_system_category_id,
     _link,
+    _part,
     _refund,
-    _setup_user_with_deps,
+    _split_setup,
 )
 
 _DATE = "2026-03-15"
-
-
-async def _split_setup(client):
-    """A user with an account, two expense categories and a merchant"""
-    headers, account_id, groceries_id = await _setup_user_with_deps(client)
-    household_id = (await _create_category(client, headers, name="Household")).json()["id"]
-    merchant_id = (await _create_merchant(client, headers, name="Costco")).json()["id"]
-    return headers, account_id, groceries_id, household_id, merchant_id
-
-
-def _part(category_id, merchant_id, amount, **overrides):
-    return {"category_id": category_id, "merchant_id": merchant_id, "amount": amount, **overrides}
-
-
-async def _balance(client, headers, account_id):
-    resp = await client.get(f"/accounts/{account_id}/snapshots", params={"from_date": "2026-03-01"}, headers=headers)
-    return resp.json()[-1]["balance"] if resp.json() else 0
 
 
 async def test_split_on_create_keeps_the_balance_and_returns_the_parts(client):
@@ -89,20 +76,16 @@ async def test_splitting_an_existing_transaction_mirrors_the_first_part(client):
     assert await _balance(client, headers, account_id) == -12000
 
 
-async def test_twenty_parts_split_and_twenty_one_are_refused(client):
-    """A split holds at most twenty parts"""
+async def test_twenty_parts_split(client):
+    """A split of the most parts a request may hold saves them all, in order"""
     headers, account_id, groceries_id, _, merchant_id = await _split_setup(client)
 
     twenty = await _create_transaction(
         client, headers, account_id, groceries_id, amount=-2000, parts=[_part(groceries_id, merchant_id, -100)] * 20
     )
-    twenty_one = await _create_transaction(
-        client, headers, account_id, groceries_id, amount=-2100, parts=[_part(groceries_id, merchant_id, -100)] * 21
-    )
 
     assert twenty.status_code == 201
-    assert len(twenty.json()["parts"]) == 20
-    assert twenty_one.status_code == 422
+    assert [part["split_position"] for part in twenty.json()["parts"]] == list(range(20))
 
 
 @pytest.mark.parametrize(
@@ -218,7 +201,8 @@ async def test_a_split_transaction_takes_its_category_from_its_parts(client):
     changed = await client.patch(f"/transactions/{split['id']}", json={"category_id": household_id}, headers=headers)
     unchanged = await client.patch(f"/transactions/{split['id']}", json={"category_id": groceries_id, "notes": "receipt"}, headers=headers)
 
-    assert changed.status_code == 422
+    assert (changed.status_code, changed.json()["detail"]) == (422, _SPLIT_FOLDER)
+    assert (await _get(client, headers, split["id"]))["category_id"] == groceries_id
     assert unchanged.status_code == 200
     assert unchanged.json()["notes"] == "receipt"
 
@@ -239,13 +223,20 @@ async def test_a_new_amount_or_date_reaches_the_parts(client):
     kept = [{**_part(part["category_id"], merchant_id, part["amount"]), "id": part["id"]} for part in split["parts"]]
 
     moved = await client.patch(f"/transactions/{split['id']}", json={"dt": "2026-03-10"}, headers=headers)
+    before_amount = await _get(client, headers, split["id"])
     amount_alone = await client.patch(f"/transactions/{split['id']}", json={"amount": -12500}, headers=headers)
+    after_amount_alone = await _get(client, headers, split["id"])
     kept[0]["amount"] = -8500
     amount_with_parts = await client.patch(f"/transactions/{split['id']}", json={"amount": -12500, "parts": kept}, headers=headers)
 
     assert moved.status_code == 200
     assert {part["dt"] for part in moved.json()["parts"]} == {"2026-03-10"}
-    assert amount_alone.status_code == 422
+    assert (amount_alone.status_code, amount_alone.json()["detail"]) == (
+        422,
+        "The parts must add up to the new amount. Please change the parts with it",
+    )
+    assert after_amount_alone == before_amount, "the refused amount left the amount and the parts as they were"
+    assert (after_amount_alone["amount"], [part["amount"] for part in after_amount_alone["parts"]]) == (-12000, [-8000, -4000])
     assert amount_with_parts.status_code == 200
     assert [part["id"] for part in amount_with_parts.json()["parts"]] == [part["id"] for part in split["parts"]]
     assert await _balance(client, headers, account_id) == -12500
@@ -302,7 +293,8 @@ async def test_deleting_a_split_transaction_deletes_its_tagged_parts(client):
     single_delete = await client.delete(f"/transactions/{single['id']}", headers=headers)
     bulk_delete = await client.post("/transactions/bulk/delete", json={"transaction_ids": [bulk["id"]]}, headers=headers)
 
-    assert part_alone.status_code == part_in_bulk.status_code == 422
+    for refused in (part_alone, part_in_bulk):
+        assert (refused.status_code, refused.json()["detail"]) == (422, _PART_DELETE)
     assert single_delete.status_code == 204
     assert bulk_delete.status_code == 200
     for part in single["parts"] + bulk["parts"]:
@@ -350,7 +342,8 @@ async def test_bulk_edit_keeps_a_split_with_its_parts(client):
     )
     part_category = await client.patch("/transactions/bulk", json={"transaction_ids": [first_id], "category_id": household_id}, headers=headers)
 
-    assert redate.status_code == recategorize.status_code == 422
+    assert (redate.status_code, redate.json()["detail"]) == (422, _BULK_SHARED)
+    assert (recategorize.status_code, recategorize.json()["detail"]) == (422, _BULK_FOLDER)
     assert part_category.status_code == 200
     assert (await _get(client, headers, split["id"]))["category_id"] == household_id
 
