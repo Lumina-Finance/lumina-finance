@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { FieldError } from '@/components/forms/FieldError'
 import { joinClassNames } from '@/utils/classNames'
@@ -25,11 +25,6 @@ interface CreateModalFieldLabelRowProps {
 
   /** Never narrower than the label, so a long error wraps beside it with the row's gap between */
   keepsLabelWhole?: boolean
-
-  // Keeps a short action on the label's line at every width. The row then stays one line whether the
-  // action or a message shows, so the field below it holds still. On a phone the row stands 32px tall, so a
-  // 20px tall action at its top has room for a 44px tap area between the row's gap above and its own foot
-  keepsActionBeside?: boolean
 }
 
 /**
@@ -45,17 +40,14 @@ export default function CreateModalFieldLabelRow({
   label,
   optionGroupId,
   keepsLabelWhole = false,
-  keepsActionBeside = false,
 }: CreateModalFieldLabelRowProps) {
-  const stacksOnNarrowLayouts = Boolean(action) && !error && !keepsActionBeside
-  const [isAnimatingHeight, setIsAnimatingHeight] = useState(false)
+  const stacksOnNarrowLayouts = Boolean(action) && !error
 
   return (
     <div
       className={joinClassNames(
         'mb-1.5 flex items-start justify-between gap-3',
         stacksOnNarrowLayouts && 'flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3',
-        keepsActionBeside && 'max-sm:min-h-8',
       )}
     >
       <div className={joinClassNames('relative flex items-center gap-1.5', keepsLabelWhole ? 'shrink-0' : 'min-w-0')}>
@@ -74,12 +66,7 @@ export default function CreateModalFieldLabelRow({
         {!error && action && (
           <motion.div
             key="field-action"
-            className={`min-w-0 max-w-full ${keepsActionBeside ? 'ml-auto' : 'sm:ml-auto'}`}
-            // The slot clips only while its height eases in and out, so a focused action's ring shows whole
-            // once it has settled
-            style={{ overflow: isAnimatingHeight ? 'hidden' : 'visible' }}
-            onAnimationStart={() => setIsAnimatingHeight(true)}
-            onAnimationComplete={() => setIsAnimatingHeight(false)}
+            className="min-w-0 max-w-full overflow-hidden sm:ml-auto"
             initial={{ height: 0, opacity: 0, y: 4 }}
             animate={{ height: 'auto', opacity: 1, y: 0 }}
             exit={{ height: 0, opacity: 0, y: 4 }}

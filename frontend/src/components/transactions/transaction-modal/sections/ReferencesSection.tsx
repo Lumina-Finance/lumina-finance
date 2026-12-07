@@ -4,7 +4,6 @@ import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import CreateModalSectionFrame from '@/components/create-modal/SectionFrame'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import { AppSlotMachineText } from '@/components/display/SlotMachineText'
-import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
 import PartsBox from '@/components/transactions/transaction-modal/controls/PartsBox'
 import type { TransactionPartForm } from '@/components/transactions/transaction-modal/types'
@@ -135,18 +134,14 @@ interface TransactionReferencesSectionProps {
   split?: SplitFieldProps
 }
 
-/** What the Category field's Split link and the parts box in its place need */
+/** What the parts box in the place of Category and Tags needs */
 export type SplitFieldProps = {
   parts: TransactionPartForm[] | null
-
-  // Why the Split link is greyed out, or undefined when the transaction can be split
-  blockedReason?: string
   partCategoryOptions: DropdownOption[]
   currencySymbol?: string
   currencyExponent: number
   error?: string | false
   remainderText: string | null
-  onSplit: () => void
   onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
   onAddPart: () => void
   onRemovePart: (key: string) => void
@@ -491,11 +486,6 @@ export default function TransactionReferencesSection({
             <CreateModalFieldLabelRow
               htmlFor={TRANSACTION_MODAL_FIELD_IDS.category}
               label="Category"
-              // The Split transaction link alone sits beside the label on a phone, so the field holds still when a
-              // message takes its place. The longer link making the merchant's default category stacks under the
-              // label, at its full width, and moves the field as it comes and goes, as it does on every field. There
-              // both links stand 44px tall on a phone, so a tap on either one never lands on the field below
-              keepsActionBeside={!showMerchantDefaultCategoryAction && Boolean(split) && !readOnly}
               accessory={
                 !readOnly && (
                   <ShortcutHints>
@@ -506,34 +496,16 @@ export default function TransactionReferencesSection({
               error={categoryError}
               errorId={TRANSACTION_MODAL_ERROR_IDS.category_id}
               action={
-                (showMerchantDefaultCategoryAction || (split && !readOnly)) && (
-                  <span className="flex min-w-0 max-w-full items-center gap-3 sm:justify-end">
-                    {showMerchantDefaultCategoryAction && (
-                      <HintButton
-                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 underline transition-control [background-origin:content-box] disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-11 max-sm:py-3 sm:text-right"
-                        style={{ color: 'var(--app-accent)' }}
-                        hint={merchantDefaultCategoryActionLabel}
-                        disabled={merchantDefaultCategoryPending || readOnly}
-                        onClick={onMakeMerchantDefaultCategory}
-                      >
-                        {merchantDefaultCategoryActionLabel}
-                      </HintButton>
-                    )}
-                    {split && !readOnly && (
-                      <DisabledReasonButton
-                        type="button"
-                        // The underline is drawn from the content box, so the padding that makes the tap 44px tall doesn't move it
-                        className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 underline transition-control [background-origin:content-box] ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
-                        style={{ color: 'var(--app-accent)' }}
-                        hint="Give each part its own category"
-                        disabledReason={split.blockedReason}
-                        onClick={split.onSplit}
-                        data-testid="split-transaction"
-                      >
-                        Split transaction
-                      </DisabledReasonButton>
-                    )}
-                  </span>
+                showMerchantDefaultCategoryAction && (
+                  <HintButton
+                    className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-right"
+                    style={{ color: 'var(--app-accent)' }}
+                    hint={merchantDefaultCategoryActionLabel}
+                    disabled={merchantDefaultCategoryPending || readOnly}
+                    onClick={onMakeMerchantDefaultCategory}
+                  >
+                    {merchantDefaultCategoryActionLabel}
+                  </HintButton>
                 )
               }
             />

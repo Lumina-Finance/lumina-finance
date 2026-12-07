@@ -20,7 +20,7 @@ export default function RefundButton({ onClick, disabledReason }: RefundButtonPr
       aria-label="Refund"
       onClick={onClick}
       disabledReason={disabledReason}
-      className="app-expanding-button shrink-0"
+      className="app-expanding-button shrink-0 max-sm:h-11"
     >
       <HandCoins size={16} aria-hidden />
       <span className="app-expanding-button-label" aria-hidden>

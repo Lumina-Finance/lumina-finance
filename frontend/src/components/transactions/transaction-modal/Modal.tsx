@@ -99,6 +99,7 @@ import { useTransactionShortcuts } from '@/components/transactions/transaction-m
 import { DateStepHighlightContext } from '@/components/transactions/transaction-modal/controls/dateStepHighlight'
 import { ShortcutHintsVisibleContext } from '@/components/transactions/transaction-modal/controls/shortcutHintsVisible'
 import RefundButton from '@/components/transactions/transaction-modal/controls/RefundButton'
+import SplitButton from '@/components/transactions/transaction-modal/controls/SplitButton'
 import TransactionModalLinkedRefundsSection from '@/components/transactions/transaction-modal/sections/LinkedRefundsSection'
 import {
   buildRefundNote,
@@ -395,31 +396,33 @@ export default function CreateTransactionModal({
   const updateParts = (
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
-  const splitField: SplitFieldProps | undefined =
-    reviewItem || isPart
-      ? undefined
-      : {
-          parts: form.parts ?? null,
-          blockedReason: getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id), refunding),
-          partCategoryOptions: categoryField.categoryOptions.filter(
-            (option) => categoryField.categoryById.get(option.value)?.kind !== 'transfer',
-          ),
-          currencySymbol: selectedCurrencySymbol,
-          currencyExponent: selectedCurrencyExponent,
-          error: showError('parts'),
-          remainderText:
-            splitRemainder === null
-              ? null
-              : splitRemainder >= 0
-                ? `${formatFormAmount(splitRemainder)} left to split`
-                : `${formatFormAmount(-splitRemainder)} over the total`,
-          onSplit: () => setForm((current) => ({ ...current, parts: startSplit(current) })),
-          onPartChange: (key, change) =>
-            updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
-          onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
-          onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
-          onRemoveSplit: () => setForm(removeSplit),
-        }
+  const canSplitHere = !reviewItem && !isPart
+  // Once split, the parts box holds Remove split, so the header's Split button rests held with the reason
+  const splitBlockedReason = form.parts
+    ? 'This transaction is already split'
+    : getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id), refunding)
+  const splitField: SplitFieldProps | undefined = !canSplitHere
+    ? undefined
+    : {
+        parts: form.parts ?? null,
+        partCategoryOptions: categoryField.categoryOptions.filter(
+          (option) => categoryField.categoryById.get(option.value)?.kind !== 'transfer',
+        ),
+        currencySymbol: selectedCurrencySymbol,
+        currencyExponent: selectedCurrencyExponent,
+        error: showError('parts'),
+        remainderText:
+          splitRemainder === null
+            ? null
+            : splitRemainder >= 0
+              ? `${formatFormAmount(splitRemainder)} left to split`
+              : `${formatFormAmount(-splitRemainder)} over the total`,
+        onPartChange: (key, change) =>
+          updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
+        onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
+        onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
+        onRemoveSplit: () => setForm(removeSplit),
+      }
 
   // While split, the merchant chosen above goes to every part
   const handleMerchantChange = (merchantId: string) => {
@@ -721,20 +724,30 @@ export default function CreateTransactionModal({
                 : undefined
             }
             headerAction={
-              canOfferRefund ? (
-                <RefundButton
-                  onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
-                  disabledReason={
-                    refundRoom === undefined || accounts.length === 0
-                      ? 'Checking what is left to refund'
-                      : refundRoom <= 0
-                        ? 'This expense is already fully refunded'
-                        : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
-                          ? `You have no account in ${transaction.currency} to hold this refund`
-                          : null
-                  }
-                />
-              ) : undefined
+              (canOfferRefund || (canSplitHere && !readOnly)) && (
+                <>
+                  {canSplitHere && !readOnly && (
+                    <SplitButton
+                      onClick={() => setForm((current) => ({ ...current, parts: startSplit(current) }))}
+                      disabledReason={splitBlockedReason}
+                    />
+                  )}
+                  {canOfferRefund && (
+                    <RefundButton
+                      onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
+                      disabledReason={
+                        refundRoom === undefined || accounts.length === 0
+                          ? 'Checking what is left to refund'
+                          : refundRoom <= 0
+                            ? 'This expense is already fully refunded'
+                            : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
+                              ? `You have no account in ${transaction.currency} to hold this refund`
+                              : null
+                      }
+                    />
+                  )}
+                </>
+              )
             }
             RailIcon={reviewItem ? (reviewItem.source === 'file' ? FileText : Landmark) : ReceiptText}
             railLabel={reviewItem ? 'Review' : 'Transaction'}

@@ -95,8 +95,10 @@ export function ModalTitledPanel({
   const content = (
     <>
       <div className={chrome.headerClassName} style={{ borderBottom: '1px solid var(--app-border)' }}>
-        <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0">
+        {/* On a phone the header's actions take their own line under the title, so their labels never squeeze
+            the title onto more lines. The close button stays beside the title */}
+        <div className="flex flex-wrap items-start gap-x-1">
+          <div className="min-w-0 flex-1 sm:mr-5">
             <p
               className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold uppercase"
               style={{ color: 'var(--app-accent)' }}
@@ -115,18 +117,20 @@ export function ModalTitledPanel({
               {title}
             </h2>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {headerAction}
-            <button
-              type="button"
-              onClick={onClose}
-              className="app-icon-button shrink-0"
-              disabled={closeDisabled}
-              aria-label="Close"
-            >
-              <X size={20} aria-hidden />
-            </button>
-          </div>
+          {headerAction && (
+            <div className="flex shrink-0 items-center gap-1 max-sm:order-last max-sm:mt-3 max-sm:basis-full">
+              {headerAction}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="app-icon-button shrink-0"
+            disabled={closeDisabled}
+            aria-label="Close"
+          >
+            <X size={20} aria-hidden />
+          </button>
         </div>
       </div>
 

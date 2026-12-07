@@ -286,35 +286,19 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await expectPlainIcon('Corner Market')
   await expectSplitArrowPlaced()
 
-  // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
-  const add = await openModal(page, ['Add transaction'], 'Add transaction')
-  // The dialogue grows into place as it opens, so every box is read once it stands still
-  await untilBoxStill(add)
-  const labelTop = (await add.locator('label', { hasText: /^Category$/ }).boundingBox())!.y
-  const linkTop = (await add.getByTestId('split-transaction').boundingBox())!.y
-  expect(Math.abs(linkTop - labelTop)).toBeLessThanOrEqual(2)
-  // Held in the body's middle first, so the dialogue's footer covers no part of the tap
-  await add.getByTestId('split-transaction').evaluate((element) => element.scrollIntoView({ block: 'center' }))
-  await untilBoxStill(add.getByTestId('split-transaction'))
-  const splitLink = (await add.getByTestId('split-transaction').boundingBox())!
-  for (const offset of [-21, 21]) {
-    const x = splitLink.x + splitLink.width / 2
-    expect(await buttonNameAt(page, x, splitLink.y + splitLink.height / 2 + offset)).toBe('Split transaction')
-  }
-  await page.keyboard.press('Escape')
-  await expect(add).toBeHidden()
-
-  // The link making the merchant's default category stacks the row under the label. Both links there still take a 44px tall tap
+  // On a phone the header's Split and Refund buttons take their own line under the title, each a 44px tall tap,
+  // so their labels never squeeze the title onto a second line
   const plain = await openEdit(page, plainId)
+  // The dialogue grows into place as it opens, so every box is read once it stands still
   await untilBoxStill(plain)
-  for (const link of [plain.getByTestId('split-transaction'), plain.getByRole('button', { name: /the default category$/ })]) {
-    const name = (await link.textContent())!.trim()
-    await link.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-    await untilBoxStill(link)
-    const area = (await link.boundingBox())!
-    for (const offset of [-21, 21]) {
-      expect(await buttonNameAt(page, area.x + area.width / 2, area.y + area.height / 2 + offset)).toBe(name)
-    }
+  const heading = plain.getByRole('heading', { name: 'Edit transaction' })
+  const title = (await heading.boundingBox())!
+  const titleLineHeight = await heading.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight))
+  expect(title.height).toBeLessThanOrEqual(titleLineHeight + 1)
+  for (const button of [plain.getByTestId('split-transaction'), plain.getByTestId('transaction-refund')]) {
+    const area = (await button.boundingBox())!
+    expect(area.y).toBeGreaterThanOrEqual(title.y + title.height)
+    expect(area.height).toBeGreaterThanOrEqual(44)
   }
   await page.keyboard.press('Escape')
   await expect(plain).toBeHidden()
