@@ -30,7 +30,7 @@ import { LOGO_PLACEHOLDER_STYLE, resolveInstitutionLogoUrl } from '@/utils/insti
 const MAX_VISIBLE_TAGS = 1
 
 // Where the line joining a split transaction's parts runs: past the rail, in the row's own padding
-// before its icon. A part keeps its icon and text where an ordinary row has them
+// before its icon
 const SPLIT_PART_LINE_OFFSET = '0.25rem'
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
@@ -677,8 +677,9 @@ export function TransactionRowView({
         )}
       </AnimatePresence>
 
-      {/* A part is drawn like any other row, with a line down its left edge joining it to its split
-          transaction's row above */}
+      {/* A part sits in a little from its split transaction's row, with a line down its left edge
+          joining the two. On a phone its whole content moves in. From 750px wide its icon moves in
+          within the list's icon column, so its other cells keep the list's columns */}
       {isSplitPart && (
         <span
           aria-hidden
@@ -709,7 +710,7 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} px-3 text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
+        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} ${isSplitPart ? `pl-7 pr-3 ${wide ? 'min-[750px]:pl-3' : ''}` : 'px-3'} text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
       >
         {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
           list's content tracks, so every row shares the same column tracks and stays aligned. The
@@ -719,7 +720,7 @@ export function TransactionRowView({
         {wide && (
           <>
             <span
-              className={`hidden text-2xl leading-none min-[750px]:block ${ICON_FADE_CLASS_NAME}`}
+              className={`hidden text-2xl leading-none min-[750px]:block ${isSplitPart ? 'ml-3' : ''} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
