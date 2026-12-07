@@ -36,6 +36,8 @@ export default function HeaderActionButton({
       aria-label={name}
       onClick={onClick}
       disabledReason={disabledReason}
+      // The reason hangs from the button under the pointer too, as it does on keyboard focus, so it never covers the button
+      hangReasonFromControl
       className="app-expanding-button app-expanding-button-open shrink-0 max-sm:h-11"
     >
       <Icon size={16} aria-hidden />
