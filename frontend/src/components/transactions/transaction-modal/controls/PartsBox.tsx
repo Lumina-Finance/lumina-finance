@@ -13,7 +13,7 @@ import { getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getMoneyPlaceholder } from '@/utils/moneyInput'
 
 // Why a part's remove button is greyed out while the split holds the fewest parts it can
-const KEEP_TWO_PARTS_REASON = `A split keeps at least ${MIN_SPLIT_PARTS} parts`
+const KEEP_TWO_PARTS_REASON = `Your split needs at least ${MIN_SPLIT_PARTS} parts`
 
 // Why Add part is greyed out at the most parts a split holds
 const MAX_PARTS_REASON = `A split holds at most ${MAX_SPLIT_PARTS} parts`
@@ -227,7 +227,7 @@ export default function PartsBox({
           <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-start">
             <DisabledReasonButton
               type="button"
-              className="app-phone-tap-area inline-flex items-center gap-1 text-xs font-medium"
+              className="app-phone-tap-area inline-flex items-center gap-1 text-xs font-medium underline transition-control [--link-underline-start:17px]"
               style={{ color: 'var(--app-accent)' }}
               disabledReason={parts.length >= MAX_SPLIT_PARTS ? MAX_PARTS_REASON : undefined}
               onClick={onAddPart}
@@ -236,7 +236,7 @@ export default function PartsBox({
               Add part
             </DisabledReasonButton>
             <HintButton
-              className="app-phone-tap-area text-xs font-medium"
+              className="app-phone-tap-area text-xs font-medium underline transition-control"
               style={{ color: 'var(--app-text-muted)' }}
               hint="Undo the split, keeping part 1's category"
               onClick={onRemoveSplit}

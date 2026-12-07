@@ -510,7 +510,7 @@ export default function TransactionReferencesSection({
                   <span className="flex min-w-0 max-w-full items-center gap-3 sm:justify-end">
                     {showMerchantDefaultCategoryAction && (
                       <HintButton
-                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-11 max-sm:py-3 sm:text-right"
+                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 underline transition-control [background-origin:content-box] disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-11 max-sm:py-3 sm:text-right"
                         style={{ color: 'var(--app-accent)' }}
                         hint={merchantDefaultCategoryActionLabel}
                         disabled={merchantDefaultCategoryPending || readOnly}
@@ -522,7 +522,8 @@ export default function TransactionReferencesSection({
                     {split && !readOnly && (
                       <DisabledReasonButton
                         type="button"
-                        className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
+                        // The underline is drawn from the content box, so the padding that makes the tap 44px tall doesn't move it
+                        className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 underline transition-control [background-origin:content-box] ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
                         style={{ color: 'var(--app-accent)' }}
                         hint="You can give each part of this transaction its own category"
                         disabledReason={split.blockedReason}
