@@ -370,6 +370,20 @@ describe('restoring the saved copy', () => {
     expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
   })
 
+  it('removes a copy saved before waiting items said which values were matched from past transactions', async () => {
+    const stored = await savedCopyOf((client) =>
+      client.setQueryData(['bank-sync', 'review', 'items', 'all'], { pages: [], pageParams: [] }),
+    )
+    // The shape that was current before, '18'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '18' })
+
+    const reloaded = loadPage(stored)
+    await reloaded.restore()
+
+    expect(reloaded.client.getQueryData(['bank-sync', 'review', 'items', 'all'])).toBeUndefined()
+    expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
+  })
+
   it('keeps a copy for six months and removes one a moment older', async () => {
     const stored = await savedCopyOf()
     const savedAt = (JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]) as { savedAt: number }).savedAt
@@ -878,7 +892,7 @@ describe('a restore that fails', () => {
   async function entryHolding(text: string) {
     const key = await importSavedCopyKey(savedCopySession().saved_copy_key!)
     const entry = {
-      shape: '18',
+      shape: '19',
       userId: USER_A,
       keyNumber: 0,
       savedAt: Date.now(),
@@ -1062,7 +1076,7 @@ describe('what the saved copy keeps of the last check', () => {
         }),
       )
       const entry = {
-        shape: '18',
+        shape: '19',
         userId: USER_A,
         keyNumber: 0,
         savedAt: Date.now(),

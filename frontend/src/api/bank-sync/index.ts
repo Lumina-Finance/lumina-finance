@@ -16,6 +16,7 @@ export type {
   BankProviderId,
   BankProvidersResponse,
   BankRangeImport,
+  BankReviewAutoMatchProgress,
   BankReviewBacklog,
   BankReviewCounts,
   BankReviewItem,

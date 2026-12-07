@@ -56,13 +56,22 @@ BANK_DESCRIPTION = "HARBOUR COFFEE 0412"
 # When the app received the record of a bank-sourced transaction. A test pins it where it reads it back
 BANK_RECEIVED_AT = datetime(2026, 10, 4, 9, 5, tzinfo=UTC)
 
-# The review list with nothing waiting
+
+# The review list with nothing waiting, as `_without_progress` leaves a page
 EMPTY_REVIEW_PAGE = {
     "items": [],
     "counts": {"new": 0, "correction": 0, "removal": 0},
     "next_cursor": None,
     "rules": {"any_addable": False, "changed": False, "read_only_reason": None},
 }
+
+
+def _without_progress(page: dict) -> dict:
+    """Return a review page without its auto-match progress, for a test not about it, so it doesn't depend on how filed transactions count"""
+    if page["rules"] is None:
+        return page
+    return {**page, "rules": {key: value for key, value in page["rules"].items() if key != "auto_match_progress"}}
+
 
 # The values a dismissal clears, since a dismissed bank transaction keeps only its identity
 _DISMISSED = {"disposition": BankTransactionDisposition.DISMISSED} | dict.fromkeys((*OBSERVATION_COLUMNS, "rule_fill", "rules_version"))

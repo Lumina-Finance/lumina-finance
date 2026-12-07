@@ -54,7 +54,9 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 17 adds whether the account needs two-factor sign-in to the bank provider list, and the
 // state of a link paused until it has
 // Version 18 adds the account types a bank account can be linked to to every bank providers answer
-const PERSISTED_CACHE_SHAPE = '18'
+// Version 19 adds whether each value a waiting bank item is filled with was matched from past transactions, and
+// how far the user is from auto-match starting to the first page of the review list
+const PERSISTED_CACHE_SHAPE = '19'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

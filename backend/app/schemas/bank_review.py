@@ -30,12 +30,14 @@ CategoryLeftOutReason = Literal["income_for_money_out", "expense_for_money_in", 
 class ReviewGivenValue(BaseModel):
     """A merchant, category or tag an item is filled with, and the rule that gave it
 
-    A value the imported file gave an item has no rule behind it
+    A value the imported file gave an item has no rule behind it. Neither has one matched from the
+    owner's past transactions, and that one is marked as matched
     """
 
     id: uuid.UUID
     name: str
     rule: ImportRuleReference | None
+    auto_matched: bool = False
 
 
 class ReviewRuleCategory(ReviewGivenValue):
@@ -121,6 +123,13 @@ class BankReviewCountsResponse(BaseModel):
     removal: int
 
 
+class AutoMatchProgress(BaseModel):
+    """How far a person is from filing enough imported transactions for items to be matched from them"""
+
+    filed: int
+    needed: int
+
+
 class BankReviewRulesResponse(BaseModel):
     """What the saved rule values of the waiting new items say, across every page"""
 
@@ -134,6 +143,9 @@ class BankReviewRulesResponse(BaseModel):
     # The installed check's sentence when an item could be added but every such item sits in an account
     # the check keeps read-only, so Approve all says why it adds nothing. None otherwise
     read_only_reason: str | None = None
+
+    # Set while the person has auto-match on and has filed fewer imported transactions than it needs
+    auto_match_progress: AutoMatchProgress | None = None
 
 
 class BankReviewPageResponse(BaseModel):

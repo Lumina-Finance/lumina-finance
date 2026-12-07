@@ -26,6 +26,7 @@ from tests.routes.support.bank_sync_helpers import (
     _new_group_account,
     _review_page,
     _sign_up,
+    _without_progress,
 )
 from tests.routes.support.query_helpers import _get_with_selects
 
@@ -215,7 +216,7 @@ async def test_review_list_shows_each_kind_with_the_values_its_review_compares(c
         "counterparty_account_scope": None,
     }
     new_item = {"transaction_id": None, "current": None, "changed_fields": [], "protected_fields": []}
-    assert page == {
+    assert _without_progress(page) == {
         "items": [
             {
                 **item,
@@ -406,7 +407,7 @@ async def test_review_list_refuses_accounts_that_arent_the_users_own_and_never_s
         "Everyday with a group account": ([everyday_id, joint_id], 403, group_detail),
     }
 
-    assert every_account == EMPTY_REVIEW_PAGE, "no list shows the other user's or the group account's items"
+    assert _without_progress(every_account) == EMPTY_REVIEW_PAGE, "no list shows the other user's or the group account's items"
     for name, (account_ids, status_code, detail) in attempts.items():
         refused = await client.get("/bank-review/items", params={"account_id": account_ids}, headers=headers)
         assert refused.status_code == status_code, f"{name}: {refused.text}"

@@ -25,6 +25,7 @@ from tests.routes.support.bank_sync_helpers import (
     _record_bank_source,
     _record_ledger,
     _review_page,
+    _without_progress,
 )
 from tests.routes.support.import_rule_helpers import (
     _create_rule_ok,
@@ -76,9 +77,9 @@ async def test_an_item_shows_the_values_saved_on_it_and_the_rules_behind_them_wh
 
     reference = {"id": rule["id"], "name": "Coffee"}
     assert fills[str(held)] == {
-        "merchant": {"id": inbox.merchant_id, "name": "Harbour Coffee", "rule": reference},
-        "category": {"id": inbox.category_id, "name": "Coffee", "kind": "expense", "rule": reference},
-        "tags": [{"id": tag_id, "name": "Treat", "rule": reference}],
+        "merchant": {"id": inbox.merchant_id, "name": "Harbour Coffee", "rule": reference, "auto_matched": False},
+        "category": {"id": inbox.category_id, "name": "Coffee", "kind": "expense", "rule": reference, "auto_matched": False},
+        "tags": [{"id": tag_id, "name": "Treat", "rule": reference, "auto_matched": False}],
         "category_left_out": None,
         "tags_left_out": None,
     }
@@ -108,6 +109,7 @@ async def test_a_category_left_out_and_tags_left_out_are_named_with_their_reason
         "name": "Coffee",
         "kind": "expense",
         "rule": {"id": rule["id"], "name": "Coffee"},
+        "auto_matched": False,
         "reason": "expense_for_money_in",
     }
     assert fill["tags"] == []
@@ -158,7 +160,7 @@ async def test_a_merchant_merged_away_reads_as_needed_until_the_rules_are_applie
     fill = _fills(page)[str(item)]
     assert fill["merchant"] is None
     assert fill["category"]["id"] == inbox.category_id
-    assert page["rules"] == {"any_addable": False, "changed": True, "read_only_reason": None}
+    assert _without_progress(page)["rules"] == {"any_addable": False, "changed": True, "read_only_reason": None}
 
 
 async def test_the_rules_changed_when_a_tag_is_renamed_or_a_rule_edited_but_not_when_a_merchant_is_renamed_and_whatever_the_page_shows(client):
@@ -268,7 +270,7 @@ async def test_a_merchant_alone_adds_nothing_and_a_correction_or_removal_carries
 
     assert {item["kind"] for item in page["items"]} == {"new", "correction", "removal"}
     assert all(item["rule_fill"] is None for item in page["items"] if item["kind"] != "new")
-    assert page["rules"] == {"any_addable": False, "changed": False, "read_only_reason": None}
+    assert _without_progress(page)["rules"] == {"any_addable": False, "changed": False, "read_only_reason": None}
 
 
 async def test_a_list_with_nothing_waiting_reads_no_rules(client):
@@ -278,7 +280,7 @@ async def test_a_list_with_nothing_waiting_reads_no_rules(client):
 
     page, selects = await _get_with_selects(client, "/bank-review/items", inbox.headers)
 
-    assert page["rules"] == {"any_addable": False, "changed": False, "read_only_reason": None}
+    assert _without_progress(page)["rules"] == {"any_addable": False, "changed": False, "read_only_reason": None}
     assert not any("FROM import_rules" in select for select in selects)
 
 
@@ -307,7 +309,7 @@ async def test_the_list_reads_a_page_of_50_in_as_many_statements_as_a_page_of_on
 
     assert len(full_page["items"]) == 50
     assert all(item["rule_fill"]["merchant"]["id"] == inbox.merchant_id for item in full_page["items"])
-    assert full_page["rules"] == {"any_addable": True, "changed": False, "read_only_reason": None}
+    assert _without_progress(full_page)["rules"] == {"any_addable": True, "changed": False, "read_only_reason": None}
     assert len(full_selects) == len(one_selects)
 
 

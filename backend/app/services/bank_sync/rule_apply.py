@@ -7,6 +7,9 @@ sync for its whole write and this press lifts no review pause. Rows alone in id 
 with the writers that take links and then rows in id order. What was decided meanwhile is left out
 once the lock is held. Each chunk is committed, so a long press never holds many rows at once
 
+The rules come first, and a waiting bank item none of them matched is then filled from how the person
+filed similar bank transactions before (auto_match.py), unless they apply their rules themselves
+
 A sync and a press may interleave. Each write stores a fill with the digest of the rules that gave
 it, so an older fill written late leaves the offer up and the next press settles it. An item whose
 values change is saved by the ORM and so moves its version. One whose values come out the same only
@@ -14,6 +17,7 @@ takes the new digest, by an update that leaves the version alone, so a selection
 press is still taken by a bulk add or dismissal
 """
 
+import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import replace
@@ -25,16 +29,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition, ReviewItemSource
 from app.models.base import CategoryKind
-from app.models.user import User
+from app.models.user import ImportRulesMode, User
 from app.schemas.bank_review import ApplyImportRulesResponse
 from app.services.accounts.access import own_personal_account_condition
 from app.services.bank_sync import rule_fills
+from app.services.bank_sync.auto_match import AutoMatchHistory, AutoMatchItem, auto_match_items, load_history
 from app.services.bank_sync.review_state import AWAITING_REVIEW
 from app.services.bank_sync.rule_fills import candidate_of, fill_items, fill_to_saved, load_rule_fill_context
 from app.services.cache_state import mark_user_status_changed
 from app.services.import_rules.file_rows import NO_KEYS, read_fill_targets
 from app.services.import_rules.loading import tag_key
 from app.services.import_rules.matching import MatchCandidate
+
+logger = logging.getLogger(__name__)
 
 
 async def _read_waiting_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
@@ -87,8 +94,14 @@ async def _read_candidates(
     return candidates, tag_keys
 
 
-async def _apply_to_chunk(db: AsyncSession, user_id: uuid.UUID, ids: Sequence[uuid.UUID], context: rule_fills.RuleFillContext) -> int:
-    """Lock a chunk of items, save what the rules give each and commit, returning how many items' values changed"""
+async def _apply_to_chunk(
+    db: AsyncSession, user_id: uuid.UUID, ids: Sequence[uuid.UUID], context: rule_fills.RuleFillContext, history: AutoMatchHistory | None
+) -> int:
+    """Lock a chunk of items, save what the rules give each and commit, returning how many items' values changed
+
+    A bank item no rule matched is given what the owner's past transactions say, when a history is passed. An item from a
+    file is left to the rules alone
+    """
     rows = await db.execute(
         select(BankTransaction, Account.currency)
         .join(Account, Account.id == BankTransaction.account_id)
@@ -104,10 +117,28 @@ async def _apply_to_chunk(db: AsyncSession, user_id: uuid.UUID, ids: Sequence[uu
         await db.rollback()
         return 0
     saved: list[dict[str, Any] | None] = [None] * len(waiting)
+    unmatched = list(range(len(waiting)))
     if context.has_rules:
         candidates, tag_keys = await _read_candidates(db, user_id, waiting)
         fills = await fill_items(context, candidates, tag_keys)
         saved = [fill_to_saved(fill) for fill in fills]
+        unmatched = [place for place, fill in enumerate(fills) if not fill.matched]
+    if history is not None:
+        unmatched = [place for place in unmatched if waiting[place][0].source == ReviewItemSource.BANK]
+        try:
+            matches = await auto_match_items(
+                history,
+                [
+                    AutoMatchItem(waiting[place][0].description, waiting[place][0].observed_amount, waiting[place][0].account_id)
+                    for place in unmatched
+                ],
+            )
+        except Exception:
+            # Best effort: the rules' values are still saved when the matching fails
+            logger.exception("Auto-match couldn't fill %d waiting bank items", len(unmatched))
+            matches = [None] * len(unmatched)
+        for place, values in zip(unmatched, matches, strict=True):
+            saved[place] = values
 
     changed = 0
     digest_only: list[uuid.UUID] = []
@@ -148,15 +179,25 @@ async def apply_import_rules_to_review_items(db: AsyncSession, user: User) -> Ap
     """
     # Kept apart from the user, whose attributes a rollback or commit expires
     user_id = user.id
+    mode = user.import_rules_mode
     ids = await _read_waiting_ids(db, user_id)
     if not ids:
         return ApplyImportRulesResponse(changed_count=0)
 
-    # Read after the ids, so the digest saved is of rules at least as new as the items it covers
+    # Read after the ids, so the digest saved is of rules at least as new as the items it covers. Someone who
+    # applies their rules themselves gets nothing from their past transactions, and the press reads those once
     context = await load_rule_fill_context(db, user_id)
+    history = None
+    if mode != ImportRulesMode.MANUAL:
+        try:
+            history = await load_history(db, user_id)
+        except Exception:
+            # Best effort: past transactions that can't be read leave the items with what the rules give them,
+            # and the rollback below clears the failed statement
+            logger.exception("Auto-match couldn't read the past transactions, so the press fills from the rules alone")
     await db.rollback()
     changed = 0
     chunk_size = rule_fills.SCAN_CHUNK_SIZE
     for start in range(0, len(ids), chunk_size):
-        changed += await _apply_to_chunk(db, user_id, ids[start : start + chunk_size], context)
+        changed += await _apply_to_chunk(db, user_id, ids[start : start + chunk_size], context, history)
     return ApplyImportRulesResponse(changed_count=changed)

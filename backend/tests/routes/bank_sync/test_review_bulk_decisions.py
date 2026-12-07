@@ -36,6 +36,7 @@ from tests.routes.support.bank_sync_helpers import (
     _review_page,
     _stored_item,
     _undoable_import,
+    _without_progress,
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import NOW, _Ledger, _ledger
@@ -114,7 +115,7 @@ async def test_adding_three_items_writes_each_at_its_bank_amount_with_the_values
         stored = await _stored_item(item_id)
         assert stored.disposition == BankTransactionDisposition.ACCEPTED
         assert (stored.aligned_date, stored.aligned_amount) == (stored.observed_date, stored.observed_amount)
-    assert await _review_page(client, ledger.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, ledger.headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, ledger.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
 

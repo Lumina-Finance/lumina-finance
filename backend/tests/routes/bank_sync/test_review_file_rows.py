@@ -84,7 +84,7 @@ async def test_a_file_row_lists_with_what_the_file_gave_and_no_rule_behind_it(cl
         "CSV import",
     )
     assert item["bank"]["note"] == "morning"
-    assert item["rule_fill"]["merchant"] == {"id": inbox.merchant_id, "name": "Harbour Coffee", "rule": None}
+    assert item["rule_fill"]["merchant"] == {"id": inbox.merchant_id, "name": "Harbour Coffee", "rule": None, "auto_matched": False}
     assert item["rule_fill"]["category"]["rule"] is None
     assert page["rules"]["any_addable"] is True
 

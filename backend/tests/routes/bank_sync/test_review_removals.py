@@ -43,6 +43,7 @@ from tests.routes.support.bank_sync_helpers import (
     _still_stored,
     _stored_item,
     _undoable_import,
+    _without_progress,
 )
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import _added_id, _commit_link, _Ledger, _ledger, _unlink
@@ -169,7 +170,7 @@ async def test_removing_deletes_the_transaction_the_bank_removed_and_rebuilds_it
     assert await _ledger_rows(removal.account_id) == []
     assert await _end_of_day_balances(removal.account_id) == [0]
     assert not await _still_stored(removal.item_id)
-    assert await _review_page(client, removal.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, removal.headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, removal.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
 
@@ -204,7 +205,7 @@ async def test_keeping_the_transaction_leaves_the_ledger_and_remembers_the_remov
     assert (stored.open_kind, stored.previous_values, stored.removed_at) == (None, None, _REPORTED_AT)
     assert await _ledger_rows(removal.account_id) == [(BANK_DATE, -4200)]
     assert await _balances(removal.account_id) == [(BANK_DATE, -4200)]
-    assert await _review_page(client, removal.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, removal.headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, removal.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
 

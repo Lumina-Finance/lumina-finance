@@ -7,7 +7,9 @@
  * doesn't, a removal showing anything but the ledger amount struck through, a kind of item whose row
  * a keyboard can't open, a failed read counting nothing as zero or offering no retry, Approve all
  * missing from the line under the header or drawn with nothing saying what the rules do, and a row showing no
- * merchant or category a rule gave it, or changed for one no rule matched. The
+ * merchant or category a rule gave it, or changed for one no rule matched, and the line saying how many
+ * transactions auto-match still needs showing the wrong numbers, in the wrong place, or while it
+ * is off or the items could not load. The
  * notice's own retry is covered with the notice, and following a Needs review marker to a failed
  * read, and opening an item, run in the browser, since they need effects and clicks
  */
@@ -148,7 +150,7 @@ describe('the rows the block shows', () => {
 
 describe('Approve all beside the line under the header', () => {
   const ruleActions = {
-    rules: { any_addable: true, changed: false, read_only_reason: null },
+    rules: { any_addable: true, changed: false, read_only_reason: null, auto_match_progress: null },
     busy: null,
     onApprove: () => {},
     onApplyRules: () => {},
@@ -183,7 +185,7 @@ describe('Approve all beside the line under the header', () => {
 
 describe('the offer to apply the rules again', () => {
   const ruleActions = {
-    rules: { any_addable: true, changed: true, read_only_reason: null },
+    rules: { any_addable: true, changed: true, read_only_reason: null, auto_match_progress: null },
     busy: null as 'approve' | 'apply' | null,
     onApprove: () => {},
     onApplyRules: () => {},
@@ -231,12 +233,12 @@ describe('the offer to apply the rules again', () => {
     expect(found).toHaveLength(1)
     expect(found[0].at).toBeLessThan(markup.indexOf(LINE))
 
-    const unchanged = { ...ruleActions, rules: { any_addable: true, changed: false, read_only_reason: null } }
+    const unchanged = { ...ruleActions, rules: { ...ruleActions.rules, changed: false } }
     expect(hiddenDrawings(renderBlock(ITEMS, false, { ruleActions: unchanged }))).toHaveLength(0)
   })
 
   it('is left out while the rules are unchanged, unknown or the items could not load', () => {
-    const unchanged = { ...ruleActions, rules: { any_addable: true, changed: false, read_only_reason: null } }
+    const unchanged = { ...ruleActions, rules: { ...ruleActions.rules, changed: false } }
 
     expect(renderBlock(ITEMS, false, { ruleActions: unchanged })).not.toContain(LINE)
     expect(renderBlock(ITEMS, false, { ruleActions: { ...ruleActions, rules: null } })).not.toContain(LINE)
@@ -276,8 +278,10 @@ describe('the offer to apply the rules again', () => {
 describe('a waiting row', () => {
   const rule = { id: 'rule-1', name: 'Pay' }
   const fillOf = (merchantName: string | null, categoryName: string | null) => ({
-    merchant: merchantName ? { id: 'm', name: merchantName, rule } : null,
-    category: categoryName ? { id: 'c', name: categoryName, kind: 'expense' as const, rule } : null,
+    merchant: merchantName ? { id: 'm', name: merchantName, rule, auto_matched: false } : null,
+    category: categoryName
+      ? { id: 'c', name: categoryName, kind: 'expense' as const, rule, auto_matched: false }
+      : null,
     tags: [],
     category_left_out: null,
     tags_left_out: null,
@@ -435,5 +439,43 @@ describe('a read that failed', () => {
     )
     expect(markup).toMatch(/>6<\/span>/)
     expect(rowCount(markup)).toBe(4)
+  })
+})
+
+describe('the line saying how far auto-match is from starting', () => {
+  const LINE = "Auto-match starts once you've filed 50 imported transactions."
+  const withProgress = (progress: { filed: number; needed: number } | null) => ({
+    rules: { any_addable: false, changed: false, read_only_reason: null, auto_match_progress: progress },
+    busy: null as 'approve' | 'apply' | null,
+    onApprove: () => {},
+    onApplyRules: () => {},
+  })
+
+  it('shows the number needed the server sent, and not how many are filed, under the first line and above the rows', () => {
+    const markup = renderBlock(ITEMS, false, { ruleActions: withProgress({ filed: 12, needed: 50 }) }).replaceAll(
+      '&#x27;',
+      "'",
+    )
+
+    expect(markup).toContain(LINE)
+    expect(markup.indexOf(LINE)).toBeGreaterThan(markup.indexOf('Imported items stay out of every balance'))
+    expect(markup.indexOf(LINE)).toBeLessThan(markup.indexOf('role="list"'))
+    expect(markup).not.toContain('so far')
+    expect(renderBlock(ITEMS, false, { ruleActions: withProgress({ filed: 0, needed: 40 }) })).toContain(
+      '40 imported transactions.',
+    )
+  })
+
+  it('is left out once auto-match runs or is off, while nothing says what the rules do, and while the items could not load', () => {
+    const failure = { retry: () => {}, isRetrying: false }
+
+    expect(renderBlock(ITEMS, false, { ruleActions: withProgress(null) })).not.toContain('Auto-match')
+    expect(renderBlock(ITEMS, false, { ruleActions: { ...withProgress(null), rules: null } })).not.toContain(
+      'Auto-match',
+    )
+    expect(renderBlock(ITEMS, false)).not.toContain('Auto-match')
+    expect(
+      renderBlock([], false, { ruleActions: withProgress({ filed: 12, needed: 50 }), itemsFailure: failure }),
+    ).not.toContain('Auto-match')
   })
 })

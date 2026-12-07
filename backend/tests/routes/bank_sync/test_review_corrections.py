@@ -38,6 +38,7 @@ from tests.routes.support.bank_sync_helpers import (
     _review_page,
     _stored_item,
     _undoable_import,
+    _without_progress,
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import _commit_link, _Ledger, _ledger
@@ -160,7 +161,7 @@ async def test_accepting_writes_the_banks_amount_to_the_same_transaction_and_kee
     assert await _ledger_rows(correction.account_id) == [(date(2026, 10, 2), -475)]
     stored = await _stored_item(correction.item_id)
     assert (stored.open_kind, stored.previous_values, stored.aligned_date, stored.aligned_amount) == (None, None, BANK_DATE, -475)
-    assert await _review_page(client, correction.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
     assert await _balances(correction.account_id) == [(date(2026, 10, 2), -475)]
     assert await _changed_at(client, correction.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
@@ -206,7 +207,7 @@ async def test_keeping_the_current_value_leaves_the_ledger_and_remembers_the_val
         None,
         {"date": BANK_DATE.isoformat(), "amount": -475, "description": _BLUE_BOTTLE},
     )
-    assert await _review_page(client, correction.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
     assert await _balances(correction.account_id) == [(BANK_DATE, -450)]
     assert await _changed_at(client, correction.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
@@ -269,7 +270,7 @@ async def test_deciding_a_new_bank_description_closes_the_correction_and_leaves_
     }
     stored = await _stored_item(correction.item_id)
     assert (stored.open_kind, stored.previous_values, stored.declined_observation) == (None, None, declined)
-    assert await _review_page(client, correction.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
     assert await _ledger_rows(correction.account_id) == [(BANK_DATE, -450)]
 
 
@@ -444,7 +445,7 @@ async def test_accepting_an_amount_that_cant_be_stored_is_refused_and_keeping_th
     assert kept.status_code == 200, kept.text
     assert kept.json()["bank_source"] == _blue_bottle_source(amount=None, raw_amount="-4.755", edited_fields=["amount"])
     assert await _ledger_rows(correction.account_id) == [(BANK_DATE, -450)]
-    assert await _review_page(client, correction.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
 
 
 async def test_accepting_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):

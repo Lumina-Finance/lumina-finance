@@ -111,8 +111,8 @@ describe("what a correction or removal shows in the category's place", () => {
 
 describe('what a new item shows, as a ledger row shows a transaction', () => {
   const rule = { id: 'rule-1', name: 'Pay' }
-  const merchant = { id: 'merchant-1', name: 'Acme', rule }
-  const category = { id: 'category-1', name: 'Salary', kind: 'income' as const, rule }
+  const merchant = { id: 'merchant-1', name: 'Acme', rule, auto_matched: false }
+  const category = { id: 'category-1', name: 'Salary', kind: 'income' as const, rule, auto_matched: false }
   const fill = (overrides: Partial<NonNullable<BankReviewItem['rule_fill']>>) => ({
     merchant: null,
     category: null,
@@ -132,7 +132,7 @@ describe('what a new item shows, as a ledger row shows a transaction', () => {
     ['a category alone', fill({ category }), { heading: 'Salary', name: 'COUNTDOWN 123', categoryId: 'category-1' }],
     [
       'tags alone',
-      fill({ tags: [{ id: 'tag-1', name: 'Work', rule }] }),
+      fill({ tags: [{ id: 'tag-1', name: 'Work', rule, auto_matched: false }] }),
       { heading: 'Uncategorized', name: 'COUNTDOWN 123', categoryId: null },
     ],
   ])(
