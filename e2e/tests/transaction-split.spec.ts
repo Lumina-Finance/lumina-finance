@@ -246,6 +246,19 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
     expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
   }
   expect((await iconBox(gardenPart.id)).x - (await iconBox(id)).x).toBeGreaterThanOrEqual(4)
+  // A plain row's icon starts level with the day heading's label and sits 8px from its first line
+  const headingLabelX = () =>
+    page
+      .getByTestId('day-heading')
+      .filter({ visible: true })
+      .first()
+      .evaluate((heading) => heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft))
+  const expectPlainIcon = async (text: string) => {
+    const [icon, line] = [await iconBox(plainId), await lineBox(text, plainId)]
+    expect(Math.abs(icon.x - (await headingLabelX()))).toBeLessThanOrEqual(2)
+    expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
+  }
+  await expectPlainIcon('Groceries')
 
   // On a phone the part's whole content sits in from its split's
   await page.setViewportSize({ width: 390, height: 844 })
@@ -257,6 +270,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
     expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
     expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
   }
+  await expectPlainIcon('Corner Market')
 
   // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
   const add = await openModal(page, ['Add transaction'], 'Add transaction')

@@ -862,7 +862,9 @@ export function TransactionRowView({
           last lines stay 4px clear of the focus ring. The ring sits 2px in from the row's edge, or 4px
           in a row inside the Upcoming section's edge */}
         <span
-          className={`-my-0.5 grid grid-cols-[2.125rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
+          // The icon's track and the gap after it hold a 27px emoji and 8px, so the icon starts level with the
+          // day heading's label
+          className={`-my-0.5 grid grid-cols-[1.5625rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
         >
           <span
             // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
