@@ -83,8 +83,8 @@ type TransactionDetailsSectionProps = {
   // part's amount
   amountNote?: string | null
 
-  // Sets the note across the whole row, for a longer note that names the date and account too, so it doesn't
-  // wrap down the narrow amount column
+  // Sets the note across the whole row, for a note that names the date and account as well as the amount, so it
+  // doesn't wrap down the narrow amount column
   amountNoteSpansRow?: boolean
 }
 
