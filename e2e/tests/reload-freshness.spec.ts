@@ -258,6 +258,7 @@ test('drops the saved copy once the key number rises, and saves again under the 
 
   await openPage(page, '/settings')
   const security = page.locator('#security')
+  await security.getByRole('button', { name: 'Change', exact: true }).click()
   await security.getByLabel('Current password', { exact: true }).fill(user.password)
   await security.getByLabel('New password', { exact: true }).fill(ROTATED_PASSWORD)
   await security.getByLabel('Confirm new password', { exact: true }).fill(ROTATED_PASSWORD)

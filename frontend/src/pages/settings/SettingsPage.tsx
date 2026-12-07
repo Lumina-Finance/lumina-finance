@@ -16,10 +16,15 @@ import RunwaySection from '@/pages/settings/components/runway-section/Section'
 import { StepUpModal } from '@/components/two-factor/StepUpModal'
 import { ExportProgressModal, ExportProgressStep } from '@/components/export/ExportProgressModal'
 import { Download } from 'lucide-react'
+import { motion, useReducedMotion } from 'motion/react'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
 import SecuritySection from '@/pages/settings/components/security-section/Section'
 import { ExportAllDataDialogue } from '@/pages/settings/components/ExportAllDataDialogue'
-import { SettingsDesktopSectionSidebar, SettingsMobileSectionMenu } from '@/pages/settings/components/SectionNavigation'
+import {
+  SettingsBackLink,
+  SettingsDesktopGroupSidebar,
+  SettingsSectionIndex,
+} from '@/pages/settings/components/SectionNavigation'
 import { SettingsPaneActions } from '@/pages/settings/components/PaneActions'
 import TaxAdvantagedCategoriesSection from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/Section'
 import { useDeleteProfile } from '@/pages/settings/hooks/useDeleteProfile'
@@ -28,12 +33,17 @@ import { useProfileSettingsForm } from '@/pages/settings/hooks/useProfileSetting
 import { useRunwaySettingsForm } from '@/pages/settings/hooks/useRunwaySettingsForm'
 import { useSecuritySettingsForm } from '@/pages/settings/hooks/useSecuritySettingsForm'
 import { useSettingsSectionNavigation } from '@/pages/settings/hooks/useSettingsSectionNavigation'
-import { listSettingsSections } from '@/pages/settings/settingsNavigation'
+import {
+  ADDED_SETTINGS_SECTION_ID,
+  listSettingsSections,
+  type SettingsSectionId,
+} from '@/pages/settings/settingsNavigation'
 import { AddedSettingsSection } from '@/slots/settingsSection'
 
 /**
- * Settings page gathering the profile, security, runway, bank connection, category, merchant, tag,
- * and tax-advantaged panes, and the section a build adds if any, behind one section navigation
+ * Settings page showing a group's sections together, chosen from a menu of groups on a wide screen, and one section from a
+ * list of sections on a narrower one: profile, security, your data, runway, tax-advantaged categories,
+ * categories, merchants, tags, import rules, bank connections, and the section a build adds if any
  *
  * Bank connections are left out, section and navigation entry alike, for a user the bank-linking
  * check refuses, unless the build has a screen to cover the section with
@@ -99,6 +109,7 @@ export default function SettingsPage() {
   const bankSyncCover = useFeatureCover('bank_sync')
   const sections = listSettingsSections(bankProviders, bankSyncCover.status)
   const sectionNavigation = useSettingsSectionNavigation(sections)
+  const reducedMotion = useReducedMotion()
   const showBankConnections = sections.some((section) => section.id === 'bank-connections')
   // Until the identities arrive, or when reading them fails, the dialogue shows the deletion running at once
   const deleteProfile = useDeleteProfile(hasPassword, oidcIdentities.data?.profile_deletion_wait_seconds ?? 0)
@@ -145,130 +156,154 @@ export default function SettingsPage() {
       status={runwaySaveStatus}
     />
   )
+  const { activeSection, showsSectionList, showsWholeGroup, contentKey, isCompact } = sectionNavigation
+  // On a narrow screen a section opens on its own, under a way back to the list of sections in place of the
+  // page's heading
+  const showsBackLink = isCompact && !showsSectionList
+  // A wide screen, or one just narrowed from it, shows every section of the chosen group, one under another,
+  // and a narrow one only the chosen section
+  const activeGroup = sections.find((section) => section.id === activeSection)?.group
+  const shows = (id: SettingsSectionId) =>
+    !showsSectionList &&
+    (!showsWholeGroup
+      ? activeSection === id
+      : sections.some((section) => section.id === id && section.group === activeGroup))
+
   return (
     <div>
-      <header className="app-page-header mb-3 min-[1050px]:mb-4 min-[1200px]:mb-6">
-        <h1 className="app-page-title">Settings</h1>
-        <p className="app-page-description">
-          Manage your profile, security, runway preferences, categories, merchants, tags, import rules, and
-          tax-advantaged categories.
-        </p>
-      </header>
+      {showsBackLink ? (
+        <SettingsBackLink onBack={sectionNavigation.navigateToSectionList} />
+      ) : (
+        <header className="app-page-header mb-4 min-[1200px]:mb-6">
+          <h1 className="app-page-title">Settings</h1>
+          <p className="app-page-description">Your account, your plans and how the app sorts your money.</p>
+        </header>
+      )}
 
-      <SettingsMobileSectionMenu
-        sections={sections}
-        activeSection={sectionNavigation.activeSection}
-        activeSettingsSection={sectionNavigation.activeSettingsSection}
-        menuOpen={sectionNavigation.settingsMenuOpen}
-        menuStuck={sectionNavigation.settingsMenuStuck}
-        sentinelRef={sectionNavigation.mobileSettingsStickySentinelRef}
-        menuRef={sectionNavigation.mobileSettingsMenuRef}
-        onMenuToggle={sectionNavigation.toggleMobileSettingsMenu}
-        onSectionSelect={sectionNavigation.navigateFromMobileMenu}
-        onMigrateSelect={sectionNavigation.navigateToMigrate}
-        exporting={dataExport.isExporting}
-        onExportSelect={() => dataExport.openDialogue('page')}
-      />
-
-      <div className="min-[1200px]:grid min-[1200px]:grid-cols-[260px_minmax(0,1fr)] min-[1200px]:gap-10 min-[1200px]:items-start">
-        <SettingsDesktopSectionSidebar
+      <div className="min-[1200px]:grid min-[1200px]:grid-cols-[220px_minmax(0,1fr)] min-[1200px]:items-start min-[1200px]:gap-10">
+        <SettingsDesktopGroupSidebar
           sections={sections}
-          activeSection={sectionNavigation.activeSection}
+          activeSection={activeSection}
           onSectionSelect={sectionNavigation.navigateToSection}
           onMigrateSelect={sectionNavigation.navigateToMigrate}
           exporting={dataExport.isExporting}
           onExportSelect={() => dataExport.openDialogue('page')}
         />
 
-        <div className="min-w-0 space-y-10">
-          <ProfileSection
-            user={user}
-            form={profileForm}
-            onFieldChange={setProfileField}
-            firstNameValid={firstNameValid}
-            baseCurrencyError={baseCurrencyError}
-            userInformationActions={profileActions}
-          />
-          <SecuritySection
-            email={{
-              value: email.value,
-              error: email.error,
-              onChange: email.setEmail,
-              onBlur: email.touch,
-            }}
-            form={passwordForm}
-            onFieldChange={setPasswordField}
-            newPasswordValid={newPasswordValid}
-            confirmMatches={confirmMatches}
-            hasPassword={hasPassword}
-            actions={securityActions}
-          />
-          <StepUpModal
-            open={isStepUpOpen}
-            title="Confirm it's you"
-            description="Confirm it's you to change your password."
-            allowPasskey
-            onClose={closeStepUp}
-            onVerify={verifyPasswordStepUp}
-          />
-          <StepUpModal
-            open={email.stepUp.isOpen}
-            title="Confirm it's you"
-            description="Please confirm it's you to change your email."
-            requirePassword
-            confirmLabel="Send email"
-            allowPasskey
-            onClose={email.stepUp.close}
-            onVerify={email.stepUp.verify}
-          />
-          <ProviderReauthModal
-            open={email.reauth.chooserOpen}
-            providers={email.reauth.linkedProviders}
-            busySlug={email.reauth.busySlug}
-            onChoose={email.reauth.chooseProvider}
-            onClose={email.reauth.closeChooser}
-          />
-          <RunwaySection
-            loading={runwayLoading}
-            accounts={selectableAccounts}
-            archivedAccounts={archivedRunwayAccounts}
-            selection={runwaySelection}
-            onToggle={toggleRunwayAccount}
-            thresholds={runwayThresholdValues}
-            onThresholdChange={setRunwayThreshold}
-            actions={runwayActions}
-          />
-
-          {showBankConnections && (
-            <FeatureCover feature="bank_sync" id="bank-connections" className="scroll-mt-18">
-              <BankConnectionsSection />
-            </FeatureCover>
-          )}
-
-          <CategorySettingsSection />
-
-          <MerchantSettingsSection />
-
-          <TagSettingsSection />
-
-          <ImportRulesSettingsSection />
-
-          <TaxAdvantagedCategoriesSection
-            accounts={accounts ?? []}
-            userBaseCurrency={user?.base_currency}
-            userTimezone={user?.tz}
-          />
-
-          {AddedSettingsSection && <AddedSection section={AddedSettingsSection} />}
-
-          <DeleteProfileCard
-            onDelete={deleteProfile.open}
-            blockedReason={deleteProfile.blockedReason}
-            isWaitingForProviders={deleteProfile.isWaitingForProviders}
-            leaving={deleteProfile.leaving}
-            resuming={deleteProfile.resuming}
-            error={deleteProfile.error}
-          />
+        <div className="min-w-0">
+          {/* The sections fill the whole space beside the group menu, one under another, so a wide screen
+              stretches their fields instead of leaving empty space on the right. Opening another group, or
+              another section or the list on a narrow screen, fades the new content in as it rises a few
+              pixels, at once for a reader who asks for less motion. A link to a section of the shown group
+              keeps its content in place */}
+          <motion.div
+            key={contentKey}
+            className="flex flex-col gap-12"
+            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {showsSectionList && (
+              <SettingsSectionIndex
+                sections={sections}
+                onSectionSelect={sectionNavigation.openSectionFromList}
+                onMigrateSelect={sectionNavigation.navigateToMigrate}
+                exporting={dataExport.isExporting}
+                onExportSelect={() => dataExport.openDialogue('page')}
+              />
+            )}
+            {shows('profile') && (
+              <ProfileSection
+                form={profileForm}
+                onFieldChange={setProfileField}
+                firstNameValid={firstNameValid}
+                baseCurrencyError={baseCurrencyError}
+                userInformationActions={profileActions}
+              />
+            )}
+            {shows('security') && (
+              <SecuritySection
+                email={{
+                  value: email.value,
+                  error: email.error,
+                  onChange: email.setEmail,
+                  onBlur: email.touch,
+                }}
+                form={passwordForm}
+                onFieldChange={setPasswordField}
+                newPasswordValid={newPasswordValid}
+                confirmMatches={confirmMatches}
+                hasPassword={hasPassword}
+                actions={securityActions}
+              />
+            )}
+            <StepUpModal
+              open={isStepUpOpen}
+              title="Confirm it's you"
+              description="Confirm it's you to change your password."
+              allowPasskey
+              onClose={closeStepUp}
+              onVerify={verifyPasswordStepUp}
+            />
+            <StepUpModal
+              open={email.stepUp.isOpen}
+              title="Confirm it's you"
+              description="Please confirm it's you to change your email."
+              requirePassword
+              confirmLabel="Send email"
+              allowPasskey
+              onClose={email.stepUp.close}
+              onVerify={email.stepUp.verify}
+            />
+            <ProviderReauthModal
+              open={email.reauth.chooserOpen}
+              providers={email.reauth.linkedProviders}
+              busySlug={email.reauth.busySlug}
+              onChoose={email.reauth.chooseProvider}
+              onClose={email.reauth.closeChooser}
+            />
+            {shows('runway') && (
+              <RunwaySection
+                loading={runwayLoading}
+                accounts={selectableAccounts}
+                archivedAccounts={archivedRunwayAccounts}
+                selection={runwaySelection}
+                onToggle={toggleRunwayAccount}
+                thresholds={runwayThresholdValues}
+                onThresholdChange={setRunwayThreshold}
+                actions={runwayActions}
+              />
+            )}
+            {shows('import-rules') && <ImportRulesSettingsSection />}
+            {shows('bank-connections') && (
+              <FeatureCover feature="bank_sync" id="bank-connections">
+                <BankConnectionsSection />
+              </FeatureCover>
+            )}
+            {shows('categories') && <CategorySettingsSection />}
+            {shows('merchants') && <MerchantSettingsSection />}
+            {shows('tags') && <TagSettingsSection />}
+            {shows('tax-advantaged-categories') && (
+              <TaxAdvantagedCategoriesSection
+                accounts={accounts ?? []}
+                userBaseCurrency={user?.base_currency}
+                userTimezone={user?.tz}
+              />
+            )}
+            {shows(ADDED_SETTINGS_SECTION_ID) && AddedSettingsSection && (
+              <AddedSection section={AddedSettingsSection} />
+            )}
+            {shows('delete-profile') && (
+              <DeleteProfileCard
+                onDelete={deleteProfile.open}
+                blockedReason={deleteProfile.blockedReason}
+                isWaitingForProviders={deleteProfile.isWaitingForProviders}
+                leaving={deleteProfile.leaving}
+                resuming={deleteProfile.resuming}
+                error={deleteProfile.error}
+              />
+            )}
+          </motion.div>
           {/* Siblings share one key space, so each key names its dialogue. Two bare counts that matched would make
               React rebuild one dialogue in place of the other and leave copies of it behind */}
           <DeleteProfileDialogue

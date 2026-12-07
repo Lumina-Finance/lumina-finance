@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { asUser, createAccount, findReferenceId, signUpUser, TEST_CURRENCY, todayInTestTimezone } from '../support/api'
 import { chooseFromDropdown, expectSignedIn, openModal, openPage, logInViaApi } from '../support/app'
+import { getSettingsTab } from '../support/settings'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only: merchant order is the same at every size
@@ -50,6 +51,7 @@ async function setupMerchantRanking(page: Page, request: APIRequestContext, with
   /** Read the real responsive list's accessible edit actions in rendered merchant order */
   async function expectOrder(names: string[]) {
     await navigate('Settings')
+    await getSettingsTab(page, 'Transactions').click()
     const section = page.locator('section#merchants')
     const search = section.getByPlaceholder('Search merchants...', { exact: true })
     await search.fill(prefix)

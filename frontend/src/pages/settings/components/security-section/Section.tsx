@@ -56,12 +56,7 @@ export default function SecuritySection({
 
       <SettingsCard>
         <div className="space-y-6">
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold">Email and password</h3>
-            <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-              Your login email and account password.
-            </p>
-          </div>
+          <h3 className="text-base font-semibold">Email and password</h3>
 
           <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
             <input
@@ -78,17 +73,19 @@ export default function SecuritySection({
           </SettingsField>
 
           {hasPassword ? (
-            <div className="space-y-4">
-              <SettingsField label="Current password" htmlFor="security-current-password">
-                <input
-                  id="security-current-password"
-                  className="app-input"
-                  type="password"
-                  autoComplete="current-password"
-                  value={form.currentPassword}
-                  onChange={(e) => onFieldChange('currentPassword', e.target.value)}
-                />
-              </SettingsField>
+            <div className="grid gap-4 min-[750px]:grid-cols-2">
+              <div className="min-[750px]:col-span-2">
+                <SettingsField label="Current password" htmlFor="security-current-password">
+                  <input
+                    id="security-current-password"
+                    className="app-input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={form.currentPassword}
+                    onChange={(e) => onFieldChange('currentPassword', e.target.value)}
+                  />
+                </SettingsField>
+              </div>
 
               <SettingsField label="New password" htmlFor="security-new-password">
                 <input
@@ -125,20 +122,20 @@ export default function SecuritySection({
           )}
 
           {actions}
-
-          <div className="border-t pt-6" style={{ borderColor: 'var(--app-border)' }}>
-            <MultiFactorControls hasPassword={hasPassword} />
-          </div>
-
-          <div className="border-t pt-6" style={{ borderColor: 'var(--app-border)' }}>
-            <SignInProviderControls />
-          </div>
-
-          <div className="border-t pt-6" style={{ borderColor: 'var(--app-border)' }}>
-            <EndOtherSessionsControls hasPassword={hasPassword} />
-          </div>
         </div>
       </SettingsCard>
+
+      <div className="mt-4 space-y-4">
+        <SettingsCard>
+          <MultiFactorControls hasPassword={hasPassword} />
+        </SettingsCard>
+        <SettingsCard>
+          <SignInProviderControls />
+        </SettingsCard>
+        <SettingsCard>
+          <EndOtherSessionsControls hasPassword={hasPassword} />
+        </SettingsCard>
+      </div>
     </section>
   )
 }

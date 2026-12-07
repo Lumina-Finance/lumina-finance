@@ -250,6 +250,7 @@ test('swaps a reason shown under the pointer for the next one when the form move
   const save = pane.getByRole('button', { name: 'Save', exact: true })
   const tooltip = page.getByTestId(TOOLTIP)
 
+  await pane.getByRole('button', { name: 'Change', exact: true }).click()
   await pane.getByLabel('New password', { exact: true }).fill('abc')
   await save.hover()
   await expect(tooltip.getByText('Enter your current password to save', { exact: true })).toBeVisible()

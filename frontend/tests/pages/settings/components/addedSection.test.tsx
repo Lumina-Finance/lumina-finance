@@ -1,7 +1,7 @@
 /**
  * Covers how the section a build adds to Settings is reached and drawn
  *
- * These tests catch the entry missing from the desktop sidebar or the compact menu, the section drawn
+ * These tests catch the entry missing from the desktop group menu or the narrow screen's list, the section drawn
  * without its title as its heading, its controls missing from the page or put out of the tab order, and
  * the app adding wording of its own around what the build supplies
  */
@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 import { AddedSection } from '@/pages/settings/components/AddedSection'
-import { SettingsDesktopSectionSidebar, SettingsMobileSectionMenu } from '@/pages/settings/components/SectionNavigation'
+import { SettingsDesktopGroupSidebar, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
 import {
   ADDED_SETTINGS_SECTION_ID,
   buildSettingsSections,
@@ -39,7 +39,7 @@ describe('the section', () => {
 
   it("has the title the build gave as its heading, with the entry's id for links to land on", () => {
     expect(markup).toContain(`<section id="${ADDED_SETTINGS_SECTION_ID}">`)
-    expect(markup).toContain('<h2 class="app-section-title">Notes</h2>')
+    expect(markup).toMatch(/<h2 class="[^"]*">Notes<\/h2>/)
   })
 
   it('draws the build content, buttons and links included, after the heading and in the tab order', () => {
@@ -64,35 +64,23 @@ describe('the navigation', () => {
   const props = {
     sections,
     activeSection,
+    onSectionSelect: () => {},
     onMigrateSelect: () => {},
     exporting: false,
     onExportSelect: () => {},
-    onSectionSelect: () => {},
   }
-  const entry = '<button type="button" class="app-nav-link app-nav-link-active" aria-current="true">'
 
-  it('lists the section as a button in the sidebar, last among the sections', () => {
-    const sidebar = renderToStaticMarkup(<SettingsDesktopSectionSidebar {...props} />)
-    const nav = /<nav [^>]*aria-label="Settings sections">(.*?)<\/nav>/s.exec(sidebar)?.[1] ?? ''
+  it('marks Connections as the shown group in the wide screen group menu', () => {
+    const groupMenu = renderToStaticMarkup(<SettingsDesktopGroupSidebar {...props} />)
 
-    expect(nav.lastIndexOf(entry)).toBeGreaterThan(-1)
-    expect(nav.endsWith('Notes</span></button>')).toBe(true)
+    expect(groupMenu).toMatch(/aria-current="page">(?:(?!<\/button>).)*Connections/s)
   })
 
-  it('lists the section in the compact menu and names it when it is the active one', () => {
-    const menu = renderToStaticMarkup(
-      <SettingsMobileSectionMenu
-        {...props}
-        activeSettingsSection={sections.at(-1)!}
-        menuOpen
-        menuStuck={false}
-        sentinelRef={{ current: null }}
-        menuRef={{ current: null }}
-        onMenuToggle={() => {}}
-      />,
-    )
+  it("lists the section last under Connections in the narrow screen's list", () => {
+    const list = renderToStaticMarkup(<SettingsSectionIndex {...props} />)
+    const connections = /aria-labelledby="settings-index-group-connections">(.*?)<\/div><\/div>/s.exec(list)?.[1] ?? ''
 
-    expect(menu).toContain('<span class="min-w-0 truncate">Notes</span>')
-    expect(menu).toContain(entry)
+    expect(connections).toContain('Bank connections')
+    expect(connections.lastIndexOf('Notes')).toBeGreaterThan(connections.lastIndexOf('Bank connections'))
   })
 })

@@ -1,13 +1,14 @@
 /**
- * Tests which settings sections show, so a rewrite catches Bank connections shown where the deployment
- * offers the user no bank sync, an entry shown for a section nothing supplied, or the section a build
- * adds missing from the navigation or placed among the sections the app draws
+ * Tests which settings sections show and under which group, so a rewrite catches Bank connections shown
+ * where the deployment offers the user no bank sync, a section filed under the wrong group, an entry shown
+ * for a section nothing supplied, or the section a build adds missing from the navigation
  */
 import { describe, expect, it, vi } from 'vitest'
 import { createProviders } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
 import {
   ADDED_SETTINGS_SECTION_ID,
   buildSettingsSections,
+  groupSettingsSections,
   listSettingsSections,
   SETTINGS_SECTIONS,
 } from '@/pages/settings/settingsNavigation'
@@ -15,12 +16,27 @@ import {
 // Held at nothing supplied, so these tests give the same answer in a build that fills the slot
 vi.mock('@/slots/settingsSection', () => ({ AddedSettingsSection: null }))
 
-describe('the Import rules section', () => {
-  it('sits after Tags and before Tax-advantaged categories, whichever way the sections are listed', () => {
-    const ids = listSettingsSections(createProviders(), 'shown').map((section) => section.id)
+describe('the groups', () => {
+  it('puts each section under its group, in the fixed group order, with Import rules first among Connections', () => {
+    const groups = groupSettingsSections(listSettingsSections(createProviders(), 'shown'))
 
-    expect(ids.indexOf('import-rules')).toBe(ids.indexOf('tags') + 1)
-    expect(ids.indexOf('tax-advantaged-categories')).toBe(ids.indexOf('import-rules') + 1)
+    expect(groups.map((group) => [group.label, group.sections.map((section) => section.id)])).toEqual([
+      ['Account', ['profile', 'security', 'delete-profile']],
+      ['Planning', ['runway', 'tax-advantaged-categories']],
+      ['Transactions', ['categories', 'merchants', 'tags']],
+      ['Connections', ['import-rules', 'bank-connections']],
+    ])
+  })
+
+  it('keeps Connections with Import rules alone when Bank connections is hidden', () => {
+    const groups = groupSettingsSections(listSettingsSections(createProviders({ providers: [] }), 'shown'))
+
+    expect(groups.map((group) => [group.label, group.sections.map((section) => section.id)])).toEqual([
+      ['Account', ['profile', 'security', 'delete-profile']],
+      ['Planning', ['runway', 'tax-advantaged-categories']],
+      ['Transactions', ['categories', 'merchants', 'tags']],
+      ['Connections', ['import-rules']],
+    ])
   })
 })
 

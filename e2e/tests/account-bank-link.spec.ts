@@ -25,6 +25,7 @@ import {
 } from '../support/bankSync'
 import { isUncovered, MESSAGE_IN_CORNER, readMessageInset } from '../support/selectors'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
+import { expectSectionAtTop } from '../support/settings'
 import { API_BASE_URL } from '../support/target'
 import { ensureAuthenticator } from '../support/totp'
 
@@ -1016,19 +1017,13 @@ test("prints the reason on Link bank account while bank sync isn't set up, and s
     await settings.click()
     await expect(page).toHaveURL(new RegExp(`${BANK_CONNECTIONS_PATH}$`))
 
-    // Settings opens with Bank connections at the top of the window, and the sections above it loading
-    // afterwards don't push it down. Beside the side list it sits 32px from the top. At smaller sizes it
-    // sits below the pinned section menu, whose height varies, so only a band is checked there
+    // From 1200px wide Settings shows Import rules above Bank connections, and its loading afterwards doesn't
+    // push the linked section down. A narrower window shows the section alone
     const section = page.locator('#bank-connections')
     await expect(section.getByRole('status', { name: 'Loading bank connections' })).toHaveCount(0)
     await expect(page.getByRole('status', { name: /^Loading/ })).toHaveCount(0)
-    const sectionTop = async () => Math.round((await section.boundingBox())?.y ?? -1)
-    if (test.info().project.name === 'desktop') {
-      await expect.poll(sectionTop).toBe(32)
-    } else {
-      await expect.poll(sectionTop).toBeGreaterThanOrEqual(0)
-      await expect.poll(sectionTop).toBeLessThanOrEqual(160)
-    }
+    if (test.info().project.name === 'desktop') await expectSectionAtTop(page, section)
+    else await expect(section.getByRole('heading', { level: 2, name: 'Bank connections' })).toBeInViewport()
   })
 })
 

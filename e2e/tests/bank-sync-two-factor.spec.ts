@@ -4,6 +4,7 @@ import { asUser, signUpUser } from '../support/api'
 import { addPasskeyAuthenticator, logInViaApi, openPage } from '../support/app'
 import { claimSetupToken, createSampleBridgeScenario } from '../support/bankSync'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
+import { getSettingsTab } from '../support/settings'
 import { API_BASE_URL } from '../support/target'
 import { nextTotp } from '../support/totp'
 
@@ -44,12 +45,13 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
   await addPasskeyAuthenticator(page)
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings#security')
+  await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')
   const add = section.getByRole('button', { name: 'Add a connection' })
   await expect(section.getByText(NOTICE)).toBeVisible()
   await expect(add).toHaveAttribute('aria-disabled', 'true')
 
+  await getSettingsTab(page, 'Account').click()
   await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Multi-factor authentication' })
   await dialog.getByRole('button', { name: 'Add passkey' }).click()
@@ -65,6 +67,7 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toHaveCount(0)
 
+  await getSettingsTab(page, 'Connections').click()
   await expect(section.getByText(NOTICE)).toHaveCount(0)
   await expect(add).toBeVisible()
   await expect(add).not.toHaveAttribute('aria-disabled', 'true')
@@ -73,12 +76,13 @@ test('lifts the hold as soon as a passkey is added, with no reload', NEEDS_BANK_
 test('lifts the hold as soon as an authenticator is turned on, and brings it back when it is turned off', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
-  await openPage(page, '/settings#security')
+  await openPage(page, '/settings#bank-connections')
   const section = page.locator('#bank-connections')
   const add = section.getByRole('button', { name: 'Add a connection' })
   await expect(section.getByText(NOTICE)).toBeVisible()
   await expect(add).toHaveAttribute('aria-disabled', 'true')
 
+  await getSettingsTab(page, 'Account').click()
   await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
   await page.getByRole('button', { name: 'Enable' }).click()
   await page.getByRole('dialog').getByLabel('Current password').fill(user.password)
@@ -93,13 +97,18 @@ test('lifts the hold as soon as an authenticator is turned on, and brings it bac
   await setup.getByLabel(/I understand I may be permanently locked out/).check()
   await setup.getByRole('button', { name: 'Done' }).click()
   await expect(setup).toHaveCount(0)
+  const manage = page.getByRole('dialog', { name: 'Multi-factor authentication' })
+  await manage.getByRole('button', { name: 'Done' }).click()
+  await expect(manage).toHaveCount(0)
 
+  await getSettingsTab(page, 'Connections').click()
   await expect(section.getByText(NOTICE)).toHaveCount(0)
   await expect(add).toBeVisible()
   await expect(add).not.toHaveAttribute('aria-disabled', 'true')
 
   // With no connection to protect, turning the authenticator off is allowed and the hold comes back
-  const manage = page.getByRole('dialog', { name: 'Multi-factor authentication' })
+  await getSettingsTab(page, 'Account').click()
+  await page.locator('#security').getByRole('button', { name: 'Manage', exact: true }).click()
   await expect(manage).toBeVisible()
   await manage.getByRole('button', { name: 'Disable' }).click()
   const turnOff = page.getByRole('dialog', { name: 'Turn off two-factor authentication' })
@@ -108,7 +117,10 @@ test('lifts the hold as soon as an authenticator is turned on, and brings it bac
   await turnOff.getByLabel('One-time code').pressSequentially(await nextTotp(secret))
   await turnOff.getByRole('button', { name: 'Turn off' }).click()
   await expect(turnOff).toHaveCount(0)
+  await manage.getByRole('button', { name: 'Done' }).click()
+  await expect(manage).toHaveCount(0)
 
+  await getSettingsTab(page, 'Connections').click()
   await expect(section.getByText(NOTICE)).toBeVisible()
   await expect(add).toHaveAttribute('aria-disabled', 'true')
 })

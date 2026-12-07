@@ -113,7 +113,7 @@
     --app-accent-soft-on-surface-soft: color-mix(in srgb, #9b6c2c 10%, var(--app-surface-soft));
     --app-accent-border: #9b6c2c38;
     /* A menu item's text on the soft accent tint. The accent itself reads 4.28:1 there on the page, where
-       the settings sidebar sits, so the light theme draws it a little toward the page text colour */
+       Migrate and Export all data sit in Settings, so the light theme draws it a little toward the page text colour */
     --app-accent-nav-text: color-mix(in srgb, var(--app-text) 10%, var(--app-accent));
     /* The selected menu item's border on keyboard focus, drawn from the accent toward the text colour so it
        turns darker in the light theme and lighter in the dark one. It reaches 3:1 against the resting
@@ -3411,6 +3411,75 @@
     font-size: var(--app-label-compact-size);
   }
 
+  /* A heading over a group of settings sections in the narrow screen's list */
+  .settings-group-label {
+    @apply mb-1.5 text-xs font-semibold uppercase;
+    letter-spacing: 0.06em;
+    color: var(--app-text-subtle);
+  }
+
+  /* The narrow screen's list of settings sections: one card per group, a full-width row per section */
+  .settings-index-list {
+    @apply overflow-hidden rounded-2xl border;
+    background: var(--app-surface-soft);
+    border-color: var(--app-border);
+  }
+
+  .settings-index-row {
+    @apply flex min-h-14 w-full items-center gap-3 px-4 text-left font-medium;
+    color: var(--app-text);
+    transition: background-color var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .settings-index-row + .settings-index-row {
+    border-top: 1px solid var(--app-border);
+  }
+
+  .settings-index-row:focus-visible {
+    background: var(--app-hover-on-surface-soft);
+    outline-offset: calc(var(--app-focus-offset) * -1);
+  }
+
+  @media (hover: hover) {
+    .settings-index-row:hover {
+      background: var(--app-hover-on-surface-soft);
+    }
+  }
+
+  .settings-index-icon {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg;
+    background: var(--app-accent-soft);
+    color: var(--app-accent-nav-text);
+  }
+
+  /* The narrow screen's way back from a section to the list of sections, level with the menu button where the
+     page has one, unless a notice above the page already sits there */
+  .settings-back-link {
+    @apply -ml-1 mb-3 flex min-h-11 w-fit items-center rounded-lg px-1 font-medium max-[1049px]:-mt-4;
+    color: var(--app-accent-nav-text);
+  }
+
+  #app-page-content:has(> [role="status"] > *) .settings-back-link {
+    margin-top: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-back-link {
+      transition:
+        var(--app-focus-fade),
+        margin-top var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
+  /* A settings row: its label and any hint on the left, its value or action on the right, stacked on a phone */
+  .settings-row {
+    @apply flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6;
+  }
+
+  .settings-row + .settings-row {
+    border-top: 1px solid var(--app-border);
+  }
+
   /* The key caps of the transaction dialogue, laid over the page while the action key is held. They sit
      out of the layout, so showing them moves nothing, and they exist only where a keyboard can press
      them: a screen wide enough to not be a phone and a precise pointer, since a touch screen has none.
@@ -3896,32 +3965,6 @@
   .font-financial {
     font-family: "Space Grotesk Variable", "DM Sans Variable", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
-  }
-}
-
-/*
-  While a modal pins the body on narrow screens the settings secondary menu must
-  stay pinned to the viewport, so it is switched from sticky to fixed. Wider
-  screens leave the body in place and the menu keeps sticking on its own. These
-  rules live in the utilities layer because the menu carries the sticky and hidden
-  Tailwind utilities, and Tailwind orders utilities after components, so a
-  components-layer override would lose the cascade and the menu would scroll away
-  off screen
-*/
-@layer utilities {
-  @media (max-width: 1049.98px) {
-    .app-body-scroll-locked .settings-mobile-section-menu-lock-spacer {
-      display: block;
-      height: 3.25rem;
-    }
-
-    .app-body-scroll-locked .settings-mobile-section-menu-shell {
-      position: fixed;
-      top: 0;
-      left: 0.5rem;
-      right: 0.5rem;
-      margin: 0;
-    }
   }
 }
 

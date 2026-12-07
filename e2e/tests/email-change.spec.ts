@@ -14,6 +14,7 @@ import { asUser, signUpUser } from '../support/api'
 import { expectSignedIn, logIn, logInViaApi, nextFrame, openPage } from '../support/app'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
+import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only: the card, its dialogue and the confirm page behave the same at every size. The sent

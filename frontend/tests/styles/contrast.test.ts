@@ -261,7 +261,7 @@ describe('tinted state contrast', () => {
       fill: (tokens) => solid(tokens, '--app-accent-soft', solid(tokens, '--app-nav-bg')),
     },
     {
-      // The same item in the settings sidebar, which sits on the page
+      // The same look on Migrate and Export all data, drawn straight on the Settings page
       name: 'a menu item on the page',
       text: ['--app-accent-nav-text'],
       fill: (tokens) => solid(tokens, '--app-accent-soft', solid(tokens, '--app-bg')),

@@ -1,193 +1,150 @@
-import type { RefObject } from 'react'
-import { ChevronDown, Upload } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { ChevronLeft, ChevronRight, Upload } from 'lucide-react'
 import { IconLabel } from '@/components/IconLabel'
 import ExportAllDataButton from '@/pages/settings/components/ExportAllDataButton'
 import MigrateButton from '@/pages/settings/components/MigrateButton'
-import type { SettingsSection, SettingsSectionId } from '@/pages/settings/settingsNavigation'
+import {
+  groupSettingsSections,
+  type SettingsSection,
+  type SettingsSectionId,
+} from '@/pages/settings/settingsNavigation'
 
-type SettingsSectionButtonProps = {
-  section: SettingsSection
-  activeSection: SettingsSectionId
-  onSelect: (id: SettingsSectionId) => void
-}
-
-type SettingsMobileSectionMenuProps = {
-  sections: SettingsSection[]
-  activeSection: SettingsSectionId
-  activeSettingsSection: SettingsSection
-  menuOpen: boolean
-  menuStuck: boolean
-  sentinelRef: RefObject<HTMLDivElement | null>
-  menuRef: RefObject<HTMLDivElement | null>
-  onMenuToggle: () => void
-  onSectionSelect: (id: SettingsSectionId) => void
+type DataButtonsProps = {
   onMigrateSelect: () => void
   exporting: boolean
   onExportSelect: () => void
 }
 
-type SettingsDesktopSectionSidebarProps = {
+type SettingsDesktopNavigationProps = DataButtonsProps & {
   sections: SettingsSection[]
   activeSection: SettingsSectionId
   onSectionSelect: (id: SettingsSectionId) => void
-  onMigrateSelect: () => void
-  exporting: boolean
-  onExportSelect: () => void
+}
+
+type SettingsSectionIndexProps = DataButtonsProps & {
+  sections: SettingsSection[]
+  onSectionSelect: (id: SettingsSectionId) => void
 }
 
 /**
- * Renders one settings navigation row with the section icon and active state
+ * The Migrate and Export all data buttons, set apart from the sections on every screen size
  */
-function SettingsSectionButton({ section, activeSection, onSelect }: SettingsSectionButtonProps) {
-  const Icon = section.icon
-  const isActive = activeSection === section.id
-
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(section.id)}
-      className={`app-nav-link ${isActive ? 'app-nav-link-active' : ''}`}
-      aria-current={isActive ? 'true' : undefined}
-    >
-      <IconLabel>
-        <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="shrink-0" aria-hidden />
-        {section.label}
-      </IconLabel>
-    </button>
-  )
-}
-
-/**
- * Renders the sticky compact settings section menu
- */
-export function SettingsMobileSectionMenu({
-  sections,
-  activeSection,
-  activeSettingsSection,
-  menuOpen,
-  menuStuck,
-  sentinelRef,
-  menuRef,
-  onMenuToggle,
-  onSectionSelect,
-  onMigrateSelect,
-  exporting,
-  onExportSelect,
-}: SettingsMobileSectionMenuProps) {
-  const ActiveSettingsIcon = activeSettingsSection.icon
-
+function DataButtons({ onMigrateSelect, exporting, onExportSelect }: DataButtonsProps) {
   return (
     <>
-      <div ref={sentinelRef} aria-hidden className="h-px min-[1200px]:hidden" />
-      <div className="settings-mobile-section-menu-lock-spacer hidden min-[1200px]:hidden" aria-hidden />
-
-      <div
-        className="settings-mobile-section-menu-shell sticky top-0 z-20 -mx-2 -mt-2 mb-4 min-h-[3.25rem] px-2 pt-2 min-[1050px]:-mt-5 min-[1050px]:min-h-16 min-[1050px]:pt-5 min-[1200px]:hidden"
-        style={{
-          background: 'color-mix(in srgb, var(--app-bg) 72%, transparent)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-        }}
-      >
-        <div
-          ref={menuRef}
-          className={`relative transition-[margin-right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${menuStuck ? 'max-[1050px]:mr-16' : 'max-[1050px]:mr-0'}`}
-        >
-          <button
-            type="button"
-            className="relative flex h-11 w-full items-center gap-2 rounded-xl border bg-[var(--app-surface-soft)] px-4 text-left font-medium shadow-sm transition-colors hover:bg-[var(--app-accent-soft)]"
-            style={{
-              borderColor: 'var(--app-border)',
-              color: 'var(--app-text)',
-            }}
-            aria-expanded={menuOpen}
-            aria-controls="settings-mobile-section-menu"
-            onClick={onMenuToggle}
-          >
-            <IconLabel className="min-w-0 flex-1">
-              <ActiveSettingsIcon size={18} aria-hidden className="shrink-0" />
-              <span className="min-w-0 truncate">{activeSettingsSection.label}</span>
-            </IconLabel>
-            <ChevronDown
-              size={18}
-              aria-hidden
-              className={`shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          <AnimatePresence>
-            {menuOpen && (
-              <motion.div
-                id="settings-mobile-section-menu"
-                initial={{ opacity: 0, y: -6, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute left-0 right-0 top-[calc(100%+0.5rem)] overflow-hidden rounded-xl border p-1 shadow-lg"
-                style={{
-                  background: 'var(--app-surface-soft)',
-                  borderColor: 'var(--app-border)',
-                }}
-              >
-                <nav className="space-y-0.5" aria-label="Settings sections">
-                  {sections.map((section) => (
-                    <SettingsSectionButton
-                      key={section.id}
-                      section={section}
-                      activeSection={activeSection}
-                      onSelect={onSectionSelect}
-                    />
-                  ))}
-                  <MigrateButton onMigrate={onMigrateSelect}>
-                    <IconLabel>
-                      <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                      Migrate
-                    </IconLabel>
-                  </MigrateButton>
-                  <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
-                </nav>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
+      <MigrateButton onMigrate={onMigrateSelect}>
+        <IconLabel>
+          <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
+          Migrate
+        </IconLabel>
+      </MigrateButton>
+      <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
     </>
   )
 }
 
 /**
- * Renders the desktop settings section sidebar
+ * Renders the wide screen's secondary menu, one entry per group, with Migrate and Export all data at the
+ * bottom of the screen in one place whichever group is shown. Choosing a group shows its sections from
+ * the first one
  */
-export function SettingsDesktopSectionSidebar({
+export function SettingsDesktopGroupSidebar({
   sections,
   activeSection,
   onSectionSelect,
-  onMigrateSelect,
-  exporting,
-  onExportSelect,
-}: SettingsDesktopSectionSidebarProps) {
+  ...dataButtons
+}: SettingsDesktopNavigationProps) {
+  const groups = groupSettingsSections(sections)
+  const activeGroup =
+    groups.find((group) => group.sections.some((section) => section.id === activeSection)) ?? groups[0]
+
   return (
-    <aside className="hidden w-[260px] self-stretch min-[1200px]:grid min-[1200px]:min-h-[calc(100vh-3rem)] min-[1200px]:grid-rows-[auto_minmax(0,1fr)_auto]">
-      <nav className="settings-desktop-section-nav sticky top-6 row-start-1 space-y-0.5" aria-label="Settings sections">
-        {sections.map((section) => (
-          <SettingsSectionButton
-            key={section.id}
-            section={section}
-            activeSection={activeSection}
-            onSelect={onSectionSelect}
-          />
-        ))}
+    <aside className="sticky top-6 hidden w-[220px] min-[1200px]:block">
+      <nav className="space-y-0.5" aria-label="Settings groups">
+        {groups.map((group) => {
+          const Icon = group.icon
+          const isActive = group.id === activeGroup.id
+          return (
+            <button
+              key={group.id}
+              type="button"
+              className={`app-nav-link ${isActive ? 'app-nav-link-active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => {
+                if (!isActive) onSectionSelect(group.sections[0].id)
+              }}
+            >
+              <IconLabel>
+                <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="shrink-0" aria-hidden />
+                {group.label}
+              </IconLabel>
+            </button>
+          )
+        })}
       </nav>
-      <div className="sticky bottom-6 row-start-3 space-y-0.5">
-        <MigrateButton onMigrate={onMigrateSelect}>
-          <IconLabel>
-            <Upload size={17} strokeWidth={1.75} className="shrink-0" aria-hidden />
-            Migrate
-          </IconLabel>
-        </MigrateButton>
-        <ExportAllDataButton exporting={exporting} onExport={onExportSelect} />
+      {/* Held to the bottom of the screen at the menu's own left edge, whatever the shown group's length
+          or the page's scroll. A fixed box with no left of its own keeps the left it would have in place */}
+      <div className="fixed bottom-6 w-[220px] space-y-0.5">
+        <DataButtons {...dataButtons} />
       </div>
     </aside>
+  )
+}
+
+/**
+ * Renders the narrow screen's list of sections, one full-width row each under its group heading, each
+ * opening its section on its own, then Migrate and Export all data
+ */
+export function SettingsSectionIndex({ sections, onSectionSelect, ...dataButtons }: SettingsSectionIndexProps) {
+  return (
+    <nav className="space-y-6" aria-label="Settings sections">
+      {groupSettingsSections(sections).map((group) => (
+        <div key={group.id} role="group" aria-labelledby={`settings-index-group-${group.id}`}>
+          <p id={`settings-index-group-${group.id}`} className="settings-group-label px-1">
+            {group.label}
+          </p>
+          <div className="settings-index-list">
+            {group.sections.map((section) => {
+              const Icon = section.icon
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  className="settings-index-row"
+                  onClick={() => onSectionSelect(section.id)}
+                >
+                  <span className="settings-index-icon" aria-hidden>
+                    <Icon size={18} strokeWidth={1.75} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                  <ChevronRight
+                    size={18}
+                    className="shrink-0"
+                    style={{ color: 'var(--app-text-subtle)' }}
+                    aria-hidden
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      <div className="space-y-0.5">
+        <DataButtons {...dataButtons} />
+      </div>
+    </nav>
+  )
+}
+
+/**
+ * The narrow screen's way back from a section to the list of sections
+ */
+export function SettingsBackLink({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" className="settings-back-link" onClick={onBack}>
+      <IconLabel>
+        <ChevronLeft size={18} className="shrink-0" aria-hidden />
+        Settings
+      </IconLabel>
+    </button>
   )
 }

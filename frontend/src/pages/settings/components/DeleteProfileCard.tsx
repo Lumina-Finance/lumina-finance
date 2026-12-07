@@ -15,7 +15,7 @@ type DeleteProfileCardProps = {
 }
 
 /**
- * The Delete profile section at the very bottom of Settings, below every other section. It sits
+ * The Delete profile section, last in the Account group below every other section of it. It sits
  * apart from every editable field, so a stray press while editing can't reach it, and its button
  * stays quiet until the pointer or keyboard focus reaches it
  */

@@ -1,6 +1,5 @@
 import type React from 'react'
 import { useCurrencies } from '@/api/currency'
-import { ProfilePicture } from '@/components/display/ProfilePicture'
 import Dropdown from '@/components/dropdown/Dropdown'
 import SettingsField from '@/pages/settings/components/Field'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
@@ -20,7 +19,6 @@ const PROFILE_BASE_CURRENCY_ERROR_ID = 'profile-base-currency-error'
 const TIMEZONES = Intl.supportedValuesOf('timeZone')
 
 interface ProfileSectionProps {
-  user: { first_name: string; last_name: string | null } | null
   form: ProfileFormState
   onFieldChange: <K extends keyof ProfileFormState>(key: K, value: ProfileFormState[K]) => void
   firstNameValid: boolean
@@ -31,11 +29,9 @@ interface ProfileSectionProps {
 }
 
 /**
- * Profile pane showing the signed-in person's initials and display name above the editable
- * name, timezone, date format and base currency fields
+ * Profile pane holding the editable name, timezone, date format and base currency fields
  */
 export default function ProfileSection({
-  user,
   form,
   onFieldChange,
   firstNameValid,
@@ -47,8 +43,6 @@ export default function ProfileSection({
   // The timezone decides which day is today for the user's data, and the base currency what every total is
   // converted into, so the server refuses both while they may only read it. The name and date format stay open
   const readOnlyReason = useReadOnlyReason()
-  const initials = user ? `${user.first_name[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() : ''
-  const displayName = user ? `${user.first_name}${user.last_name ? ` ${user.last_name}` : ''}` : ''
 
   return (
     <section id="profile">
@@ -57,21 +51,7 @@ export default function ProfileSection({
       <div className="space-y-4">
         <SettingsCard>
           <div className="space-y-6">
-            <div className="space-y-1">
-              <h3 className="text-base font-semibold">User information</h3>
-              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                Your identity and localization defaults.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4">
-              <ProfilePicture initials={initials} className="h-14 w-14 text-lg" />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium truncate">{displayName}</p>
-              </div>
-            </div>
-
-            <div className="grid gap-4 min-[1500px]:grid-cols-2">
+            <div className="grid gap-4 min-[750px]:grid-cols-2">
               <SettingsField label="First name" htmlFor="profile-first-name">
                 <input
                   id="profile-first-name"
