@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { FieldError } from '@/components/forms/FieldError'
 import { joinClassNames } from '@/utils/classNames'
@@ -47,6 +47,7 @@ export default function CreateModalFieldLabelRow({
   keepsActionBeside = false,
 }: CreateModalFieldLabelRowProps) {
   const stacksOnNarrowLayouts = Boolean(action) && !error && !keepsActionBeside
+  const [isAnimatingHeight, setIsAnimatingHeight] = useState(false)
 
   return (
     <div
@@ -71,9 +72,12 @@ export default function CreateModalFieldLabelRow({
         {!error && action && (
           <motion.div
             key="field-action"
-            // The slot clips while its height eases in and out. Its 4px of padding, taken back by as much
-            // margin, leaves room for a focused action's ring inside the clip without moving the action
-            className={`-m-1 min-w-0 max-w-full overflow-hidden p-1 ${keepsActionBeside ? 'ml-auto' : 'sm:ml-auto'}`}
+            className={`min-w-0 max-w-full ${keepsActionBeside ? 'ml-auto' : 'sm:ml-auto'}`}
+            // The slot clips only while its height eases in and out, so a focused action's ring shows whole
+            // once it has settled
+            style={{ overflow: isAnimatingHeight ? 'hidden' : 'visible' }}
+            onAnimationStart={() => setIsAnimatingHeight(true)}
+            onAnimationComplete={() => setIsAnimatingHeight(false)}
             initial={{ height: 0, opacity: 0, y: 4 }}
             animate={{ height: 'auto', opacity: 1, y: 0 }}
             exit={{ height: 0, opacity: 0, y: 4 }}
