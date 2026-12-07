@@ -99,6 +99,13 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   expect(patches).toBe(0)
   expect(await readParts(request, user, id)).toEqual([])
 
+  // After that refused save, blanking Part 2's amount marks that amount alone
+  await parts.getByLabel('Part 2 amount').fill('')
+  await expect(parts).toContainText('Each part must be more than zero')
+  await expect(parts.getByLabel('Part 2 amount')).toHaveAttribute('aria-invalid', 'true')
+  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
+  expect(patches).toBe(0)
+
   await parts.getByLabel('Part 2 amount').fill('40.00')
   await expect(parts).toContainText('$0.00 left to split')
   await edit.getByTestId('transaction-submit').click()
@@ -161,6 +168,12 @@ test('ticks a split transaction from its parts in selection mode, and gives a pa
 
   await getTransactionRowButton(page.getByTestId(`transaction-row-${gardenPart.id}`)).click()
   await expect(ticks).toBeChecked()
+  // The part shows its split's selected tint, read with the pointer off both rows
+  await page.mouse.move(0, 0)
+  const tint = (row: string) =>
+    page.getByTestId(`transaction-box-${row}`).evaluate((box) => getComputedStyle(box).backgroundColor)
+  await expect.poll(() => tint(gardenPart.id)).toBe(await tint(id))
+  expect(await tint(gardenPart.id)).not.toBe('rgba(0, 0, 0, 0)')
   await expect(page.getByRole('dialog', { name: 'Edit transaction', exact: true })).toHaveCount(0)
 })
 
@@ -190,6 +203,17 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
   expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
+  // and only its icon sits in from its split's icon
+  const iconLeft = async (row: string) =>
+    (await page
+      .getByTestId(`transaction-row-${row}`)
+      .locator('span[aria-hidden]:not([data-testid])')
+      .filter({ visible: true })
+      .first()
+      .boundingBox())!.x
+  const iconIndent = (await iconLeft(gardenPart.id)) - (await iconLeft(id))
+  expect(iconIndent).toBeGreaterThanOrEqual(10)
+  expect(iconIndent).toBeLessThanOrEqual(14)
 
   // On a phone the part's whole content sits in from its split's
   await page.setViewportSize({ width: 390, height: 844 })
