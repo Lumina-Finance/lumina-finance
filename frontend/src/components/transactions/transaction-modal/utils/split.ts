@@ -13,11 +13,14 @@ export const SPLIT_REFUNDED_REASON = "Please unlink this expense's refunds befor
 export const SPLIT_REFUND_REASON = 'Please unlink this refund before splitting it'
 export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own accounts can be split'
 
+// Why the Split link is greyed out in the window adding a refund to an expense, where nothing can be unlinked
+export const SPLIT_NEW_REFUND_REASON = "A refund linked to an expense can't be split"
+
 // Why a part's amount, date and account can't be changed in its own window
 export const PART_LOCKED_REASON = 'A part takes its amount, date and account from its split transaction'
 
 // Why a part's Delete is greyed out. The server refuses a part's delete with the same advice
-export const PART_DELETE_REASON = 'Remove this part in its split transaction'
+export const PART_DELETE_REASON = "Please remove this part in its split transaction's window"
 
 let nextPartKey = 0
 
@@ -183,7 +186,7 @@ export function getSplitBlockedReason(
   refunding = false,
 ): string | undefined {
   if (form.kind === 'transfer') return SPLIT_TRANSFER_REASON
-  if (refunding) return SPLIT_REFUND_REASON
+  if (refunding) return SPLIT_NEW_REFUND_REASON
   if (isGroupAccount) return SPLIT_GROUP_ACCOUNT_REASON
   if (transaction?.refund_transaction_ids?.length) return SPLIT_REFUNDED_REASON
   if (transaction?.refund_of_transaction_id) return SPLIT_REFUND_REASON

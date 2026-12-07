@@ -143,6 +143,6 @@ describe('a split made while adding a transaction', () => {
   it('greys the Split link out in the refund window', () => {
     const form = { ...splitForm('1'), parts: null }
 
-    expect(getSplitBlockedReason(form, undefined, false, true)).toBe('Please unlink this refund before splitting it')
+    expect(getSplitBlockedReason(form, undefined, false, true)).toBe("A refund linked to an expense can't be split")
   })
 })

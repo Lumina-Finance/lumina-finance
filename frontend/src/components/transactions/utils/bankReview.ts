@@ -19,7 +19,7 @@ export const MISSING_BANK_VALUE = '—'
 // Why Accept waits on a correction changing a split transaction's amount. Its parts must add up to the
 // new amount, and only the transaction's own window shares the amount across them
 export const SPLIT_AMOUNT_REASON =
-  "This transaction is split. Please open it and change its amount and parts to the bank's amount"
+  "This transaction is split. Please open it and take the bank's amount, with parts that add up to it"
 
 /** Why Accept waits on a correction because its transaction is split, or undefined when it doesn't */
 export function getSplitAmountReason(item: BankReviewItem): string | undefined {
