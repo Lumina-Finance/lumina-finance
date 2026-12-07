@@ -171,10 +171,10 @@ export default function PartsBox({
   const footLine = error || remainderText
 
   // A refused save marks the fields it waits on: each part with no category first, then each amount
-  // that is blank or zero, then every amount while they don't add up
+  // that is blank or zero. Parts that don't add up mark no amount, since any of them can take the
+  // difference, so the box's outline and its message say it
   const isMissingCategory = parts.some((part) => !part.category_id)
-  const isEmptyAmount = (part: TransactionPartForm) => amountInputToMinorUnits(part.amount, currencyExponent) === null
-  const hasEmptyAmount = parts.some(isEmptyAmount)
+  const isEmptyAmount = (part: TransactionPartForm) => !amountInputToMinorUnits(part.amount, currencyExponent)
 
   return (
     <div
@@ -201,10 +201,7 @@ export default function PartsBox({
               removeReason={removeReason}
               isCategoryInvalid={Boolean(error) && !part.category_id}
               isAmountInvalid={
-                Boolean(error) &&
-                !isMissingCategory &&
-                parts.length >= MIN_SPLIT_PARTS &&
-                (!hasEmptyAmount || isEmptyAmount(part))
+                Boolean(error) && !isMissingCategory && parts.length >= MIN_SPLIT_PARTS && isEmptyAmount(part)
               }
               readOnly={readOnly}
               onPartChange={onPartChange}
