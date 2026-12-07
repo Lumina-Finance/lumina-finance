@@ -16,7 +16,7 @@ import { getMoneyPlaceholder } from '@/utils/moneyInput'
 const KEEP_TWO_PARTS_REASON = `Your split needs at least ${MIN_SPLIT_PARTS} parts`
 
 // Why Add part is greyed out at the most parts a split holds
-const MAX_PARTS_REASON = `A split holds at most ${MAX_SPLIT_PARTS} parts`
+const MAX_PARTS_REASON = `You can split a transaction into at most ${MAX_SPLIT_PARTS} parts`
 
 type PartsBoxProps = {
   parts: TransactionPartForm[]
