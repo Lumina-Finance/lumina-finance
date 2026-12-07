@@ -807,9 +807,9 @@ test('unlinks the account alone, then reconnects it with the relink wording', NE
 
   await dialog.getByRole('button', { name: 'Reconnect bank account' }).click()
   const flow = page.getByRole('dialog', { name: 'Reconnect bank account' })
-  await expect(flow.getByText(`Previously linked to ${SAMPLE_CHEQUING} at ${SAMPLE_BANK}.`)).toBeVisible()
   const chequing = flow.getByRole('radio', { name: new RegExp(`^${SAMPLE_CHEQUING}`) })
   await expect(chequing).toContainText('Same account as before')
+  await expect(flow.getByText('Previously linked to')).toHaveCount(0)
   await chequing.click()
   await flow.getByRole('button', { name: 'Continue' }).click()
   await chooseFirstStart(flow)

@@ -7,9 +7,9 @@
  * These tests catch a bank account listed under another bank's name or the institution line left on
  * its card, an unavailable bank account hidden or offered as linkable or without its reason,
  * a balance written in a currency the provider made up, the dropdown shown for a single connection,
- * the callout or the like-before notes missing, swapped between a relink and a choice made again, or
- * put on a bank account under another name, and a failed, running or empty listing shown as an empty
- * list. Choosing, switching connections and continuing run in the browser
+ * the choose-again callout missing, a notice shown above a relink's list, the like-before notes
+ * missing or put on a bank account under another name, and a failed, running or empty listing shown as
+ * an empty list. Choosing, switching connections and continuing run in the browser
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -226,7 +226,7 @@ describe('the bank account step', () => {
     ).toContain('>Connection<')
   })
 
-  it('names the bank account unlinked before, and marks the same account and one under the same name', () => {
+  it('marks the same account as before and one under the same name, with no notice above the list', () => {
     const markup = renderStep({
       mode: 'relink',
       previous: PREVIOUS,
@@ -237,7 +237,8 @@ describe('the bank account step', () => {
       ],
     })
 
-    expect(markup).toContain('Previously linked to Everyday Chequing at Harbour Bank.')
+    expect(markup).not.toContain('Previously linked to')
+    expect(markup).not.toContain('may now list the same bank account differently')
     expect(markup).toContain('>Same account as before<')
     expect(markup).toContain('>Same name as before<')
     expect(cardFor(markup, 'Rewards Visa')).not.toContain('as before')

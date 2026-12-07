@@ -93,11 +93,9 @@ export function BankAccountStep({
 
   return (
     <div className="space-y-3">
-      {previous && (
+      {mode === 'choose_again' && previous && (
         <InfoCallout>
-          {mode === 'choose_again'
-            ? `${previous.providerName} now lists ${previous.name} at ${previous.institution} differently. Please choose the matching bank account below, checking its name and balance.`
-            : `Previously linked to ${previous.name} at ${previous.institution}. ${previous.providerName} may now list the same bank account differently, so please check the name and balance.`}
+          {`${previous.providerName} now lists ${previous.name} at ${previous.institution} differently. Please choose the matching bank account below, checking its name and balance.`}
         </InfoCallout>
       )}
       {connections.length > 1 && (
