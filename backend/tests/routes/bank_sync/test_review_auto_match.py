@@ -364,22 +364,32 @@ async def test_progress_counts_only_rows_with_a_merchant_and_goes_away_with_the_
     assert (await _review_page(client, inbox.headers))["rules"]["auto_match_progress"] is None
 
 
-async def _mark_split(ledger_ids: list[uuid.UUID]) -> None:
-    """Mark the ledger transactions as split, as a split leaves the transaction its parts are listed under"""
+async def _mark_split(ledger_ids: list[uuid.UUID], *, is_split: bool = True) -> None:
+    """Mark the ledger transactions as split, as a split leaves the transaction its parts are listed under, or as not split"""
     async with TestSession() as session:
-        await session.execute(update(Transaction).where(Transaction.id.in_(ledger_ids)).values(is_split=True))
+        await session.execute(update(Transaction).where(Transaction.id.in_(ledger_ids)).values(is_split=is_split))
         await session.commit()
 
 
 async def test_a_split_transaction_teaches_nothing(client):
-    """Six coffees were filed and then split. Each holds only its first part's category, so the new coffee gets nothing from them"""
+    """Six coffees were filed and then split, so the new coffee gets nothing from them, and the same six unsplit teach it everything"""
     inbox, ids = await _filed_inbox(client)
     await commit_filed_rows(inbox.user_id, inbox.everyday_id, _market_rows(ids, _ENOUGH))
-    await _mark_split(await commit_filed_rows(inbox.user_id, inbox.everyday_id, _blue_bottle_rows(ids, 6)))
+    coffees = await commit_filed_rows(inbox.user_id, inbox.everyday_id, _blue_bottle_rows(ids, 6))
+    await _mark_split(coffees)
 
     await _sync(inbox, [_record("TRN-1", "SQ *BLUE BOTTLE 4411")])
 
-    assert (await _stored("SQ *BLUE BOTTLE 4411")).rule_fill is None
+    assert (await _stored("SQ *BLUE BOTTLE 4411")).rule_fill is None, "each split coffee holds only its first part's category"
+
+    await _mark_split(coffees, is_split=False)
+    await _sync(inbox, [_record("TRN-2", "SQ *BLUE BOTTLE 4412")])
+
+    assert (await _stored("SQ *BLUE BOTTLE 4412")).rule_fill == {
+        "merchant": _auto(ids["Blue Bottle"]),
+        "category": _auto(ids["Coffee"]),
+        "tags": [_auto(ids["Treats"])],
+    }, "the same six coffees, once unsplit, teach the new coffee, so only the split stopped them"
 
 
 async def test_a_split_transaction_is_not_counted_as_filed(client):
