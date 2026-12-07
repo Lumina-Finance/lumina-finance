@@ -3193,6 +3193,9 @@
     line-height: 1.25rem;
   }
 
+  /* An expanding button that rests open shows its label at every width, for a row of two where one growing
+     under the pointer would push the other aside. Only its border and fill ease in on hover and focus */
+  .app-expanding-button-open .app-expanding-button-label,
   .app-expanding-button:focus-visible .app-expanding-button-label,
   .app-expanding-button:hover .app-expanding-button-label {
     grid-template-columns: 1fr;
