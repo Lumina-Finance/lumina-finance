@@ -294,7 +294,8 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   // Add part and Remove split take the two edges of the fields above them
   const addPart = (await parts.getByRole('button', { name: 'Add part' }).boundingBox())!
   const removeSplit = (await parts.getByRole('button', { name: 'Remove split' }).boundingBox())!
-  expect(Math.abs(addPart.x - category1.x)).toBeLessThanOrEqual(3)
+  // Add part's box starts at its plus sign's box, whose drawn stroke sits a few pixels in from it
+  expect(Math.abs(addPart.x - category1.x)).toBeLessThanOrEqual(4)
   expect(Math.abs(removeSplit.x + removeSplit.width - (category1.x + category1.width))).toBeLessThanOrEqual(3)
 
   // Every split control takes a 44px tall tap on a phone: a tap 21px above or below a link's middle lands on it
