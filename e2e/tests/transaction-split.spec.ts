@@ -220,13 +220,20 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await openPage(page, '/transactions')
   expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
   // Every icon sits 8px from its category and centres on that line, and a part's smaller icon starts further in
+  // The box of what the icon draws. An svg's shapes sit inside its box, so they are measured. An emoji fills its own box
   const iconBox = async (row: string) =>
-    (await page
+    page
       .getByTestId(`transaction-row-${row}`)
       .locator('span[aria-hidden]:not([data-testid])')
       .filter({ visible: true })
       .first()
-      .boundingBox())!
+      .evaluate((icon) => {
+        const shapes = Array.from(icon.querySelectorAll('svg > *')).map((shape) => shape.getBoundingClientRect())
+        const boxes = shapes.length > 0 ? shapes : [icon.getBoundingClientRect()]
+        const [left, top] = [Math.min(...boxes.map((box) => box.left)), Math.min(...boxes.map((box) => box.top))]
+        const [right, bottom] = [Math.max(...boxes.map((box) => box.right)), Math.max(...boxes.map((box) => box.bottom))]
+        return { x: left, y: top, width: right - left, height: bottom - top }
+      })
   const lineBox = async (text: string, row: string) =>
     (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!
   for (const [row, text] of [

@@ -186,6 +186,14 @@ const FADED_CATEGORY_ICON_OPACITY = 0.75
 // A row that stops being faded brings its icon back with the rest of the change, so the icon eases rather than snaps
 const ICON_FADE_CLASS_NAME = 'transition-opacity motion-reduce:transition-none'
 
+// The split icon's drawing sits 3px inside its box, so the box reaches 3px further past its column than an emoji's
+// does, and the drawn arrow then sits 8px from the text as an emoji does
+const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-[7px] min-[1300px]:-mr-[11px]'
+const SPLIT_ICON_NARROW_REACH = '-mr-[5px]'
+
+// An emoji draws higher than the middle of its line box, so on a phone it comes down 2px to centre on the capitals
+const EMOJI_ICON_NARROW_PLACE = '-mr-0.5 translate-y-0.5'
+
 function amountColor(category: Category | undefined, amount: number) {
   if (category?.kind === 'expense' && amount > 0) return 'var(--app-positive)'
   if (category?.kind === 'income' && amount < 0) return 'var(--app-negative)'
@@ -727,7 +735,7 @@ export function TransactionRowView({
               // column gap adds over 8px. It centres on the category line: the cell's second line and the
               // gap above it are 22px, so the icon rises 11px from the cell's middle. A part's icon is a size
               // smaller, so with the same right edge it starts further in than its split's
-              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 ${isSplitPart ? 'text-base' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block ${isSplitFolder ? SPLIT_ICON_WIDE_REACH : 'min-[750px]:-mr-1 min-[1300px]:-mr-2'} ${isSplitPart ? 'text-base' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
@@ -858,7 +866,7 @@ export function TransactionRowView({
           <span
             // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
             // 20px height and centred in it, so an icon of any size centres on the line
-            className={`row-span-3 -mr-0.5 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
+            className={`row-span-3 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${isSplitFolder ? SPLIT_ICON_NARROW_REACH : EMOJI_ICON_NARROW_PLACE} ${ICON_FADE_CLASS_NAME}`}
             style={categoryIconStyle}
             aria-hidden
           >
