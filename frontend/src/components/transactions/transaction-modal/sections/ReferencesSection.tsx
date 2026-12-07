@@ -519,12 +519,12 @@ export default function TransactionReferencesSection({
                         type="button"
                         className="h-5 shrink-0 text-xs font-medium leading-5"
                         style={{ color: 'var(--app-accent)' }}
-                        hint="Split this transaction into parts with their own categories"
+                        hint="Give parts of it their own categories"
                         disabledReason={split.blockedReason}
                         onClick={split.onSplit}
                         data-testid="split-transaction"
                       >
-                        Split
+                        Split transaction
                       </DisabledReasonButton>
                     )}
                   </span>

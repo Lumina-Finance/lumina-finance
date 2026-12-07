@@ -17,7 +17,7 @@ export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own account
 export const PART_LOCKED_REASON = 'A part takes its amount, date and account from its split transaction'
 
 // Why a part's Delete is greyed out. The server refuses a part's delete with the same advice
-export const PART_DELETE_REASON = "A part can't be deleted on its own. Please remove it in its split transaction's window"
+export const PART_DELETE_REASON = 'Remove this part in its split transaction'
 
 let nextPartKey = 0
 
@@ -130,7 +130,9 @@ export function getPartsError(
   }
   const remainder = getSplitRemainder(form, exponent)
   if (remainder === null || remainder === 0) return undefined
-  return remainder > 0 ? `${formatAmount(remainder)} left to split` : `${formatAmount(-remainder)} over the total`
+  return remainder > 0
+    ? `Please split the ${formatAmount(remainder)} left across the parts`
+    : `Please take ${formatAmount(-remainder)} off the parts`
 }
 
 /**

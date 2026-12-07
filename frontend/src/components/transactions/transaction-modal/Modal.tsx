@@ -408,9 +408,9 @@ export default function CreateTransactionModal({
           currencyExponent: selectedCurrencyExponent,
           error: showError('parts'),
           remainderText:
-            splitRemainder === null || splitRemainder === 0
+            splitRemainder === null
               ? null
-              : splitRemainder > 0
+              : splitRemainder >= 0
                 ? `${formatFormAmount(splitRemainder)} left to split`
                 : `${formatFormAmount(-splitRemainder)} over the total`,
           onSplit: () => setForm((current) => ({ ...current, parts: startSplit(current) })),

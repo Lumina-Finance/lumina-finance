@@ -12,7 +12,7 @@ import { getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getMoneyPlaceholder } from '@/utils/moneyInput'
 
 // Why a part's remove button is greyed out while the split holds the fewest parts it can
-const KEEP_TWO_PARTS_REASON = `A split keeps at least ${MIN_SPLIT_PARTS} parts. Use Remove split to undo it`
+const KEEP_TWO_PARTS_REASON = `A split keeps at least ${MIN_SPLIT_PARTS} parts`
 
 // Why Add part is greyed out at the most parts a split holds
 const MAX_PARTS_REASON = `A split holds at most ${MAX_SPLIT_PARTS} parts`
@@ -29,7 +29,7 @@ interface PartsBoxProps {
   error?: string | false
 
   // What is left to split or how far the parts go over, written in the transaction's currency, or null
-  // when they add up
+  // while the currency's decimal places are unknown
   remainderText: string | null
   readOnly: boolean
   onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
@@ -46,6 +46,11 @@ interface PartRowProps {
   currencySymbol?: string
   currencyExponent: number
   removeReason?: string
+
+  // Set after a refused save, on the fields the user must change: a missing category, or every amount
+  // while they don't add up
+  isCategoryInvalid: boolean
+  isAmountInvalid: boolean
   readOnly: boolean
   onPartChange: PartsBoxProps['onPartChange']
   onRemovePart: PartsBoxProps['onRemovePart']
@@ -60,6 +65,8 @@ function PartRow({
   currencySymbol,
   currencyExponent,
   removeReason,
+  isCategoryInvalid,
+  isAmountInvalid,
   readOnly,
   onPartChange,
   onRemovePart,
@@ -76,7 +83,8 @@ function PartRow({
   return (
     <motion.li
       layout
-      className="grid grid-cols-[minmax(0,1fr)_7.5rem_2rem] items-center gap-2"
+      // On a phone the category takes the whole first line, so its name isn't cut short beside the amount
+      className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7.5rem_2rem]"
       initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
@@ -86,19 +94,22 @@ function PartRow({
       <span id={`${ids.parts}-label-${part.key}`} className="sr-only">
         {`${label} category`}
       </span>
-      <Dropdown
-        id={`${ids.parts}-category-${part.key}`}
-        options={categoryOptions}
-        value={part.category_id}
-        onChange={(categoryId) => onPartChange(part.key, { category_id: categoryId })}
-        labelledBy={`${ids.parts}-label-${part.key}`}
-        placeholder="Select category..."
-        searchable
-        searchPlaceholder="Search categories..."
-        onCreateNew={readOnly ? undefined : onCreateCategory}
-        createNewLabel={readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')}
-        disabled={readOnly}
-      />
+      <div className="col-span-2 min-w-0 sm:col-span-1">
+        <Dropdown
+          id={`${ids.parts}-category-${part.key}`}
+          options={categoryOptions}
+          value={part.category_id}
+          onChange={(categoryId) => onPartChange(part.key, { category_id: categoryId })}
+          labelledBy={`${ids.parts}-label-${part.key}`}
+          placeholder="Select category..."
+          searchable
+          searchPlaceholder="Search categories..."
+          onCreateNew={readOnly ? undefined : onCreateCategory}
+          createNewLabel={readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')}
+          disabled={readOnly}
+          hasError={isCategoryInvalid}
+        />
+      </div>
       <div className="relative">
         {currencySymbol && (
           <span
@@ -110,7 +121,8 @@ function PartRow({
           </span>
         )}
         <input
-          className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${currencySymbol ? 'pl-8' : ''}`}
+          className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${currencySymbol ? 'pl-8' : ''} ${isAmountInvalid ? 'app-input-error' : ''}`}
+          aria-invalid={isAmountInvalid || undefined}
           style={getSymbolInputStyle(currencySymbol ?? '')}
           aria-label={`${label} amount`}
           placeholder={getMoneyPlaceholder(currencyExponent)}
@@ -157,6 +169,9 @@ export default function PartsBox({
   const removeReason = parts.length <= MIN_SPLIT_PARTS ? KEEP_TWO_PARTS_REASON : undefined
   const footLine = error || remainderText
 
+  // A refused save marks the fields it waits on: each part with no category first, then the amounts
+  const isMissingCategory = parts.some((part) => !part.category_id)
+
   return (
     <div
       id={ids.parts}
@@ -179,6 +194,8 @@ export default function PartsBox({
               currencySymbol={currencySymbol}
               currencyExponent={currencyExponent}
               removeReason={removeReason}
+              isCategoryInvalid={Boolean(error) && !part.category_id}
+              isAmountInvalid={Boolean(error) && !isMissingCategory && parts.length >= MIN_SPLIT_PARTS}
               readOnly={readOnly}
               onPartChange={onPartChange}
               onRemovePart={onRemovePart}
@@ -188,17 +205,18 @@ export default function PartsBox({
         </AnimatePresence>
       </ul>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      {/* The line and the links keep one layout whatever the line says, so the box holds its height as it changes */}
+      <div className="mt-3 grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-4">
         <p
           id={ids.errors.parts}
-          className="text-xs font-medium"
+          className="min-h-4 text-xs font-medium"
           style={{ color: error ? 'var(--app-negative)' : 'var(--app-text-muted)' }}
           aria-live="polite"
         >
-          {footLine || 'The parts add up to the amount'}
+          {footLine}
         </p>
         {!readOnly && (
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-4">
             <DisabledReasonButton
               type="button"
               className="inline-flex items-center gap-1 text-xs font-medium"
@@ -212,7 +230,7 @@ export default function PartsBox({
             <HintButton
               className="text-xs font-medium"
               style={{ color: 'var(--app-text-muted)' }}
-              hint="Keep the transaction whole, in the first part's category"
+              hint="Undo the split, keeping part 1's category"
               onClick={onRemoveSplit}
             >
               Remove split

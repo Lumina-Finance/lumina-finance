@@ -59,8 +59,8 @@ describe('splitting a transaction in its edit window', () => {
 
   it.each([
     [['80.00', '40.00'], 0, undefined],
-    [['80.00', '39.99'], 1, '$0.01 left to split'],
-    [['80.00', '40.01'], -1, '$0.01 over the total'],
+    [['80.00', '39.99'], 1, 'Please split the $0.01 left across the parts'],
+    [['80.00', '40.01'], -1, 'Please take $0.01 off the parts'],
     [['80.00', ''], 4000, 'Each part must be more than zero'],
   ])('reads parts %j as %i cents left and says %s', (amounts, remainder, error) => {
     const form = splitForm(...amounts)
