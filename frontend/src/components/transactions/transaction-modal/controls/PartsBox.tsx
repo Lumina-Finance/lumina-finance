@@ -17,7 +17,7 @@ const KEEP_TWO_PARTS_REASON = `A split keeps at least ${MIN_SPLIT_PARTS} parts`
 // Why Add part is greyed out at the most parts a split holds
 const MAX_PARTS_REASON = `A split holds at most ${MAX_SPLIT_PARTS} parts`
 
-interface PartsBoxProps {
+type PartsBoxProps = {
   parts: TransactionPartForm[]
 
   // The categories a part can take, every category but the transfers
@@ -39,7 +39,7 @@ interface PartsBoxProps {
   onCreateCategory: (name: string) => void
 }
 
-interface PartRowProps {
+type PartRowProps = {
   part: TransactionPartForm
   position: number
   categoryOptions: DropdownOption[]

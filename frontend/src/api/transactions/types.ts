@@ -101,7 +101,7 @@ export const MAX_SPLIT_PARTS = 20
 export const MIN_SPLIT_PARTS = 2
 
 /** One part of a split as a save sends it. A part sent with its id keeps that id, and one sent without is new */
-export interface TransactionPartPayload {
+export type TransactionPartPayload = {
   id?: string
   category_id: string
   merchant_id: string

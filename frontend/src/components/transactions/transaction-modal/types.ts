@@ -33,7 +33,7 @@ export interface TransactionFormValues {
 }
 
 /** One part of a split as its row in the edit window holds it */
-export interface TransactionPartForm {
+export type TransactionPartForm = {
   // Tells the rows apart while they are added and taken away, never sent
   key: string
 

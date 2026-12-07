@@ -136,7 +136,7 @@ interface TransactionReferencesSectionProps {
 }
 
 /** What the Category field's Split link and the parts box in its place need */
-export interface SplitFieldProps {
+export type SplitFieldProps = {
   parts: TransactionPartForm[] | null
 
   // Why the Split link is greyed out, or undefined when the transaction can be split
