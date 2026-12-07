@@ -557,6 +557,16 @@ export default function CreateTransactionModal({
   const restoreField = (field: EditableBankField) => {
     if (!storedTransaction) return
     setRestoreFailure(null)
+
+    // A split transaction's parts have to add up to the bank's amount, so the amount goes into the form
+    // and Save waits until the parts add up to it, rather than being written on its own
+    const bankAmount = bankSource?.bank_values.amount
+    if (field === 'amount' && form.parts && bankAmount !== null && bankAmount !== undefined) {
+      const size = amountToInputString(bankAmount, selectedCurrencyExponent)
+      handleAmountChange(size, `${bankAmount < 0 ? '-' : '+'}${size}`)
+      setFocusAfterRestore({ id: TRANSACTION_MODAL_FIELD_IDS.amount })
+      return
+    }
     restoreBankValue.mutate(
       { transactionId: storedTransaction.id, field },
       {
