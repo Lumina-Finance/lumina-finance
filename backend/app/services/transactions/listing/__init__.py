@@ -7,6 +7,7 @@ from datetime import date
 from sqlalchemy import ColumnElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.transaction import TransactionResponse
 from app.services.bank_sync.sources import build_bank_sources, with_bank_records
@@ -20,6 +21,7 @@ from app.services.transactions.response_helpers import (
     get_tag_ids_batch,
     get_tags_batch,
 )
+from app.services.transactions.splits import load_parts
 
 
 async def list_transaction_responses(
@@ -45,6 +47,7 @@ async def list_transaction_responses(
     extra_conditions: Sequence[ColumnElement[bool]] = (),
     leading_order: Sequence[ColumnElement] = (),
     nearest_amount: tuple[int, str] | None = None,
+    parts_in_place: bool = False,
 ) -> list[TransactionResponse]:
     """Return paginated transaction responses with sorting and filtering
 
@@ -76,10 +79,12 @@ async def list_transaction_responses(
             match each row is
         nearest_amount: Optional amount magnitude in minor units and its currency, which date sorting puts
             first: an exact match, then the nearest amounts, then other currencies
+        parts_in_place: Whether to list a split transaction's parts as rows in its place, rather than
+            once with its parts inside it
 
     Returns:
         Transaction responses enriched with tag summaries, merchant names, bank
-        sources, and account/base-currency converted amounts
+        sources, account/base-currency converted amounts and a split transaction's parts
 
     Raises:
         HTTPException: Raised with 422 for a reversed date or amount range, or an amount range
@@ -114,20 +119,23 @@ async def list_transaction_responses(
         extra_conditions=extra_conditions,
         leading_order=leading_order,
         nearest_amount=nearest_amount,
+        parts_in_place=parts_in_place,
     )
 
     # Fetch one transaction page inside the user's readable account scope and requested filters
     rows = (await db.execute(with_bank_records(transaction_query))).all()
     transactions = [transaction for transaction, _ in rows]
 
+    # A split transaction on the page carries its parts. They load with the page
+    parts_by_split_id = await load_parts(db, [transaction.id for transaction in transactions if transaction.is_split])
+    every_row = [*transactions, *(part for parts in parts_by_split_id.values() for part in parts)]
+    row_ids = [row.id for row in every_row]
+
     # Batch-load related response data so response assembly does not issue per-row queries
-    tag_ids_by_transaction_id = await get_tag_ids_batch(db, [transaction.id for transaction in transactions])
-    tag_summaries_by_transaction_id = await get_tags_batch(db, [transaction.id for transaction in transactions])
-    merchant_names_by_id = await get_merchant_names_batch(db, [transaction.merchant_id for transaction in transactions])
-    original_by_refund, refunds_by_original = await get_transaction_links_batch(
-        db,
-        [transaction.id for transaction in transactions],
-    )
+    tag_ids_by_transaction_id = await get_tag_ids_batch(db, row_ids)
+    tag_summaries_by_transaction_id = await get_tags_batch(db, row_ids)
+    merchant_names_by_id = await get_merchant_names_batch(db, [row.merchant_id for row in every_row])
+    original_by_refund, refunds_by_original = await get_transaction_links_batch(db, row_ids)
     bank_sources_by_transaction_id = await build_bank_sources(db, rows)
 
     (
@@ -136,12 +144,12 @@ async def list_transaction_responses(
         withheld_reasons_by_transaction_id,
     ) = await get_transaction_listing_converted_amounts(
         db,
-        transactions,
+        every_row,
         base_currency=user.base_currency,
     )
 
-    return [
-        build_transaction_response(
+    def response(transaction: Transaction) -> TransactionResponse:
+        built = build_transaction_response(
             transaction,
             tag_ids_by_transaction_id[transaction.id],
             merchant_names_by_id.get(transaction.merchant_id) if transaction.merchant_id else None,
@@ -153,5 +161,7 @@ async def list_transaction_responses(
             refund_transaction_ids=refunds_by_original.get(transaction.id),
             bank_source=bank_sources_by_transaction_id.get(transaction.id),
         )
-        for transaction in transactions
-    ]
+        built.parts = [response(part) for part in parts_by_split_id.get(transaction.id, [])]
+        return built
+
+    return [response(transaction) for transaction in transactions]

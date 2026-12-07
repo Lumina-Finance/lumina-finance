@@ -13,7 +13,7 @@ from app.models.account import Account
 from app.models.base import CategoryKind, PermissionLevel
 from app.models.category import Category
 from app.models.merchant import Merchant
-from app.models.transaction import COUNTED_TRANSACTION, Transaction
+from app.models.transaction import Transaction
 from app.models.transaction_link import TransactionLink
 from app.models.user import User
 from app.permissions import check_transaction_access
@@ -91,7 +91,6 @@ async def list_refund_link_candidates(
         Transaction.id != anchor.id,
         Transaction.currency == anchor.currency,
         linkable_account,
-        COUNTED_TRANSACTION,
     ]
     unlinked_ids = unlinked_ids or []
     own_original_id: uuid.UUID | None = None
@@ -145,6 +144,8 @@ async def list_refund_link_candidates(
         extra_conditions=conditions,
         leading_order=(sa.case((sa.and_(same_merchant, exact_amount), 0), (exact_amount, 1), (same_merchant, 2), else_=3),),
         nearest_amount=(abs(anchor.amount), anchor.currency),
+        # A split transaction can't be linked, and each of its parts can
+        parts_in_place=True,
     )
 
     # Expenses say how much is already refunded, so the picker can refuse a refund that would not fit
