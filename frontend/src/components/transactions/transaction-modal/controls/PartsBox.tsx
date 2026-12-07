@@ -136,6 +136,7 @@ function PartRow({
           type="button"
           className="app-icon-button grid h-11 w-11 place-items-center rounded-lg sm:h-8 sm:w-8"
           aria-label={`Remove ${label.toLowerCase()}`}
+          hint={`Remove ${label.toLowerCase()}`}
           disabledReason={removeReason}
           onClick={() => onRemovePart(part.key)}
         >
