@@ -262,6 +262,8 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const labelTop = (await add.locator('label', { hasText: /^Category$/ }).boundingBox())!.y
   const linkTop = (await add.getByTestId('split-transaction').boundingBox())!.y
   expect(Math.abs(linkTop - labelTop)).toBeLessThanOrEqual(2)
+  // Held in the body's middle first, so the dialogue's footer covers no part of the tap
+  await add.getByTestId('split-transaction').evaluate((element) => element.scrollIntoView({ block: 'center' }))
   const splitLink = (await add.getByTestId('split-transaction').boundingBox())!
   for (const offset of [-21, 21]) {
     const x = splitLink.x + splitLink.width / 2
