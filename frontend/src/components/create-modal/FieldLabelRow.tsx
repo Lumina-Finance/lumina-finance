@@ -27,7 +27,8 @@ interface CreateModalFieldLabelRowProps {
   keepsLabelWhole?: boolean
 
   // Keeps a short action on the label's line at every width. The row then stays one line whether the
-  // action or a message shows, so the field below it holds still
+  // action or a message shows, so the field below it holds still. On a phone the row stands 32px tall, so
+  // the action's 44px tap area fits between the field above and the field below
   keepsActionBeside?: boolean
 }
 
@@ -54,6 +55,7 @@ export default function CreateModalFieldLabelRow({
       className={joinClassNames(
         'mb-1.5 flex items-start justify-between gap-3',
         stacksOnNarrowLayouts && 'flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3',
+        keepsActionBeside && 'max-sm:min-h-8',
       )}
     >
       <div className={joinClassNames('relative flex items-center gap-1.5', keepsLabelWhole ? 'shrink-0' : 'min-w-0')}>

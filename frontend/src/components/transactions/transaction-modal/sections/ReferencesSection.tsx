@@ -494,7 +494,7 @@ export default function TransactionReferencesSection({
               // The Split transaction link alone sits beside the label on a phone, so the field holds still when a
               // message takes its place. The longer link making the merchant's default category stacks under the
               // label, at its full width, and moves the field as it comes and goes, as it does on every field
-              keepsActionBeside={!showMerchantDefaultCategoryAction}
+              keepsActionBeside={!showMerchantDefaultCategoryAction && Boolean(split) && !readOnly}
               accessory={
                 !readOnly && (
                   <ShortcutHints>
