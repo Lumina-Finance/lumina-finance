@@ -1,4 +1,4 @@
-import { useContext, useId, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useContext, useId, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { HandCoins, Split, StickyNote, Tag as TagIcon } from 'lucide-react'
 import type { Institution } from '@/api/institutions'
@@ -29,13 +29,9 @@ import { LOGO_PLACEHOLDER_STYLE, resolveInstitutionLogoUrl } from '@/utils/insti
 
 const MAX_VISIBLE_TAGS = 1
 
-// Where the line joining a split transaction's parts runs, past the rail and the row's own padding,
-// in the space the indented part leaves before its icon
-const SPLIT_PART_LINE_OFFSET = '1.25rem'
-
-// From 750px wide every row shares the list's icon column, so a part keeps its icon in that column and
-// the line runs in the row's own padding before it instead
-const SPLIT_PART_LINE_OFFSET_WIDE = '0.25rem'
+// Where the line joining a split transaction's parts runs: past the rail, in the row's own padding
+// before its icon. A part keeps its icon and text where an ordinary row has them
+const SPLIT_PART_LINE_OFFSET = '0.25rem'
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
 
@@ -681,21 +677,18 @@ export function TransactionRowView({
         )}
       </AnimatePresence>
 
-      {/* A part hangs off its split transaction's row by a line down the icon column, and its own
-          content sits in past the line, so the parts read as the split transaction's */}
+      {/* A part is drawn like any other row, with a line down its left edge joining it to its split
+          transaction's row above */}
       {isSplitPart && (
         <span
           aria-hidden
           data-testid="split-part-line"
-          className={`pointer-events-none absolute inset-y-0 left-(--split-line-left) ${wide ? 'min-[750px]:left-(--split-line-left-wide)' : ''}`}
-          style={
-            {
-              '--split-line-left': `calc(${TRANSACTION_CHECKBOX_RAIL} + ${SPLIT_PART_LINE_OFFSET})`,
-              '--split-line-left-wide': `calc(${TRANSACTION_CHECKBOX_RAIL} + ${SPLIT_PART_LINE_OFFSET_WIDE})`,
-              width: 2,
-              background: 'var(--app-accent)',
-            } as CSSProperties
-          }
+          className="pointer-events-none absolute inset-y-0"
+          style={{
+            left: `calc(${TRANSACTION_CHECKBOX_RAIL} + ${SPLIT_PART_LINE_OFFSET})`,
+            width: 2,
+            background: 'var(--app-accent)',
+          }}
         />
       )}
 
@@ -716,7 +709,7 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} ${isSplitPart ? `pl-8 pr-3 ${wide ? 'min-[750px]:pl-3' : ''}` : 'px-3'} text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
+        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} px-3 text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
       >
         {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
           list's content tracks, so every row shares the same column tracks and stays aligned. The
