@@ -63,7 +63,7 @@ export function useTagField({
     activeSearchText: tagReferenceSearch.activeSearchText,
     searchLoadingMinMs: LOADING_TEXT_MIN_MS,
     fetchingMoreMinMs: FETCHING_MORE_TEXT_MIN_MS,
-    idleLoadingText: 'Loading tags...',
+    idleLoadingText: 'Loading tags…',
   })
 
   const tagById = useMemo(() => {

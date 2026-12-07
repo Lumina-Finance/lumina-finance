@@ -310,7 +310,7 @@ export default function TransactionReferencesSection({
           keyShortcuts={getAriaFieldShortcut('account')}
           placeholder={accountPlaceholder}
           searchable
-          searchPlaceholder="Search accounts..."
+          searchPlaceholder="Search accounts…"
           disabled={readOnly || isAccountLocked}
           disabledReason={isAccountLocked ? accountLockedReason : undefined}
         />
@@ -363,9 +363,9 @@ export default function TransactionReferencesSection({
                   }
                   labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.counterpartyAccount)}
                   keyShortcuts={getAriaFieldShortcut('counterpartyAccount')}
-                  placeholder="Select account..."
+                  placeholder="Select account…"
                   searchable
-                  searchPlaceholder="Search accounts..."
+                  searchPlaceholder="Search accounts…"
                   disabled={counterpartyAccountLocked}
                 />
                 <RunningBalanceRow runningBalance={counterpartyAccountRunningBalance} />
@@ -445,9 +445,9 @@ export default function TransactionReferencesSection({
           describedBy={merchantError ? TRANSACTION_MODAL_ERROR_IDS.merchant_id : undefined}
           labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.merchant)}
           keyShortcuts={getAriaFieldShortcut('merchant')}
-          placeholder="Select or type to create..."
+          placeholder="Select or type to create…"
           searchable
-          searchPlaceholder="Search merchants..."
+          searchPlaceholder="Search merchants…"
           searchValue={merchantSearch}
           onSearchChange={onMerchantSearchChange}
           onSearchCommit={onMerchantSearchCommit}
@@ -545,9 +545,9 @@ export default function TransactionReferencesSection({
               describedBy={categoryError ? TRANSACTION_MODAL_ERROR_IDS.category_id : undefined}
               labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.category)}
               keyShortcuts={getAriaFieldShortcut('category')}
-              placeholder="Select category..."
+              placeholder="Select category…"
               searchable
-              searchPlaceholder="Search categories..."
+              searchPlaceholder="Search categories…"
               onCreateNew={readOnly ? undefined : onCreateCategory}
               createNewLabel={
                 readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')
@@ -578,9 +578,9 @@ export default function TransactionReferencesSection({
               onChange={onTagChange}
               labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.tags)}
               keyShortcuts={getAriaFieldShortcut('tags')}
-              placeholder={tagsDisabled ? 'Select an account first' : 'Add tags...'}
+              placeholder={tagsDisabled ? 'Select an account first' : 'Add tags…'}
               searchable
-              searchPlaceholder="Search tags..."
+              searchPlaceholder="Search tags…"
               searchValue={tagSearch}
               onSearchChange={onTagSearchChange}
               onSearchCommit={onTagSearchCommit}

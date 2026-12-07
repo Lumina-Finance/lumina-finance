@@ -331,7 +331,7 @@ test('picks a tag with the keyboard from a list opened by a click', async ({ pag
   await dialog.getByRole('combobox', { name: 'Account' }).click()
   await dialog.getByRole('option', { name: 'Everyday Chequing', exact: true }).click()
   await dialog.getByRole('combobox', { name: 'Tags' }).click()
-  await expect(dialog.getByPlaceholder('Search tags...')).toBeFocused()
+  await expect(dialog.getByPlaceholder('Search tags…')).toBeFocused()
   await page.keyboard.type('Holi')
   // The search runs on the server once typing pauses, and an Enter before its answer shows runs the search
   // instead of picking. One option on screen is that answer
@@ -904,7 +904,7 @@ test('steps the date with [ and ] from Notes, the amount and a dropdown search, 
   expect(await readDate(dialog)).toBe(daysFromToday(-1))
 
   await page.keyboard.press('Alt+KeyM')
-  const search = dialog.getByPlaceholder('Search merchants...')
+  const search = dialog.getByPlaceholder('Search merchants…')
   await expect(search).toBeFocused()
   await page.keyboard.type('Cafe[')
   await expect(search).toHaveValue('Cafe')
@@ -921,7 +921,7 @@ test('adds no tag from an Enter pressed before the Tags search has narrowed, the
 
   // Unfiltered, Annual leads the list and is the highlighted option
   await page.keyboard.press('Alt+KeyG')
-  await expect(dialog.getByPlaceholder('Search tags...')).toBeFocused()
+  await expect(dialog.getByPlaceholder('Search tags…')).toBeFocused()
   await expect(dialog.getByRole('option', { name: 'Annual', exact: true })).toBeVisible()
 
   // Enter lands within the search's debounce, while the list still holds every tag
@@ -943,7 +943,7 @@ test('chooses no merchant from an Enter pressed before the Merchant search has n
   const unchosen = await merchant.innerText()
 
   await page.keyboard.press('Alt+KeyM')
-  await expect(dialog.getByPlaceholder('Search merchants...')).toBeFocused()
+  await expect(dialog.getByPlaceholder('Search merchants…')).toBeFocused()
   await expect(dialog.getByRole('option', { name: 'Alpha Shop', exact: true })).toBeVisible()
   // The list is hidden or cleared a frame or an instant after a search starts, and a slow runner can take long to
   // get there. Stretching the frames and the zero-delay timers keeps the old list on show long enough for the
@@ -991,7 +991,7 @@ test('filters a merchant list by text typed straight after Alt+M, and Enter choo
 
   await page.keyboard.press('Alt+KeyM')
   await page.keyboard.type('Ama')
-  await expect(dialog.getByPlaceholder('Search merchants...')).toHaveValue('Ama')
+  await expect(dialog.getByPlaceholder('Search merchants…')).toHaveValue('Ama')
 
   // The merchant search answers Enter only once its results match the text, so it is pressed until the list closes
   await expect(async () => {

@@ -85,7 +85,7 @@ export function useMerchantField({
     activeSearchText: merchantReferenceSearch.activeSearchText,
     searchLoadingMinMs: LOADING_TEXT_MIN_MS,
     fetchingMoreMinMs: FETCHING_MORE_TEXT_MIN_MS,
-    idleLoadingText: 'Loading merchants...',
+    idleLoadingText: 'Loading merchants…',
   })
   const selectedMerchantId = form.merchant_id || null
   const { data: fetchedSelectedMerchant } = useMerchant(selectedMerchantId, open && !!selectedMerchantId)

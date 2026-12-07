@@ -800,7 +800,7 @@ export default function CreateTransactionModal({
                 selectedArchivedAccountOption={topAccountField.selectedOption}
                 accountValue={topAccountField.value}
                 accountError={topAccountField.error}
-                accountPlaceholder={accounts.length === 0 ? 'No accounts yet' : 'Select account...'}
+                accountPlaceholder={accounts.length === 0 ? 'No accounts yet' : 'Select account…'}
                 isAccountLocked={Boolean(reviewItem) || isPart}
                 accountLockedReason={isPart ? PART_LOCKED_REASON : undefined}
                 isAccountErrorLong={Boolean(bankMoveRefusal)}
@@ -875,7 +875,7 @@ export default function CreateTransactionModal({
                 getDateDisabledReason={suppliedDays.getDateDisabledReason}
                 currencyOptions={currencyOptions}
                 currencyValue={form.currency}
-                currencyPlaceholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : 'Select...'}
+                currencyPlaceholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : 'Select…'}
                 selectedCurrencySymbol={selectedCurrencySymbol}
                 currencyExponent={selectedCurrencyExponent}
                 isAmountLocked={isAmountLocked}

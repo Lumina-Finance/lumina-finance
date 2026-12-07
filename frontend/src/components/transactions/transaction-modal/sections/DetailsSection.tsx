@@ -234,7 +234,7 @@ export default function TransactionDetailsSection({
             onChange={() => undefined}
             placeholder={currencyPlaceholder}
             searchable
-            searchPlaceholder="Search currencies..."
+            searchPlaceholder="Search currencies…"
             disabled
             disabledReason="Locked to the selected account's currency"
           />

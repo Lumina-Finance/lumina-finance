@@ -102,9 +102,9 @@ function PartRow({
           value={part.category_id}
           onChange={(categoryId) => onPartChange(part.key, { category_id: categoryId })}
           labelledBy={`${ids.parts}-label-${part.key}`}
-          placeholder="Select category..."
+          placeholder="Select category…"
           searchable
-          searchPlaceholder="Search categories..."
+          searchPlaceholder="Search categories…"
           onCreateNew={readOnly ? undefined : onCreateCategory}
           createNewLabel={readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')}
           disabled={readOnly}

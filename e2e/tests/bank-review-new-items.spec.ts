@@ -119,8 +119,8 @@ async function dismissItem(dialog: Locator): Promise<void> {
 /** Asserts the merchant and category are still to be chosen, and not yet marked as missing */
 async function expectMerchantAndCategoryEmpty(dialog: Locator): Promise<void> {
   const { merchant, category } = formOf(dialog)
-  await expect(merchant).toContainText('Select or type to create...')
-  await expect(category).toContainText('Select category...')
+  await expect(merchant).toContainText('Select or type to create…')
+  await expect(category).toContainText('Select category…')
   await expect(merchant).not.toHaveAttribute('aria-invalid', 'true')
   await expect(category).not.toHaveAttribute('aria-invalid', 'true')
 }
