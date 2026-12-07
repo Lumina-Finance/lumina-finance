@@ -164,6 +164,7 @@ async def describe_links(db: AsyncSession, user: User, links: Sequence[BankAccou
                 sync=status.sync,
                 history_reminder=_describe_history_reminder(link),
                 cut_off_day=None if link.cut_off_day_dismissed else link.cut_off_day,
+                bank_reports_owed_as_positive=link.bank_reports_owed_as_positive,
                 range_import=describe_range(link),
                 range_outcome=link.range_outcome,
             )

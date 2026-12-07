@@ -326,7 +326,9 @@ test('links an account from its page, from choosing the bank account to its impo
 
   const flow = page.getByRole('dialog', { name: 'Link bank account' })
   await expect(flow.getByText('Choose the bank account')).toBeVisible()
-  await expect(flow.getByRole('radio', { name: new RegExp(`^${SAMPLE_VISA}`) })).toContainText(SAMPLE_BANK)
+  // The institution names the group its bank accounts sit in, and no card repeats it
+  await expect(flow.getByRole('radiogroup', { name: 'Bank account' }).getByRole('group', { name: SAMPLE_BANK })).toBeVisible()
+  await expect(flow.getByRole('radio', { name: new RegExp(`^${SAMPLE_VISA}`) })).not.toContainText(SAMPLE_BANK)
   const continueButton = flow.getByRole('button', { name: 'Continue' })
   // Whole until a press finds no bank account chosen, then faded with the reason until one is
   await expect(continueButton).not.toHaveAttribute('aria-disabled', 'true')
@@ -805,9 +807,9 @@ test('unlinks the account alone, then reconnects it with the relink wording', NE
 
   await dialog.getByRole('button', { name: 'Reconnect bank account' }).click()
   const flow = page.getByRole('dialog', { name: 'Reconnect bank account' })
-  await expect(flow.getByText(`Previously linked to ${SAMPLE_CHEQUING} at ${SAMPLE_BANK}.`)).toBeVisible()
   const chequing = flow.getByRole('radio', { name: new RegExp(`^${SAMPLE_CHEQUING}`) })
   await expect(chequing).toContainText('Same account as before')
+  await expect(flow.getByText('Previously linked to')).toHaveCount(0)
   await chequing.click()
   await flow.getByRole('button', { name: 'Continue' }).click()
   await chooseFirstStart(flow)

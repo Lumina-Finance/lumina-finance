@@ -1,4 +1,4 @@
-import type { AccountsOverview } from '@/api/accounts'
+import { Landmark } from 'lucide-react'
 import type { BankConnection, DiscoveredBankAccount, DiscoveredBankAccounts } from '@/api/bank-sync'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
 import { LINK_FLOW_FIELD_IDS } from '@/components/bank-link-flow/constants'
@@ -10,7 +10,7 @@ import { InfoCallout } from '@/components/InfoCallout'
 import LoadingRegion from '@/components/loading/Region'
 import { useAuth } from '@/hooks/useAuth'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
-import { connectionName, countNoun, providerSiteName } from '@/utils/bankSync'
+import { connectionName, countNoun, groupByInstitution, providerSiteName } from '@/utils/bankSync'
 import { DATE_FORMATS, formatDate } from '@/utils/date'
 
 // For a bank account the server leaves unavailable without saying why
@@ -18,8 +18,10 @@ const UNAVAILABLE_FALLBACK = "This bank account can't be linked"
 
 const CONNECTION_LABEL_ID = 'bank-link-connection-label'
 
+// Each institution's header, numbered in the order shown, names the group of bank accounts under it
+const INSTITUTION_LABEL_ID = 'bank-link-institution-label'
+
 type BankAccountStepProps = {
-  account: AccountsOverview
   mode: LinkFlowMode
   previous: PreviousBankAccount | null
 
@@ -58,8 +60,8 @@ function describeConnection(connection: BankConnection, timeZone: string | undef
  */
 function describeLikeBefore(entry: DiscoveredBankAccount, previous: PreviousBankAccount | null): string {
   if (!previous) return ''
-  if (entry.external_id === previous.externalAccountId) return ' · Same account as before'
-  return entry.name === previous.name ? ' · Same name as before' : ''
+  if (entry.external_id === previous.externalAccountId) return 'Same account as before'
+  return entry.name === previous.name ? 'Same name as before' : ''
 }
 
 /**
@@ -67,7 +69,6 @@ function describeLikeBefore(entry: DiscoveredBankAccount, previous: PreviousBank
  * can't take it are listed with the server's reason, so a missing one is never a mystery
  */
 export function BankAccountStep({
-  account,
   mode,
   previous,
   connections,
@@ -84,16 +85,17 @@ export function BankAccountStep({
   const { user } = useAuth()
   const { formatCurrency } = useMoneyFormatters()
 
-  // A refused press brings focus to the first bank account that can be chosen
-  const firstLinkableId = discovered?.accounts.find((entry) => entry.linkable)?.external_id
+  // The institutions in the order shown, each with its bank accounts
+  const groups = groupByInstitution(discovered?.accounts ?? [])
+
+  // A refused press brings focus to the first bank account shown that can be chosen
+  const firstLinkableId = groups.flatMap((group) => group.accounts).find((entry) => entry.linkable)?.external_id
 
   return (
     <div className="space-y-3">
-      {previous && (
+      {mode === 'choose_again' && previous && (
         <InfoCallout>
-          {mode === 'choose_again'
-            ? `${previous.providerName} now lists ${previous.name} at ${previous.institution} differently. Please choose the matching bank account below, checking its name and balance.`
-            : `Previously linked to ${previous.name} at ${previous.institution}. ${previous.providerName} may now list the same bank account differently, so please check the name and balance.`}
+          {`${previous.providerName} now lists ${previous.name} at ${previous.institution} differently. Please choose the matching bank account below, checking its name and balance.`}
         </InfoCallout>
       )}
       {connections.length > 1 && (
@@ -131,43 +133,60 @@ export function BankAccountStep({
       ) : (
         <LoadingRegion loading={!discovered} label="Loading bank accounts" animateLoadingHeight readsLayoutHeight>
           <div
-            className={`space-y-3 ${discovered ? '' : 'min-h-32'}`}
+            className={`space-y-4 ${discovered ? '' : 'min-h-32'}`}
             role="radiogroup"
             aria-label="Bank account"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? LINK_FLOW_FIELD_IDS.bankAccountError : undefined}
           >
-            {discovered?.accounts.map((entry) => (
-              <ChoiceCard
-                key={entry.external_id}
-                id={entry.external_id === firstLinkableId ? LINK_FLOW_FIELD_IDS.bankAccount : undefined}
-                selected={chosenId === entry.external_id}
-                disabled={disabled}
-                unavailableReason={entry.linkable ? null : (entry.unavailable_message ?? UNAVAILABLE_FALLBACK)}
-                onSelect={() => onChoose(entry.external_id)}
-              >
-                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="text-sm font-medium" style={{ color: 'var(--app-text)' }}>
-                    {entry.name}
+            {groups.map((group, index) => (
+              <div key={group.institution} role="group" aria-labelledby={`${INSTITUTION_LABEL_ID}-${index}`}>
+                <div
+                  id={`${INSTITUTION_LABEL_ID}-${index}`}
+                  className="mb-1.5 flex items-center gap-2 text-sm font-medium"
+                  style={{ color: 'var(--app-text)' }}
+                >
+                  <Landmark className="h-4 w-4 shrink-0" style={{ color: 'var(--app-accent)' }} aria-hidden="true" />
+                  {group.institution}
+                  <span className="ml-auto text-xs font-normal" style={{ color: 'var(--app-text-muted)' }}>
+                    {countNoun(group.accounts.length, 'bank account')}
                   </span>
-                  {/* A currency of the provider's own has no format to show its balance in. Pushed right,
+                </div>
+                {/* The rule starts under the header's icon, so the cards read as its contents */}
+                <div className="ml-2 space-y-2 border-l pl-3.5" style={{ borderColor: 'var(--app-border-strong)' }}>
+                  {group.accounts.map((entry) => {
+                    const likeBefore = describeLikeBefore(entry, previous)
+                    return (
+                      <ChoiceCard
+                        key={entry.external_id}
+                        id={entry.external_id === firstLinkableId ? LINK_FLOW_FIELD_IDS.bankAccount : undefined}
+                        selected={chosenId === entry.external_id}
+                        disabled={disabled}
+                        unavailableReason={entry.linkable ? null : (entry.unavailable_message ?? UNAVAILABLE_FALLBACK)}
+                        onSelect={() => onChoose(entry.external_id)}
+                      >
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <span className="text-sm font-medium" style={{ color: 'var(--app-text)' }}>
+                            {entry.name}
+                          </span>
+                          {/* A currency of the provider's own has no format to show its balance in. Pushed right,
                           so a long name wrapping it onto its own line leaves it at the edge */}
-                  {entry.balance !== null && entry.unavailable_reason !== 'custom_currency' && (
-                    <span className="ml-auto text-sm tabular-nums" style={{ color: 'var(--app-text)' }}>
-                      {formatCurrency(entry.balance, entry.currency)}
-                    </span>
-                  )}
-                </span>
-                <span className="block text-xs" style={{ color: 'var(--app-text-muted)' }}>
-                  {entry.institution_name}
-                  {describeLikeBefore(entry, previous)}
-                </span>
-                {entry.linkable && entry.institution_differs && (
-                  <span className="mt-1 block text-xs" style={{ color: 'var(--app-warning-text)' }}>
-                    Not the institution on {account.name}. Cards issued through another bank often show this.
-                  </span>
-                )}
-              </ChoiceCard>
+                          {entry.balance !== null && entry.unavailable_reason !== 'custom_currency' && (
+                            <span className="ml-auto text-sm tabular-nums" style={{ color: 'var(--app-text)' }}>
+                              {formatCurrency(entry.balance, entry.currency)}
+                            </span>
+                          )}
+                        </span>
+                        {likeBefore && (
+                          <span className="block text-xs" style={{ color: 'var(--app-text-muted)' }}>
+                            {likeBefore}
+                          </span>
+                        )}
+                      </ChoiceCard>
+                    )
+                  })}
+                </div>
+              </div>
             ))}
           </div>
         </LoadingRegion>

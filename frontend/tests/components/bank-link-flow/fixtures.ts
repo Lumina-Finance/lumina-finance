@@ -65,7 +65,6 @@ export function createBankAccount(overrides: Partial<DiscoveredBankAccount> = {}
     linkable: true,
     unavailable_reason: null,
     unavailable_message: null,
-    institution_differs: false,
     ...overrides,
   }
 }

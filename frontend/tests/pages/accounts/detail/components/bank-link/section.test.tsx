@@ -988,3 +988,52 @@ describe('the bank link of a read-only account', () => {
     expect(markup).not.toContain(REASON)
   })
 })
+
+// A card's bank may send what is owed as positive, the opposite of the ledger, so a switch on the balances' caption line reads it the other way round
+describe('the switch reading a credit card balance the other way round', () => {
+  const SWITCH_LABEL = 'Owed shown as positive'
+  const BALANCE = {
+    amount: -32000,
+    available: null,
+    available_unreadable: false,
+    balance_date: '2026-10-03T22:00:00Z',
+    ledger_balance: -30000,
+    difference: 2000,
+  }
+
+  it.each([
+    ['shows the switch for a credit card with a balance', 'revolving', 'credit_card', BALANCE, true],
+    ['leaves the switch out for a checking account with a balance', 'asset', 'checking', BALANCE, false],
+    ['leaves the switch out for a line of credit with a balance', 'revolving', 'line_of_credit', BALANCE, false],
+    ['leaves the switch out for a credit card with no balance yet', 'revolving', 'credit_card', null, false],
+    [
+      'leaves the switch out for a credit card whose balance cannot be read',
+      'revolving',
+      'credit_card',
+      { ...BALANCE, amount: null },
+      false,
+    ],
+  ] as const)('%s', (_, accountKind, accountType, balance, shown) => {
+    read.status = createStatus({ link: createLink({ sync: createSync({ state: 'synced' }) }), balance })
+
+    const markup = renderSection(createAccount({ account_kind: accountKind, account_type: accountType }))
+
+    expect(markup.includes(SWITCH_LABEL)).toBe(shown)
+  })
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('shows a link set to %s as %s', (set, shownOn) => {
+    read.status = createStatus({
+      link: createLink({ sync: createSync({ state: 'synced' }), bank_reports_owed_as_positive: set }),
+      balance: BALANCE,
+    })
+
+    const tag = renderSection(createAccount({ account_kind: 'revolving', account_type: 'credit_card' })).match(
+      /<input[^>]*role="switch"[^>]*>/,
+    )?.[0]
+
+    expect(tag?.includes('checked=""')).toBe(shownOn)
+  })
+})

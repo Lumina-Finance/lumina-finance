@@ -28,10 +28,11 @@ async def compare_bank_balance(db: AsyncSession, link: BankAccountLink, *, tz: s
     """Return a live link's bank balance beside its account's ledger balance on the bank's balance date
 
     This is the one place the bank's balance meets the ledger's. The bank's keeps the sign it was
-    sent with. That takes the provider to report what a card or loan owes as a negative balance, the
-    sign the ledger keeps a liability in. Its balance date is taken as the moment the balance was
-    read. That moment's day is the owner's, not a bank date like a posted stamp at noon UTC. Neither is
-    checked against a real provider's data yet
+    sent with, unless the link says its bank gives what a card owes as a positive balance, the
+    opposite of the ledger, which keeps a liability negative. Then it is read with the opposite sign,
+    so the balance shown, the difference and the match offered all follow. Its balance date is taken as
+    the moment the balance was read. That moment's day is the owner's, not a bank date like a posted
+    stamp at noon UTC. That isn't checked against a real provider's data yet
 
     Args:
         db: The owner's session
@@ -60,13 +61,16 @@ async def compare_bank_balance(db: AsyncSession, link: BankAccountLink, *, tz: s
     balance_day = read_balance_day(bank_account.balance_at, tz=tz)
     ledger_balances = await get_current_balances(db, [link.account_id], balance_day)
     ledger_balance = ledger_balances.get(link.account_id, 0)
+    amount = bank_account.balance
+    if amount is not None and link.bank_reports_owed_as_positive:
+        amount = -amount
     return BankBalanceResponse(
-        amount=bank_account.balance,
+        amount=amount,
         available=bank_account.available_balance,
         available_unreadable=bank_account.available_balance_unreadable,
         balance_date=bank_account.balance_at,
         ledger_balance=ledger_balance,
-        difference=None if bank_account.balance is None else ledger_balance - bank_account.balance,
+        difference=None if amount is None else ledger_balance - amount,
     )
 
 

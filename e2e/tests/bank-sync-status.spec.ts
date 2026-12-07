@@ -322,7 +322,7 @@ test('opens the reason for a balance gap clear of the balances, and bounds the e
     await test.step(`moves the reason for a gap below the balances as the dialog body scrolls them to its top, ${shown}`, async () => {
       // A small phone. Each balance takes a row. The reason shows above the three while they have
       // room above them
-      const dialog = await openBalancesThatDiffer(page, linkedAccount.id, { width: 390, height: 667 })
+      const dialog = await openBalancesThatDiffer(page, linkedAccount.id, { width: 390, height: 740 })
       // The pointer kept off the icon, since a press in the step before leaves it there across the reload
       await page.mouse.move(0, 0)
       await show(dialog.getByRole('button', { name: 'Why the balances differ' }))

@@ -227,6 +227,17 @@ export function dismissCutOffDay({ accountId, day }: { accountId: string; day: s
 }
 
 /**
+ * Sets whether the bank gives what a linked credit card owes as a positive balance, and returns the
+ * account's bank link with its balance read that way
+ */
+export function setBankReportsOwedAsPositive({ accountId, value }: { accountId: string; value: boolean }) {
+  return authenticatedFetch<AccountBankStatus>(`/accounts/${accountId}/bank-link`, {
+    method: 'PATCH',
+    body: JSON.stringify({ bank_reports_owed_as_positive: value }),
+  })
+}
+
+/**
  * Records the offered balance match and returns the account's bank link with any difference left
  * offered. The offered amount, in minor units signed as the ledger keeps them, names the offer the
  * person was shown and is the amount recorded, so the server refuses once that offer has moved

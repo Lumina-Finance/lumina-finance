@@ -11,6 +11,7 @@ export function Switch({
   id,
   checked,
   disabled,
+  busy,
   unavailable,
   describedBy,
   onChange,
@@ -20,6 +21,9 @@ export function Switch({
   id: string
   checked: boolean
   disabled?: boolean
+
+  /** Announces that the change the switch just made is still saving */
+  busy?: boolean
 
   /**
    * Holds the switch off and draws it faded while it stays focusable, so the reason it is off can reach a
@@ -41,6 +45,7 @@ export function Switch({
         role="switch"
         checked={checked}
         disabled={disabled}
+        aria-busy={busy || undefined}
         aria-disabled={unavailable || undefined}
         aria-describedby={describedBy}
         onFocus={onFocus}

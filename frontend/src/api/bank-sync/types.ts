@@ -227,9 +227,6 @@ export type DiscoveredBankAccount = {
   linkable: boolean
   unavailable_reason: UnavailableBankAccountReason | null
   unavailable_message: string | null
-
-  /** Whether the institution looks different from the one the account names */
-  institution_differs: boolean
 }
 
 /**
@@ -536,6 +533,12 @@ export type BankLink = BankAccountLink & {
    * so some of that day's may be missing, as YYYY-MM-DD. Null when no day did or the user dismissed it
    */
   cut_off_day: string | null
+
+  /**
+   * Whether the user said this bank gives what a credit card owes as a positive balance, so the bank's
+   * balance and the difference on the account are read with the opposite sign
+   */
+  bank_reports_owed_as_positive: boolean
 
   /** The date range import running on the link, null while none runs */
   range_import: BankRangeImport | null

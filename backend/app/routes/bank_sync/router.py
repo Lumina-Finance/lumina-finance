@@ -46,6 +46,7 @@ from app.schemas.bank_sync import (
     StartBankAuthorizationResponse,
     UnlinkResponse,
     UpdateBankConnectionRequest,
+    UpdateBankLinkRequest,
 )
 from app.schemas.transaction import TransactionResponse
 from app.services.bank_sync.account_link import list_bank_links, read_account_bank_status
@@ -53,6 +54,7 @@ from app.services.bank_sync.approve_all import approve_all_review_items
 from app.services.bank_sync.authorization import finish_authorization, start_authorization
 from app.services.bank_sync.availability import list_providers
 from app.services.bank_sync.balance_match import record_balance_match
+from app.services.bank_sync.balance_sign import set_bank_reports_owed_as_positive
 from app.services.bank_sync.bulk_review import bulk_add_review_items, bulk_dismiss_review_items
 from app.services.bank_sync.claim import claim_connection, reconnect_connection
 from app.services.bank_sync.connections import list_connections, rename_connection
@@ -402,6 +404,27 @@ async def delete_bank_link(
         The account unlinked
     """
     return await unlink_account(db, user, account_id)
+
+
+@bank_link_router.patch("", response_model=AccountBankStatusResponse)
+async def update_bank_link(
+    account_id: uuid.UUID,
+    request: UpdateBankLinkRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set whether the bank gives what one of the user's linked credit cards owes as a positive balance
+
+    Args:
+        account_id: The linked account
+        request: Whether to read the bank's balance with the opposite sign
+        user: Authenticated owner of the account
+        db: Active database session
+
+    Returns:
+        The account's bank link, with its balance read that way
+    """
+    return await set_bank_reports_owed_as_positive(db, user, account_id, bank_reports_owed_as_positive=request.bank_reports_owed_as_positive)
 
 
 @bank_link_router.post("/sync", response_model=BankLinkResponse)

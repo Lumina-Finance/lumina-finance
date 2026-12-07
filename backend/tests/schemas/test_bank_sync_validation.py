@@ -7,7 +7,7 @@ never repeats it, however the body is malformed
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.bank_sync import CreateBankConnectionRequest
+from app.schemas.bank_sync import CreateBankConnectionRequest, UpdateBankLinkRequest
 
 # A credential nothing may repeat
 _CREDENTIAL = "fake-access-key"
@@ -35,3 +35,16 @@ def test_claim_body_refused_never_repeats_the_credential(body, loc, error_type):
     assert [(error["loc"], error["type"]) for error in refused.value.errors()] == [(loc, error_type)]
     assert _CREDENTIAL not in refused.value.json()
     assert _CREDENTIAL not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("body", "error_type"),
+    [({}, "missing"), ({"bank_reports_owed_as_positive": None}, "bool_type")],
+    ids=["missing", "null"],
+)
+def test_bank_link_update_refuses_a_body_without_a_setting(body, error_type):
+    """Neither a body that leaves the setting out nor one that sends null says which way to read the balance"""
+    with pytest.raises(ValidationError) as refused:
+        UpdateBankLinkRequest.model_validate(body)
+
+    assert [(error["loc"], error["type"]) for error in refused.value.errors()] == [(("bank_reports_owed_as_positive",), error_type)]

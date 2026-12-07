@@ -147,4 +147,23 @@ describe('bank balance panel', () => {
     expect(markup).toMatch(/As of .*data-testid="footer"/s)
     expect(withoutFooter).toBe(renderPanel(createBalance()))
   })
+
+  it("holds a control on the caption's line, after the date and before any footer, and nothing there without one", () => {
+    const markup = renderToStaticMarkup(
+      <BalancePanel
+        balance={createBalance()}
+        currency="CAD"
+        providerName="SimpleFIN"
+        captionControl={<span data-testid="control">Switch</span>}
+        footer={<p data-testid="footer">Offer</p>}
+      />,
+    )
+    const withoutControl = renderToStaticMarkup(
+      <BalancePanel balance={createBalance()} currency="CAD" providerName="SimpleFIN" captionControl={false} />,
+    )
+
+    expect(markup).toMatch(/As of [^<]*<\/p><span data-testid="control">.*data-testid="footer"/s)
+    expect(readCaption(markup)).toMatch(/^As of Oct 3, 6:00\sp\.m\.$/)
+    expect(withoutControl).toBe(renderPanel(createBalance()))
+  })
 })

@@ -42,6 +42,7 @@ export function createBankLink(overrides: Partial<BankLink> = {}): BankLink {
     sync: createSyncStatus(),
     history_reminder: null,
     cut_off_day: null,
+    bank_reports_owed_as_positive: false,
     range_import: null,
     range_outcome: null,
     ...overrides,
