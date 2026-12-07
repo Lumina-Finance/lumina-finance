@@ -463,7 +463,7 @@ export function TransactionRowView({
   const isSplitFolder = splitPartCount !== undefined
   const categoryName = isSplitFolder ? `Split into ${splitPartCount}` : (category?.name ?? 'Uncategorized')
   const categoryIcon = isSplitFolder ? (
-    <Split size={22} strokeWidth={1.75} />
+    <Split size={24} strokeWidth={1.75} />
   ) : (
     (category?.icon ?? DEFAULT_CATEGORY_ICON)
   )
@@ -727,7 +727,7 @@ export function TransactionRowView({
               // column gap adds over 8px. It centres on the category line: the cell's second line and the
               // gap above it are 22px, so the icon rises 11px from the cell's middle. A part's icon is a size
               // smaller, so with the same right edge it starts further in than its split's
-              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 ${isSplitPart ? 'text-lg' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 ${isSplitPart ? 'text-base' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
