@@ -63,7 +63,7 @@ import TransactionDetailsSection from '@/components/transactions/transaction-mod
 import TransactionModalFooter from '@/components/transactions/transaction-modal/layout/Footer'
 import TransactionReviewFooter from '@/components/transactions/transaction-modal/layout/ReviewFooter'
 import BankFilingCard from '@/components/transactions/transaction-modal/controls/BankFilingCard'
-import { FileText, Landmark, ReceiptText } from 'lucide-react'
+import { FileText, HandCoins, Landmark, ReceiptText, Split } from 'lucide-react'
 import { useAsideRoom } from '@/components/modal/asideRoom'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { FormError } from '@/components/forms/FormError'
@@ -98,8 +98,7 @@ import { useTransactionSubmit } from '@/components/transactions/transaction-moda
 import { useTransactionShortcuts } from '@/components/transactions/transaction-modal/hooks/useShortcuts'
 import { DateStepHighlightContext } from '@/components/transactions/transaction-modal/controls/dateStepHighlight'
 import { ShortcutHintsVisibleContext } from '@/components/transactions/transaction-modal/controls/shortcutHintsVisible'
-import RefundButton from '@/components/transactions/transaction-modal/controls/RefundButton'
-import SplitButton from '@/components/transactions/transaction-modal/controls/SplitButton'
+import HeaderActionButton from '@/components/transactions/transaction-modal/controls/HeaderActionButton'
 import TransactionModalLinkedRefundsSection from '@/components/transactions/transaction-modal/sections/LinkedRefundsSection'
 import {
   buildRefundNote,
@@ -397,10 +396,12 @@ export default function CreateTransactionModal({
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
   const canSplitHere = !reviewItem && !isPart
-  // Once split, the parts box holds Remove split, so the header's Split button rests held with the reason
-  const splitBlockedReason = form.parts
-    ? 'This transaction is already split'
-    : getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id), refunding)
+  const splitBlockedReason = getSplitBlockedReason(
+    form,
+    storedTransaction,
+    Boolean(selectedAccount?.group_id),
+    refunding,
+  )
   const splitField: SplitFieldProps | undefined = !canSplitHere
     ? undefined
     : {
@@ -727,13 +728,20 @@ export default function CreateTransactionModal({
               (canOfferRefund || (canSplitHere && !readOnly)) && (
                 <>
                   {canSplitHere && !readOnly && (
-                    <SplitButton
+                    <HeaderActionButton
+                      Icon={Split}
+                      label="Split"
+                      name="Split transaction"
+                      testId="split-transaction"
                       onClick={() => setForm((current) => ({ ...current, parts: startSplit(current) }))}
                       disabledReason={splitBlockedReason}
                     />
                   )}
                   {canOfferRefund && (
-                    <RefundButton
+                    <HeaderActionButton
+                      Icon={HandCoins}
+                      label="Refund"
+                      testId="transaction-refund"
                       onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
                       disabledReason={
                         refundRoom === undefined || accounts.length === 0

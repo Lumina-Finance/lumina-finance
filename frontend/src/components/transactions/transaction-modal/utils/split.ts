@@ -6,15 +6,18 @@ import {
 } from '@/components/transactions/transaction-modal/utils/money'
 import type { TransactionFormValues, TransactionPartForm } from '@/components/transactions/transaction-modal/types'
 
-// Why the Split link is greyed out on a transfer and on a transaction a refund link holds. The server
+// Why the Split button is greyed out on a transfer and on a transaction a refund link holds. The server
 // refuses each with the same words
 export const SPLIT_TRANSFER_REASON = "Transfers can't be split"
 export const SPLIT_REFUNDED_REASON = "Please unlink this expense's refunds before splitting it"
 export const SPLIT_REFUND_REASON = 'Please unlink this refund before splitting it'
 export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own accounts can be split'
 
-// Why the Split link is greyed out in the window adding a refund to an expense, where nothing can be unlinked
+// Why the Split button is greyed out in the window adding a refund to an expense, where nothing can be unlinked
 export const SPLIT_NEW_REFUND_REASON = "A refund linked to an expense can't be split"
+
+// Why the Split button is greyed out once the form holds parts. Remove split in the Parts box undoes it
+export const SPLIT_ALREADY_SPLIT_REASON = 'This transaction is already split'
 
 // Why a part's amount, date and account can't be changed in its own window
 // The last three words don't break apart, so a narrow window never leaves "account" alone on a line
@@ -175,7 +178,7 @@ export function arePartsChanged(form: TransactionFormValues, transaction: Transa
 }
 
 /**
- * Why the Split link is greyed out for this form, or undefined when the transaction can be split
+ * Why the Split button is greyed out for this form, or undefined when the transaction can be split
  *
  * @param transaction - The transaction being edited, absent for a new one
  * @param isGroupAccount - Whether the chosen account belongs to a group
@@ -186,6 +189,7 @@ export function getSplitBlockedReason(
   isGroupAccount: boolean,
   refunding = false,
 ): string | undefined {
+  if (form.parts) return SPLIT_ALREADY_SPLIT_REASON
   if (form.kind === 'transfer') return SPLIT_TRANSFER_REASON
   if (refunding) return SPLIT_NEW_REFUND_REASON
   if (isGroupAccount) return SPLIT_GROUP_ACCOUNT_REASON

@@ -36,7 +36,7 @@ interface ModalTitledPanelProps {
   eyebrow: string
   /** Note appended to the eyebrow in warning colour, for something to take in before saving */
   headerStatus?: string
-  /** A control for the header, drawn beside the close button */
+  /** Controls for the header, drawn beside the close button, or on their own line under the title on a phone */
   headerAction?: ReactNode
   /** Icon for the labelled edge of the panel. Left out together with railLabel by a panel with no rail */
   RailIcon?: LucideIcon
@@ -98,7 +98,7 @@ export function ModalTitledPanel({
         {/* On a phone the header's actions take their own line under the title, so their labels never squeeze
             the title onto more lines. The close button stays beside the title */}
         <div className="flex flex-wrap items-start gap-x-1">
-          <div className="min-w-0 flex-1 sm:mr-5">
+          <div className="mr-5 min-w-0 flex-1">
             <p
               className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold uppercase"
               style={{ color: 'var(--app-accent)' }}

@@ -83,6 +83,8 @@ test('splits a transaction into two parts once they add up, and lists the parts 
 
   const edit = await openEdit(page, id)
   await edit.getByTestId('split-transaction').click()
+  // Remove split in the Parts box undoes a split, so the header's Split button rests held with its reason
+  await expect(edit.getByTestId('split-transaction')).toHaveAttribute('aria-disabled', 'true')
   const parts = edit.getByRole('group', { name: 'Parts' })
   await expect(parts.getByLabel('Part 1 amount')).toHaveValue('120.00')
 

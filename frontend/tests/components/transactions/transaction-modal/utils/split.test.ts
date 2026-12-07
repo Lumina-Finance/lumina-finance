@@ -121,9 +121,10 @@ describe('splitting a transaction in its edit window', () => {
     [{}, {}, true, 'Only transactions in your own accounts can be split'],
     [{}, { refund_transaction_ids: ['refund'] }, false, "Please unlink this expense's refunds before splitting it"],
     [{}, { refund_of_transaction_id: 'expense' }, false, 'Please unlink this refund before splitting it'],
+    [{ parts: splitForm('1').parts }, {}, false, 'This transaction is already split'],
     [{}, {}, false, undefined],
   ])(
-    'greys the Split link out with the reason the server gives (%#)',
+    'greys the Split button out with the reason the server gives (%#)',
     (formChange, transactionChange, isGroup, reason) => {
       const form = { ...splitForm('1'), parts: null, ...formChange }
 
@@ -140,7 +141,7 @@ describe('a split made while adding a transaction', () => {
     expect(validateTransactionForm({ ...form, parts: null }).category_id).toBe('Select a category')
   })
 
-  it('greys the Split link out in the refund window', () => {
+  it('greys the Split button out in the refund window', () => {
     const form = { ...splitForm('1'), parts: null }
 
     expect(getSplitBlockedReason(form, undefined, false, true)).toBe("A refund linked to an expense can't be split")

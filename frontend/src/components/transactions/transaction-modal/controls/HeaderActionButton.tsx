@@ -1,0 +1,47 @@
+import type { LucideIcon } from 'lucide-react'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+
+interface HeaderActionButtonProps {
+  Icon: LucideIcon
+
+  /** The short word the button grows to show, such as Refund */
+  label: string
+
+  /** What a screen reader announces, when the label alone says too little */
+  name?: string
+  testId: string
+  onClick: () => void
+
+  /** Why the action can't be taken now, shown in the shared tooltip. Without one the button works */
+  disabledReason?: string | null
+}
+
+/**
+ * An action in the transaction window's header, such as Refund or Split. It rests as an icon with no border
+ * and grows into a labelled, bordered button under the pointer and on keyboard focus, and rests grown on a
+ * touch screen. It stands 44px tall on a phone for a finger's tap. While the action can't be taken it is held
+ * off, with the reason in the shared tooltip
+ */
+export default function HeaderActionButton({
+  Icon,
+  label,
+  name = label,
+  testId,
+  onClick,
+  disabledReason,
+}: HeaderActionButtonProps) {
+  return (
+    <DisabledReasonButton
+      data-testid={testId}
+      aria-label={name}
+      onClick={onClick}
+      disabledReason={disabledReason}
+      className="app-expanding-button shrink-0 max-sm:h-11"
+    >
+      <Icon size={16} aria-hidden />
+      <span className="app-expanding-button-label" aria-hidden>
+        <span>{label}</span>
+      </span>
+    </DisabledReasonButton>
+  )
+}
