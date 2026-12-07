@@ -3,6 +3,7 @@ import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from
 import { doesTransferRecordCounterpartyAccount } from '@/utils/transfers'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { amountInputToMinorUnits } from '@/components/transactions/transaction-modal/utils/money'
+import { getPartsError } from '@/components/transactions/transaction-modal/utils/split'
 import type {
   TransactionFormFieldErrors,
   TransactionFormValues,
@@ -36,6 +37,12 @@ interface ValidateTransactionFormOptions {
    * transaction, whose notes are always sent
    */
   savedNotes?: string | null
+
+  /**
+   * The decimal places of the transaction's currency and how to write an amount in it, so the parts
+   * of a split can be added up and what is left named
+   */
+  partsMoney?: { exponent: number | null; formatAmount: (minorUnits: number) => string }
 }
 
 /**
@@ -45,7 +52,14 @@ export function validateTransactionForm(
   form: TransactionFormValues,
   options: ValidateTransactionFormOptions = {},
 ): TransactionFormFieldErrors {
-  const { isAmountLocked = false, isBalanceAdjustmentCategory = false, refundLimit, savedNotes, today } = options
+  const {
+    isAmountLocked = false,
+    isBalanceAdjustmentCategory = false,
+    refundLimit,
+    savedNotes,
+    today,
+    partsMoney,
+  } = options
   const errors: TransactionFormFieldErrors = {}
   if (!form.account_id) errors.account_id = 'Select an account'
   if (!form.category_id) errors.category_id = 'Select a category'
@@ -92,6 +106,10 @@ export function validateTransactionForm(
     } else if (form.counterparty_account_id === form.account_id) {
       errors.counterparty_account_id = 'Choose a different account'
     }
+  }
+  if (form.parts) {
+    const partsError = getPartsError(form, partsMoney?.exponent ?? null, partsMoney?.formatAmount ?? String)
+    if (partsError) errors.parts = partsError
   }
   return errors
 }

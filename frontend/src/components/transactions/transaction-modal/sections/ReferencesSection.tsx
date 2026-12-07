@@ -4,7 +4,10 @@ import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import CreateModalSectionFrame from '@/components/create-modal/SectionFrame'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import { AppSlotMachineText } from '@/components/display/SlotMachineText'
+import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
+import PartsBox from '@/components/transactions/transaction-modal/controls/PartsBox'
+import type { TransactionPartForm } from '@/components/transactions/transaction-modal/types'
 import { EASE } from '@/components/transactions/transaction-modal/constants'
 import { useTransactionModalIds } from '@/components/transactions/transaction-modal/ids'
 import CreditRepaymentNotice from '@/components/transactions/transaction-modal/controls/CreditRepaymentNotice'
@@ -121,6 +124,30 @@ interface TransactionReferencesSectionProps {
   onTagLoadMore: () => void
   onCreateTag: (name: string) => void
   onRemoveTag: (tagId: string) => void
+
+  /**
+   * The transaction's split, absent where the form can't split, such as a part's own window or a bank
+   * item under review. While its parts are set, the parts box takes the place of Category and Tags
+   */
+  split?: SplitFieldProps
+}
+
+/** What the Category field's Split link and the parts box in its place need */
+export interface SplitFieldProps {
+  parts: TransactionPartForm[] | null
+
+  // Why the Split link is greyed out, or undefined when the transaction can be split
+  blockedReason?: string
+  partCategoryOptions: DropdownOption[]
+  currencySymbol?: string
+  currencyExponent: number
+  error?: string | false
+  remainderText: string | null
+  onSplit: () => void
+  onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
+  onAddPart: () => void
+  onRemovePart: (key: string) => void
+  onRemoveSplit: () => void
 }
 
 /**
@@ -224,6 +251,7 @@ export default function TransactionReferencesSection({
   onTagLoadMore,
   onCreateTag,
   onRemoveTag,
+  split,
 }: TransactionReferencesSectionProps) {
   // Named as the constants were, so each field reads the id this modal gives it
   const TRANSACTION_MODAL_FIELD_IDS = useTransactionModalIds()
@@ -435,143 +463,184 @@ export default function TransactionReferencesSection({
         <RuleFillLine line={ruleLines?.merchant ?? null} />
       </div>
 
-      <div>
-        <CreateModalFieldLabelRow
-          htmlFor={TRANSACTION_MODAL_FIELD_IDS.category}
-          label="Category"
-          accessory={
-            !readOnly && (
-              <ShortcutHints>
-                <ShortcutHint field="category" />
-              </ShortcutHints>
-            )
-          }
-          error={categoryError}
-          errorId={TRANSACTION_MODAL_ERROR_IDS.category_id}
-          action={
-            showMerchantDefaultCategoryAction && (
-              <HintButton
-                className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-right"
-                style={{ color: 'var(--app-accent)' }}
-                hint={merchantDefaultCategoryActionLabel}
-                disabled={merchantDefaultCategoryPending || readOnly}
-                onClick={onMakeMerchantDefaultCategory}
-              >
-                {merchantDefaultCategoryActionLabel}
-              </HintButton>
-            )
-          }
-        />
-        <Dropdown
-          id={TRANSACTION_MODAL_FIELD_IDS.category}
-          options={categoryOptions}
-          value={categoryValue}
-          onChange={onCategoryChange}
-          hasError={!!categoryError}
-          describedBy={categoryError ? TRANSACTION_MODAL_ERROR_IDS.category_id : undefined}
-          labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.category)}
-          keyShortcuts={getAriaFieldShortcut('category')}
-          placeholder="Select category..."
-          searchable
-          searchPlaceholder="Search categories..."
-          onCreateNew={readOnly ? undefined : onCreateCategory}
-          createNewLabel={readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')}
-          disabled={readOnly}
-        />
-        <RuleFillLine line={ruleLines?.category ?? null} />
-        <TransferCashFlowNotice show={isBalanceAdjustmentCategory} />
-        <CreditRepaymentNotice show={creditRepaymentSteer.show} onUseCreditCardPayment={useCreditCardPayment} />
-      </div>
+      {split?.parts ? (
+        <div>
+          <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined} />
+          <PartsBox
+            parts={split.parts}
+            categoryOptions={split.partCategoryOptions}
+            currencySymbol={split.currencySymbol}
+            currencyExponent={split.currencyExponent}
+            error={split.error}
+            remainderText={split.remainderText}
+            readOnly={readOnly}
+            onPartChange={split.onPartChange}
+            onAddPart={split.onAddPart}
+            onRemovePart={split.onRemovePart}
+            onRemoveSplit={split.onRemoveSplit}
+            onCreateCategory={onCreateCategory}
+          />
+        </div>
+      ) : (
+        <>
+          <div>
+            <CreateModalFieldLabelRow
+              htmlFor={TRANSACTION_MODAL_FIELD_IDS.category}
+              label="Category"
+              accessory={
+                !readOnly && (
+                  <ShortcutHints>
+                    <ShortcutHint field="category" />
+                  </ShortcutHints>
+                )
+              }
+              error={categoryError}
+              errorId={TRANSACTION_MODAL_ERROR_IDS.category_id}
+              action={
+                (showMerchantDefaultCategoryAction || (split && !readOnly)) && (
+                  <span className="flex min-w-0 max-w-full items-center gap-3 sm:justify-end">
+                    {showMerchantDefaultCategoryAction && (
+                      <HintButton
+                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-right"
+                        style={{ color: 'var(--app-accent)' }}
+                        hint={merchantDefaultCategoryActionLabel}
+                        disabled={merchantDefaultCategoryPending || readOnly}
+                        onClick={onMakeMerchantDefaultCategory}
+                      >
+                        {merchantDefaultCategoryActionLabel}
+                      </HintButton>
+                    )}
+                    {split && !readOnly && (
+                      <DisabledReasonButton
+                        type="button"
+                        className="h-5 shrink-0 text-xs font-medium leading-5"
+                        style={{ color: 'var(--app-accent)' }}
+                        hint="Split this transaction into parts with their own categories"
+                        disabledReason={split.blockedReason}
+                        onClick={split.onSplit}
+                        data-testid="split-transaction"
+                      >
+                        Split
+                      </DisabledReasonButton>
+                    )}
+                  </span>
+                )
+              }
+            />
+            <Dropdown
+              id={TRANSACTION_MODAL_FIELD_IDS.category}
+              options={categoryOptions}
+              value={categoryValue}
+              onChange={onCategoryChange}
+              hasError={!!categoryError}
+              describedBy={categoryError ? TRANSACTION_MODAL_ERROR_IDS.category_id : undefined}
+              labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.category)}
+              keyShortcuts={getAriaFieldShortcut('category')}
+              placeholder="Select category..."
+              searchable
+              searchPlaceholder="Search categories..."
+              onCreateNew={readOnly ? undefined : onCreateCategory}
+              createNewLabel={
+                readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')
+              }
+              disabled={readOnly}
+            />
+            <RuleFillLine line={ruleLines?.category ?? null} />
+            <TransferCashFlowNotice show={isBalanceAdjustmentCategory} />
+            <CreditRepaymentNotice show={creditRepaymentSteer.show} onUseCreditCardPayment={useCreditCardPayment} />
+          </div>
 
-      <div>
-        <CreateModalFieldLabelRow
-          htmlFor={TRANSACTION_MODAL_FIELD_IDS.tags}
-          label="Tags"
-          accessory={
-            !readOnly && (
-              <ShortcutHints>
-                <ShortcutHint field="tags" />
-              </ShortcutHints>
-            )
-          }
-        />
-        <Dropdown
-          id={TRANSACTION_MODAL_FIELD_IDS.tags}
-          options={tagOptions}
-          value=""
-          onChange={onTagChange}
-          labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.tags)}
-          keyShortcuts={getAriaFieldShortcut('tags')}
-          placeholder={tagsDisabled ? 'Select an account first' : 'Add tags...'}
-          searchable
-          searchPlaceholder="Search tags..."
-          searchValue={tagSearch}
-          onSearchChange={onTagSearchChange}
-          onSearchCommit={onTagSearchCommit}
-          filterOptions={false}
-          isLoading={tagLoading}
-          loadingText={tagLoadingText}
-          loadingMinMs={0}
-          hideOptionsWhileLoading={tagHideOptionsWhileLoading}
-          autoHighlightFirstOption
-          selectHighlightedOnSearchEnter={tagSearchSettled}
-          hasMore={tagHasMore}
-          onLoadMore={onTagLoadMore}
-          onCreateNew={readOnly ? undefined : onCreateTag}
-          createNewLabel={readOnly ? undefined : (query) => (query ? `Create tag "${query}"` : 'Create tag')}
-          disabled={tagsDisabled || readOnly}
-          disabledReason={tagsDisabled && !readOnly ? 'Select an account first' : undefined}
-        />
-        <AnimatePresence initial={false}>
-          {selectedTags.length > 0 && (
-            <motion.div
-              key="selected-tags"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: EASE }}
-              style={{ overflow: 'hidden' }}
-            >
-              <motion.div
-                layout
-                className="mt-2 flex flex-wrap gap-2"
-                transition={{ layout: { duration: 0.22, ease: EASE } }}
-              >
-                <AnimatePresence initial={false} mode="popLayout">
-                  {selectedTags.map((tag) => (
-                    <motion.button
-                      layout
-                      key={tag.id}
-                      type="button"
-                      onClick={() => {
-                        if (!readOnly) onRemoveTag(tag.id)
-                      }}
-                      disabled={readOnly}
-                      className="app-focus-inset inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-control enabled:hover:bg-[var(--app-accent-soft)] disabled:cursor-not-allowed"
-                      style={{
-                        background: 'var(--app-surface-soft)',
-                        color: 'var(--app-text-muted)',
-                        border: '1px solid var(--app-border)',
-                        opacity: readOnly ? 0.65 : 1,
-                      }}
-                      initial={{ opacity: 0, scale: 0.96, y: -4 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.96, y: -4 }}
-                      transition={{ duration: 0.18, ease: EASE }}
-                      aria-label={`Remove ${tag.name}`}
-                    >
-                      <TagIcon size={13} aria-hidden className="shrink-0" />
-                      <span className="min-w-0 truncate">{tag.name}</span>
-                      {!readOnly && <X size={13} aria-hidden className="shrink-0" />}
-                    </motion.button>
-                  ))}
-                </AnimatePresence>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <RuleFillLine line={ruleLines?.tags ?? null} />
-      </div>
+          <div>
+            <CreateModalFieldLabelRow
+              htmlFor={TRANSACTION_MODAL_FIELD_IDS.tags}
+              label="Tags"
+              accessory={
+                !readOnly && (
+                  <ShortcutHints>
+                    <ShortcutHint field="tags" />
+                  </ShortcutHints>
+                )
+              }
+            />
+            <Dropdown
+              id={TRANSACTION_MODAL_FIELD_IDS.tags}
+              options={tagOptions}
+              value=""
+              onChange={onTagChange}
+              labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.tags)}
+              keyShortcuts={getAriaFieldShortcut('tags')}
+              placeholder={tagsDisabled ? 'Select an account first' : 'Add tags...'}
+              searchable
+              searchPlaceholder="Search tags..."
+              searchValue={tagSearch}
+              onSearchChange={onTagSearchChange}
+              onSearchCommit={onTagSearchCommit}
+              filterOptions={false}
+              isLoading={tagLoading}
+              loadingText={tagLoadingText}
+              loadingMinMs={0}
+              hideOptionsWhileLoading={tagHideOptionsWhileLoading}
+              autoHighlightFirstOption
+              selectHighlightedOnSearchEnter={tagSearchSettled}
+              hasMore={tagHasMore}
+              onLoadMore={onTagLoadMore}
+              onCreateNew={readOnly ? undefined : onCreateTag}
+              createNewLabel={readOnly ? undefined : (query) => (query ? `Create tag "${query}"` : 'Create tag')}
+              disabled={tagsDisabled || readOnly}
+              disabledReason={tagsDisabled && !readOnly ? 'Select an account first' : undefined}
+            />
+            <AnimatePresence initial={false}>
+              {selectedTags.length > 0 && (
+                <motion.div
+                  key="selected-tags"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: EASE }}
+                  style={{ overflow: 'hidden' }}
+                >
+                  <motion.div
+                    layout
+                    className="mt-2 flex flex-wrap gap-2"
+                    transition={{ layout: { duration: 0.22, ease: EASE } }}
+                  >
+                    <AnimatePresence initial={false} mode="popLayout">
+                      {selectedTags.map((tag) => (
+                        <motion.button
+                          layout
+                          key={tag.id}
+                          type="button"
+                          onClick={() => {
+                            if (!readOnly) onRemoveTag(tag.id)
+                          }}
+                          disabled={readOnly}
+                          className="app-focus-inset inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-control enabled:hover:bg-[var(--app-accent-soft)] disabled:cursor-not-allowed"
+                          style={{
+                            background: 'var(--app-surface-soft)',
+                            color: 'var(--app-text-muted)',
+                            border: '1px solid var(--app-border)',
+                            opacity: readOnly ? 0.65 : 1,
+                          }}
+                          initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                          transition={{ duration: 0.18, ease: EASE }}
+                          aria-label={`Remove ${tag.name}`}
+                        >
+                          <TagIcon size={13} aria-hidden className="shrink-0" />
+                          <span className="min-w-0 truncate">{tag.name}</span>
+                          {!readOnly && <X size={13} aria-hidden className="shrink-0" />}
+                        </motion.button>
+                      ))}
+                    </AnimatePresence>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <RuleFillLine line={ruleLines?.tags ?? null} />
+          </div>
+        </>
+      )}
 
       {offersImportRulesLink && (
         <p className="text-xs">

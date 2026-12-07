@@ -15,6 +15,7 @@ export type {
   TopCategorySpend,
   Transaction,
   TransactionFilters,
+  TransactionPartPayload,
   TransactionTag,
   TransactionsOverview,
   TransactionDirection,
@@ -22,7 +23,12 @@ export type {
   UpdateTransactionPayload,
 } from '@/api/transactions/types'
 
-export { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from '@/api/transactions/types'
+export {
+  MAX_SPLIT_PARTS,
+  MIN_SPLIT_PARTS,
+  TRANSACTION_NOTES_MAX_LENGTH,
+  TRANSACTION_NOTES_TOO_LONG_MESSAGE,
+} from '@/api/transactions/types'
 
 export {
   bulkDeleteTransactions,

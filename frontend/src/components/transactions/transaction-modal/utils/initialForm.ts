@@ -11,6 +11,7 @@ import {
 import { amountToInputString } from '@/components/transactions/transaction-modal/utils/money'
 import { buildRefundNote } from '@/components/transactions/transaction-modal/utils/refund'
 import { applyRuleFill } from '@/components/transactions/transaction-modal/utils/ruleFill'
+import { buildPartForms } from '@/components/transactions/transaction-modal/utils/split'
 import { formatRawAmount } from '@/components/transactions/utils/bankReview'
 import { findCurrencyExponent } from '@/utils/moneyInput'
 import type { TransactionFormValues, TransactionModalKind } from '@/components/transactions/transaction-modal/types'
@@ -112,6 +113,7 @@ function buildFormFromTransaction(
       transaction.counterparty_account_scope === 'outside'
         ? OUTSIDE_ACCOUNT_VALUE
         : (transaction.counterparty_account_id ?? ''),
+    parts: buildPartForms(transaction, exponent),
   }
 }
 

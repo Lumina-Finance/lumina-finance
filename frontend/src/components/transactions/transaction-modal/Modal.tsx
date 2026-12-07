@@ -57,6 +57,7 @@ import type {
   CreateTransactionModalProps,
   TransactionFormFieldErrors,
   TransactionFormValues,
+  TransactionPartForm,
 } from '@/components/transactions/transaction-modal/types'
 import TransactionDetailsSection from '@/components/transactions/transaction-modal/sections/DetailsSection'
 import TransactionModalFooter from '@/components/transactions/transaction-modal/layout/Footer'
@@ -71,7 +72,16 @@ import TransactionBankSourcePanel, {
 } from '@/components/transactions/transaction-modal/controls/BankSourcePanel'
 import TransactionBankValueCaption from '@/components/transactions/transaction-modal/controls/BankValueCaption'
 import TransactionReferenceCreationModals from '@/components/transactions/transaction-modal/modals/ReferenceCreationModals'
-import TransactionReferencesSection from '@/components/transactions/transaction-modal/sections/ReferencesSection'
+import TransactionReferencesSection, {
+  type SplitFieldProps,
+} from '@/components/transactions/transaction-modal/sections/ReferencesSection'
+import {
+  getSplitBlockedReason,
+  getSplitRemainder,
+  newPart,
+  removeSplit,
+  startSplit,
+} from '@/components/transactions/transaction-modal/utils/split'
 import TransactionTypeDirectionSection from '@/components/transactions/transaction-modal/sections/TypeDirectionSection'
 import { useTransactionFormState } from '@/components/transactions/transaction-modal/hooks/useFormState'
 import { useTransactionReferenceCreationModals } from '@/components/transactions/transaction-modal/hooks/useReferenceCreationModals'
@@ -343,10 +353,12 @@ export default function CreateTransactionModal({
               : 'This expense is already fully refunded',
         }
       : undefined
+  const formatFormAmount = (minorUnits: number) => formatCurrency(minorUnits, form.currency)
   const problems = getTransactionProblems(form, {
     editing,
     refundLimit,
     isAmountLocked,
+    partsMoney: { exponent: knownCurrencyExponent, formatAmount: formatFormAmount },
     savedNotes: storedTransaction ? (storedTransaction.notes ?? null) : undefined,
     today: getTodayYmd(user?.tz),
     isBalanceAdjustmentCategory: categoryField.isBalanceAdjustmentCategory,
@@ -373,6 +385,45 @@ export default function CreateTransactionModal({
   const refusal = useHeldSubmit(refusedSubmit, addPausedReason)
   const reviewHold = getReviewSubmitHold(reviewAccount, refusal.blockedReason, readOnly)
   const showError = (field: keyof TransactionFormFieldErrors) => refusal.errors[field]
+
+  // A part is changed in its own window but split only from its split transaction, and a bank item
+  // under review is split once it is in the ledger
+  const isPart = Boolean(storedTransaction?.split_parent_id)
+  const splitRemainder = getSplitRemainder(form, knownCurrencyExponent)
+  const updateParts = (
+    update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
+  ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
+  const splitField: SplitFieldProps | undefined =
+    reviewItem || isPart
+      ? undefined
+      : {
+          parts: form.parts ?? null,
+          blockedReason: getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id)),
+          partCategoryOptions: categoryField.categoryOptions.filter(
+            (option) => categoryField.categoryById.get(option.value)?.kind !== 'transfer',
+          ),
+          currencySymbol: selectedCurrencySymbol,
+          currencyExponent: selectedCurrencyExponent,
+          error: showError('parts'),
+          remainderText:
+            splitRemainder === null || splitRemainder === 0
+              ? null
+              : splitRemainder > 0
+                ? `${formatFormAmount(splitRemainder)} left to split`
+                : `${formatFormAmount(-splitRemainder)} over the total`,
+          onSplit: () => setForm((current) => ({ ...current, parts: startSplit(current) })),
+          onPartChange: (key, change) =>
+            updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
+          onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
+          onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
+          onRemoveSplit: () => setForm(removeSplit),
+        }
+
+  // While split, the merchant chosen above goes to every part
+  const handleMerchantChange = (merchantId: string) => {
+    merchantField.handleMerchantChange(merchantId)
+    updateParts((parts) => parts.map((part) => ({ ...part, merchant_id: merchantId })))
+  }
 
   // Going on to the next item swaps the item under the open modal, so the form starts over from it and
   // slides in. The first item doesn't, since it arrives with the modal
@@ -783,7 +834,7 @@ export default function CreateTransactionModal({
                 onAccountChange={topAccountField.onChange}
                 onSymmetricTransferChange={accountField.handleSymmetricTransferChange}
                 onCounterpartyAccountChange={secondAccountField.onChange}
-                onMerchantChange={merchantField.handleMerchantChange}
+                onMerchantChange={handleMerchantChange}
                 onMerchantSearchChange={merchantField.setSearch}
                 onMerchantSearchCommit={merchantField.setActiveSearch}
                 onMerchantLoadMore={merchantField.loadMore}
@@ -797,6 +848,7 @@ export default function CreateTransactionModal({
                 onTagLoadMore={tagField.loadMore}
                 onCreateTag={tagModal.openModal}
                 onRemoveTag={tagField.handleRemoveTag}
+                split={splitField}
               />
 
               <TransactionDetailsSection
