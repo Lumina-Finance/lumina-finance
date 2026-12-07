@@ -31,7 +31,14 @@ export function getRecentActivityRows(
 ): RecentActivityRow[] {
   const categoryMap = getRecentActivityCategoryMap(categories)
   return (transactions ?? []).slice(0, limit).map((transaction) => {
-    const category = categoryMap.get(transaction.category_id)
+    const ownCategory = categoryMap.get(transaction.category_id)
+
+    // A split transaction holds its parts' categories, so it names the split rather than its first part's
+    // category. That category's kind still says whether the money came in
+    const category =
+      transaction.is_split && ownCategory
+        ? { ...ownCategory, name: transaction.parts?.length ? `Split into ${transaction.parts.length}` : 'Split' }
+        : ownCategory
     const title = transaction.merchant_name ?? transaction.notes ?? category?.name ?? 'Transaction'
 
     return {

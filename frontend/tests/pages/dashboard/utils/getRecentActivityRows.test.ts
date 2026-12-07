@@ -1,6 +1,7 @@
 /**
  * Tests the recent activity rows, so each row's title falls back to the note when there is no merchant
- * and income is told apart from spending
+ * and income is told apart from spending. They also catch a split transaction named by its first part's
+ * category, as if all of it were spent there
  */
 import { describe, expect, it } from 'vitest'
 import { getRecentActivityRows } from '@/pages/dashboard/utils/getRecentActivityRows'
@@ -33,5 +34,17 @@ describe('recent activity rows', () => {
       { title: 'Payroll', isIncome: true, category: { name: 'Salary' } },
       { title: 'Coffee shop', isIncome: false, category: { name: 'Dining' } },
     ])
+  })
+
+  it.each([
+    [[createTransaction({ id: 'a' }), createTransaction({ id: 'b' })], 'Split into 2'],
+    [undefined, 'Split'],
+  ])('names a split transaction by its split rather than its first part (%#)', (parts, name) => {
+    const [row] = getRecentActivityRows(
+      [createTransaction({ category_id: 'category-expense', merchant_name: 'Costco', is_split: true, parts })],
+      [createCategory({ id: 'category-expense', name: 'Groceries', kind: 'expense' })],
+    )
+
+    expect(row).toMatchObject({ title: 'Costco', isIncome: false, category: { name } })
   })
 })
