@@ -214,6 +214,7 @@ async def test_review_list_shows_each_kind_with_the_values_its_review_compares(c
         "rule_fill": None,
         "counterparty_account_id": None,
         "counterparty_account_scope": None,
+        "is_split": False,
     }
     new_item = {"transaction_id": None, "current": None, "changed_fields": [], "protected_fields": []}
     assert _without_progress(page) == {

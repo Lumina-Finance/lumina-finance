@@ -75,6 +75,16 @@ async def _part_amounts(client, split: _Split) -> list[int]:
     return [part["amount"] for part in resp.json()["parts"]]
 
 
+async def test_a_correction_to_a_split_transaction_says_it_is_split(client):
+    """The review list marks the coffee's correction as split, so the comparison holds Accept until the parts take the new amount"""
+    split = await _split_from_the_bank(client, open_kind=OpenReviewKind.CORRECTION, previous_values={"amount": -450})
+
+    resp = await client.get("/bank-review/items", headers=split.headers)
+
+    assert resp.status_code == 200, resp.text
+    assert [(item["kind"], item["is_split"]) for item in resp.json()["items"]] == [("correction", True)]
+
+
 async def test_accepting_the_banks_amount_waits_for_parts_that_add_up_to_it(client):
     """The bank corrects the coffee to -4.75. Accepting it alone is refused and changes nothing, and with the pastry at -1.75 it saves"""
     split = await _split_from_the_bank(client, open_kind=OpenReviewKind.CORRECTION, previous_values={"amount": -450})

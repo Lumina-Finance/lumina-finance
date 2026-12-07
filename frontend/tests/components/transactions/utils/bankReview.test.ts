@@ -11,7 +11,9 @@
  * asking for a group or shared account's items (the server refuses it), Keep window open
  * going on to a correction, skipping a new item, or ending while a new item before it still waits, a
  * row missing the merchant or category a rule gave it or showing one a rule left out, and the
- * wrong reason on Reapply updated rules while it is unavailable
+ * wrong reason on Reapply updated rules while it is unavailable. They also catch Accept staying open on
+ * a bank change to a split transaction's amount (the server refuses it) or held when the parts already
+ * add up to the bank's amount
  */
 import { describe, expect, it } from 'vitest'
 import type { BankReviewBacklog, BankReviewItem, BankReviewItemKind } from '@/api/bank-sync/types'
@@ -25,6 +27,8 @@ import {
   getReviewAccountIds,
   getReviewItemAmount,
   getApproveAllReason,
+  getSplitAmountReason,
+  SPLIT_AMOUNT_REASON,
 } from '@/components/transactions/utils/bankReview'
 import { formatMovedCurrency } from '@/utils/formatCurrency'
 
@@ -317,5 +321,28 @@ describe('the new item reviewed after another', () => {
 
   it('is none when no other new item is loaded', () => {
     expect(findNextNewItem([correction, last, removal], 'last')).toBeNull()
+  })
+})
+
+describe('accepting a bank change on a split transaction', () => {
+  it.each([
+    [
+      'a split whose amount the bank changed',
+      { is_split: true, changed_fields: ['amount' as const] },
+      SPLIT_AMOUNT_REASON,
+    ],
+    ['a split whose date alone the bank changed', { is_split: true, changed_fields: ['date' as const] }, undefined],
+    [
+      'a split already holding the bank amount',
+      {
+        is_split: true,
+        changed_fields: ['amount' as const],
+        current: { date: '2026-09-21', amount: -1250, raw_amount: null, description: '', note: '', merchant: null },
+      },
+      undefined,
+    ],
+    ['a transaction that is not split', { changed_fields: ['amount' as const] }, undefined],
+  ])('waits on %s with the right reason', (_, overrides, reason) => {
+    expect(getSplitAmountReason(createReviewItem('correction', overrides))).toBe(reason)
   })
 })

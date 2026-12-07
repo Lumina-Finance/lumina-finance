@@ -16,6 +16,17 @@ import { formatExactMovedAmount } from '@/utils/formatCurrency'
 // dash, since a hyphen reads as a stray mark
 export const MISSING_BANK_VALUE = '—'
 
+// Why Accept waits on a correction changing a split transaction's amount. Its parts must add up to the
+// new amount, and only the transaction's own window shares the amount across them
+export const SPLIT_AMOUNT_REASON =
+  "This transaction is split. Open it, restore the bank's amount and share it across the parts"
+
+/** Why Accept waits on a correction because its transaction is split, or undefined when it doesn't */
+export function getSplitAmountReason(item: BankReviewItem): string | undefined {
+  const amountChanged = item.current !== null && item.current.amount !== item.bank.amount
+  return item.is_split && item.changed_fields.includes('amount') && amountChanged ? SPLIT_AMOUNT_REASON : undefined
+}
+
 export const REVIEW_KIND_LABELS: Record<BankReviewItemKind, string> = {
   new: 'New',
   correction: 'Correction',

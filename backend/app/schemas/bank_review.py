@@ -106,6 +106,9 @@ class BankReviewItemResponse(BaseModel):
     # The fields the correction changes that the user had edited
     protected_fields: list[EditableBankField]
 
+    # Whether the ledger transaction is split into parts. Its parts must then take a new amount with it
+    is_split: bool = False
+
     # The other end of a transfer an imported file gave the item, kept even when its category waits to be
     # chosen. Null on a bank item and on a file item that names none
     counterparty_account_id: uuid.UUID | None = None
