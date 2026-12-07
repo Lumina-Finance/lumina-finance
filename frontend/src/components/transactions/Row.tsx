@@ -186,9 +186,9 @@ const FADED_CATEGORY_ICON_OPACITY = 0.75
 // A row that stops being faded brings its icon back with the rest of the change, so the icon eases rather than snaps
 const ICON_FADE_CLASS_NAME = 'transition-opacity motion-reduce:transition-none'
 
-// The split icon's drawing sits 3px inside its box, so the box reaches 3px further past its column than an emoji's
-// does, and the drawn arrow then sits 8px from the text as an emoji does
-const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-[7px] min-[1300px]:-mr-[11px]'
+// The split icon's drawing sits an eighth of its size inside its box, 3px at 24px and 4px at 32px, so the box reaches
+// that much further past its column than an emoji's does, and the drawn arrow then sits 8px from the text as an emoji does
+const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-2 min-[1300px]:-mr-3'
 const SPLIT_ICON_NARROW_REACH = '-mr-[5px]'
 
 // An emoji draws higher than the middle of its line box, so on a phone it comes down 2px to centre on the capitals
@@ -471,7 +471,8 @@ export function TransactionRowView({
   const isSplitFolder = splitPartCount !== undefined
   const categoryName = isSplitFolder ? `Split into ${splitPartCount}` : (category?.name ?? 'Uncategorized')
   const categoryIcon = isSplitFolder ? (
-    <Split size={24} strokeWidth={1.75} />
+    // From 750px wide its arrow draws 24px across, as wide as a category emoji, so a part's smaller emoji starts further in
+    <Split size={24} strokeWidth={1.75} className="min-[750px]:size-8" />
   ) : (
     (category?.icon ?? DEFAULT_CATEGORY_ICON)
   )
