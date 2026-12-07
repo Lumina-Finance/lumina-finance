@@ -62,7 +62,8 @@ export function validateTransactionForm(
   } = options
   const errors: TransactionFormFieldErrors = {}
   if (!form.account_id) errors.account_id = 'Select an account'
-  if (!form.category_id) errors.category_id = 'Select a category'
+  // While split, each part takes its own category in place of the transaction's hidden field
+  if (!form.category_id && !form.parts) errors.category_id = 'Select a category'
   if (!form.merchant_id) errors.merchant_id = 'Select or create a merchant'
 
   // A locked amount is blank, disabled and left out of the update, so requiring one here would block

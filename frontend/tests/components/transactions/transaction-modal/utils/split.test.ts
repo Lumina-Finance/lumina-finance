@@ -17,6 +17,7 @@ import {
   removeSplit,
   startSplit,
 } from '@/components/transactions/transaction-modal/utils/split'
+import { validateTransactionForm } from '@/components/transactions/transaction-modal/utils/validation'
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 import { createAccount, createCategory, createTransaction, currencies } from './fixtures'
 
@@ -129,4 +130,19 @@ describe('splitting a transaction in its edit window', () => {
       expect(getSplitBlockedReason(form, createTransaction(transactionChange), isGroup)).toBe(reason)
     },
   )
+})
+
+describe('a split made while adding a transaction', () => {
+  it('asks for no category of its own, since each part carries one', () => {
+    const form = { ...splitForm('80.00', '40.00'), category_id: '' }
+
+    expect(validateTransactionForm(form).category_id).toBeUndefined()
+    expect(validateTransactionForm({ ...form, parts: null }).category_id).toBe('Select a category')
+  })
+
+  it('greys the Split link out in the refund window', () => {
+    const form = { ...splitForm('1'), parts: null }
+
+    expect(getSplitBlockedReason(form, undefined, false, true)).toBe('Please unlink this refund before splitting it')
+  })
 })

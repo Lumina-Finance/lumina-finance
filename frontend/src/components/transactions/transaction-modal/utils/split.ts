@@ -180,8 +180,10 @@ export function getSplitBlockedReason(
   form: TransactionFormValues,
   transaction: Transaction | undefined,
   isGroupAccount: boolean,
+  refunding = false,
 ): string | undefined {
   if (form.kind === 'transfer') return SPLIT_TRANSFER_REASON
+  if (refunding) return SPLIT_REFUND_REASON
   if (isGroupAccount) return SPLIT_GROUP_ACCOUNT_REASON
   if (transaction?.refund_transaction_ids?.length) return SPLIT_REFUNDED_REASON
   if (transaction?.refund_of_transaction_id) return SPLIT_REFUND_REASON

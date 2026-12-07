@@ -400,7 +400,7 @@ export default function CreateTransactionModal({
       ? undefined
       : {
           parts: form.parts ?? null,
-          blockedReason: getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id)),
+          blockedReason: getSplitBlockedReason(form, storedTransaction, Boolean(selectedAccount?.group_id), refunding),
           partCategoryOptions: categoryField.categoryOptions.filter(
             (option) => categoryField.categoryById.get(option.value)?.kind !== 'transfer',
           ),

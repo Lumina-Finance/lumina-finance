@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { getFormAfterKindChange } from '@/components/transactions/transaction-modal/utils/formTransitions'
 import { getDirectionFromAmountInputSign } from '@/components/transactions/transaction-modal/utils/money'
+import { removeSplit } from '@/components/transactions/transaction-modal/utils/split'
 import type { TransactionFormValues, TransactionModalKind } from '@/components/transactions/transaction-modal/types'
 
 interface TransactionFormState {
@@ -46,7 +47,15 @@ export function useTransactionFormState(
   // highlight animation stay consistent no matter which field triggered the switch
   const applyKindChange = (nextKind: TransactionModalKind, fields?: Partial<TransactionFormValues>) => {
     const kindChanged = nextKind !== form.kind
-    setForm((f) => getFormAfterKindChange(f, nextKind, fields, keepDirectionOnKindChange))
+    // A transfer can't be split, so turning a split into one keeps it whole, in part 1's values
+    setForm((f) =>
+      getFormAfterKindChange(
+        nextKind === 'transfer' && f.parts ? removeSplit(f) : f,
+        nextKind,
+        fields,
+        keepDirectionOnKindChange,
+      ),
+    )
     if (kindChanged && !keepDirectionOnKindChange) setDirectionHighlightKey((key) => key + 1)
   }
 

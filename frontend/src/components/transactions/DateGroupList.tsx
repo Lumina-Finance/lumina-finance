@@ -276,7 +276,12 @@ export default function TransactionDateGroupList({
                     return (
                       <TransactionRow
                         key={transaction.id}
-                        selection={buildRowSelection?.(transaction.id, Boolean(readOnlyReason))}
+                        // A part is selected with its split transaction, so it has no tick of its own
+                        selection={
+                          transaction.split_parent_id
+                            ? undefined
+                            : buildRowSelection?.(transaction.id, Boolean(readOnlyReason))
+                        }
                         accountInstitution={rowAccount?.institution}
                         accountName={rowAccount?.name}
                         counterpartyAccountName={counterpartyAccount?.name}
