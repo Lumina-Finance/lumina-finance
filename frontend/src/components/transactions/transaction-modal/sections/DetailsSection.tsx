@@ -79,11 +79,12 @@ type TransactionDetailsSectionProps = {
   dateCaption?: ReactNode
   amountCaption?: ReactNode
 
-  // Why a bank item's amount starts empty, under the field and read with it
+  // A note on the amount, read with its field: why a bank item's amount starts empty, or what holds a split
+  // part's amount
   amountNote?: string | null
 
-  // Sets the note across the whole row, for a note that speaks for the date as well as the amount, so it
-  // doesn't wrap down the narrow amount column
+  // Sets the note across the whole row, for a longer note that names the date and account too, so it doesn't
+  // wrap down the narrow amount column
   amountNoteSpansRow?: boolean
 }
 
