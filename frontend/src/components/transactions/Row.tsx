@@ -1,6 +1,6 @@
 import { useContext, useId, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { HandCoins, StickyNote, Tag as TagIcon } from 'lucide-react'
+import { HandCoins, Split, StickyNote, Tag as TagIcon } from 'lucide-react'
 import type { Institution } from '@/api/institutions'
 import type { Category } from '@/api/categories'
 import type { Transaction } from '@/api/transactions'
@@ -28,6 +28,10 @@ import { useUsableLogo } from '@/hooks/useUsableLogo'
 import { LOGO_PLACEHOLDER_STYLE, resolveInstitutionLogoUrl } from '@/utils/institutionLogo'
 
 const MAX_VISIBLE_TAGS = 1
+
+// Where the line joining a split transaction's parts runs, past the rail and the row's own padding,
+// in the space the indented part leaves before its icon
+const SPLIT_PART_LINE_OFFSET = '1.25rem'
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
 
@@ -135,6 +139,13 @@ interface TransactionRowProps {
   // shows the review block. Without it the row leaves the Needs review marker out
   onShowReview?: (reviewItemId: string) => void
   onOpen: (transaction: Transaction) => void
+
+  // How many parts a split transaction's row stands over. The row then shows the split icon and says
+  // how many parts it holds in place of a category, since its parts carry the categories
+  splitPartCount?: number
+
+  // Sets the row in under the split transaction above it, joined to it by a line
+  isSplitPart?: boolean
 }
 
 interface TransactionRowViewProps extends Omit<
@@ -418,6 +429,8 @@ export function TransactionRowView({
   bankMarker,
   dateHeadingId,
   onOpen,
+  splitPartCount,
+  isSplitPart = false,
 }: TransactionRowViewProps) {
   const wide = !phoneLayout
   const handleClick = (event: MouseEvent<HTMLElement>) => {
@@ -444,8 +457,13 @@ export function TransactionRowView({
   // The row clips its content only while the height animates, so the grow and collapse read cleanly
   // while the resting row still lets a tag tooltip overflow past its edges
   const [isAnimatingHeight, setIsAnimatingHeight] = useState(false)
-  const categoryName = category?.name ?? 'Uncategorized'
-  const categoryIcon = category?.icon ?? DEFAULT_CATEGORY_ICON
+  const isSplitFolder = splitPartCount !== undefined
+  const categoryName = isSplitFolder ? `Split into ${splitPartCount}` : (category?.name ?? 'Uncategorized')
+  const categoryIcon = isSplitFolder ? (
+    <Split size={22} strokeWidth={1.75} />
+  ) : (
+    (category?.icon ?? DEFAULT_CATEGORY_ICON)
+  )
   const fallbackTitle = category?.kind === 'transfer' ? 'Transfer' : 'Transaction'
 
   // A transfer's merchant is almost always the same stand-in, so where the money went takes the line
@@ -659,6 +677,21 @@ export function TransactionRowView({
         )}
       </AnimatePresence>
 
+      {/* A part hangs off its split transaction's row by a line down the icon column, and its own
+          content sits in past the line, so the parts read as the split transaction's */}
+      {isSplitPart && (
+        <span
+          aria-hidden
+          data-testid="split-part-line"
+          className="pointer-events-none absolute inset-y-0"
+          style={{
+            left: `calc(${TRANSACTION_CHECKBOX_RAIL} + ${SPLIT_PART_LINE_OFFSET})`,
+            width: 2,
+            background: 'var(--app-accent)',
+          }}
+        />
+      )}
+
       {/* The row's content, and from 750px wide a subgrid of its own so the cells inside it still
           line up against the tracks the list declares. Left unpositioned, so the title's layer
           stretches across the whole row, its padding included, and its focus ring goes round the
@@ -676,7 +709,7 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} px-3 text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
+        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} ${isSplitPart ? 'pl-8 pr-3' : 'px-3'} text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
       >
         {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
           list's content tracks, so every row shares the same column tracks and stays aligned. The

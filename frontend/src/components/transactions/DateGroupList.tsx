@@ -254,51 +254,57 @@ export default function TransactionDateGroupList({
               </div>
 
               <AnimatePresence initial={false}>
-                {transactions.map((transaction) => {
-                  const category = categoryMap.get(transaction.category_id)
-                  const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
+                {/* A split transaction's parts follow its row, always open, and the day's total above
+                    counts the split transaction alone */}
+                {transactions
+                  .flatMap((parent) => [parent, ...(parent.parts ?? [])])
+                  .map((transaction) => {
+                    const category = categoryMap.get(transaction.category_id)
+                    const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
 
-                  // Always from the full account list, since the counterparty account of a transfer is
-                  // often an account the current view is not showing
-                  const counterpartyAccount = transaction.counterparty_account_id
-                    ? accountMap.get(transaction.counterparty_account_id)
-                    : undefined
-                  const readOnlyReason = getTransactionReadOnlyReason(
-                    transaction,
-                    accountMap,
-                    categoryMap,
-                    fixedAccount,
-                  )
-                  return (
-                    <TransactionRow
-                      key={transaction.id}
-                      selection={buildRowSelection?.(transaction.id, Boolean(readOnlyReason))}
-                      accountInstitution={rowAccount?.institution}
-                      accountName={rowAccount?.name}
-                      counterpartyAccountName={counterpartyAccount?.name}
-                      category={category}
-                      currency={transaction.currency}
-                      readOnlyReason={readOnlyReason}
-                      hidesReadOnlyReason={
-                        readOnlyReason !== undefined && readOnlyReason === rowAccount?.read_only_reason
-                      }
-                      fxNote={
-                        isTransactionAmountUnconverted(transaction, fixedAccount)
-                          ? isUpcoming
-                            ? 'rateNotPublished'
-                            : 'unavailable'
-                          : undefined
-                      }
-                      fxWithheldReason={transaction.withheld_reason}
-                      transaction={transaction}
-                      prefersReducedMotion={prefersReducedMotion}
-                      skipEnterAnimation={skipEnterAnimation}
-                      dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
-                      onShowReview={onShowReview}
-                      onOpen={onEditTransaction}
-                    />
-                  )
-                })}
+                    // Always from the full account list, since the counterparty account of a transfer is
+                    // often an account the current view is not showing
+                    const counterpartyAccount = transaction.counterparty_account_id
+                      ? accountMap.get(transaction.counterparty_account_id)
+                      : undefined
+                    const readOnlyReason = getTransactionReadOnlyReason(
+                      transaction,
+                      accountMap,
+                      categoryMap,
+                      fixedAccount,
+                    )
+                    return (
+                      <TransactionRow
+                        key={transaction.id}
+                        selection={buildRowSelection?.(transaction.id, Boolean(readOnlyReason))}
+                        accountInstitution={rowAccount?.institution}
+                        accountName={rowAccount?.name}
+                        counterpartyAccountName={counterpartyAccount?.name}
+                        category={category}
+                        currency={transaction.currency}
+                        readOnlyReason={readOnlyReason}
+                        hidesReadOnlyReason={
+                          readOnlyReason !== undefined && readOnlyReason === rowAccount?.read_only_reason
+                        }
+                        fxNote={
+                          isTransactionAmountUnconverted(transaction, fixedAccount)
+                            ? isUpcoming
+                              ? 'rateNotPublished'
+                              : 'unavailable'
+                            : undefined
+                        }
+                        fxWithheldReason={transaction.withheld_reason}
+                        transaction={transaction}
+                        prefersReducedMotion={prefersReducedMotion}
+                        skipEnterAnimation={skipEnterAnimation}
+                        dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
+                        onShowReview={onShowReview}
+                        onOpen={onEditTransaction}
+                        splitPartCount={transaction.is_split ? transaction.parts?.length : undefined}
+                        isSplitPart={Boolean(transaction.split_parent_id)}
+                      />
+                    )
+                  })}
               </AnimatePresence>
             </motion.div>
           )
