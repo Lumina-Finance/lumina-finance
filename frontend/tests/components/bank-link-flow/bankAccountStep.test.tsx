@@ -1,9 +1,11 @@
 /**
- * Covers what the link flow's bank account step lists: each bank account with its balance and
- * institution, the server's reason on one that can't be linked, the connection dropdown, how a relink and a choice made again point back to the old bank account, and
- * a listing that is still running or found nothing
+ * Covers what the link flow's bank account step lists: each bank account with its balance under its
+ * institution, the server's reason on one that can't be linked, the connection dropdown, how a relink
+ * and a choice made again point back to the old bank account, and a listing that is still running or
+ * found nothing
  *
- * These tests catch an unavailable bank account hidden or offered as linkable or without its reason,
+ * These tests catch a bank account listed under another bank's name or the institution line left on
+ * its card, an unavailable bank account hidden or offered as linkable or without its reason,
  * a balance written in a currency the provider made up, the dropdown shown for a single connection,
  * the callout or the like-before notes missing, swapped between a relink and a choice made again, or
  * put on a bank account under another name, and a failed, running or empty listing shown as an empty
@@ -86,16 +88,74 @@ function cardFor(markup: string, name: string): string {
 }
 
 describe('the bank account step', () => {
-  it('lists each bank account with its balance and institution, and none chosen', () => {
+  it('lists each bank account with its balance, and none chosen', () => {
     const markup = renderStep()
 
     const card = cardFor(markup, 'Everyday Chequing')
     expect(card).toContain('$1,250.00')
-    expect(card).toContain('Harbour Bank')
     expect(markup).not.toContain('aria-checked="true"')
     expect(markup).toContain(
       'Missing a bank account? Please add the bank account in SimpleFIN Bridge, or add another connection in',
     )
+  })
+
+  it('lists the bank accounts under their institutions, named once in a header with a count and not on the cards', () => {
+    const markup = renderStep({
+      accounts: [
+        createBankAccount({ external_id: 'ACT-1', name: 'TD Visa', institution_name: 'TD Canada Trust' }),
+        createBankAccount({ external_id: 'ACT-2', name: 'Cobalt Card', institution_name: 'American Express' }),
+        createBankAccount({ external_id: 'ACT-3', name: 'TD Savings', institution_name: 'TD Canada Trust' }),
+      ],
+    })
+
+    const text = (value: string) => markup.indexOf(`>${value}<`)
+    expect(text('American Express')).toBeGreaterThan(-1)
+    expect(text('American Express')).toBeLessThan(text('Cobalt Card'))
+    expect(text('Cobalt Card')).toBeLessThan(text('TD Canada Trust'))
+    expect(text('TD Canada Trust')).toBeLessThan(text('TD Visa'))
+    expect(text('TD Visa')).toBeLessThan(text('TD Savings'))
+    expect(markup).toContain('>1 bank account<')
+    expect(markup).toContain('>2 bank accounts<')
+    expect(markup.split('TD Canada Trust')).toHaveLength(2)
+    expect(cardFor(markup, 'TD Visa')).not.toContain('TD Canada Trust')
+  })
+
+  it('names each institution as the group of its bank accounts, headed by its own label', () => {
+    const markup = renderStep({
+      accounts: [
+        createBankAccount({ external_id: 'ACT-1', name: 'Zed Card', institution_name: 'Zed Bank' }),
+        createBankAccount({ external_id: 'ACT-2', name: 'Alpha Card', institution_name: 'Alpha Bank' }),
+      ],
+    })
+
+    const at = (value: string) => markup.indexOf(value)
+    const first = 'id="bank-link-institution-label-0"'
+    const second = 'id="bank-link-institution-label-1"'
+    expect(markup.match(/role="group" aria-labelledby="bank-link-institution-label-\d"/g)).toHaveLength(2)
+    expect(at(first)).toBeGreaterThan(-1)
+    expect(at(second)).toBeGreaterThan(-1)
+    expect(at(first)).toBeLessThan(at('>Alpha Bank<'))
+    expect(at('>Alpha Bank<')).toBeLessThan(at(second))
+    expect(at(second)).toBeLessThan(at('>Zed Bank<'))
+  })
+
+  it('points the message to the first bank account shown that can be chosen, skipping one that cannot', () => {
+    const markup = renderStep({
+      accounts: [
+        createBankAccount({ external_id: 'ACT-1', name: 'Zed Card', institution_name: 'Zed Bank' }),
+        createBankAccount({
+          external_id: 'ACT-2',
+          name: 'Alpha Locked',
+          institution_name: 'Alpha Bank',
+          linkable: false,
+        }),
+        createBankAccount({ external_id: 'ACT-3', name: 'Alpha Card', institution_name: 'Alpha Bank' }),
+      ],
+    })
+
+    const at = (value: string) => markup.indexOf(value)
+    expect(at('id="bank-link-bank-account"')).toBeGreaterThan(at('>Alpha Locked<'))
+    expect(at('id="bank-link-bank-account"')).toBeLessThan(at('>Alpha Card<'))
   })
 
   it('marks the list only once a press found no bank account chosen, pointing the first one that can be chosen to the message', () => {
@@ -178,8 +238,8 @@ describe('the bank account step', () => {
     })
 
     expect(markup).toContain('Previously linked to Everyday Chequing at Harbour Bank.')
-    expect(markup).toContain('Harbour Bank · Same account as before')
-    expect(markup).toContain('Harbour Bank · Same name as before')
+    expect(markup).toContain('>Same account as before<')
+    expect(markup).toContain('>Same name as before<')
     expect(cardFor(markup, 'Rewards Visa')).not.toContain('as before')
   })
 

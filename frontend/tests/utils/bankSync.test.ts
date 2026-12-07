@@ -4,7 +4,12 @@
  * disconnect that counts wrongly or reads "1 accounts"
  */
 import { describe, expect, it } from 'vitest'
-import type { BankConnection, ConnectionBankAccount, ReconnectConnectionResult } from '@/api/bank-sync'
+import type {
+  BankConnection,
+  ConnectionBankAccount,
+  DiscoveredBankAccount,
+  ReconnectConnectionResult,
+} from '@/api/bank-sync'
 import { ApiError } from '@/api/auth'
 import { ACCOUNT_TYPE_LINK_REASON } from '@/components/bank-link-flow/constants'
 import {
@@ -19,6 +24,7 @@ import {
   describeDisconnectEffect,
   describeReconnected,
   fillRedirectUrl,
+  groupByInstitution,
   isOwnPersonalAccount,
 } from '@/utils/bankSync'
 
@@ -304,5 +310,49 @@ describe('authorizationReturnTarget', () => {
         return_account_id: 'account-1',
       }),
     ).toEqual({ to: 'link-flow', accountId: 'account-1', connectionId: null })
+  })
+})
+
+describe('groupByInstitution', () => {
+  function listed(external_id: string, institution_name: string): DiscoveredBankAccount {
+    return {
+      external_id,
+      name: external_id,
+      institution_name,
+      currency: 'CAD',
+      balance: 0,
+      balance_date: null,
+      linkable: true,
+      unavailable_reason: null,
+      unavailable_message: null,
+    }
+  }
+
+  it('puts the institutions in alphabetical order and keeps the order the provider listed each one in', () => {
+    const groups = groupByInstitution([
+      listed('td-visa', 'TD Canada Trust'),
+      listed('amex-green', 'American Express'),
+      listed('td-savings', 'TD Canada Trust'),
+      listed('amex-cobalt', 'American Express'),
+    ])
+
+    expect(groups.map((group) => [group.institution, group.accounts.map((entry) => entry.external_id)])).toEqual([
+      ['American Express', ['amex-green', 'amex-cobalt']],
+      ['TD Canada Trust', ['td-visa', 'td-savings']],
+    ])
+  })
+
+  it('gathers bank accounts of one institution the provider listed apart into one group', () => {
+    const groups = groupByInstitution([
+      listed('a', 'Harbour Bank'),
+      listed('b', 'Lakeshore'),
+      listed('c', 'Harbour Bank'),
+    ])
+
+    expect(groups.map((group) => group.accounts.length)).toEqual([2, 1])
+  })
+
+  it('has no groups for no bank accounts', () => {
+    expect(groupByInstitution([])).toEqual([])
   })
 })

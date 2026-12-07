@@ -4,6 +4,7 @@ import { isAnsweredByApp } from '@/api/auth'
 import type {
   BankConnection,
   BankProvidersResponse,
+  DiscoveredBankAccount,
   FinishBankAuthorizationResult,
   ReconnectConnectionResult,
 } from '@/api/bank-sync'
@@ -70,6 +71,24 @@ export function credentialNoun(label: string): string {
  */
 export function countNoun(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`
+}
+
+/**
+ * Groups a connection's listed bank accounts under their institution, the institutions in alphabetical
+ * order and each one's bank accounts in the order the provider listed them
+ */
+export function groupByInstitution(
+  accounts: DiscoveredBankAccount[],
+): { institution: string; accounts: DiscoveredBankAccount[] }[] {
+  const groups = new Map<string, DiscoveredBankAccount[]>()
+  for (const entry of accounts) {
+    const group = groups.get(entry.institution_name)
+    if (group) group.push(entry)
+    else groups.set(entry.institution_name, [entry])
+  }
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([institution, listed]) => ({ institution, accounts: listed }))
 }
 
 /**
