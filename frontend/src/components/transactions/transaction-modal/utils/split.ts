@@ -17,7 +17,7 @@ export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own account
 export const SPLIT_NEW_REFUND_REASON = "A refund linked to an expense can't be split"
 
 // Why a part's amount, date and account can't be changed in its own window
-export const PART_LOCKED_REASON = 'A part takes its amount, date and account from its split transaction'
+export const PART_LOCKED_REASON = "Your split transaction sets this part's amount, date and account"
 
 // Why a part's Delete is greyed out. The server refuses a part's delete with the same advice
 export const PART_DELETE_REASON = "Please remove this part in its split transaction's window"

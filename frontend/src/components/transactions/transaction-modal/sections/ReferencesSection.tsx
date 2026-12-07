@@ -524,7 +524,7 @@ export default function TransactionReferencesSection({
                         type="button"
                         className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
                         style={{ color: 'var(--app-accent)' }}
-                        hint="Give parts of this transaction their own categories"
+                        hint="You can give each part of this transaction its own category"
                         disabledReason={split.blockedReason}
                         onClick={split.onSplit}
                         data-testid="split-transaction"

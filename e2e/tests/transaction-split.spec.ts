@@ -96,7 +96,9 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   await edit.getByTestId('transaction-submit').click()
   await expect(parts).toBeFocused()
   await expect(parts).toContainText('Please split the $1.00 left across the parts')
-  await expect(parts.getByLabel('Part 2 amount')).toHaveAttribute('aria-invalid', 'true')
+  // No single amount is wrong while they don't add up, so the box's message marks it and no amount does
+  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
+  await expect(parts.getByLabel('Part 2 amount')).not.toHaveAttribute('aria-invalid')
   expect(patches).toBe(0)
   expect(await readParts(request, user, id)).toEqual([])
 
@@ -135,7 +137,7 @@ test("holds a part's amount, date, account and delete to its split transaction",
   await expect(dateSegments.first()).toBeVisible()
   for (const segment of await dateSegments.all()) await expect(segment).toBeDisabled()
   await expect(part.getByRole('combobox', { name: 'Account' })).toBeDisabled()
-  await expect(part).toContainText('A part takes its amount, date and account from its split transaction')
+  await expect(part).toContainText("Your split transaction sets this part's amount, date and account")
   await expect(part.getByTestId('split-transaction')).toHaveCount(0)
 
   let deletes = 0
