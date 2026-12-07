@@ -77,6 +77,7 @@ async def test_upgrade_leaves_transactions_unsplit_and_rolls_back_only_without_p
     await _run(_PART, amount=-4000, position=1)
     refused = _run_alembic(database, "downgrade", _PREVIOUS_REVISION)
     assert refused.returncode != 0, "a rollback while parts exist would count each split amount twice"
+    assert "Transactions still have parts" in refused.stdout + refused.stderr, "the rollback stopped for the parts and not for another reason"
     assert len(await _run("SELECT id FROM transactions")) == 3
 
     await _run("DELETE FROM transactions WHERE split_parent_id IS NOT NULL", "UPDATE transactions SET is_split = false WHERE id = :transaction")

@@ -20,7 +20,7 @@ from tests.routes.transactions._helpers import (
     _setup_user_with_deps,
 )
 
-_BYTE_ORDER_MARK = "﻿"
+_BYTE_ORDER_MARK = "\ufeff"
 
 
 async def _costco_run(client):
