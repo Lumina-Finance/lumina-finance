@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.services.fx import FxConverter
 from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.insights.period_at_a_glance.conversion_helpers import prefetch_period_at_a_glance_rates
@@ -60,6 +60,7 @@ async def get_period_at_a_glance_category_net_totals(
         .join(Account, Transaction.account_id == Account.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Category.kind.in_([CategoryKind.INCOME, CategoryKind.EXPENSE]),
             Transaction.dt >= from_date,
             Transaction.dt <= to_date,

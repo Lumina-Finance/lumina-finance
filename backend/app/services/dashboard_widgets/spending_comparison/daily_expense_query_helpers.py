@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +56,7 @@ async def query_spending_comparison_daily_expense_totals(
         .join(Category, Transaction.category_id == Category.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Category.kind == CategoryKind.EXPENSE,
             Transaction.dt >= start,
             Transaction.dt <= end,
@@ -99,6 +100,7 @@ async def query_first_transaction_date(
         .join(Category, Transaction.category_id == Category.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Category.kind.in_([CategoryKind.EXPENSE, CategoryKind.INCOME]),
             Transaction.dt <= today,
         )

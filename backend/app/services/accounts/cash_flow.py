@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.dashboard import MonthlyIncomeExpense
 
 _BALANCE_ADJUSTMENT_CATEGORY_NAME = "Balance Adjustment"
@@ -53,6 +53,7 @@ async def get_account_cash_flow_history(
         .join(Category, Transaction.category_id == Category.id)
         .where(
             Transaction.account_id == account_id,
+            COUNTED_TRANSACTION,
             Transaction.dt >= window_start,
             Transaction.dt < window_end,
             Transaction.dt <= now.date(),

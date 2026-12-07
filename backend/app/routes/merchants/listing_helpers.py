@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.category import Category
 from app.models.merchant import Merchant
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.routes.merchants.access_helpers import require_group_member
 from app.routes.merchants.scope_filter_helpers import get_merchant_list_scope_filter
 from app.services.categories.transfer_rules import BALANCE_ADJUSTMENT_CATEGORY_NAME
@@ -87,6 +87,7 @@ async def get_merchants_for_user(
         select(Transaction.merchant_id, func.sum(usage_weight).label("score"))
         .where(
             Transaction.account_id == Account.id,
+            COUNTED_TRANSACTION,
             Transaction.dt.between(usage_cutoff, today),
             Transaction.category_id.notin_(balance_adjustment_category_ids),
         )

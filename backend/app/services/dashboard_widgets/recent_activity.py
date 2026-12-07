@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.dashboard import DASHBOARD_RECENT_TRANSACTIONS_LIMIT
-from app.models.transaction import Transaction
+from app.models.transaction import BALANCE_TRANSACTION, Transaction
 from app.schemas.transaction import TransactionResponse
 from app.services.bank_sync.sources import build_bank_sources, with_bank_records
 from app.services.transactions.links import get_transaction_links_batch
@@ -48,6 +48,7 @@ async def get_recent_transactions(
                 select(Transaction)
                 .where(
                     Transaction.account_id.in_(account_ids),
+                    BALANCE_TRANSACTION,
                     Transaction.dt >= window_start,
                 )
                 .order_by(Transaction.dt.desc(), Transaction.id)

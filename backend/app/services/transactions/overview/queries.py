@@ -11,7 +11,7 @@ from app.models.account import Account
 from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.merchant import Merchant
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.services.fx.conversion_date_helpers import conversion_account, conversion_date
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 
@@ -39,7 +39,7 @@ def build_overview_transaction_filters(
         SQLAlchemy filters shared by all overview aggregate queries
     """
     accessible_account_ids_query = accessible_account_ids_subquery(user_id)
-    transaction_query = select(Transaction).where(Transaction.account_id.in_(accessible_account_ids_query))
+    transaction_query = select(Transaction).where(Transaction.account_id.in_(accessible_account_ids_query), COUNTED_TRANSACTION)
     if account_id is not None:
         transaction_query = transaction_query.where(Transaction.account_id == account_id)
     if from_date is not None:

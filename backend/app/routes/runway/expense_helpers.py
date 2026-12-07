@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 
 # Trailing window used to smooth seasonal spikes while staying current with lifestyle changes
 _RUNWAY_WINDOW_MONTHS = 12
@@ -61,7 +61,7 @@ async def get_runway_expense_rows(
         )
         .select_from(Transaction)
         .join(Category, Category.id == Transaction.category_id)
-        .where(Transaction.account_id.in_(account_ids))
+        .where(Transaction.account_id.in_(account_ids), COUNTED_TRANSACTION)
         .where(Transaction.dt >= window_start)
         .where(Transaction.dt < window_end)
         .where(Category.kind == CategoryKind.EXPENSE)

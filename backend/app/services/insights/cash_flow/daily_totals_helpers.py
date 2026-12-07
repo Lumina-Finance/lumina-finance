@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
 from app.services.fx.conversion_date_helpers import conversion_account
@@ -66,6 +66,7 @@ async def get_cash_flow_daily_totals(
         .join(Category, Transaction.category_id == Category.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Transaction.dt >= from_date,
             Transaction.dt <= to_date,
             or_(
