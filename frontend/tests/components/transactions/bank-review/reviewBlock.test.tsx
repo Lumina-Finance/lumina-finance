@@ -174,6 +174,14 @@ describe('Approve all over the first row', () => {
     expect(approve).toBeLessThan(markup.indexOf('role="list"'))
   })
 
+  it('is 44px tall on a phone, the height of a finger, and 32px from the small breakpoint', () => {
+    const markup = renderBlock(ITEMS, false, { ruleActions })
+    const button = markup.match(/<button[^>]*>(?:(?!<\/button>).)*Approve all(?:(?!<\/button>).)*<\/button>/)?.[0] ?? ''
+
+    expect(button).toMatch(/class="[^"]*\bh-11\b/)
+    expect(button).toMatch(/class="[^"]*\bsm:h-8\b/)
+  })
+
   it('leaves the header to the title, the count and the toggle, so the toggle is its only control', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions })
     const header = markup.slice(0, markup.indexOf('Imported items stay out of every balance'))
@@ -205,6 +213,12 @@ describe('the offer to apply the rules again', () => {
     [...markup.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/g)]
       .map((match) => match[0])
       .filter((button) => button.includes(name))
+
+  it('is 44px tall on a phone, like Approve all', () => {
+    const [button = ''] = buttonsNamed(renderBlock(ITEMS, false, { ruleActions }), 'Reapply updated rules')
+
+    expect(button).toMatch(/class="[^"]*\bh-11\b/)
+  })
 
   it('shows under the first line, with its button, once the rules changed', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions })
