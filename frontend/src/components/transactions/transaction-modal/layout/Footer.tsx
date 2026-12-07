@@ -111,9 +111,10 @@ export default function TransactionModalFooter({
           onClick={handleDeleteClick}
           disabled={isPending}
           disabledReason={deleteDisabledReason}
-          // Every footer button stands 44px tall on a phone, the height a finger needs
+          // Every footer button stands 44px tall on a phone, the height a finger needs. A pending button turns
+          // into a circle, so on a phone it is a 44px one and keeps the row's height
           className={`app-danger-button overflow-hidden whitespace-nowrap max-sm:min-h-11 ${
-            deleteButtonLoading ? 'app-primary-button-loading shrink-0' : 'w-full sm:w-auto'
+            deleteButtonLoading ? 'app-primary-button-loading shrink-0 max-sm:size-11' : 'w-full sm:w-auto'
           }`}
         >
           <PendingLabel pending={deleteButtonLoading} name="Deleting">
@@ -190,7 +191,7 @@ export default function TransactionModalFooter({
             aria-keyshortcuts={ARIA_SUBMIT_SHORTCUT}
             disabled={isPending}
             disabledReason={isPending ? undefined : submitBlockedReason}
-            className={`app-primary-button overflow-hidden whitespace-nowrap max-sm:min-h-11${submitLoading ? ' app-primary-button-loading justify-self-center sm:justify-self-auto' : editing ? ' w-full sm:w-24' : ' w-full sm:w-44'}`}
+            className={`app-primary-button overflow-hidden whitespace-nowrap max-sm:min-h-11${submitLoading ? ' app-primary-button-loading max-sm:size-11 justify-self-center sm:justify-self-auto' : editing ? ' w-full sm:w-24' : ' w-full sm:w-44'}`}
           >
             <PendingLabel pending={submitLoading} name={editing ? 'Save' : addLabel}>
               {editing ? 'Save' : addLabel}
