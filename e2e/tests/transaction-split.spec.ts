@@ -13,6 +13,7 @@ import {
   type TestUser,
 } from '../support/api'
 import { chooseFromDropdown, logInViaApi, openModal, openPage } from '../support/app'
+import { untilBoxStill } from '../support/layout'
 import { getTransactionRowButton } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
@@ -259,11 +260,14 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
 
   // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
   const add = await openModal(page, ['Add transaction'], 'Add transaction')
+  // The dialogue grows into place as it opens, so every box is read once it stands still
+  await untilBoxStill(add)
   const labelTop = (await add.locator('label', { hasText: /^Category$/ }).boundingBox())!.y
   const linkTop = (await add.getByTestId('split-transaction').boundingBox())!.y
   expect(Math.abs(linkTop - labelTop)).toBeLessThanOrEqual(2)
   // Held in the body's middle first, so the dialogue's footer covers no part of the tap
   await add.getByTestId('split-transaction').evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  await untilBoxStill(add.getByTestId('split-transaction'))
   const splitLink = (await add.getByTestId('split-transaction').boundingBox())!
   for (const offset of [-21, 21]) {
     const x = splitLink.x + splitLink.width / 2
@@ -274,9 +278,11 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
 
   // The link making the merchant's default category stacks the row under the label. Both links there still take a 44px tall tap
   const plain = await openEdit(page, plainId)
+  await untilBoxStill(plain)
   for (const link of [plain.getByTestId('split-transaction'), plain.getByRole('button', { name: /the default category$/ })]) {
     const name = (await link.textContent())!.trim()
     await link.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await untilBoxStill(link)
     const area = (await link.boundingBox())!
     for (const offset of [-21, 21]) {
       expect(await buttonNameAt(page, area.x + area.width / 2, area.y + area.height / 2 + offset)).toBe(name)
@@ -286,6 +292,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await expect(plain).toBeHidden()
 
   const edit = await openEdit(page, id)
+  await untilBoxStill(edit)
   const parts = edit.getByRole('group', { name: 'Parts' })
   const box = async (label: string) => (await parts.getByLabel(label, { exact: true }).boundingBox())!
   const [category1, amount1, category2] = [await box('Part 1 category'), await box('Part 1 amount'), await box('Part 2 category')]
@@ -302,6 +309,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   for (const name of ['Add part', 'Remove split']) {
     // Held in the body's middle first, so the dialogue's footer covers no part of the tap
     await parts.getByRole('button', { name }).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await untilBoxStill(parts.getByRole('button', { name }))
     const link = (await parts.getByRole('button', { name }).boundingBox())!
     for (const offset of [-21, 21]) {
       expect(await buttonNameAt(page, link.x + link.width / 2, link.y + link.height / 2 + offset)).toBe(name)
