@@ -94,6 +94,9 @@ export interface TransactionRowSelection {
 
   onToggle: (withShift: boolean) => void
   onPointerEnter: () => void
+
+  /** Set on a split transaction's part. A part takes its split's mark and has no checkbox of its own */
+  hidesTick?: boolean
 }
 
 type DisabledReasonState = ReturnType<typeof useDisabledReason>
@@ -648,7 +651,7 @@ export function TransactionRowView({
           checkbox rather than growing one. AnimatePresence keeps the last rendered checkbox mounted
           through its exit, which is why it can still read the selection that has just gone */}
       <AnimatePresence initial={false}>
-        {selection && (
+        {selection && !selection.hidesTick && (
           <motion.span
             key="row-checkbox"
             // Laid over the rail rather than placed in the row, because a cell of the row would take

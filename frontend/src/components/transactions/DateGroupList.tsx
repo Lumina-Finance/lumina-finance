@@ -273,14 +273,19 @@ export default function TransactionDateGroupList({
                       categoryMap,
                       fixedAccount,
                     )
+                    // A part is selected with its split transaction: it shows the split's mark, a press on
+                    // it ticks the split, and it has no tick of its own
+                    const rowSelection = buildRowSelection?.(
+                      transaction.split_parent_id ?? transaction.id,
+                      Boolean(readOnlyReason),
+                    )
                     return (
                       <TransactionRow
                         key={transaction.id}
-                        // A part is selected with its split transaction, so it has no tick of its own
                         selection={
-                          transaction.split_parent_id
-                            ? undefined
-                            : buildRowSelection?.(transaction.id, Boolean(readOnlyReason))
+                          rowSelection && transaction.split_parent_id
+                            ? { ...rowSelection, hidesTick: true }
+                            : rowSelection
                         }
                         accountInstitution={rowAccount?.institution}
                         accountName={rowAccount?.name}
