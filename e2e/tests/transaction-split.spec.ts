@@ -230,6 +230,11 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const labelTop = (await add.locator('label', { hasText: /^Category$/ }).boundingBox())!.y
   const linkTop = (await add.getByTestId('split-transaction').boundingBox())!.y
   expect(Math.abs(linkTop - labelTop)).toBeLessThanOrEqual(2)
+  const splitLink = (await add.getByTestId('split-transaction').boundingBox())!
+  for (const offset of [-21, 21]) {
+    const x = splitLink.x + splitLink.width / 2
+    expect(await buttonNameAt(page, x, splitLink.y + splitLink.height / 2 + offset)).toBe('Split transaction')
+  }
   await page.keyboard.press('Escape')
   await expect(add).toBeHidden()
 
@@ -244,4 +249,23 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const removeSplit = (await parts.getByRole('button', { name: 'Remove split' }).boundingBox())!
   expect(Math.abs(addPart.x - category1.x)).toBeLessThanOrEqual(3)
   expect(Math.abs(removeSplit.x + removeSplit.width - (category1.x + category1.width))).toBeLessThanOrEqual(3)
+
+  // Every split control takes a 44px tall tap on a phone: a tap 21px above or below a link's middle lands on it
+  for (const name of ['Add part', 'Remove split']) {
+    const link = (await parts.getByRole('button', { name }).boundingBox())!
+    for (const offset of [-21, 21]) {
+      expect(await buttonNameAt(page, link.x + link.width / 2, link.y + link.height / 2 + offset)).toBe(name)
+    }
+  }
+  const remove = (await parts.getByRole('button', { name: 'Remove part 1' }).boundingBox())!
+  expect(remove.height).toBeGreaterThanOrEqual(44)
+  expect(remove.width).toBeGreaterThanOrEqual(44)
 })
+
+/** The text of the button a tap at the given point lands on, or null when it lands on none */
+async function buttonNameAt(page: Page, x: number, y: number): Promise<string | null> {
+  return page.evaluate(
+    ([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent?.trim() ?? null,
+    [x, y],
+  )
+}

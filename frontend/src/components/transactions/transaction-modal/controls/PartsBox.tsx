@@ -85,7 +85,7 @@ function PartRow({
     <motion.li
       layout
       // On a phone the category takes the whole first line, so its name isn't cut short beside the amount
-      className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7.5rem_2rem]"
+      className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7.5rem_2rem]"
       initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
@@ -134,7 +134,7 @@ function PartRow({
       {!readOnly && (
         <DisabledReasonButton
           type="button"
-          className="app-icon-button grid h-8 w-8 place-items-center rounded-lg"
+          className="app-icon-button grid h-11 w-11 place-items-center rounded-lg sm:h-8 sm:w-8"
           aria-label={`Remove ${label.toLowerCase()}`}
           disabledReason={removeReason}
           onClick={() => onRemovePart(part.key)}
@@ -230,7 +230,7 @@ export default function PartsBox({
           <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-start">
             <DisabledReasonButton
               type="button"
-              className="inline-flex items-center gap-1 text-xs font-medium"
+              className="app-phone-tap-area inline-flex items-center gap-1 text-xs font-medium"
               style={{ color: 'var(--app-accent)' }}
               disabledReason={parts.length >= MAX_SPLIT_PARTS ? MAX_PARTS_REASON : undefined}
               onClick={onAddPart}
@@ -239,7 +239,7 @@ export default function PartsBox({
               Add part
             </DisabledReasonButton>
             <HintButton
-              className="text-xs font-medium"
+              className="app-phone-tap-area text-xs font-medium"
               style={{ color: 'var(--app-text-muted)' }}
               hint="Undo the split, keeping part 1's category"
               onClick={onRemoveSplit}
