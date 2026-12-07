@@ -12,7 +12,7 @@ from app.schemas.bank_sync import BankValues
 from app.schemas.import_rule import ImportRuleReference
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
 from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH, Counter
-from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
+from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, MAX_SPLIT_PARTS, TransactionEntry, TransactionPartEntry
 from app.utils.date_window import WindowDate
 
 # The most accounts one request to approve all names
@@ -216,6 +216,25 @@ class BulkReviewResultResponse(BaseModel):
     # Items that changed since the list showed them, were decided elsewhere, are gone or aren't the
     # user's. Each stays as it was
     skipped_ids: list[uuid.UUID]
+
+
+class RebalancedParts(BaseModel):
+    """The parts a split transaction takes with a bank amount, so they add up to it
+
+    Left out, the parts stay as they are, which a decision changing a split transaction's amount refuses
+    """
+
+    parts: list[TransactionPartEntry] | None = Field(default=None, max_length=MAX_SPLIT_PARTS)
+
+
+class AcceptBankChangeRequest(RebalancedParts):
+    """How a split transaction's parts add up to the bank's corrected amount, when the correction changes it"""
+
+
+class RestoreBankValueRequest(RebalancedParts):
+    """The edited field of a bank-imported transaction to put the bank's latest value back on"""
+
+    field: EditableBankField
 
 
 class AddReviewItemRequest(TransactionEntry):
