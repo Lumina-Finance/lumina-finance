@@ -373,7 +373,9 @@ export default function EditAccountIdentityModal({
                   <ReadOnlyReasonPill reason={fieldsReason} focusable />
                 </span>
               )}
-              <fieldset disabled={fieldsReason !== null} className="contents">
+              {/* A block of its own, so the sections inside keep the gap the sections outside have, which
+                  a fieldset that only passes its children through to the parent would lose */}
+              <fieldset disabled={fieldsReason !== null} className="min-w-0 space-y-5">
                 <AccountIdentitySection
                   form={form}
                   fieldErrors={refusal.errors}
