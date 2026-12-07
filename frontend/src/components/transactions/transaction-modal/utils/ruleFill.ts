@@ -1,9 +1,9 @@
-import type { BankReviewRuleFill, CategoryLeftOutReason } from '@/api/bank-sync'
+import type { BankReviewGivenValue, BankReviewRuleFill, CategoryLeftOutReason } from '@/api/bank-sync'
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 import { formatList } from '@/utils/formatList'
 
 /**
- * Fills a new bank item's form in from what the user's import rules give it
+ * Fills a new bank item's form in from what the user's import rules, or how they filed similar past transactions, give it
  *
  * The server only sends a category whose kind fits the bank's direction, and the form's kind and
  * direction already follow the bank's sign, so the category is set without the switch that picking one
@@ -45,6 +45,15 @@ function getFilledInLine(ruleNames: string[]): RuleFillLine {
   return { tone: 'filled', text: `Filled in by ${formatList(ruleNames)}` }
 }
 
+// What a value matched from the user's past transactions says, in place of a rule's name
+const MATCHED_LINE: RuleFillLine = { tone: 'filled', text: 'Matched from your past transactions' }
+
+/** The line for a value that fills its field: the rule behind it, or the past transactions it was matched from, and none for one the file gave */
+function getValueLine(value: BankReviewGivenValue): RuleFillLine | null {
+  if (value.rule) return getFilledInLine([value.rule.name])
+  return value.auto_matched ? MATCHED_LINE : null
+}
+
 /**
  * Works out the line beneath each field of a bank item's form
  *
@@ -55,13 +64,12 @@ export function getRuleFillLines(fill: BankReviewRuleFill | null, form: Transact
   const lines: RuleFillLines = { merchant: null, category: null, tags: null }
   if (!fill) return lines
 
-  // A value the imported file gave has no rule behind it, so no line says one filled it in
-  if (fill.merchant?.rule && form.merchant_id === fill.merchant.id) {
-    lines.merchant = getFilledInLine([fill.merchant.rule.name])
-  }
+  // Each line names the rule behind its value, or says it was matched from past transactions. A value the
+  // imported file gave has neither, so it has no line
+  if (fill.merchant && form.merchant_id === fill.merchant.id) lines.merchant = getValueLine(fill.merchant)
 
   if (fill.category && form.category_id === fill.category.id) {
-    if (fill.category.rule) lines.category = getFilledInLine([fill.category.rule.name])
+    lines.category = getValueLine(fill.category)
   } else if (fill.category_left_out && form.category_id === '') {
     const { rule, name, reason } = fill.category_left_out
     lines.category = {
@@ -74,6 +82,7 @@ export function getRuleFillLines(fill: BankReviewRuleFill | null, form: Transact
   if (filledTagIds.length > 0 && filledTagIds.every((id) => form.tag_ids.includes(id))) {
     const ruleNames = [...new Set(fill.tags.flatMap((tag) => (tag.rule ? [tag.rule.name] : [])))]
     if (ruleNames.length > 0) lines.tags = getFilledInLine(ruleNames)
+    else if (fill.tags.some((tag) => tag.auto_matched)) lines.tags = MATCHED_LINE
   } else if (fill.tags_left_out && form.tag_ids.length === 0) {
     const { rules, count, limit } = fill.tags_left_out
     const ruleList = formatList(rules.map((rule) => quoted(rule.name)))

@@ -16,7 +16,7 @@ import { currencies } from './fixtures'
 const PAY = { id: 'rule-pay', name: 'Pay' }
 const COFFEE = { id: 'rule-coffee', name: 'Coffee' }
 
-const given = (id: string, name: string, rule = PAY): BankReviewGivenValue => ({ id, name, rule })
+const given = (id: string, name: string, rule = PAY): BankReviewGivenValue => ({ id, name, rule, auto_matched: false })
 const category = (kind: BankReviewGivenCategory['kind'], rule = PAY) => ({
   ...given('salary', 'Salary', rule),
   kind,
@@ -176,9 +176,9 @@ describe('the lines for a category or tags the rules could not fill', () => {
 
 describe('the values an imported file gave a waiting row', () => {
   const FILE_FILL: BankReviewRuleFill = {
-    merchant: { id: 'acme', name: 'Acme', rule: null },
-    category: { id: 'salary', name: 'Salary', kind: 'income', rule: null },
-    tags: [{ id: 'work', name: 'Work', rule: null }],
+    merchant: { id: 'acme', name: 'Acme', rule: null, auto_matched: false },
+    category: { id: 'salary', name: 'Salary', kind: 'income', rule: null, auto_matched: false },
+    tags: [{ id: 'work', name: 'Work', rule: null, auto_matched: false }],
     category_left_out: null,
     tags_left_out: null,
   }
@@ -218,5 +218,25 @@ describe('the values an imported file gave a waiting row', () => {
     )
 
     expect(form).toMatchObject({ notes: 'morning', counterparty_account_id: 'savings' })
+  })
+})
+
+describe('the values matched from past transactions', () => {
+  const MATCHED_FILL: BankReviewRuleFill = {
+    merchant: { id: 'acme', name: 'Acme', rule: null, auto_matched: true },
+    category: { id: 'salary', name: 'Salary', kind: 'income', rule: null, auto_matched: true },
+    tags: [{ id: 'work', name: 'Work', rule: null, auto_matched: true }],
+    category_left_out: null,
+    tags_left_out: null,
+  }
+  const MATCHED = { tone: 'filled', text: 'Matched from your past transactions' }
+
+  it('are filled into the form, each with a line saying where it came from until the person changes that field', () => {
+    const form = reviewForm(200000, MATCHED_FILL)
+
+    expect(form).toMatchObject({ merchant_id: 'acme', category_id: 'salary', tag_ids: ['work'] })
+    expect(getRuleFillLines(MATCHED_FILL, form)).toEqual({ merchant: MATCHED, category: MATCHED, tags: MATCHED })
+    expect(getRuleFillLines(MATCHED_FILL, { ...form, merchant_id: 'other' }).merchant).toBeNull()
+    expect(getRuleFillLines(MATCHED_FILL, { ...form, tag_ids: [] }).tags).toBeNull()
   })
 })

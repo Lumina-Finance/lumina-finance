@@ -644,12 +644,15 @@ export type BankReviewRuleReference = {
 
 /**
  * A merchant, category or tag a waiting item is given, with the rule that gave it. The rule is null
- * for one the imported file gave the item itself
+ * for one the imported file gave the item itself, and for one matched from the user's past transactions
  */
 export type BankReviewGivenValue = {
   id: string
   name: string
   rule: BankReviewRuleReference | null
+
+  /** Set when the value was matched from how the user filed similar past transactions, with no rule behind it */
+  auto_matched: boolean
 }
 
 /** A category the rules give an item, with its kind */
@@ -704,6 +707,15 @@ export type BankReviewRules = {
    * check keeps read-only, or null
    */
   read_only_reason: string | null
+
+  /** How far the user is from auto-match starting, or null once it runs or while they apply their rules themselves */
+  auto_match_progress: BankReviewAutoMatchProgress | null
+}
+
+/** How many imported transactions the user has filed, and how many auto-match needs before it fills any item */
+export type BankReviewAutoMatchProgress = {
+  filed: number
+  needed: number
 }
 
 /**
