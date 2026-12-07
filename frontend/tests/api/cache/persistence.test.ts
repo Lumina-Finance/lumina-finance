@@ -374,8 +374,8 @@ describe('restoring the saved copy', () => {
     const stored = await savedCopyOf((client) =>
       client.setQueryData(['bank-sync', 'review', 'items', 'all'], { pages: [], pageParams: [] }),
     )
-    // The shape that was current before, '20'. This copy then reads as saved by it
-    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '20' })
+    // The shape that was current before, '18'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '18' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
@@ -386,13 +386,27 @@ describe('restoring the saved copy', () => {
 
   it('removes a copy saved before bank links said how the bank gives what a card owes', async () => {
     const stored = await savedCopyOf((client) => client.setQueryData(['bank-sync', 'links'], []))
+    // The shape that was current before, '19'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '19' })
+
+    const reloaded = loadPage(stored)
+    await reloaded.restore()
+
+    expect(reloaded.client.getQueryData(['bank-sync', 'links'])).toBeUndefined()
+    expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('removes a copy saved before transactions listed the parts they are split into', async () => {
+    const stored = await savedCopyOf((client) =>
+      client.setQueryData(['transactions', 'list'], { pages: [], pageParams: [] }),
+    )
     // The shape that was current before, '20'. This copy then reads as saved by it
     stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '20' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
 
-    expect(reloaded.client.getQueryData(['bank-sync', 'links'])).toBeUndefined()
+    expect(reloaded.client.getQueryData(['transactions', 'list'])).toBeUndefined()
     expect(reloaded.localStorage.getItem(QUERY_CACHE_STORAGE_KEY)).toBeNull()
   })
 
