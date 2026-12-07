@@ -1,4 +1,5 @@
 """Account spending analytics service"""
+
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -75,9 +76,6 @@ def _build_expense_transaction_predicate(account_id: uuid.UUID, start: date, end
         SQLAlchemy predicate for account expense transactions
     """
     predicate = (
-        (Transaction.account_id == account_id)
-        & (Transaction.dt >= start)
-        & (Transaction.dt <= end)
-        & (Category.kind == CategoryKind.EXPENSE)
+        (Transaction.account_id == account_id) & (Transaction.dt >= start) & (Transaction.dt <= end) & (Category.kind == CategoryKind.EXPENSE)
     )
     return predicate

@@ -89,24 +89,23 @@ async def get_tac_transfer_totals(
         )
         .join(Account, Transaction.account_id == Account.id)
         .join(Category, Transaction.category_id == Category.id)
-
         # The counterparty is read from a second join against the accounts table, made outer because
         # most transfers record no account there and those rows still count
         .outerjoin(counterparty_account, Transaction.counterparty_account_id == counterparty_account.id)
         .where(
             Account.tax_advantaged_category_id.in_(tax_advantaged_category_ids),
-            or_(*(
-                and_(
-                    Account.tax_advantaged_category_id == category_id,
-                    Transaction.dt <= current_dates_by_tax_advantaged_category_id[category_id],
+            or_(
+                *(
+                    and_(
+                        Account.tax_advantaged_category_id == category_id,
+                        Transaction.dt <= current_dates_by_tax_advantaged_category_id[category_id],
+                    )
+                    for category_id in tax_advantaged_category_ids
                 )
-                for category_id in tax_advantaged_category_ids
-            )),
-
+            ),
             # Archived accounts remain linked to their tax-advantaged category history
             # The same rule the write path enforces, so a row that had to answer is a row that counts
             get_records_counterparty_account_filter(),
-
             # Compared against true rather than negated, because a transfer with no recorded
             # counterparty account leaves the comparison unknown and would otherwise drop out of both totals
             is_uncounted_internal_transfer.is_not(True),
