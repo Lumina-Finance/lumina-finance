@@ -1,4 +1,5 @@
 """Runway expense route helpers"""
+
 import calendar
 import uuid
 from datetime import date
@@ -81,11 +82,7 @@ def get_runway_expense_outflow_summary(
     Returns:
         Covered month count and net expense outflow
     """
-    outflow_totals = [
-        (month, total)
-        for (month, _category_id), total in category_month_totals.items()
-        if total < 0
-    ]
+    outflow_totals = [(month, total) for (month, _category_id), total in category_month_totals.items() if total < 0]
     months_covered = len({month for month, _total in outflow_totals})
 
     # Negative expense category-month totals count toward runway while refunds reduce expenses

@@ -40,9 +40,13 @@ async def get_account_spending_snapshot(
     # Read all card figures together so a concurrent commit cannot split their snapshot
     result = await db.execute(select(snapshot).order_by(snapshot.c.kind, snapshot.c.position))
     breakdown = AccountSpendingBreakdown(
-        range=range_, top_categories=[], top_merchants=[],
-        categories_total_spend=0, merchants_total_spend=0,
-        other_categories_count=0, other_merchants_count=0,
+        range=range_,
+        top_categories=[],
+        top_merchants=[],
+        categories_total_spend=0,
+        merchants_total_spend=0,
+        other_categories_count=0,
+        other_merchants_count=0,
     )
     for row in result.all():
         total = -int(row.signed_total)
@@ -74,21 +78,18 @@ def _build_ranked_spending_groups(model, expense_predicate):
     grouped = grouped.join(Category, Transaction.category_id == Category.id)
     if model is Merchant:
         grouped = grouped.join(Merchant, Transaction.merchant_id == Merchant.id)
-    groups = (
-        grouped.where(expense_predicate)
-        .group_by(model.id, model.name)
-        .having(signed_total < 0)
-        .subquery()
-    )
+    groups = grouped.where(expense_predicate).group_by(model.id, model.name).having(signed_total < 0).subquery()
     ranked = select(
         groups.c.id,
         groups.c.name,
         groups.c.signed_total,
         func.sum(groups.c.signed_total).over().label("full_total"),
         func.count().over().label("group_count"),
-        func.row_number().over(
+        func.row_number()
+        .over(
             order_by=(groups.c.signed_total.asc(), groups.c.name.asc(), groups.c.id.asc()),
-        ).label("position"),
+        )
+        .label("position"),
     ).subquery()
     return ranked
 

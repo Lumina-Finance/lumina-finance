@@ -1,4 +1,5 @@
 """Spending breakdown category total query helpers"""
+
 import uuid
 from dataclasses import dataclass
 from datetime import date

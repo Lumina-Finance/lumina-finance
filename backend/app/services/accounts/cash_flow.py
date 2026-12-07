@@ -1,4 +1,5 @@
 """Account cash-flow analytics service"""
+
 import uuid
 from datetime import date, datetime
 
@@ -122,10 +123,7 @@ def _build_cash_flow_category_predicate():
     """
     return or_(
         Category.kind.in_((CategoryKind.INCOME, CategoryKind.EXPENSE)),
-        (
-            (Category.kind == CategoryKind.TRANSFER)
-            & (Category.name != _BALANCE_ADJUSTMENT_CATEGORY_NAME)
-        ),
+        ((Category.kind == CategoryKind.TRANSFER) & (Category.name != _BALANCE_ADJUSTMENT_CATEGORY_NAME)),
     )
 
 
