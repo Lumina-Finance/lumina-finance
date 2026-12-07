@@ -31,6 +31,7 @@ import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton
 import { ReadOnlyReasonPill } from '@/components/tooltips/ReadOnlyReasonPill'
 import { BalanceMatchOffer } from '@/pages/accounts/detail/components/bank-link/BalanceMatchOffer'
 import { BalancePanel } from '@/pages/accounts/detail/components/bank-link/BalancePanel'
+import { BalanceSign } from '@/pages/accounts/detail/components/bank-link/BalanceSign'
 import { ImportProgress } from '@/pages/accounts/detail/components/bank-link/ImportProgress'
 import { ImportStartNotice } from '@/pages/accounts/detail/components/bank-link/ImportStartNotice'
 import {
@@ -76,6 +77,9 @@ type LinkedViewProps = {
 
   /** The account's currency. A live link's bank account shares it */
   currency: string
+
+  /** Whether the account is a credit card, the only kind whose bank balance can be read the other way round */
+  isCreditCard: boolean
   sync: BankSyncLabel
   connection: BankConnection | undefined
   providers: BankProvidersResponse | undefined
@@ -106,6 +110,7 @@ function LinkedView({
   balance,
   balanceMatch,
   currency,
+  isCreditCard,
   sync,
   connection,
   providers,
@@ -309,6 +314,13 @@ function LinkedView({
               balance={balance}
               currency={currency}
               providerName={link.provider_name}
+              // With no balance to read there is nothing for the sign to change
+              captionControl={
+                isCreditCard &&
+                balance.amount !== null && (
+                  <BalanceSign accountId={link.account_id} checked={link.bank_reports_owed_as_positive} />
+                )
+              }
               footer={
                 // Matching the bank's balance records an adjustment. A read-only account takes none
                 balanceMatch &&
@@ -550,6 +562,7 @@ export function BankLinkSection({ account, sectionNumber, autoFocus = false, onF
                   balance={status?.balance ?? null}
                   balanceMatch={status?.balance_match ?? null}
                   currency={account.currency}
+                  isCreditCard={account.account_type === 'credit_card'}
                   sync={syncLabel}
                   connection={connections?.find((connection) => connection.id === link.connection_id)}
                   providers={providers}

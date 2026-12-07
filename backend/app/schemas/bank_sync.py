@@ -545,6 +545,10 @@ class BankLinkResponse(BankAccountLinkResponse):
     # so some of that day's may be missing. None when no day did or the user dismissed it
     cut_off_day: date | None
 
+    # Whether the user said this bank gives what a credit card owes as a positive balance, so the
+    # balance comparison reads it with the opposite sign
+    bank_reports_owed_as_positive: bool
+
     # The date range import still running, None when none is
     range_import: BankRangeImportResponse | None
 
@@ -568,6 +572,13 @@ class DismissCutOffDayRequest(BaseModel):
     day: date
 
 
+class UpdateBankLinkRequest(BaseModel):
+    """What the user sets on a live link after linking"""
+
+    # Never null, so a body that leaves it out or sends null is refused
+    bank_reports_owed_as_positive: bool
+
+
 class PreviousBankLinkResponse(BaseModel):
     """What an account was last linked to, kept after unlinking"""
 
@@ -584,11 +595,13 @@ class BankBalanceResponse(BaseModel):
     Information only: a difference never adjusts the ledger or changes a total
     """
 
-    # The bank's balance in the account currency's minor units, compared with the sign the bank sent.
-    # None when it can't be read exactly in that currency. It then shows as unavailable and isn't compared
+    # The bank's balance in the account currency's minor units, in the sign the ledger keeps: as the
+    # bank sent it, or the opposite when the link reads its bank's balance the other way round. None
+    # when it can't be read exactly in that currency. It then shows as unavailable and isn't compared
     amount: int | None
 
-    # Read-only, in minor units, and None when the bank gives none or it can't be read exactly
+    # Read-only, in minor units as the bank sent it, since it isn't an amount owed, and None when the
+    # bank gives none or it can't be read exactly
     available: int | None
 
     # Whether the bank gave an available balance that can't be read exactly in the account's

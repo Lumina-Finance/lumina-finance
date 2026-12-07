@@ -1,10 +1,11 @@
 /**
- * Covers how dismissing a reminder in the Bank link section behaves through the query cache the app runs on
+ * Covers how a change to the account's bank link in the Bank link section, a reminder's dismissal or
+ * the switch that reads a card's bank balance the other way round, behaves through the query cache the app runs on
  *
- * These tests catch a dismissal sent to the wrong path or without the reminder as it showed, and
- * the server needs it to leave a newer one in place, the reminder staying on screen until the account's
+ * These tests catch a change sent to the wrong path or without what it showed, and
+ * the server needs it to leave a newer reminder in place, what showed staying on screen until the account's
  * bank link is read again, the link list left holding it, the ledger reloaded though nothing in it
- * changed, and a refused dismissal leaving a reminder on screen that the server no longer shows
+ * changed, and a refused change leaving something on screen that the server no longer shows
  */
 import { MutationObserver, QueryClient, type QueryKey } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,8 +19,8 @@ vi.mock('@/api/client', () => ({
 }))
 
 import { ApiError } from '@/api/auth'
-import { dismissBankReminderMutationOptions } from '@/api/bank-sync/hooks'
-import { dismissCutOffDay, dismissHistoryReminder } from '@/api/bank-sync/requests'
+import { bankLinkChangeMutationOptions } from '@/api/bank-sync/hooks'
+import { dismissCutOffDay, dismissHistoryReminder, setBankReportsOwedAsPositive } from '@/api/bank-sync/requests'
 import type { AccountBankStatus } from '@/api/bank-sync/types'
 import { accountKeys, bankSyncKeys, transactionKeys } from '@/api/cache/queryKeys'
 import { createBankLink } from './fixtures'
@@ -54,13 +55,15 @@ function expectInvalidated(keys: QueryKey[], invalidated: boolean): void {
   }
 }
 
-const dismissals = [
+const linkChanges = [
   [
     'the history reminder',
     () =>
-      new MutationObserver(queryClient, dismissBankReminderMutationOptions(queryClient, dismissHistoryReminder)).mutate(
-        { accountId: 'account-1', reminder: REMINDER },
-      ),
+      new MutationObserver(queryClient, bankLinkChangeMutationOptions(queryClient, dismissHistoryReminder)).mutate({
+        accountId: 'account-1',
+        reminder: REMINDER,
+      }),
+    'POST',
     '/accounts/account-1/bank-link/history-reminder/dismiss',
     '{"requested_start":"2026-06-01","earliest_returned":"2026-06-09"}',
     createStatus({ history_reminder: null }),
@@ -68,13 +71,26 @@ const dismissals = [
   [
     'the cut-off day',
     () =>
-      new MutationObserver(queryClient, dismissBankReminderMutationOptions(queryClient, dismissCutOffDay)).mutate({
+      new MutationObserver(queryClient, bankLinkChangeMutationOptions(queryClient, dismissCutOffDay)).mutate({
         accountId: 'account-1',
         day: '2026-10-03',
       }),
+    'POST',
     '/accounts/account-1/bank-link/cut-off-day/dismiss',
     '{"day":"2026-10-03"}',
     createStatus({ cut_off_day: null }),
+  ],
+  [
+    'the card balance sign',
+    () =>
+      new MutationObserver(
+        queryClient,
+        bankLinkChangeMutationOptions(queryClient, setBankReportsOwedAsPositive),
+      ).mutate({ accountId: 'account-1', value: true }),
+    'PATCH',
+    '/accounts/account-1/bank-link',
+    '{"bank_reports_owed_as_positive":true}',
+    createStatus({ bank_reports_owed_as_positive: true }),
   ],
 ] as const
 
@@ -91,29 +107,29 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('dismissing a reminder', () => {
-  it.each(dismissals)(
+describe('changing the bank link', () => {
+  it.each(linkChanges)(
     'sends %s as it showed and puts the answer in place, refreshing the link list alone',
-    async (_, dismiss, path, body, answer) => {
+    async (_, change, method, path, body, answer) => {
       authenticatedFetchMock.mockResolvedValue(answer)
 
-      const dismissed = dismiss()
+      const changed = change()
       await vi.runAllTimersAsync()
-      await dismissed
+      await changed
 
-      expect(authenticatedFetchMock).toHaveBeenCalledWith(path, { method: 'POST', body })
+      expect(authenticatedFetchMock).toHaveBeenCalledWith(path, { method, body })
       expect(queryClient.getQueryData(statusKey)).toEqual(answer)
       expectInvalidated([linksKey], true)
       expectInvalidated([statusKey, ...untouchedKeys], false)
     },
   )
 
-  it.each(dismissals)(
+  it.each(linkChanges)(
     "reads the account's bank link and the link list again when the server refuses %s",
-    async (_, dismiss) => {
+    async (_, change) => {
       authenticatedFetchMock.mockRejectedValue(new ApiError('This account is not linked to a bank', 404))
 
-      const sent = dismiss().catch((error: unknown) => error)
+      const sent = change().catch((error: unknown) => error)
       await vi.runAllTimersAsync()
 
       expect(await sent).toBeInstanceOf(ApiError)

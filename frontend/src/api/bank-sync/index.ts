@@ -77,6 +77,7 @@ export {
   usePendingBankTransactions,
   useReconnectBankConnection,
   useRecordBalanceMatch,
+  useSetBankReportsOwedAsPositive,
   useRenameBankConnection,
   useResolveReviewItem,
   useRestoreBankValue,

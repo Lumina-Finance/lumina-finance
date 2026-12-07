@@ -56,7 +56,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 18 adds the account types a bank account can be linked to to every bank providers answer
 // Version 19 adds whether each value a waiting bank item is filled with was matched from past transactions, and
 // how far the user is from auto-match starting to the first page of the review list
-// Version 20 drops whether the institution differs from the account's from every listed bank account
+// Version 20 drops whether the institution differs from the account's from every listed bank account, and
+// adds whether the bank gives what a card owes as positive to every bank link
 const PERSISTED_CACHE_SHAPE = '20'
 
 /**

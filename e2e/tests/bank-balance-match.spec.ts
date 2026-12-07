@@ -200,6 +200,54 @@ test('keeps the offer when a sync brings an item to review, leaving the item out
   await expect(dialog.getByText('If you entered any waiting items by hand, please review those items first.')).toBeVisible()
 })
 
+// A bank that sends what a credit card owes as a positive balance reads against the ledger's negative
+// one, so the card's switch reads its balance the other way round, and the balances and the offer follow
+test("reads a credit card's balance the other way round while the switch is on, and as sent once it is off", NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  const card = await createAccount(request, user, { name: 'Everyday', accountKind: 'revolving', accountType: 'credit_card' })
+  await createTransaction(request, user, { accountId: card.id, categoryName: 'Groceries', amount: -30000, date: daysFromTodayInTestTimezone(-1) })
+  await linkToSampleBankAccount(request, user, { accountId: card.id, bankAccountName: SAMPLE_CHEQUING, balances: { balance: '320.00' } })
+  await logInViaApi(page, user)
+  let dialog = await openBankLink(page, card.id, SYNCED_STATUS)
+  const label = dialog.getByText('Owed shown as positive')
+  await expect(fact(dialog, /^Difference/)).toHaveText(`${MINUS}$620.00`)
+  await expect(fact(dialog, /^SimpleFIN/)).toHaveText('$320.00')
+
+  // The label's icon says when to turn it on, opening as the keyboard reaches it
+  const when = dialog.getByRole('button', { name: 'When to turn this on' })
+  await when.focus()
+  const hint = dialog.locator('.app-tooltip-panel').filter({ hasText: 'Please turn this on if' })
+  await expect(hint).toBeVisible()
+
+  // The switch is named by its visible label alone, and pressing the icon or its explanation explains
+  // without changing the setting
+  const sign = dialog.getByRole('switch', { name: 'Owed shown as positive', exact: true })
+  await expect(sign).not.toBeChecked()
+  await when.hover()
+  await expect(hint).toBeVisible()
+  await hint.click({ timeout: 10_000 })
+  await when.click({ timeout: 10_000 })
+  await expect(sign).not.toBeChecked()
+
+  await label.click()
+
+  // Read the other way round, SimpleFIN's 320.00 is 320.00 owed, so the ledger is 20.00 above it
+  await expect(fact(dialog, /^SimpleFIN/)).toHaveText('($320.00)')
+  await expect(fact(dialog, /^Difference/)).toHaveText('+$20.00')
+  await expect(fact(dialog, /^Adjustment/)).toHaveText(`${MINUS}$20.00`)
+
+  // The setting is the link's, so it holds after the page is read again
+  await page.reload()
+  dialog = await openBankLink(page, card.id, SYNCED_STATUS)
+  await expect(dialog.getByRole('switch', { name: /Owed shown as positive/ })).toBeChecked()
+  await expect(fact(dialog, /^Difference/)).toHaveText('+$20.00')
+
+  await dialog.getByText('Owed shown as positive').click()
+
+  await expect(fact(dialog, /^SimpleFIN/)).toHaveText('$320.00')
+  await expect(fact(dialog, /^Difference/)).toHaveText(`${MINUS}$620.00`)
+})
+
 // One offer that nothing records serves the button's layout and the offer's colours in the light theme,
 // both read at every size
 test('shows Record adjustment whole, beside the amount from the width it fits there and on a row of its own on a phone, and keeps the offer readable in the light theme with no sideways scroll', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {

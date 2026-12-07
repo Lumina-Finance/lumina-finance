@@ -17,14 +17,14 @@ type BalanceFactProps = {
 }
 
 /**
- * One balance, labelled like the facts above it in the bank link section, or as a statement line on
- * phones. A value never breaks across lines, so a figure reads whole with its sign, and one too wide
- * to sit beside its label on a phone goes under it instead. Beside the others it takes an equal share
- * of the row, and never less than its own width
+ * One balance, labelled like the facts above it in the bank link section, with the label over a larger
+ * figure. A value never breaks across lines, so a figure reads whole with its sign. On phones the
+ * balances stack, and beside each other from the small breakpoint each takes an equal share of the
+ * row, and never less than its own width
  */
 function BalanceFact({ label, value, color, hint }: BalanceFactProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 sm:block sm:min-w-max sm:flex-1">
+    <div className="sm:min-w-max sm:flex-1">
       <dt
         className="flex shrink-0 items-center gap-1 text-xs font-medium uppercase"
         style={{ color: 'var(--app-text-subtle)' }}
@@ -32,7 +32,7 @@ function BalanceFact({ label, value, color, hint }: BalanceFactProps) {
         <LabelWithHint label={label} hint={hint?.text} hintLabel={hint?.label} hintPlacement="top" />
       </dt>
       <dd
-        className="ml-auto whitespace-nowrap text-right font-financial text-lg font-semibold tabular-nums sm:mt-0.5 sm:text-left"
+        className="mt-0.5 whitespace-nowrap font-financial text-xl font-semibold tabular-nums sm:text-lg"
         style={{ color }}
       >
         {value}
@@ -53,6 +53,9 @@ type BalancePanelProps = {
 
   /** What the balances ask of the user, under a hairline at the panel's foot. It unfolds as it comes and goes */
   footer?: ReactNode
+
+  /** A control about how the bank's balance is read, at the end of the caption's line or under it on a phone, such as the sign switch */
+  captionControl?: ReactNode
 }
 
 /**
@@ -62,10 +65,11 @@ type BalancePanelProps = {
  * a row, label on the left and amount on the right. On wider screens the balances share a row in
  * equal columns, and those too long to fit side by side move to another row. An explanation beside a
  * balance is about the comparison, so it opens above all the balances, or below them where there is
- * no room above, and covers none of them. A footer, such as the balance match offer, sits under
- * the caption with no box of its own
+ * no room above, and covers none of them. A control about how the bank's balance is read shares the
+ * caption's line on wider screens, and takes a row of its own under a hairline on phones. A footer, such as the balance
+ * match offer, sits under the caption with no box of its own
  */
-export function BalancePanel({ balance, currency, providerName, footer }: BalancePanelProps) {
+export function BalancePanel({ balance, currency, providerName, footer, captionControl }: BalancePanelProps) {
   const { formatCurrency, formatMovedCurrency } = useMoneyFormatters()
   const { user } = useAuth()
   const { amount, difference } = balance
@@ -76,7 +80,7 @@ export function BalancePanel({ balance, currency, providerName, footer }: Balanc
       className="rounded-xl p-4"
       style={{ background: 'var(--app-input-bg)', border: '1px solid var(--app-input-border)' }}
     >
-      <dl className="flex flex-col gap-y-2 sm:flex-row sm:flex-wrap sm:gap-x-5 sm:gap-y-3" data-tooltip-subject>
+      <dl className="flex flex-col gap-y-3 sm:flex-row sm:flex-wrap sm:gap-x-5 sm:gap-y-3" data-tooltip-subject>
         {amount === null ? (
           <BalanceFact
             label={providerName}
@@ -104,9 +108,12 @@ export function BalancePanel({ balance, currency, providerName, footer }: Balanc
           ))}
       </dl>
       {/* The date alone. The bank's available balance says nothing the balances above don't */}
-      <p className="mt-3 text-xs" style={{ color: 'var(--app-text-muted)' }}>
-        As of {asOf}
-      </p>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-3 sm:gap-y-2">
+        <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>
+          As of {asOf}
+        </p>
+        {captionControl}
+      </div>
       <AnimatePresence initial={false}>
         {footer && (
           <Unfold key="footer" clipsOnlyWhileChanging>

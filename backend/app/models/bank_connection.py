@@ -353,6 +353,12 @@ class BankAccountLink(Base):
     cut_off_day: Mapped[date | None] = mapped_column(Date)
     cut_off_day_dismissed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
+    # Whether this bank gives what a credit card owes as a positive balance, the opposite of the ledger,
+    # which keeps it negative. The provider's protocol doesn't say which a bank does and banks differ,
+    # so the user says. The balance comparison reads the bank's balance with the opposite sign when it
+    # is set. Only a credit card's link can set it
+    bank_reports_owed_as_positive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+
     # A date range the user asked to import, its first and last days both included, the next day it
     # still has to fetch, and whether it brings back items dismissed before. It is fetched once, after
     # the link's routine sync, and clears once its last day is stored. All four are null while no

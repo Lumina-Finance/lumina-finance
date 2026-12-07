@@ -29,6 +29,7 @@ import {
   deleteBankLink,
   dismissCutOffDay,
   dismissHistoryReminder,
+  setBankReportsOwedAsPositive,
   fetchAccountBankStatus,
   fetchBankHolds,
   fetchBankConnections,
@@ -494,17 +495,18 @@ export function useImportBankRange() {
 }
 
 /**
- * How a reminder's ✕ in the Bank link section runs, sending the request that dismisses that kind of
- * reminder. The account's bank link the server answers with folds the reminder away, or shows a newer
- * one raised meanwhile. A failure reads the account's bank link again, so the reminder shown is the
- * server's
+ * How a change to an account's bank link in the Bank link section runs, such as a reminder's ✕ or the
+ * switch that reads a card's bank balance the other way round. The account's bank link the server
+ * answers with replaces the one shown, so a reminder folds away or a newer one raised meanwhile shows,
+ * and the balance follows the switch. A failure reads the account's bank link again, so what is shown is
+ * the server's
  */
-export function dismissBankReminderMutationOptions<Payload extends { accountId: string }>(
+export function bankLinkChangeMutationOptions<Payload extends { accountId: string }>(
   queryClient: QueryClient,
-  dismiss: (payload: Payload) => Promise<AccountBankStatus>,
+  change: (payload: Payload) => Promise<AccountBankStatus>,
 ) {
   return mutationOptions({
-    mutationFn: (payload: Payload) => runWithMinimumPendingTime(ACTION_LOADING_MIN_MS, () => dismiss(payload)),
+    mutationFn: (payload: Payload) => runWithMinimumPendingTime(ACTION_LOADING_MIN_MS, () => change(payload)),
     onSuccess: (status) => applyAccountBankStatus(queryClient, status),
     onError: (_error, { accountId }) => invalidateAccountBankLink(queryClient, accountId),
   })
@@ -512,12 +514,17 @@ export function dismissBankReminderMutationOptions<Payload extends { accountId: 
 
 export function useDismissHistoryReminder() {
   const queryClient = useQueryClient()
-  return useMutation(dismissBankReminderMutationOptions(queryClient, dismissHistoryReminder))
+  return useMutation(bankLinkChangeMutationOptions(queryClient, dismissHistoryReminder))
 }
 
 export function useDismissCutOffDay() {
   const queryClient = useQueryClient()
-  return useMutation(dismissBankReminderMutationOptions(queryClient, dismissCutOffDay))
+  return useMutation(bankLinkChangeMutationOptions(queryClient, dismissCutOffDay))
+}
+
+export function useSetBankReportsOwedAsPositive() {
+  const queryClient = useQueryClient()
+  return useMutation(bankLinkChangeMutationOptions(queryClient, setBankReportsOwedAsPositive))
 }
 
 /**

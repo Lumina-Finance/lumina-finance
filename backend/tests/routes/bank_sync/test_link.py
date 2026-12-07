@@ -334,6 +334,23 @@ async def test_choose_again_moves_the_link_to_the_new_bank_account_from_after_th
     assert await _queued_jobs() == [(connection.id, "initial", False, "queued")]
 
 
+async def test_choose_again_keeps_the_banks_balance_sign_the_user_set(client):
+    """The user marked ACT-1's bank as sending what a card owes as positive, and the link now takes ACT-2 at the same bank
+
+    The mark is about the bank, not the bank account, so the link keeps it
+    """
+    headers, account_id, connection, link_id, latest = await _waiting_to_choose_again(client)
+    async with TestSession() as session:
+        await session.execute(update(BankAccountLink).where(BankAccountLink.id == link_id).values(bank_reports_owed_as_positive=True))
+        await session.commit()
+
+    chosen = await _link(client, headers, account_id, connection.id, "ACT-2", start_date=latest + timedelta(days=1))
+
+    assert chosen.status_code == 201, chosen.text
+    async with TestSession() as session:
+        assert (await session.get_one(BankAccountLink, link_id)).bank_reports_owed_as_positive is True
+
+
 async def test_choose_again_can_take_the_old_bank_account_through_another_connection(client):
     """ACT-1 vanished from Everyday's connection but a second one lists it, so Everyday's own link doesn't make it unavailable"""
     headers, user_id, account_id, first = await _linkable(client)

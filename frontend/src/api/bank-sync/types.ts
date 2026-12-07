@@ -534,6 +534,12 @@ export type BankLink = BankAccountLink & {
    */
   cut_off_day: string | null
 
+  /**
+   * Whether the user said this bank gives what a credit card owes as a positive balance, so the bank's
+   * balance and the difference on the account are read with the opposite sign
+   */
+  bank_reports_owed_as_positive: boolean
+
   /** The date range import running on the link, null while none runs */
   range_import: BankRangeImport | null
 
