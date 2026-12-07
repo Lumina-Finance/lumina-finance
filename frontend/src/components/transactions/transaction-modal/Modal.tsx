@@ -902,6 +902,7 @@ export default function CreateTransactionModal({
                       ? PART_LOCKED_REASON
                       : null
                 }
+                amountNoteSpansRow={!reviewItem && isPart}
               />
 
               {liveTransaction && (

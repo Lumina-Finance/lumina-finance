@@ -81,6 +81,10 @@ type TransactionDetailsSectionProps = {
 
   // Why a bank item's amount starts empty, under the field and read with it
   amountNote?: string | null
+
+  // Sets the note across the whole row, for a note that speaks for the date as well as the amount, so it
+  // doesn't wrap down the narrow amount column
+  amountNoteSpansRow?: boolean
 }
 
 /**
@@ -115,6 +119,7 @@ export default function TransactionDetailsSection({
   dateCaption,
   amountCaption,
   amountNote = null,
+  amountNoteSpansRow = false,
 }: TransactionDetailsSectionProps) {
   const ids = useTransactionModalIds()
   const amountNoteId = `${ids.amount}-note`
@@ -297,13 +302,22 @@ export default function TransactionDetailsSection({
               {...amountInput}
             />
           </div>
-          {amountNote && (
+          {amountNote && !amountNoteSpansRow && (
             <p id={amountNoteId} className="py-0.5 text-xs leading-4" style={{ color: 'var(--app-text-muted)' }}>
               {amountNote}
             </p>
           )}
           {amountCaption}
         </div>
+        {amountNote && amountNoteSpansRow && (
+          <p
+            id={amountNoteId}
+            className="py-0.5 text-xs leading-4 sm:col-span-3"
+            style={{ color: 'var(--app-text-muted)' }}
+          >
+            {amountNote}
+          </p>
+        )}
       </div>
 
       <div>
