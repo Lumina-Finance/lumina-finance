@@ -54,6 +54,8 @@ def _configure(origin: str) -> None:
         LOG_LEVEL="WARNING",
         # Signing in at the bank leaves the page and would end the demo
         BANK_SYNC_ENABLE_BANKING_ENABLED="false",
+        # The one PGlite connection can't serve two syncs at once
+        BANK_SYNC_WORKER_CONCURRENCY="1",
         # The release the build was made from, shown in the navigation
         APP_VERSION=Path(f"{SERVER_ROOT}/app_version.txt").read_text(encoding="utf-8").strip(),
     )

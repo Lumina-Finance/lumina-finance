@@ -162,6 +162,127 @@ async def test_run_jobs_called_at_once_run_each_owners_job_as_that_owner(connect
     assert await _job_states() == {job.id: ("succeeded", 1) for job in jobs}
 
 
+@pytest.mark.parametrize("at_once", [2, 3])
+async def test_run_jobs_runs_as_many_jobs_at_once_as_the_concurrency_setting_allows(connections, monkeypatch, at_once):
+    """One call runs the setting's number of jobs together, so one slow bank doesn't hold up the other connections' syncs"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", at_once)
+    jobs = [await _seed_job(connection, BankSyncJobKind.SCHEDULED) for connection in connections[:3]]
+    claim = worker.claim_bank_sync_job
+    claiming_tasks = set()
+    running = 0
+    peak = 0
+    all_started = asyncio.Event()
+
+    async def counted_claim(db):
+        """Claim as usual, noting which runner asked, so the number of runners is known however the jobs interleave"""
+        claiming_tasks.add(asyncio.current_task())
+        return await claim(db)
+
+    async def runner(job: ClaimedJob) -> None:
+        """Wait until the setting's number of jobs are running at once, then sync"""
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        if running == at_once:
+            all_started.set()
+        await all_started.wait()
+        await run_sync_job(job)
+        running -= 1
+
+    monkeypatch.setattr(worker, "claim_bank_sync_job", counted_claim)
+    monkeypatch.setattr(worker, "run_sync_job", runner)
+
+    async with asyncio.timeout(_WAIT_SECONDS):
+        assert await run_jobs(10) == 3
+
+    assert len(claiming_tasks) == at_once, "one runner claims for each job the setting allows at once, and no more"
+    assert peak == at_once
+    assert await _job_states() == {job.id: ("succeeded", 1) for job in jobs}
+
+
+async def test_run_jobs_running_jobs_at_once_claims_no_more_than_its_count(connections, monkeypatch):
+    """Two runners finishing together never both take the last job the count allows, so the rest stay queued for the next call"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 2)
+    for connection in connections:
+        await _seed_job(connection, BankSyncJobKind.SCHEDULED)
+    started = 0
+    both_started = asyncio.Event()
+
+    async def runner(job: ClaimedJob) -> None:
+        """Hold the first two jobs until both run, so their runners go back to claim at the same moment"""
+        nonlocal started
+        started += 1
+        if started == 2:
+            both_started.set()
+        await both_started.wait()
+        await run_sync_job(job)
+
+    monkeypatch.setattr(worker, "run_sync_job", runner)
+
+    async with asyncio.timeout(_WAIT_SECONDS):
+        assert await run_jobs(3) == 3
+
+    assert sorted(status for status, _ in (await _job_states()).values()) == ["queued", "succeeded", "succeeded", "succeeded"]
+
+
+async def test_run_jobs_lets_a_running_job_finish_when_another_claim_fails_then_raises(connections, monkeypatch):
+    """A claim that fails mid-call stops neither the job already running nor its record, no job is claimed after it, and the call still fails"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 2)
+    job = await _seed_job(connections[0], BankSyncJobKind.SCHEDULED)
+    later = await _seed_job(connections[1], BankSyncJobKind.SCHEDULED)
+    claim = worker.claim_bank_sync_job
+    claims = 0
+    claim_failed = asyncio.Event()
+
+    async def failing_second_claim(db):
+        """Claim as usual, except the second claim of the call, which fails as a lost database would"""
+        nonlocal claims
+        claims += 1
+        if claims == 2:
+            claim_failed.set()
+            raise ConnectionError("The database went away")
+        return await claim(db)
+
+    async def runner(claimed_job: ClaimedJob) -> None:
+        """Wait until the other runner's claim has failed, then sync"""
+        await claim_failed.wait()
+        await run_sync_job(claimed_job)
+
+    monkeypatch.setattr(worker, "claim_bank_sync_job", failing_second_claim)
+    monkeypatch.setattr(worker, "run_sync_job", runner)
+
+    async with asyncio.timeout(_WAIT_SECONDS):
+        with pytest.raises(ConnectionError, match="The database went away"):
+            await run_jobs(10)
+
+    assert await _job_states() == {job.id: ("succeeded", 1), later.id: ("queued", 0)}
+
+
+async def test_run_jobs_logs_every_failed_claim_but_the_one_it_raises(monkeypatch, caplog):
+    """Two claims failing in one call raise the first, and the second's reason still reaches the log"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 2)
+    both_claiming = asyncio.Event()
+    claims = 0
+
+    async def failing_claim(db):
+        """Wait until both runners are claiming, then fail each claim with its own reason"""
+        nonlocal claims
+        claims += 1
+        reason = "First failure" if claims == 1 else "Second failure"
+        if claims == 2:
+            both_claiming.set()
+        await both_claiming.wait()
+        raise ConnectionError(reason)
+
+    monkeypatch.setattr(worker, "claim_bank_sync_job", failing_claim)
+
+    with pytest.raises(ConnectionError, match="First failure"):
+        await run_jobs(10)
+
+    logged = [record for record in caplog.records if record.name == worker.__name__ and record.levelname == "ERROR"]
+    assert [str(record.exc_info[1]) for record in logged] == ["Second failure"]
+
+
 @pytest.mark.parametrize("late_outcome", ["finishes", "fails"])
 async def test_run_jobs_attempt_whose_lease_ran_out_changes_nothing_when_it_ends_during_the_next_attempt(
     connections, monkeypatch, late_outcome
@@ -414,12 +535,14 @@ def test_check_providers_says_whether_the_app_container_should_start_a_worker(en
     ids=["stops_at_its_job_count", "deadline_under_5_minutes_away", "deadline_5_minutes_away"],
 )
 async def test_run_jobs_claims_no_more_than_its_count_and_nothing_that_could_run_past_its_deadline(
-    connections, frozen_now, max_jobs, time_left, claimed
+    connections, frozen_now, monkeypatch, max_jobs, time_left, claimed
 ):
     """A call returns within its job count and deadline and leaves the rest queued for the next call
 
-    A job may run for 5 minutes, so one is claimed only while the deadline is at least that far off
+    A job may run for 5 minutes, so one is claimed only while the deadline is at least that far off.
+    One runner claims them all, so each limit is met by the same runner claiming again
     """
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 1)
     for connection in connections[:3]:
         await _seed_job(connection, BankSyncJobKind.SCHEDULED)
     deadline = None if time_left is None else frozen_now + time_left
@@ -449,6 +572,7 @@ async def test_run_jobs_gives_up_on_a_job_interrupted_three_times_and_runs_the_q
     connections, monkeypatch, attempts_so_far, runs_again
 ):
     """A job whose runner keeps stopping mid-job runs a third time, then fails rather than hold back the connection"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 1)
     lapsed = datetime.now(UTC) - timedelta(minutes=1)
     interrupted = await _seed_job(
         connections[0], BankSyncJobKind.SCHEDULED, status=BankSyncJobStatus.RUNNING, attempt=attempts_so_far, lease_expires_at=lapsed
@@ -470,7 +594,8 @@ async def test_run_jobs_gives_up_on_a_job_interrupted_three_times_and_runs_the_q
 
 @pytest.mark.parametrize(("failure", "kind"), [("raises", "unknown"), ("hangs", "temporary")])
 async def test_run_jobs_records_a_job_that_fails_and_runs_the_next(connections, monkeypatch, job_time_limits, failure, kind):
-    """A job that raises or runs past its time limit is recorded as failed, and the next job still runs"""
+    """A job that raises or runs past its time limit is recorded as failed, and the same runner still runs the next job"""
+    monkeypatch.setattr(worker, "BANK_SYNC_WORKER_CONCURRENCY", 1)
     failing = await _seed_job(connections[0], BankSyncJobKind.SCHEDULED)
     following = await _seed_job(connections[1], BankSyncJobKind.SCHEDULED)
 

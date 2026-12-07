@@ -75,15 +75,23 @@ def day_later(monkeypatch) -> timedelta:
 
 
 class JobTimeLimits:
-    """The time limit of the job the worker started last. It runs until the next one starts"""
+    """The time limit of each runner's latest job, kept by the task running it, since several runners run jobs at once"""
 
     def __init__(self) -> None:
         """Start with no job started"""
-        self.running: asyncio.Timeout | None = None
+        self.running: dict[asyncio.Task, asyncio.Timeout] = {}
 
     def end_running(self) -> None:
-        """End the running job's time limit now, as though the job had run for all of it"""
-        self.running.reschedule(asyncio.get_running_loop().time())
+        """End a job's time limit now, as though the job had run for all of it
+
+        Called from inside a job, it ends that job's limit. Called from the test itself, it ends the
+        limit of the one job started, and fails when more than one was
+        """
+        limit = self.running.get(asyncio.current_task())
+        if limit is None:
+            assert len(self.running) == 1, "Ending a time limit from the test itself needs exactly one job started"
+            (limit,) = self.running.values()
+        limit.reschedule(asyncio.get_running_loop().time())
 
 
 @pytest.fixture
@@ -99,7 +107,7 @@ def job_time_limits(monkeypatch) -> JobTimeLimits:
     def timeout(delay: float | None) -> asyncio.Timeout:
         started = start_timeout(delay)
         if delay == worker.JOB_TIME_LIMIT.total_seconds():
-            limits.running = started
+            limits.running[asyncio.current_task()] = started
         return started
 
     monkeypatch.setattr(asyncio, "timeout", timeout)
