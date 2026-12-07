@@ -259,8 +259,13 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
     expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
   }
   await expectPlainIcon('Groceries')
-  // The split arrow is drawn as wide as an emoji, so it starts level with the label too
-  expect(Math.abs((await iconBox(id)).x - (await headingLabelX()))).toBeLessThanOrEqual(2)
+  // The split arrow stands as tall as an emoji, so being narrower it starts a few pixels in from the label
+  const expectSplitArrowPlaced = async () => {
+    const arrow = await iconBox(id)
+    expect(arrow.x - (await headingLabelX())).toBeGreaterThanOrEqual(-1)
+    expect(arrow.x - (await headingLabelX())).toBeLessThanOrEqual(8)
+  }
+  await expectSplitArrowPlaced()
 
   // On a phone the part's whole content sits in from its split's
   await page.setViewportSize({ width: 390, height: 844 })
@@ -273,7 +278,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
     expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
   }
   await expectPlainIcon('Corner Market')
-  expect(Math.abs((await iconBox(id)).x - (await headingLabelX()))).toBeLessThanOrEqual(2)
+  await expectSplitArrowPlaced()
 
   // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
   const add = await openModal(page, ['Add transaction'], 'Add transaction')

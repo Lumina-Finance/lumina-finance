@@ -187,9 +187,10 @@ const FADED_CATEGORY_ICON_OPACITY = 0.75
 const ICON_FADE_CLASS_NAME = 'transition-opacity motion-reduce:transition-none'
 
 // The split arrow's drawing sits an eighth of its box in from each side, so the box reaches past its column by the
-// column gap less 8px and that inset: the arrow then ends 8px from the text and starts level with the day heading
-const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-2 min-[1300px]:-mr-3'
-const SPLIT_ICON_NARROW_REACH = '-mr-1.5'
+// column gap plus that inset less 9px, measured. The drawn line, 1px past the drawing's edge, then ends 8px from
+// the text, as an emoji's box does
+const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-1.5 min-[1300px]:-mr-2.5'
+const SPLIT_ICON_NARROW_REACH = '-mr-[3px]'
 
 // An emoji draws higher than the middle of its line box, so on a phone it comes down 2px to centre on the capitals
 const EMOJI_ICON_NARROW_PLACE = '-mr-0.5 translate-y-0.5'
@@ -471,10 +472,16 @@ export function TransactionRowView({
   const isSplitFolder = splitPartCount !== undefined
   const categoryName = isSplitFolder ? `Split into ${splitPartCount}` : (category?.name ?? 'Uncategorized')
   const categoryIcon = isSplitFolder ? (
-    // Its arrow draws three quarters of its box across, so the box is sized for the arrow to span a category emoji's
-    // width: 27px on a phone, 30px from 750px wide. The arrow's middle sits low in its box, so it rises to centre on
-    // the text's capitals
-    <Split size={36} strokeWidth={1.5} className="-translate-y-px min-[750px]:size-10 min-[750px]:-translate-y-0.5" />
+    // Its arrow stands about as tall as a category emoji: 20px on a phone, 25px from 750px wide. A wider arrow would
+    // stand taller than the emoji and reach the row's focus ring. Being narrower than an emoji, it starts a few pixels
+    // in from the day heading's label. Its middle sits low in its box, so it rises to centre on the text's capitals,
+    // and its line stays 2px at either size, near the weight of the text beside it
+    <Split
+      size={24}
+      strokeWidth={2}
+      absoluteStrokeWidth
+      className="-translate-y-px min-[750px]:size-8 min-[750px]:-translate-y-0.5"
+    />
   ) : (
     (category?.icon ?? DEFAULT_CATEGORY_ICON)
   )
