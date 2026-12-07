@@ -27,8 +27,8 @@ interface CreateModalFieldLabelRowProps {
   keepsLabelWhole?: boolean
 
   // Keeps a short action on the label's line at every width. The row then stays one line whether the
-  // action or a message shows, so the field below it holds still. On a phone the row stands 32px tall, so
-  // the action's 44px tap area fits between the field above and the field below
+  // action or a message shows, so the field below it holds still. On a phone the row stands 32px tall, so a
+  // 20px tall action at its top has room for a 44px tap area between the row's gap above and its own foot
   keepsActionBeside?: boolean
 }
 

@@ -493,7 +493,8 @@ export default function TransactionReferencesSection({
               label="Category"
               // The Split transaction link alone sits beside the label on a phone, so the field holds still when a
               // message takes its place. The longer link making the merchant's default category stacks under the
-              // label, at its full width, and moves the field as it comes and goes, as it does on every field
+              // label, at its full width, and moves the field as it comes and goes, as it does on every field. There
+              // both links stand 44px tall on a phone, so a tap on either one never lands on the field below
               keepsActionBeside={!showMerchantDefaultCategoryAction && Boolean(split) && !readOnly}
               accessory={
                 !readOnly && (
@@ -509,7 +510,7 @@ export default function TransactionReferencesSection({
                   <span className="flex min-w-0 max-w-full items-center gap-3 sm:justify-end">
                     {showMerchantDefaultCategoryAction && (
                       <HintButton
-                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 sm:text-right"
+                        className="block h-5 min-w-0 max-w-full truncate text-left text-xs font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-60 max-sm:h-11 max-sm:py-3 sm:text-right"
                         style={{ color: 'var(--app-accent)' }}
                         hint={merchantDefaultCategoryActionLabel}
                         disabled={merchantDefaultCategoryPending || readOnly}
@@ -521,7 +522,7 @@ export default function TransactionReferencesSection({
                     {split && !readOnly && (
                       <DisabledReasonButton
                         type="button"
-                        className="app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5"
+                        className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
                         style={{ color: 'var(--app-accent)' }}
                         hint="Give parts of this transaction their own categories"
                         disabledReason={split.blockedReason}

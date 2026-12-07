@@ -6,6 +6,7 @@ import {
   createCategory,
   createTransaction,
   findReferenceId,
+  seedNamedRows,
   signUpUser,
   TEST_CURRENCY,
   todayInTestTimezone,
@@ -62,7 +63,7 @@ async function seedSplit(request: APIRequestContext) {
   expect(created.status(), await created.text()).toBe(201)
   const id = ((await created.json()) as { id: string }).id
   const [groceriesPart, gardenPart] = await readParts(request, user, id)
-  return { user, id, groceriesPart, gardenPart }
+  return { user, account, id, groceriesPart, gardenPart }
 }
 
 async function openEdit(page: Page, id: string) {
@@ -199,7 +200,15 @@ test('takes the parts away when a new split transaction becomes a transfer', asy
 })
 
 test('sets parts in from their split transaction, and lays the parts out on a phone', async ({ page, request }) => {
-  const { user, id, gardenPart } = await seedSplit(request)
+  const { user, account, id, gardenPart } = await seedSplit(request)
+  // A merchant of the user's own with no default category, so its transaction's window offers to make one
+  await seedNamedRows(request, user, 'merchants', ['Corner Market'])
+  const plainId = await createTransaction(request, user, {
+    accountId: account.id,
+    categoryName: 'Groceries',
+    merchantName: 'Corner Market',
+    amount: -2500,
+  })
   await logInViaApi(page, user)
   const left = async (text: string, row: string) =>
     (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!.x
@@ -238,6 +247,19 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.keyboard.press('Escape')
   await expect(add).toBeHidden()
 
+  // The link making the merchant's default category stacks the row under the label. Both links there still take a 44px tall tap
+  const plain = await openEdit(page, plainId)
+  for (const link of [plain.getByTestId('split-transaction'), plain.getByRole('button', { name: /the default category$/ })]) {
+    const name = (await link.textContent())!.trim()
+    await link.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const area = (await link.boundingBox())!
+    for (const offset of [-21, 21]) {
+      expect(await buttonNameAt(page, area.x + area.width / 2, area.y + area.height / 2 + offset)).toBe(name)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await expect(plain).toBeHidden()
+
   const edit = await openEdit(page, id)
   const parts = edit.getByRole('group', { name: 'Parts' })
   const box = async (label: string) => (await parts.getByLabel(label, { exact: true }).boundingBox())!
@@ -252,6 +274,8 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
 
   // Every split control takes a 44px tall tap on a phone: a tap 21px above or below a link's middle lands on it
   for (const name of ['Add part', 'Remove split']) {
+    // Held in the body's middle first, so the dialogue's footer covers no part of the tap
+    await parts.getByRole('button', { name }).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const link = (await parts.getByRole('button', { name }).boundingBox())!
     for (const offset of [-21, 21]) {
       expect(await buttonNameAt(page, link.x + link.width / 2, link.y + link.height / 2 + offset)).toBe(name)
