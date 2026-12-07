@@ -76,8 +76,10 @@ export function revealControlText(control: HTMLElement, focusable: readonly HTML
   }
 
   // The browser can centre a control it scrolls to, and so leave a line of text above the control cut in half under
-  // the header, such as a row of tabs above a link with no label of its own. The body goes back up by what is cut
-  const cutBy = measureTextCutAtTop(area)
+  // the header, such as a row of tabs above a link with no label of its own. The body goes back up by what is cut.
+  // A body scrolled to its end stays there, since that end is where a panel opening at the foot is meant to show
+  const atEnd = area.scrollTop >= area.scrollHeight - area.clientHeight - 1
+  const cutBy = atEnd ? 0 : measureTextCutAtTop(area)
   if (cutBy > 0) {
     const room = area.getBoundingClientRect().bottom - bottomPadding - control.getBoundingClientRect().bottom
     area.scrollTop -= Math.min(cutBy, Math.max(room, 0))
