@@ -723,7 +723,8 @@ export function TransactionRowView({
         {wide && (
           <>
             <span
-              className={`hidden text-2xl leading-none min-[750px]:block ${isSplitPart ? 'ml-3' : ''} ${ICON_FADE_CLASS_NAME}`}
+              // A part's icon sits in from its split's and a size smaller, so it clears the part's text
+              className={`hidden leading-none min-[750px]:block ${isSplitPart ? 'ml-3 text-xl' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
