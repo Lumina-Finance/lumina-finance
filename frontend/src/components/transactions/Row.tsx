@@ -856,8 +856,9 @@ export function TransactionRowView({
           className={`-my-0.5 grid grid-cols-[2.125rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
         >
           <span
-            // At the end of its column and 2px past it, so it sits 8px from the first line it centres on
-            className={`row-span-3 -mr-0.5 justify-self-end text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
+            // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
+            // 20px height and centred in it, so an icon of any size centres on the line
+            className={`row-span-3 -mr-0.5 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
             style={categoryIconStyle}
             aria-hidden
           >
