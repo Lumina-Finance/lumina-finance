@@ -25,6 +25,10 @@ interface CreateModalFieldLabelRowProps {
 
   /** Never narrower than the label, so a long error wraps beside it with the row's gap between */
   keepsLabelWhole?: boolean
+
+  // Keeps a short action on the label's line at every width. The row then stays one line whether the
+  // action or a message shows, so the field below it holds still
+  keepsActionBeside?: boolean
 }
 
 /**
@@ -40,8 +44,9 @@ export default function CreateModalFieldLabelRow({
   label,
   optionGroupId,
   keepsLabelWhole = false,
+  keepsActionBeside = false,
 }: CreateModalFieldLabelRowProps) {
-  const stacksOnNarrowLayouts = Boolean(action) && !error
+  const stacksOnNarrowLayouts = Boolean(action) && !error && !keepsActionBeside
 
   return (
     <div
@@ -66,7 +71,9 @@ export default function CreateModalFieldLabelRow({
         {!error && action && (
           <motion.div
             key="field-action"
-            className="min-w-0 max-w-full overflow-hidden sm:ml-auto"
+            // The slot clips while its height eases in and out. Its 4px of padding, taken back by as much
+            // margin, leaves room for a focused action's ring inside the clip without moving the action
+            className={`-m-1 min-w-0 max-w-full overflow-hidden p-1 ${keepsActionBeside ? 'ml-auto' : 'sm:ml-auto'}`}
             initial={{ height: 0, opacity: 0, y: 4 }}
             animate={{ height: 'auto', opacity: 1, y: 0 }}
             exit={{ height: 0, opacity: 0, y: 4 }}

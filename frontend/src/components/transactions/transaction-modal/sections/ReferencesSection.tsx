@@ -491,6 +491,9 @@ export default function TransactionReferencesSection({
             <CreateModalFieldLabelRow
               htmlFor={TRANSACTION_MODAL_FIELD_IDS.category}
               label="Category"
+              // The Split transaction link alone fits beside the label on a phone. The longer link making the
+              // merchant's default category stacks under the label, as on every other field
+              keepsActionBeside={!showMerchantDefaultCategoryAction}
               accessory={
                 !readOnly && (
                   <ShortcutHints>
