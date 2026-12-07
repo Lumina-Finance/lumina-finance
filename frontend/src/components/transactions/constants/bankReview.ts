@@ -12,6 +12,10 @@ import {
 export const BANK_BOX_CLASS = 'relative isolate overflow-hidden rounded-lg'
 export const BANK_BOX_EDGE_CLASS = 'pointer-events-none absolute inset-0 z-20 rounded-lg border border-dashed'
 
+// The small breakpoint. From here the block's sentence has a line to itself beside Approve all, and the
+// rules offer's link shares its sentence's line. Under it the block is laid out for a phone
+export const SHARES_LINE_QUERY = '(min-width: 640px)'
+
 // A strip's header, the whole of which opens and closes it. Rounded like the box at whichever corners it
 // fills, so its focus ring follows them. Its muted words and icons lift to the full text colour over the
 // hover tint

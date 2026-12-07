@@ -148,7 +148,7 @@ describe('the rows the block shows', () => {
   })
 })
 
-describe('Approve all beside the line under the header', () => {
+describe('Approve all over the first row', () => {
   const ruleActions = {
     rules: { any_addable: true, changed: false, read_only_reason: null, auto_match_progress: null },
     busy: null,
@@ -156,14 +156,22 @@ describe('Approve all beside the line under the header', () => {
     onApplyRules: () => {},
   }
 
-  it('is drawn once, beside the line under the header and above the rows, at every width', () => {
-    const markup = renderBlock(ITEMS, false, { ruleActions })
+  it('is drawn once, with the Auto-match notice above the line and the button under it and over the rows, on a phone', () => {
+    const markup = renderBlock(ITEMS, false, {
+      ruleActions: {
+        ...ruleActions,
+        rules: { ...ruleActions.rules, auto_match_progress: { filed: 3, needed: 25 } },
+      },
+    })
     const line = markup.indexOf('Imported items stay out of every balance')
-    const beside = markup.indexOf('Approve all', line)
+    const notice = markup.indexOf('Auto-match starts once')
+    const approve = markup.indexOf('Approve all', line)
 
-    expect(markup.indexOf('Approve all')).toBe(beside)
-    expect(beside).toBeGreaterThan(line)
-    expect(beside).toBeLessThan(markup.indexOf('role="list"'))
+    expect(markup.indexOf('Approve all')).toBe(approve)
+    expect(notice).toBeGreaterThan(-1)
+    expect(notice).toBeLessThan(line)
+    expect(approve).toBeGreaterThan(line)
+    expect(approve).toBeLessThan(markup.indexOf('role="list"'))
   })
 
   it('leaves the header to the title, the count and the toggle, so the toggle is its only control', () => {
@@ -451,15 +459,14 @@ describe('the line saying how far auto-match is from starting', () => {
     onApplyRules: () => {},
   })
 
-  it('shows the number needed the server sent, and not how many are filed, under the first line and above the rows', () => {
+  it('shows the number needed the server sent, and not how many are filed, above the first line on a phone', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions: withProgress({ filed: 12, needed: 50 }) }).replaceAll(
       '&#x27;',
       "'",
     )
 
     expect(markup).toContain(LINE)
-    expect(markup.indexOf(LINE)).toBeGreaterThan(markup.indexOf('Imported items stay out of every balance'))
-    expect(markup.indexOf(LINE)).toBeLessThan(markup.indexOf('role="list"'))
+    expect(markup.indexOf(LINE)).toBeLessThan(markup.indexOf('Imported items stay out of every balance'))
     expect(markup).not.toContain('so far')
     expect(renderBlock(ITEMS, false, { ruleActions: withProgress({ filed: 0, needed: 40 }) })).toContain(
       '40 imported transactions.',

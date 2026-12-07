@@ -129,6 +129,7 @@ async function expectRow(page: Page, text: string, category: string, name: strin
 }
 
 const OFFER = 'Your import rules changed after these items arrived.'
+const INTRO = 'Imported items stay out of every balance until you add them to your ledger.'
 
 /** Gives the rule "Cafes" a new merchant, Espresso Bar, then opens the transactions page again */
 async function changeRule(page: Page, request: APIRequestContext, user: TestUser, ruleId: string) {
@@ -231,7 +232,7 @@ test('the rules fill items as they arrive, and Reapply updated rules and Approve
 })
 
 // The phone's narrow tint is where the offer turns into a button under its sentence, so the places are read at every size
-test('ends Approve all and the tinted offer where the rows end, with Reapply updated rules as the tint\'s link, or its button on a phone', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({
+test('ends Approve all and the tinted offer where the rows end, with Approve all across the block over the first row and Reapply updated rules as a button on a phone, and beside their sentences as links above',AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({
   page,
   request,
 }) => {
@@ -242,7 +243,7 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
 
   // The tinted box holds the icon, the sentence and the offer
   const tintedBox = sentence.locator('..')
-  const [header, approve, apply, words, tinted, icon, amount] = await Promise.all(
+  const [header, approve, apply, words, tinted, icon, amount, intro, firstRow] = await Promise.all(
     [
       reviewBlock(page).getByRole('heading', { name: 'Waiting for review' }),
       page.getByRole('button', { name: 'Approve all', exact: true }),
@@ -251,6 +252,8 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
       tintedBox,
       tintedBox.locator('svg').first(),
       row(page, CAFE_01).getByTestId('review-item-amount'),
+      page.getByText(INTRO, { exact: true }),
+      reviewBlock(page).getByRole('listitem').first(),
     ].map(async (part) => (await part.boundingBox())!),
   )
   const right = (box: { x: number; width: number }) => box.x + box.width
@@ -275,11 +278,22 @@ test('ends Approve all and the tinted offer where the rows end, with Reapply upd
   expect(bottom(apply)).toBeLessThanOrEqual(bottom(tinted))
 
   if (page.viewportSize()!.width < 640) {
+    // Approve all closes the notices, as wide as the sentence's line, and sits just over the first row
+    expect(approve.y).toBeGreaterThanOrEqual(bottom(tinted))
+    expect(firstRow.y - bottom(approve)).toBeGreaterThanOrEqual(0)
+    expect(firstRow.y - bottom(approve)).toBeLessThanOrEqual(12)
+    expect(Math.abs(approve.x - intro.x)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(approve.width - intro.width)).toBeLessThanOrEqual(1)
+
     // A button on its own line under the icon and the sentence, across the tint inside its padding
     expect(apply.y).toBeGreaterThanOrEqual(bottom(words))
     expect(Math.abs(apply.x - tinted.x - INSET)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(right(tinted) - right(apply) - INSET)).toBeLessThanOrEqual(0.5)
   } else {
+    // Approve all after its sentence, level with it
+    expect(approve.x).toBeGreaterThanOrEqual(right(intro))
+    expect(Math.abs(approve.y + approve.height / 2 - (intro.y + intro.height / 2))).toBeLessThanOrEqual(1)
+
     // After the sentence on its line, its label as far in from the tint's right edge as the icon is from its left
     expect(apply.x).toBeGreaterThanOrEqual(right(words))
     expect(Math.abs(right(tinted) - (right(apply) - LINK_FOCUS_ROOM) - INSET)).toBeLessThanOrEqual(0.5)
