@@ -75,7 +75,11 @@ export function RecentActivityList({ rows }: RecentActivityListProps) {
           <RecentActivityRowItem key={row.transaction.id} row={row} showDivider={index < rows.length - 1} />
         ))}
       </div>
-      <Link to="/transactions" className="app-secondary-button mt-3 h-9 text-xs max-[1000px]:text-[0.675rem]">
+      {/* A phone gives it the 44px a finger needs. A computer keeps the card's compact 36px */}
+      <Link
+        to="/transactions"
+        className="app-secondary-button mt-3 h-9 text-xs max-sm:h-11 max-[1000px]:text-[0.675rem]"
+      >
         View all transactions
       </Link>
     </>
