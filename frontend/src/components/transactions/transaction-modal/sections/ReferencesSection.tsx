@@ -525,7 +525,7 @@ export default function TransactionReferencesSection({
                         // The underline is drawn from the content box, so the padding that makes the tap 44px tall doesn't move it
                         className={`app-phone-tap-area h-5 shrink-0 text-xs font-medium leading-5 underline transition-control [background-origin:content-box] ${showMerchantDefaultCategoryAction ? 'max-sm:h-11 max-sm:py-3' : ''}`}
                         style={{ color: 'var(--app-accent)' }}
-                        hint="You can give each part of this transaction its own category"
+                        hint="Give each part its own category"
                         disabledReason={split.blockedReason}
                         onClick={split.onSplit}
                         data-testid="split-transaction"
