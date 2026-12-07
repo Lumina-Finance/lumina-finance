@@ -24,8 +24,8 @@ const LABEL = 'Approve all'
  * It stays focusable while greyed and says why on hover and on keyboard focus
  */
 export function ApproveAllButton({ rules, isApproving, isHeldOff, onApprove }: ApproveAllButtonProps) {
-  // The button keeps its label's width while the spinner shows. On a phone a narrower button would
-  // let the line beside it wrap again in the middle of a press
+  // From 640px the button keeps its label's width while the spinner shows, since a narrower button
+  // would jump in the middle of a press. On a phone it spans the rows' width, so its width never changes
   const { buttonRef, style, measure } = useFittedButtonWidth(LABEL)
   const isBusy = isApproving || isHeldOff
   const readOnlyReason = useReadOnlyReason()
@@ -36,7 +36,7 @@ export function ApproveAllButton({ rules, isApproving, isHeldOff, onApprove }: A
     <DisabledReasonButton
       ref={buttonRef}
       type="button"
-      className="app-secondary-button relative h-8 w-(--fit-width) shrink-0 whitespace-nowrap px-3.5 text-sm"
+      className="app-secondary-button relative h-8 w-full shrink-0 justify-center whitespace-nowrap px-3.5 text-sm sm:w-(--fit-width)"
       style={style}
       aria-busy={isApproving}
       disabled={isBusy}

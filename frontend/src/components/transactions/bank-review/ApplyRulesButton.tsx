@@ -1,4 +1,5 @@
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { SHARES_LINE_QUERY } from '@/components/transactions/constants/bankReview'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 
@@ -15,9 +16,6 @@ type ApplyRulesButtonProps = {
 }
 
 const LABEL = 'Reapply updated rules'
-
-// The small breakpoint, where the sentence and the link share a line
-const SHARES_LINE_QUERY = '(min-width: 640px)'
 
 // The 4px margin adds to the notice's 8px gap, so the link sits 12px after the sentence
 const LINK_CLASS =

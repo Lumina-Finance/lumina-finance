@@ -2,6 +2,7 @@ import { useId, useRef, type Ref } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, FileText, Landmark, ListOrdered, PauseCircle, Sparkles, TriangleAlert } from 'lucide-react'
 import type { BankReviewItem, BankReviewRules } from '@/api/bank-sync'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { Checkbox } from '@/components/forms/Checkbox'
 import { HintButton } from '@/components/tooltips/HintButton'
@@ -12,7 +13,12 @@ import { ApplyRulesButton } from '@/components/transactions/bank-review/ApplyRul
 import { ApproveAllButton } from '@/components/transactions/bank-review/ApproveAllButton'
 import { DetailPhrases } from '@/components/transactions/bank-review/DetailPhrases'
 import { ReadFailureNotice, type BankReadFailure } from '@/components/transactions/bank-review/ReadFailureNotice'
-import { BANK_BOX_CLASS, BANK_BOX_EDGE_CLASS, REVIEW_MOTION } from '@/components/transactions/constants/bankReview'
+import {
+  BANK_BOX_CLASS,
+  BANK_BOX_EDGE_CLASS,
+  REVIEW_MOTION,
+  SHARES_LINE_QUERY,
+} from '@/components/transactions/constants/bankReview'
 import {
   DEFAULT_TRANSACTION_CATEGORY_ICON,
   ICON_SLOT_BESIDE_THE_CHECKBOX_RAIL,
@@ -200,8 +206,8 @@ export function BankReviewBlock({
   )
   useFocusAfterRetry(backlogFailure !== null, backlogFailureRef, () => backlogNoticeRef.current ?? headingRef.current)
 
-  // Beside the line under the header at every width, so the header keeps only the title, the count and
-  // the caret, and the button ends where the rows' amounts end
+  // Beside the line under the header, or on a line of its own under it on a phone, so the header keeps
+  // only the title, the count and the caret, and the button ends where the rows' amounts end
   const approveButton = ruleActions?.rules && itemsFailure === null && (
     <ApproveAllButton
       rules={ruleActions.rules}
@@ -218,6 +224,10 @@ export function BankReviewBlock({
   const rulesOfferRef = useRef<HTMLDivElement>(null)
   useFocusAfterRetry(offersApplyRules, rulesOfferRef, () => headingRef.current)
 
+  // Beside the sentence from the small breakpoint. Under it, on a phone, the notice leads the block and
+  // the button goes over the first row
+  const sharesLine = useMediaQuery(SHARES_LINE_QUERY)
+
   // Each notice grows in and collapses out under the title, its room kept inside it
   const notice = {
     className: 'overflow-hidden',
@@ -226,6 +236,25 @@ export function BankReviewBlock({
     exit: leave,
     transition: enterTransition,
   }
+
+  const autoMatchNotice = autoMatchProgress && (
+    <motion.div key="auto-match-progress" {...notice}>
+      <div className="px-3 pb-2" style={PAST_THE_RAIL}>
+        {/* Laid out as the backlog notice is, in the info tone InfoCallout uses, since it only informs */}
+        <p
+          className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+          style={{ background: 'var(--app-accent-soft)', color: 'var(--app-text)' }}
+        >
+          <Sparkles size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: 'var(--app-accent)' }} />
+          <span>
+            {/* A no-break space keeps the number with what it counts when the line wraps */}
+            Auto-match starts once you&apos;ve filed {autoMatchProgress.needed.toLocaleString()}&nbsp;imported
+            transactions.
+          </span>
+        </p>
+      </div>
+    </motion.div>
+  )
 
   const HeaderIcon = items.some((item) => item.source === 'file') ? FileText : Landmark
 
@@ -297,6 +326,8 @@ export function BankReviewBlock({
           </AnimatePresence>
         </div>
       </div>
+      {/* On a phone the Auto-match notice leads the block, and Approve all closes it over the first row */}
+      {!sharesLine && <AnimatePresence initial={false}>{autoMatchNotice}</AnimatePresence>}
       <div className="flex items-center gap-3 px-3 pb-2" style={PAST_THE_RAIL}>
         {/* As large as the rows' detail lines under it, so it doesn't read as fine print beside them */}
         <p className="min-w-0 flex-1 text-sm" style={{ color: 'var(--app-text-muted)' }}>
@@ -304,7 +335,7 @@ export function BankReviewBlock({
         </p>
         {/* Held as a flex item, so a spinner in place of the label can't shift the button off the line a
             label's baseline put it on */}
-        {approveButton && <div className="flex shrink-0">{approveButton}</div>}
+        {sharesLine && approveButton && <div className="flex shrink-0">{approveButton}</div>}
       </div>
 
       <AnimatePresence initial={false}>
@@ -346,24 +377,7 @@ export function BankReviewBlock({
             </div>
           </motion.div>
         )}
-        {autoMatchProgress && (
-          <motion.div key="auto-match-progress" {...notice}>
-            <div className="px-3 pb-2" style={PAST_THE_RAIL}>
-              {/* Laid out as the backlog notice is, in the info tone InfoCallout uses, since it only informs */}
-              <p
-                className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-                style={{ background: 'var(--app-accent-soft)', color: 'var(--app-text)' }}
-              >
-                <Sparkles size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: 'var(--app-accent)' }} />
-                <span>
-                  {/* A no-break space keeps the number with what it counts when the line wraps */}
-                  Auto-match starts once you&apos;ve filed {autoMatchProgress.needed.toLocaleString()}&nbsp;imported
-                  transactions.
-                </span>
-              </p>
-            </div>
-          </motion.div>
-        )}
+        {sharesLine && autoMatchNotice}
         {backlogNotice && (
           <motion.div key="backlog" {...notice}>
             <div className="px-3 pb-2" style={PAST_THE_RAIL}>
@@ -409,6 +423,14 @@ export function BankReviewBlock({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* On a phone Approve all sits over the first row, across the rows' width as Reapply updated rules
+          does. It stays a flex item, so a spinner in place of the label can't change its width */}
+      {!sharesLine && approveButton && (
+        <div className="flex px-3 pb-2" style={PAST_THE_RAIL}>
+          {approveButton}
+        </div>
+      )}
 
       {/* One list, so a screen reader counts every loaded item, with each row past the first few
           growing in as the block opens. The last row meets the box's bottom edge, as the Upcoming box's does */}
