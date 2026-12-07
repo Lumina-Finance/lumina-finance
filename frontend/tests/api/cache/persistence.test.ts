@@ -374,8 +374,8 @@ describe('restoring the saved copy', () => {
     const stored = await savedCopyOf((client) =>
       client.setQueryData(['bank-sync', 'review', 'items', 'all'], { pages: [], pageParams: [] }),
     )
-    // The shape that was current before, '18'. This copy then reads as saved by it
-    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '18' })
+    // The shape that was current before, '19'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '19' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
