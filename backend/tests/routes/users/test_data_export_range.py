@@ -95,9 +95,12 @@ async def test_a_refund_whose_expense_is_outside_the_range_names_no_expense(clie
     whole = await client.get("/me/export", headers=headers)
     ranged = await client.get("/me/export", params={"from_date": "2026-01-01"}, headers=headers)
 
-    assert [row[0] for row in _read_file(whole, "transactions.csv")[1:]] == ["1", "2"]
-    assert _read_file(whole, "transactions.csv")[1][-1] == "2", "the refund names its expense in the whole export"
-    assert [(row[0], row[-1]) for row in _read_file(ranged, "transactions.csv")[1:]] == [("1", "")], (
+    # The refund's column is found by its heading, so a column added after it moves nothing here
+    header, *rows = _read_file(whole, "transactions.csv")
+    refund_of = header.index("Refund of transaction number")
+    assert [row[0] for row in rows] == ["1", "2"]
+    assert rows[0][refund_of] == "2", "the refund names its expense in the whole export"
+    assert [(row[0], row[refund_of]) for row in _read_file(ranged, "transactions.csv")[1:]] == [("1", "")], (
         "and names none when the expense is left out"
     )
 
