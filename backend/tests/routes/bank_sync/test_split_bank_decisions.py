@@ -18,6 +18,7 @@ from tests.routes.support.merchant_helpers import _get_system_merchant_id
 from tests.routes.support.transaction_helpers import _create_transaction
 
 _SPLIT_AMOUNT = "The parts must add up to the new amount. Please change the parts with it"
+_PARTS_DONT_ADD_UP = "The parts must add up to the transaction's amount"
 
 
 @dataclass(frozen=True)
@@ -114,7 +115,7 @@ async def test_restoring_the_banks_amount_is_refused_until_the_parts_add_up_to_i
 
     refused = await client.post(path, json={"field": "amount", "parts": split.parts(*amounts)}, headers=split.headers)
 
-    assert refused.status_code == 422, refused.text
+    assert (refused.status_code, refused.json()["detail"]) == (422, _PARTS_DONT_ADD_UP)
     assert await _part_amounts(client, split) == [-300, -150]
     assert await _balances(split.ledger.everyday_id) == [(BANK_DATE, -450)]
 
@@ -142,3 +143,57 @@ async def test_restoring_the_date_moves_the_parts_with_it(client):
     assert restored.status_code == 200, restored.text
     resp = await client.get(f"/transactions/{split.transaction['id']}", headers=split.headers)
     assert [part["dt"] for part in resp.json()["parts"]] == [BANK_DATE.isoformat()] * 2
+
+
+async def test_accepting_a_date_correction_moves_the_parts_and_needs_no_parts(client):
+    """The bank moves the coffee from 2 to 3 October without changing its amount, and accepting takes both parts there with none sent"""
+    split = await _split_from_the_bank(
+        client,
+        ledger_date=date(2026, 10, 2),
+        aligned_date=date(2026, 10, 2),
+        observed_amount=-450,
+        open_kind=OpenReviewKind.CORRECTION,
+        previous_values={"date": "2026-10-02"},
+    )
+
+    accepted = await client.post(f"/bank-review/items/{split.record_id}/accept-change", headers=split.headers)
+
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["dt"] == BANK_DATE.isoformat()
+    assert [part["dt"] for part in accepted.json()["parts"]] == [BANK_DATE.isoformat()] * 2
+    assert await _part_amounts(client, split) == [-300, -150]
+    assert (await _stored_item(split.record_id)).open_kind is None
+    assert await _balances(split.ledger.everyday_id) == [(BANK_DATE, -450)]
+
+
+async def test_accepting_an_amount_the_parts_already_add_up_to_needs_no_parts(client):
+    """The user already set the coffee to -4.50 where the bank corrects -4.00 to it, so accepting saves with no parts sent"""
+    split = await _split_from_the_bank(
+        client,
+        observed_amount=-450,
+        aligned_amount=-400,
+        open_kind=OpenReviewKind.CORRECTION,
+        previous_values={"amount": -400},
+    )
+
+    accepted = await client.post(f"/bank-review/items/{split.record_id}/accept-change", headers=split.headers)
+
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["amount"] == -450
+    assert await _part_amounts(client, split) == [-300, -150]
+    assert (await _stored_item(split.record_id)).open_kind is None
+    assert await _balances(split.ledger.everyday_id) == [(BANK_DATE, -450)]
+
+
+async def test_restoring_the_banks_amount_without_parts_is_refused_and_changes_nothing(client):
+    """The user saved -4.50 where the bank sent -4.75, and restoring with no parts says the parts must change with it"""
+    split = await _split_from_the_bank(client, aligned_amount=-475)
+    path = f"/bank-sync/transaction-sources/{split.transaction['id']}/restore"
+
+    refused = await client.post(path, json={"field": "amount"}, headers=split.headers)
+
+    assert (refused.status_code, refused.json()["detail"]) == (422, _SPLIT_AMOUNT)
+    assert await _part_amounts(client, split) == [-300, -150]
+    resp = await client.get(f"/transactions/{split.transaction['id']}", headers=split.headers)
+    assert (resp.json()["amount"], resp.json()["bank_source"]["edited_fields"]) == (-450, ["amount"])
+    assert await _balances(split.ledger.everyday_id) == [(BANK_DATE, -450)]
