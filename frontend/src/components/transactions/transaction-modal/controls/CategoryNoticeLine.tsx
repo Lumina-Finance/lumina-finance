@@ -37,7 +37,7 @@ export default function CategoryNoticeLine({ show, tone = 'warning', children }:
           onAnimationComplete={() => setClipWhileMoving(!show)}
         >
           <div
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 pt-2 text-xs leading-5"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-xs leading-5"
             style={{ color: tone === 'warning' ? 'var(--app-warning-text)' : 'var(--app-text-muted)' }}
           >
             {children}
