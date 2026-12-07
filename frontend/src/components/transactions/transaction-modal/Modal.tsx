@@ -77,6 +77,8 @@ import TransactionReferencesSection, {
 } from '@/components/transactions/transaction-modal/sections/ReferencesSection'
 import {
   getSplitBlockedReason,
+  PART_DELETE_REASON,
+  PART_LOCKED_REASON,
   getSplitRemainder,
   newPart,
   removeSplit,
@@ -702,11 +704,13 @@ export default function CreateTransactionModal({
             eyebrow={
               reviewItem
                 ? `New from ${reviewItem.provider_name}`
-                : editing
-                  ? 'Existing transaction'
-                  : refunding
-                    ? buildRefundNote(refundOf?.merchant_name ?? null)
-                    : `${KIND_LABELS[form.kind]} transaction`
+                : isPart
+                  ? 'Part of a split transaction'
+                  : editing
+                    ? 'Existing transaction'
+                    : refunding
+                      ? buildRefundNote(refundOf?.merchant_name ?? null)
+                      : `${KIND_LABELS[form.kind]} transaction`
             }
             // An account the server keeps read-only isn't archived, so the header says read-only instead
             headerStatus={
@@ -766,7 +770,7 @@ export default function CreateTransactionModal({
                   submitLoading={submitLoading}
                   submitBlockedReason={personReadOnlyReason ?? refusal.blockedReason}
                   deleteLoading={deleteLoading}
-                  deleteDisabledReason={bankDeleteRefusal}
+                  deleteDisabledReason={isPart ? PART_DELETE_REASON : bankDeleteRefusal}
                   keepOpenAfterCreate={keepOpenAfterCreate}
                   onKeepOpenAfterCreateChange={setKeepOpenAfterCreate}
                   onCancel={closeModal}
@@ -785,6 +789,7 @@ export default function CreateTransactionModal({
                 editing={editing}
                 refunding={refunding}
                 readOnly={readOnly}
+                isDirectionLocked={isPart}
                 directionHighlightKey={directionHighlightKey}
                 onKindChange={applyKindChange}
                 onDirectionChange={(value) => handleField('direction', value)}
@@ -796,7 +801,8 @@ export default function CreateTransactionModal({
                 accountValue={topAccountField.value}
                 accountError={topAccountField.error}
                 accountPlaceholder={accounts.length === 0 ? 'No accounts yet' : 'Select account...'}
-                isAccountLocked={Boolean(reviewItem)}
+                isAccountLocked={Boolean(reviewItem) || isPart}
+                accountLockedReason={isPart ? PART_LOCKED_REASON : undefined}
                 isAccountErrorLong={Boolean(bankMoveRefusal)}
                 runningBalance={topAccountField.runningBalance}
                 kind={form.kind}
@@ -873,6 +879,7 @@ export default function CreateTransactionModal({
                 selectedCurrencySymbol={selectedCurrencySymbol}
                 currencyExponent={selectedCurrencyExponent}
                 isAmountLocked={isAmountLocked}
+                isPartLocked={isPart}
                 startsOnAmount={Boolean(reviewItem) && initialForm.amount === ''}
                 currencyState={currencyState}
                 amount={form.amount}
@@ -888,7 +895,13 @@ export default function CreateTransactionModal({
                 onNotesBlur={() => refusal.touch('notes')}
                 dateCaption={renderBankValueCaption('date')}
                 amountCaption={renderBankValueCaption('amount')}
-                amountNote={reviewItem && reviewCurrency ? getReviewAmountNote(reviewItem.bank, reviewCurrency) : null}
+                amountNote={
+                  reviewItem && reviewCurrency
+                    ? getReviewAmountNote(reviewItem.bank, reviewCurrency)
+                    : isPart
+                      ? PART_LOCKED_REASON
+                      : null
+                }
               />
 
               {liveTransaction && (

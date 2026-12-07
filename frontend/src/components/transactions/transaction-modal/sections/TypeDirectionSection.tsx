@@ -17,6 +17,9 @@ interface TransactionTypeDirectionSectionProps {
   /** A refund stays an expense category coming in, so neither control changes */
   refunding: boolean
   readOnly: boolean
+
+  // Holds the direction of a split part. Every part goes the way its split transaction goes
+  isDirectionLocked?: boolean
   directionHighlightKey: number
   onKindChange: (kind: TransactionModalKind) => void
   onDirectionChange: (direction: TransactionDirection) => void
@@ -31,13 +34,14 @@ export default function TransactionTypeDirectionSection({
   editing,
   refunding,
   readOnly,
+  isDirectionLocked = false,
   directionHighlightKey,
   onKindChange,
   onDirectionChange,
 }: TransactionTypeDirectionSectionProps) {
   const ids = useTransactionModalIds()
   const kindLocked = editing || refunding || readOnly
-  const directionLocked = refunding || readOnly
+  const directionLocked = refunding || readOnly || isDirectionLocked
 
   return (
     <CreateModalSectionFrame

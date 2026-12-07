@@ -53,6 +53,9 @@ type TransactionDetailsSectionProps = {
   // than recomputed here, so the field the form treats as locked is the field the user sees disabled
   isAmountLocked: boolean
 
+  // Holds the date and the amount of a split part. Both come from its split transaction
+  isPartLocked?: boolean
+
   // Whether the modal opens on the amount rather than its first field, for an amount the user must enter
   startsOnAmount?: boolean
 
@@ -96,6 +99,7 @@ export default function TransactionDetailsSection({
   amount,
   amountError,
   isAmountLocked,
+  isPartLocked = false,
   startsOnAmount = false,
   currencyState,
   currencyExponent,
@@ -179,7 +183,7 @@ export default function TransactionDetailsSection({
               value={date}
               error={!!dateError || !!suppliedDaysError}
               describedById={suppliedDaysError ? ids.suppliedDaysError : ids.errors.date}
-              disabled={readOnly}
+              disabled={readOnly || isPartLocked}
               stepHighlight={stepHighlight}
               onChange={onDateChange}
               onBlur={onDateBlur}
@@ -288,7 +292,7 @@ export default function TransactionDetailsSection({
               aria-invalid={amountError ? true : undefined}
               aria-describedby={amountDescribedBy || undefined}
               placeholder={isAmountLocked ? undefined : getMoneyPlaceholder(currencyExponent)}
-              disabled={readOnly || isAmountLocked}
+              disabled={readOnly || isAmountLocked || isPartLocked}
               data-modal-initial-focus={startsOnAmount || undefined}
               {...amountInput}
             />

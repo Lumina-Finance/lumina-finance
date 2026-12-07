@@ -42,6 +42,9 @@ interface TransactionReferencesSectionProps {
   // Holds the account where it is, for a bank item. The item belongs to the account whose feed it came from
   isAccountLocked: boolean
 
+  // Why the account is held, when the reason isn't a bank item's
+  accountLockedReason?: string
+
   // Set while the account's problem is the long refusal to move a bank item. That refusal wraps beside the whole label
   isAccountErrorLong: boolean
   runningBalance?: { amount: number; currency: string }
@@ -193,6 +196,7 @@ export default function TransactionReferencesSection({
   accountError,
   accountPlaceholder,
   isAccountLocked,
+  accountLockedReason = LOCKED_ACCOUNT_REASON,
   isAccountErrorLong,
   runningBalance,
   counterpartyAccountRunningBalance,
@@ -308,7 +312,7 @@ export default function TransactionReferencesSection({
           searchable
           searchPlaceholder="Search accounts..."
           disabled={readOnly || isAccountLocked}
-          disabledReason={isAccountLocked ? LOCKED_ACCOUNT_REASON : undefined}
+          disabledReason={isAccountLocked ? accountLockedReason : undefined}
         />
         <RunningBalanceRow runningBalance={runningBalance} />
 

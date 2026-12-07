@@ -16,6 +16,9 @@ export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own account
 // Why a part's amount, date and account can't be changed in its own window
 export const PART_LOCKED_REASON = 'A part takes its amount, date and account from its split transaction'
 
+// Why a part's Delete is greyed out. The server refuses a part's delete with the same advice
+export const PART_DELETE_REASON = "A part can't be deleted on its own. Please remove it in its split transaction's window"
+
 let nextPartKey = 0
 
 /** A key no other part row in this window holds, so React keeps each row's own state as rows come and go */
