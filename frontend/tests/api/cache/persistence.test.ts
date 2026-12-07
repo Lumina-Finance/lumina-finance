@@ -374,8 +374,8 @@ describe('restoring the saved copy', () => {
     const stored = await savedCopyOf((client) =>
       client.setQueryData(['bank-sync', 'review', 'items', 'all'], { pages: [], pageParams: [] }),
     )
-    // The shape that was current before, '19'. This copy then reads as saved by it
-    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '19' })
+    // The shape that was current before, '20'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '20' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
@@ -386,8 +386,8 @@ describe('restoring the saved copy', () => {
 
   it('removes a copy saved before bank links said how the bank gives what a card owes', async () => {
     const stored = await savedCopyOf((client) => client.setQueryData(['bank-sync', 'links'], []))
-    // The shape that was current before, '19'. This copy then reads as saved by it
-    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '19' })
+    // The shape that was current before, '20'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '20' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
