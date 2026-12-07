@@ -11,11 +11,12 @@ import {
   todayInTestTimezone,
   type TestUser,
 } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openPage } from '../support/app'
+import { chooseFromDropdown, logInViaApi, openModal, openPage } from '../support/app'
 import { getTransactionRowButton } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
-// Runs on desktop only: the split's wiring is the same at every width
+// Runs on desktop only: the split's wiring is the same at every width. The layout test sets its own
+// sizes, a computer's and a phone's
 
 /**
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
@@ -32,6 +33,36 @@ async function readParts(request: APIRequestContext, user: TestUser, id: string)
   const saved = await request.get(`${API_BASE_URL}/transactions/${id}`, { headers: asUser(user) })
   expect(saved.status()).toBe(200)
   return ((await saved.json()) as { parts: SavedPart[] }).parts
+}
+
+/** Seeds a -$120.00 Groceries transaction split into $80.00 Groceries and $40.00 Garden supplies */
+async function seedSplit(request: APIRequestContext) {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday Chequing' })
+  const gardenId = await createCategory(request, user, { name: 'Garden supplies' })
+  const [groceriesId, merchantId] = await Promise.all([
+    findReferenceId(request, user, 'categories', 'Groceries'),
+    findReferenceId(request, user, 'merchants', 'Unknown'),
+  ])
+  const created = await request.post(`${API_BASE_URL}/transactions`, {
+    headers: asUser(user),
+    data: {
+      account_id: account.id,
+      dt: todayInTestTimezone(),
+      category_id: groceriesId,
+      merchant_id: merchantId,
+      amount: -12000,
+      currency: TEST_CURRENCY,
+      parts: [
+        { category_id: groceriesId, merchant_id: merchantId, amount: -8000 },
+        { category_id: gardenId, merchant_id: merchantId, amount: -4000 },
+      ],
+    },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const id = ((await created.json()) as { id: string }).id
+  const [groceriesPart, gardenPart] = await readParts(request, user, id)
+  return { user, id, groceriesPart, gardenPart }
 }
 
 async function openEdit(page: Page, id: string) {
@@ -84,31 +115,7 @@ test('splits a transaction into two parts once they add up, and lists the parts 
 })
 
 test("holds a part's amount, date, account and delete to its split transaction", async ({ page, request }) => {
-  const user = await signUpUser(request)
-  const account = await createAccount(request, user, { name: 'Everyday Chequing' })
-  const gardenId = await createCategory(request, user, { name: 'Garden supplies' })
-  const [groceriesId, merchantId] = await Promise.all([
-    findReferenceId(request, user, 'categories', 'Groceries'),
-    findReferenceId(request, user, 'merchants', 'Unknown'),
-  ])
-  const created = await request.post(`${API_BASE_URL}/transactions`, {
-    headers: asUser(user),
-    data: {
-      account_id: account.id,
-      dt: todayInTestTimezone(),
-      category_id: groceriesId,
-      merchant_id: merchantId,
-      amount: -12000,
-      currency: TEST_CURRENCY,
-      parts: [
-        { category_id: groceriesId, merchant_id: merchantId, amount: -8000 },
-        { category_id: gardenId, merchant_id: merchantId, amount: -4000 },
-      ],
-    },
-  })
-  expect(created.status(), await created.text()).toBe(201)
-  const id = ((await created.json()) as { id: string }).id
-  const [, gardenPart] = await readParts(request, user, id)
+  const { user, id, gardenPart } = await seedSplit(request)
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
 
@@ -135,4 +142,69 @@ test("holds a part's amount, date, account and delete to its split transaction",
   await expect(part).toBeVisible()
   expect(deletes).toBe(0)
   expect((await readParts(request, user, id)).map((saved) => saved.id)).toContain(gardenPart.id)
+})
+
+test('ticks a split transaction from its parts in selection mode, and gives a part no tick of its own', async ({
+  page,
+  request,
+}) => {
+  const { user, id, gardenPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  await page.getByRole('button', { name: 'Select transactions', exact: true }).click()
+  // The split and its parts share a title and a date, so one box under that name means the parts have none
+  const ticks = page.getByRole('checkbox', { name: `Select Unknown on ${todayInTestTimezone()}`, exact: true })
+  await expect(ticks).toHaveCount(1)
+  await expect(ticks).not.toBeChecked()
+  await expect(page.getByTestId(`transaction-row-${id}`)).toBeVisible()
+
+  await getTransactionRowButton(page.getByTestId(`transaction-row-${gardenPart.id}`)).click()
+  await expect(ticks).toBeChecked()
+  await expect(page.getByRole('dialog', { name: 'Edit transaction', exact: true })).toHaveCount(0)
+})
+
+// A saved transaction's type can't change, so only a new one can be split and then made a transfer
+test('takes the parts away when a new split transaction becomes a transfer', async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await createAccount(request, user, { name: 'Everyday Chequing' })
+  await createAccount(request, user, { name: 'Savings' })
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const add = await openModal(page, ['Add transaction'], 'Add transaction')
+  await add.getByTestId('split-transaction').click()
+  await expect(add.getByRole('group', { name: 'Parts' })).toBeVisible()
+  await add.getByRole('tab', { name: 'Transfer', exact: true }).click()
+  await expect(add.getByRole('group', { name: 'Parts' })).toHaveCount(0)
+  await expect(add.getByTestId('split-transaction')).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('sets parts in from their split transaction, and lays the parts out on a phone', async ({ page, request }) => {
+  const { user, id, gardenPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  const left = async (text: string, row: string) =>
+    (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!.x
+
+  // From 750px wide a part keeps the list's columns, so its category starts where its split's does
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openPage(page, '/transactions')
+  expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
+
+  // On a phone the part's whole content sits in from its split's
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openPage(page, '/transactions')
+  expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeGreaterThanOrEqual(12)
+
+  const edit = await openEdit(page, id)
+  const parts = edit.getByRole('group', { name: 'Parts' })
+  const box = async (label: string) => (await parts.getByLabel(label, { exact: true }).boundingBox())!
+  const [category1, amount1, category2] = [await box('Part 1 category'), await box('Part 1 amount'), await box('Part 2 category')]
+  // Parts sit further apart than a part's own category and amount lines
+  expect(category2.y - (amount1.y + amount1.height)).toBeGreaterThan(amount1.y - (category1.y + category1.height))
+  // Add part and Remove split take the two edges of the fields above them
+  const addPart = (await parts.getByRole('button', { name: 'Add part' }).boundingBox())!
+  const removeSplit = (await parts.getByRole('button', { name: 'Remove split' }).boundingBox())!
+  expect(Math.abs(addPart.x - category1.x)).toBeLessThanOrEqual(3)
+  expect(Math.abs(removeSplit.x + removeSplit.width - (category1.x + category1.width))).toBeLessThanOrEqual(3)
 })
