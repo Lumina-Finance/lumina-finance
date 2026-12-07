@@ -38,6 +38,7 @@ from tests.routes.support.bank_sync_helpers import (
     _pause_state,
     _review_page,
     _stored_item,
+    _without_progress,
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import NOW, SUPPLIED, _commit_link, _Ledger, _ledger
@@ -128,7 +129,7 @@ async def test_adding_tesco_writes_one_bank_sourced_transaction_and_empties_the_
         BANK_DATE,
         -2340,
     )
-    assert await _review_page(client, inbox.headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, inbox.headers)) == EMPTY_REVIEW_PAGE
     assert await _balances(inbox.account_id) == [(BANK_DATE, -2340)]
     assert await _changed_at(client, inbox.headers) != before
     assert "user_cache_states" in _writes(statements)[-1]

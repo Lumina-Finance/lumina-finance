@@ -36,6 +36,7 @@ from app.schemas.bank_review import (
     ReviewItemRuleFill,
 )
 from app.services.accounts.access import check_own_personal_accounts, own_personal_account_condition, own_personal_accounts_scope
+from app.services.bank_sync.auto_match import read_progress
 from app.services.bank_sync.availability import read_provider_labels
 from app.services.bank_sync.manual_entries import today_for
 from app.services.bank_sync.review_pause import read_review_backlogs
@@ -139,6 +140,7 @@ async def list_review_items(
         first_page=cursor is None,
         any_waiting=counts.get("new", 0) > 0,
         writable=writable,
+        auto_match_progress=await read_progress(db, user) if cursor is None else None,
     )
     return BankReviewPageResponse(
         items=[

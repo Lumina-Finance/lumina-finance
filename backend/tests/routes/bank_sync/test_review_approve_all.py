@@ -40,6 +40,7 @@ from tests.routes.support.bank_sync_helpers import (
     _record_ledger,
     _review_page,
     _stored_item,
+    _without_progress,
 )
 from tests.routes.support.import_rule_helpers import _make_category, _make_merchant, _make_tag
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
@@ -225,7 +226,7 @@ async def test_a_press_leaves_the_items_of_an_account_the_check_keeps_read_only_
     assert await _ledger_rows(travel_id) == []
 
     # Only the Travel item is ready now, so the list says the check's sentence rather than that none is ready
-    rules = (await _review_page(client, inbox.headers))["rules"]
+    rules = _without_progress(await _review_page(client, inbox.headers))["rules"]
     assert rules == {"any_addable": False, "changed": False, "read_only_reason": ALLOWANCE_REASON}
     with client.expecting_no_change():
         named = await _approve(client, inbox.headers, [travel_id])

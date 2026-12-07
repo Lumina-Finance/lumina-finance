@@ -8,7 +8,7 @@ types below
 import operator
 import uuid
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.schemas.import_rule import AccountOperator, AmountOperator, ImportRuleMatchValue, TextOperator
 
@@ -143,10 +143,14 @@ class RuleRef:
 
 @dataclass(frozen=True)
 class Supplied:
-    """One value a rule gives, and the rule it came from, or None for a value the imported file gave"""
+    """One value a rule gives, and the rule it came from, or None for a value the imported file gave
+
+    A value matched from the owner's past transactions has no rule either and is marked
+    """
 
     value: uuid.UUID
     rule: RuleRef | None
+    auto_matched: bool = field(default=False, kw_only=True)
 
 
 @dataclass(frozen=True)

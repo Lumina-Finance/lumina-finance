@@ -92,6 +92,22 @@ def test_a_category_whose_kind_changed_since_the_item_arrived_is_held_to_the_dir
     assert not is_addable(item, fill)
 
 
+def test_a_category_matched_from_past_transactions_that_no_longer_fits_is_dropped_with_no_reason_given():
+    """The matched expense category is income now, so the -12.50 item shows no category and no left-out reason, and isn't addable"""
+    saved = {
+        "merchant": {"id": str(MERCHANT_MARKET), "auto_match": True},
+        "category": {"id": str(CATEGORY_GROCERIES), "auto_match": True},
+    }
+    item = _item(saved)
+
+    fill = read_saved_fill(item, _targets(CategoryKind.INCOME))
+
+    assert fill.merchant is not None
+    assert fill.category is None
+    assert fill.category_left_out is None
+    assert not is_addable(item, fill)
+
+
 @pytest.mark.parametrize(
     ("item_values", "rule_values", "targets"),
     [

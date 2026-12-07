@@ -29,6 +29,7 @@ from app.models.bank_transaction import BankTransaction, ReviewItemSource
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.bank_review import (
+    AutoMatchProgress,
     BankReviewRulesResponse,
     ReviewGivenValue,
     ReviewItemRuleFill,
@@ -174,7 +175,9 @@ def _id(value: Mapping[str, Any]) -> uuid.UUID:
 
 
 def _supplied(value: Mapping[str, Any]) -> Supplied:
-    """Return a saved value as what a rule supplied"""
+    """Return a saved value as what a rule supplied, or as matched from past transactions when no rule is behind it"""
+    if value.get("auto_match"):
+        return Supplied(_id(value), None, auto_matched=True)
     return Supplied(_id(value), RuleRef(uuid.UUID(value["rule"]["id"]), value["rule"]["name"]))
 
 
@@ -206,7 +209,8 @@ def read_saved_fill(item: SavedItem, targets: FillTargets) -> ItemFill:
     if category is not None:
         reason = category_misfit(targets.categories[category.value].kind, item.amount)
         if reason is not None:
-            category, category_left_out = file_category, (category, reason)
+            # A category matched from past transactions that no longer fits is simply not filled
+            category, category_left_out = file_category, None if category.auto_matched else (category, reason)
     else:
         category = file_category
         if "category_left_out" in saved and _id(saved["category_left_out"]) in targets.categories:
@@ -407,7 +411,7 @@ def _reference(supplied: Supplied) -> ImportRuleReference | None:
 
 def _given(supplied: Supplied, name: str) -> ReviewGivenValue:
     """Return a value an item is filled with, with its name and the rule behind it if there is one"""
-    return ReviewGivenValue(id=supplied.value, name=name, rule=_reference(supplied))
+    return ReviewGivenValue(id=supplied.value, name=name, rule=_reference(supplied), auto_matched=supplied.auto_matched)
 
 
 def build_rule_fill(fill: ItemFill, targets: FillTargets) -> ReviewItemRuleFill | None:
@@ -418,7 +422,13 @@ def build_rule_fill(fill: ItemFill, targets: FillTargets) -> ReviewItemRuleFill 
     category = None
     if fill.category is not None:
         record = targets.categories[fill.category.value]
-        category = ReviewRuleCategory(id=fill.category.value, name=record.name, rule=_reference(fill.category), kind=record.kind)
+        category = ReviewRuleCategory(
+            id=fill.category.value,
+            name=record.name,
+            rule=_reference(fill.category),
+            auto_matched=fill.category.auto_matched,
+            kind=record.kind,
+        )
     category_left_out = None
     if fill.category_left_out is not None:
         supplied, reason = fill.category_left_out
@@ -464,6 +474,7 @@ async def read_page_rules(
     first_page: bool,
     any_waiting: bool,
     writable: Sequence[ColumnElement[bool]] = (),
+    auto_match_progress: AutoMatchProgress | None = None,
 ) -> PageRules:
     """Read what the saved values of a page's new items say now, with the facts over the whole scope for the first page
 
@@ -477,6 +488,7 @@ async def read_page_rules(
         any_waiting: Whether any new item waits in the scope, since `any_addable` is false for none and costs nothing then.
             `changed` covers the person's own accounts whatever the scope, so it is always read
         writable: The condition keeping out read-only accounts, from `writable_accounts_scope`, for the first page
+        auto_match_progress: How far the person is from auto-match starting, from `read_progress`, for the first page
     """
     fills: dict[uuid.UUID, ReviewItemRuleFill] = {}
     if any(item.saved or item.file_values for item in items):
@@ -494,5 +506,10 @@ async def read_page_rules(
         read_only_reason = None
         if any_waiting and not addable and writable and await any_addable(db, user_id, scope, today):
             read_only_reason = await find_session_foreign_currencies_reason(db, user_id)
-        rules = BankReviewRulesResponse(any_addable=addable, changed=await rules_changed(db, user_id), read_only_reason=read_only_reason)
+        rules = BankReviewRulesResponse(
+            any_addable=addable,
+            changed=await rules_changed(db, user_id),
+            read_only_reason=read_only_reason,
+            auto_match_progress=auto_match_progress,
+        )
     return PageRules(fills, rules)

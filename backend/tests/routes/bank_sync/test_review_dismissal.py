@@ -40,6 +40,7 @@ from tests.routes.support.bank_sync_helpers import (
     _sign_up,
     _stored_item,
     _undoable_import,
+    _without_progress,
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.query_helpers import _recorded_statements, _writes
@@ -80,7 +81,7 @@ async def test_dismissing_keeps_only_the_items_identity_and_leaves_the_inbox(cli
     assert {column: getattr(stored, column) for column in OBSERVATION_COLUMNS} == dict.fromkeys(OBSERVATION_COLUMNS)
     assert (stored.note, stored.merchant) == (None, None)
     assert stored.transaction_id is None
-    assert await _review_page(client, headers) == EMPTY_REVIEW_PAGE
+    assert _without_progress(await _review_page(client, headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, headers) != before
     assert "user_cache_states" in _writes(statements)[-1]
 

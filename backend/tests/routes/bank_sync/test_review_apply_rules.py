@@ -28,6 +28,7 @@ from tests.routes.support.bank_sync_helpers import (
     _review_page,
     _stored_item,
     _undoable_import,
+    _without_progress,
 )
 from tests.routes.support.import_rule_helpers import _delete_rule_and_record_after_rules_load
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
@@ -134,7 +135,8 @@ async def test_pressing_after_the_last_rule_is_deleted_clears_every_value_the_ru
     assert pressed.json() == {"changed_count": 1}
     stored = await _stored_item(item)
     assert (stored.rule_fill, stored.rules_version) == (None, await _current_digest(inbox))
-    assert (await _review_page(client, inbox.headers))["rules"] == {"any_addable": False, "changed": False, "read_only_reason": None}
+    rules = _without_progress(await _review_page(client, inbox.headers))["rules"]
+    assert rules == {"any_addable": False, "changed": False, "read_only_reason": None}
 
 
 async def test_only_the_users_waiting_new_items_are_put_through_the_rules(client):

@@ -28,7 +28,8 @@ An amount that can't be stored exactly in the account's currency is kept as the 
 no amount, so its item waits for the user to enter one rather than being rounded or dropped
 
 An owner who skips review has the new items their rules gave a merchant and a category added to the ledger
-as they arrive, in a savepoint each, so one the ledger refuses waits for review instead
+as they arrive, in a savepoint each, so one the ledger refuses waits for review instead. An item filled from
+the owner's past transactions instead of by a rule always waits
 
 Before any of it is stored, the installed allowance check is asked once for the new items the whole
 delivery brings (find_new_items_refusal). A no stores nothing for the connection, which the sync
@@ -314,7 +315,9 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
     Returns:
         Whether any item was added
     """
-    owners = {row.owner_id for row in created if row.rule_fill and "merchant" in row.rule_fill and "category" in row.rule_fill}
+    # A merchant and a category matched from past transactions never skip review, so only the values a rule gave count
+    ruled = [row for row in created if _rules_gave_merchant_and_category(row.rule_fill)]
+    owners = {row.owner_id for row in ruled}
     if not owners:
         return False
     skipping = set(await db.scalars(select(User.id).where(User.id.in_(owners), User.import_rules_mode == ImportRulesMode.SKIP_REVIEW)))
@@ -323,11 +326,11 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
     await db.flush()
     accounts = {
         account.id: account
-        for account in await db.scalars(select(Account).where(Account.id.in_({row.account_id for row in created if row.owner_id in skipping})))
+        for account in await db.scalars(select(Account).where(Account.id.in_({row.account_id for row in ruled if row.owner_id in skipping})))
     }
     added = False
     for owner_id in skipping:
-        owned = [row for row in created if row.owner_id == owner_id]
+        owned = [row for row in ruled if row.owner_id == owner_id]
         items = [saved_item_of(row, accounts[row.account_id].is_archived) for row in owned]
         targets = await read_saved_targets(db, owner_id, items)
         chosen = []
@@ -368,6 +371,11 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
             await mark_user_cache_changed(db, owner_id)
             added = True
     return added
+
+
+def _rules_gave_merchant_and_category(rule_fill: dict[str, Any] | None) -> bool:
+    """Return whether saved values hold a merchant and a category that a rule gave, since every value saved from a rule names it"""
+    return rule_fill is not None and all("rule" in rule_fill.get(key, {}) for key in ("merchant", "category"))
 
 
 def _differs(row: BankTransaction, observation: dict[str, Any]) -> bool:
