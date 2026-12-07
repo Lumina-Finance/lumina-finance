@@ -183,7 +183,8 @@ export default function PartsBox({
       className="rounded-xl p-3"
       style={{ border: `1px solid ${error ? 'var(--app-negative)' : 'var(--app-border)'}` }}
     >
-      <ul className="grid gap-2">
+      {/* On a phone each part takes two lines, so the parts sit further apart than a part's own lines */}
+      <ul className="grid gap-4 sm:gap-2">
         <AnimatePresence initial={false}>
           {parts.map((part, position) => (
             <PartRow
@@ -216,7 +217,8 @@ export default function PartsBox({
           {footLine}
         </p>
         {!readOnly && (
-          <div className="flex shrink-0 items-center gap-4">
+          // On a phone the links take the line's two edges, under the fields' own edges
+          <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-start">
             <DisabledReasonButton
               type="button"
               className="inline-flex items-center gap-1 text-xs font-medium"
