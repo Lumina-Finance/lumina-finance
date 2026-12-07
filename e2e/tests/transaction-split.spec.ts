@@ -172,8 +172,13 @@ test('ticks a split transaction from its parts in selection mode, and gives a pa
   await page.mouse.move(0, 0)
   const tint = (row: string) =>
     page.getByTestId(`transaction-box-${row}`).evaluate((box) => getComputedStyle(box).backgroundColor)
-  await expect.poll(() => tint(gardenPart.id)).toBe(await tint(id))
-  expect(await tint(gardenPart.id)).not.toBe('rgba(0, 0, 0, 0)')
+  // Both rows ease their tint in, so both are read again until they agree
+  await expect
+    .poll(async () => {
+      const [part, split] = [await tint(gardenPart.id), await tint(id)]
+      return part === split && part !== 'rgba(0, 0, 0, 0)'
+    })
+    .toBe(true)
   await expect(page.getByRole('dialog', { name: 'Edit transaction', exact: true })).toHaveCount(0)
 })
 
@@ -219,6 +224,14 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, '/transactions')
   expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeGreaterThanOrEqual(12)
+
+  // On a phone the Split transaction link stays on the Category label's line, so the field below holds still
+  const add = await openModal(page, ['Add transaction'], 'Add transaction')
+  const labelTop = (await add.locator('label', { hasText: /^Category$/ }).boundingBox())!.y
+  const linkTop = (await add.getByTestId('split-transaction').boundingBox())!.y
+  expect(Math.abs(linkTop - labelTop)).toBeLessThanOrEqual(2)
+  await page.keyboard.press('Escape')
+  await expect(add).toBeHidden()
 
   const edit = await openEdit(page, id)
   const parts = edit.getByRole('group', { name: 'Parts' })
