@@ -1,6 +1,6 @@
 import { useId, useRef, type Ref } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, FileText, Landmark, ListOrdered, PauseCircle, TriangleAlert } from 'lucide-react'
+import { ChevronDown, FileText, Landmark, ListOrdered, PauseCircle, Sparkles, TriangleAlert } from 'lucide-react'
 import type { BankReviewItem, BankReviewRules } from '@/api/bank-sync'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { Checkbox } from '@/components/forms/Checkbox'
@@ -211,6 +211,9 @@ export function BankReviewBlock({
     />
   )
   const offersApplyRules = Boolean(ruleActions?.rules?.changed) && itemsFailure === null
+
+  // Set while auto-match is on and the person hasn't filed enough imported transactions for it to start
+  const autoMatchProgress = itemsFailure === null ? ruleActions?.rules?.auto_match_progress : null
   // Once the rules apply and the offer collapses, focus on its link moves to the title rather than the page
   const rulesOfferRef = useRef<HTMLDivElement>(null)
   useFocusAfterRetry(offersApplyRules, rulesOfferRef, () => headingRef.current)
@@ -340,6 +343,24 @@ export function BankReviewBlock({
                   onApply={ruleActions.onApplyRules}
                 />
               </div>
+            </div>
+          </motion.div>
+        )}
+        {autoMatchProgress && (
+          <motion.div key="auto-match-progress" {...notice}>
+            <div className="px-3 pb-2" style={PAST_THE_RAIL}>
+              {/* Laid out as the backlog notice is, in the info tone InfoCallout uses, since it only informs */}
+              <p
+                className="flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+                style={{ background: 'var(--app-accent-soft)', color: 'var(--app-text)' }}
+              >
+                <Sparkles size={16} aria-hidden className="mt-0.5 shrink-0" style={{ color: 'var(--app-accent)' }} />
+                <span>
+                  {/* A no-break space keeps the number with what it counts when the line wraps */}
+                  Auto-match starts once you&apos;ve filed {autoMatchProgress.needed.toLocaleString()}&nbsp;imported
+                  transactions.
+                </span>
+              </p>
             </div>
           </motion.div>
         )}
