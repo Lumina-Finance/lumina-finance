@@ -1,7 +1,6 @@
 /**
  * Covers what the link flow's bank account step lists: each bank account with its balance and
- * institution, the server's reason on one that can't be linked, the institution warning, the
- * connection dropdown, how a relink and a choice made again point back to the old bank account, and
+ * institution, the server's reason on one that can't be linked, the connection dropdown, how a relink and a choice made again point back to the old bank account, and
  * a listing that is still running or found nothing
  *
  * These tests catch an unavailable bank account hidden or offered as linkable or without its reason,
@@ -16,7 +15,7 @@ import type { DiscoveredBankAccount } from '@/api/bank-sync'
 import { BankAccountStep } from '@/components/bank-link-flow/BankAccountStep'
 import type { LinkFlowMode, PreviousBankAccount } from '@/components/bank-link-flow/wording'
 import { formatCurrency } from '@/utils/formatCurrency'
-import { TEST_CURRENCIES, createAccount, createBankAccount, createConnection } from './fixtures'
+import { TEST_CURRENCIES, createBankAccount, createConnection } from './fixtures'
 
 vi.mock('@/hooks/useMoneyFormatters', () => ({
   useMoneyFormatters: () => ({
@@ -60,7 +59,6 @@ function renderStep({
 } = {}): string {
   return renderToStaticMarkup(
     <BankAccountStep
-      account={createAccount()}
       mode={mode}
       previous={previous}
       connections={connections}
@@ -157,14 +155,6 @@ describe('the bank account step', () => {
     expect(card).not.toContain('aria-disabled="true"')
     expect(card).not.toContain('lucide-lock')
     expect(card).not.toContain('opacity:0.55')
-  })
-
-  it('warns when the institution differs from the one on the account', () => {
-    const markup = renderStep({ accounts: [createBankAccount({ institution_differs: true })] })
-
-    expect(cardFor(markup, 'Everyday Chequing')).toContain(
-      'Not the institution on Everyday. Cards issued through another bank often show this.',
-    )
   })
 
   it('offers a choice of connection only when there is more than one', () => {

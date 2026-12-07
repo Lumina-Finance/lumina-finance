@@ -227,9 +227,6 @@ export type DiscoveredBankAccount = {
   linkable: boolean
   unavailable_reason: UnavailableBankAccountReason | null
   unavailable_message: string | null
-
-  /** Whether the institution looks different from the one the account names */
-  institution_differs: boolean
 }
 
 /**

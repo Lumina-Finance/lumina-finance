@@ -13,7 +13,6 @@ from sqlalchemy import select
 
 from app.allowance_hook import AllowanceKind
 from app.models.bank_connection import BankExternalAccount
-from app.models.institution import Institution, InstitutionStatus
 from app.services.bank_sync import availability
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
@@ -85,37 +84,8 @@ async def test_listing_marks_each_bank_account_linkable_or_unavailable_with_its_
         "linkable": True,
         "unavailable_reason": None,
         "unavailable_message": None,
-        "institution_differs": False,
     }
     assert listed.json()["discovery_pending"] is False
-
-
-@pytest.mark.parametrize("named", ["Harbour", "Harbour Bank Canada"], ids=["shorter-name", "longer-name"])
-async def test_listing_says_which_institutions_look_different_from_the_accounts(client, named):
-    """Whether Everyday names Harbour or Harbour Bank Canada, Harbour Bank reads as the same institution
-
-    Lakeshore Credit Union reads as a different one
-    """
-    headers, user_id = await _sign_up(client)
-    async with TestSession() as session:
-        institution = Institution(status=InstitutionStatus.CANONICAL, name=named, country_code="CA", website="https://harbour.example")
-        session.add(institution)
-        await session.commit()
-    everyday_id = await _new_account(client, headers, "Everyday", institution_id=str(institution.id))
-    connection = await _commit_listed_connection(user_id, "ACT-1", discovered_at=datetime.now(UTC))
-    async with TestSession() as session:
-        lakeshore = _build_external_account(connection, "ACT-LAKE")
-        lakeshore.institution_key, lakeshore.institution_name = "lakeshore", "Lakeshore Credit Union"
-        session.add(lakeshore)
-        await session.commit()
-
-    listed = await _list(client, headers, connection.id, everyday_id)
-
-    assert listed.status_code == 200, listed.text
-    assert [(account["external_id"], account["institution_differs"]) for account in listed.json()["accounts"]] == [
-        ("ACT-1", False),
-        ("ACT-LAKE", True),
-    ]
 
 
 @pytest.mark.parametrize(

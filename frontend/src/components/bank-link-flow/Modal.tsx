@@ -273,7 +273,6 @@ export function BankLinkFlowModal({
               )}
               {step === 'account' && connection && (
                 <BankAccountStep
-                  account={account}
                   mode={mode}
                   previous={previous}
                   connections={workingConnections}

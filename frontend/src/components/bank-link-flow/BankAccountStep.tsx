@@ -1,4 +1,3 @@
-import type { AccountsOverview } from '@/api/accounts'
 import type { BankConnection, DiscoveredBankAccount, DiscoveredBankAccounts } from '@/api/bank-sync'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
 import { LINK_FLOW_FIELD_IDS } from '@/components/bank-link-flow/constants'
@@ -19,7 +18,6 @@ const UNAVAILABLE_FALLBACK = "This bank account can't be linked"
 const CONNECTION_LABEL_ID = 'bank-link-connection-label'
 
 type BankAccountStepProps = {
-  account: AccountsOverview
   mode: LinkFlowMode
   previous: PreviousBankAccount | null
 
@@ -67,7 +65,6 @@ function describeLikeBefore(entry: DiscoveredBankAccount, previous: PreviousBank
  * can't take it are listed with the server's reason, so a missing one is never a mystery
  */
 export function BankAccountStep({
-  account,
   mode,
   previous,
   connections,
@@ -162,11 +159,6 @@ export function BankAccountStep({
                   {entry.institution_name}
                   {describeLikeBefore(entry, previous)}
                 </span>
-                {entry.linkable && entry.institution_differs && (
-                  <span className="mt-1 block text-xs" style={{ color: 'var(--app-warning-text)' }}>
-                    Not the institution on {account.name}. Cards issued through another bank often show this.
-                  </span>
-                )}
               </ChoiceCard>
             ))}
           </div>

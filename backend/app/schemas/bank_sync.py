@@ -371,10 +371,6 @@ class DiscoveredBankAccountResponse(BaseModel):
     unavailable_reason: UnavailableReason | None
     unavailable_message: str | None
 
-    # True when its institution looks different from the one the account names, so the flow asks
-    # the user to double-check
-    institution_differs: bool
-
 
 class DiscoveredBankAccountsResponse(BaseModel):
     """A connection's bank accounts for the account being linked, unavailable ones included"""

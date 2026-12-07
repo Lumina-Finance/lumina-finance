@@ -42,7 +42,6 @@ from app.models.bank_connection import (
 )
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind
 from app.models.base import PermissionLevel
-from app.models.institution import Institution
 from app.models.user import User
 from app.permissions import check_account_access
 from app.schemas.bank_sync import (
@@ -127,7 +126,6 @@ async def list_bank_accounts_for_account(
     bank_accounts = (await read_listed_bank_accounts(db, [connection.id]))[connection.id]
     linked_to = await read_linked_bank_accounts(db, user.id)
     allowance = await get_institution_allowance(db, user.id, connection.provider)
-    account_institution = await _read_institution_name(db, account)
     accounts = []
     for bank_account in bank_accounts:
         unavailable = find_unavailability(
@@ -148,7 +146,6 @@ async def list_bank_accounts_for_account(
                 linkable=unavailable is None,
                 unavailable_reason=unavailable.reason if unavailable else None,
                 unavailable_message=unavailable.message if unavailable else None,
-                institution_differs=_institution_differs(bank_account.institution_name, account_institution),
             )
         )
     return DiscoveredBankAccountsResponse(
@@ -537,25 +534,6 @@ def _linked_elsewhere(
     """
     linked = linked_to.get((provider, bank_account.external_id))
     return linked[1] if linked and linked[0] != account.id else None
-
-
-async def _read_institution_name(db: AsyncSession, account: Account) -> str | None:
-    """Return the name of the institution the account names, if it names one"""
-    if account.institution_id is None:
-        return None
-    return await db.scalar(select(Institution.name).where(Institution.id == account.institution_id))
-
-
-def _institution_differs(bank_institution: str, account_institution: str | None) -> bool:
-    """Return whether a bank account's institution looks different from the one the account names
-
-    Names are compared loosely, so "Harbour" and "Harbour Bank" read as the same institution
-    whichever of them the account names. An account naming none differs from nothing, since an
-    empty name is part of every name
-    """
-    named = (account_institution or "").strip().casefold()
-    listed = bank_institution.strip().casefold()
-    return named not in listed and listed not in named
 
 
 def _refuse_unavailable(unavailable: Unavailability, bank_account: BankExternalAccount, account: Account) -> HTTPException:
