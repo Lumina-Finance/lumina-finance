@@ -36,8 +36,13 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   await chooseFromDropdown(parts, 'Part 2 category', 'Garden supplies')
   await parts.getByLabel('Part 2 amount').fill('39.00')
   await expect(parts).toContainText('$1.00 left to split')
+  let patches = 0
+  page.on('request', (outgoing) => {
+    if (outgoing.method() === 'PATCH' && outgoing.url().includes(`/transactions/${id}`)) patches += 1
+  })
   await edit.getByTestId('transaction-submit').click()
-  await expect(edit).toBeVisible()
+  await expect(parts).toBeFocused()
+  expect(patches).toBe(0)
 
   await parts.getByLabel('Part 2 amount').fill('40.00')
   await expect(parts).toContainText('The parts add up to the amount')

@@ -160,6 +160,8 @@ export default function PartsBox({
   return (
     <div
       id={ids.parts}
+      // A refused save brings focus here, so the parts' message is read out with the box
+      tabIndex={-1}
       role="group"
       aria-label="Parts"
       aria-describedby={error ? ids.errors.parts : undefined}
