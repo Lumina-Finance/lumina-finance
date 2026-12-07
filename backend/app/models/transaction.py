@@ -3,7 +3,21 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import VARCHAR, BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, Text, func, text
+from sqlalchemy import (
+    VARCHAR,
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TransferCounterpartyScope
@@ -42,6 +56,25 @@ class Transaction(Base):
             "bank_transaction_hash",
             unique=True,
             postgresql_where=text("bank_transaction_hash IS NOT NULL"),
+        ),
+        # A part is never split itself, so a split goes one level deep
+        CheckConstraint(
+            "NOT (is_split AND split_parent_id IS NOT NULL)",
+            name="ck_transactions_part_is_not_split",
+        ),
+        # Every part has a place among its split transaction's parts, and only a part has one
+        CheckConstraint(
+            "(split_parent_id IS NULL) = (split_position IS NULL)",
+            name="ck_transactions_part_has_position",
+        ),
+        # One part in each place. Checked at the commit, since reordering parts swaps places row by row.
+        # Leading on the split transaction, it also finds a split transaction's parts
+        UniqueConstraint(
+            "split_parent_id",
+            "split_position",
+            name="uq_transactions_split_position",
+            deferrable=True,
+            initially="DEFERRED",
         ),
     )
 
@@ -89,5 +122,29 @@ class Transaction(Base):
     # transaction is still recognised
     bank_transaction_hash: Mapped[str | None] = mapped_column(VARCHAR(BANK_TRANSACTION_HASH_LENGTH))
 
+    # The split transaction this row is a part of. A part shares its split transaction's account, date
+    # and currency, and the parts add up exactly to its amount, so a balance reads either the split
+    # transaction or its parts and lands on the same figure
+    split_parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"))
+
+    # A part's place among its split transaction's parts, from 0, in the order the user entered them.
+    # The split transaction mirrors the first part's category, merchant and tags, so removing the split
+    # leaves those and no hidden value keeps a category, merchant or tag from being deleted
+    split_position: Mapped[int | None] = mapped_column(SmallInteger)
+
+    # True while the transaction has parts. Every total by category, merchant, tag or kind reads the
+    # parts in its place through COUNTED_TRANSACTION, so a split transaction counts nowhere. Written
+    # only by the split service, in the same unit of work as the parts
+    is_split: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+# The rows that count in a total by category, merchant, tag or kind: every transaction except one that
+# has parts, whose parts count in its place
+COUNTED_TRANSACTION = Transaction.is_split.is_(False)
+
+# The rows that move a balance once each: every transaction except a part, whose split transaction
+# already carries the same amount on the same day and account
+BALANCE_TRANSACTION = Transaction.split_parent_id.is_(None)

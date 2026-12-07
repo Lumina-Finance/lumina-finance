@@ -13,7 +13,7 @@ from app.models.account import Account
 from app.models.base import CategoryKind, PermissionLevel
 from app.models.category import Category
 from app.models.merchant import Merchant
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.models.transaction_link import TransactionLink
 from app.models.user import User
 from app.permissions import check_transaction_access
@@ -82,12 +82,17 @@ async def list_refund_link_candidates(
     anchor = await check_transaction_access(db, transaction_id, user.id, PermissionLevel.READ)
     account = await get_parent_account_for_transaction(db, anchor)
     category = await db.get(Category, anchor.category_id)
-    if account.group_id is not None or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
+    if anchor.is_split or account.group_id is not None or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
         return []
 
     # Linking accepts individually owned, unarchived accounts only
     linkable_account = Transaction.account_id.in_(select(Account.id).where(Account.group_id.is_(None), Account.is_archived.is_(False)))
-    conditions: list[ColumnElement[bool]] = [Transaction.id != anchor.id, Transaction.currency == anchor.currency, linkable_account]
+    conditions: list[ColumnElement[bool]] = [
+        Transaction.id != anchor.id,
+        Transaction.currency == anchor.currency,
+        linkable_account,
+        COUNTED_TRANSACTION,
+    ]
     unlinked_ids = unlinked_ids or []
     own_original_id: uuid.UUID | None = None
 

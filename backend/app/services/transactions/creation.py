@@ -17,6 +17,7 @@ from app.services.cache_state import mark_cache_changed_for_scope
 from app.services.transactions.accounts import require_writable_account
 from app.services.transactions.links import validate_refund_original
 from app.services.transactions.response_helpers import get_transaction_response
+from app.services.transactions.splits import write_split
 from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
@@ -167,6 +168,9 @@ async def insert_transaction(
     # Both accounts of a refund are the user's own, so one scope holds every list showing the link
     if original is not None:
         db.add(TransactionLink(refund_transaction_id=txn.id, original_transaction_id=original.id))
+
+    if data.parts:
+        await write_split(db, user, txn, account, data.parts)
 
     # Rebuild balance snapshots from this transaction's day forward
     if rebuild_balances:

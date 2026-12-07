@@ -16,6 +16,7 @@ from app.schemas.bank_sync import TransactionBankSource
 from app.schemas.transaction import TransactionResponse, TransactionTagSummary
 from app.services.bank_sync.sources import get_bank_source
 from app.services.transactions.links import get_transaction_links_batch
+from app.services.transactions.splits import load_parts
 
 
 async def get_tag_ids(db: AsyncSession, transaction_id: uuid.UUID) -> list[uuid.UUID]:
@@ -184,7 +185,7 @@ async def get_transaction_response(db: AsyncSession, txn: Transaction, *, just_c
     merchant_names = await get_merchant_names_batch(db, [txn.merchant_id])
     original_by_refund, refunds_by_original = await get_transaction_links_batch(db, [txn.id])
     bank_source = None if just_created else await get_bank_source(db, txn)
-    return build_transaction_response(
+    response = build_transaction_response(
         txn,
         tag_ids,
         merchant_names.get(txn.merchant_id) if txn.merchant_id else None,
@@ -193,3 +194,38 @@ async def get_transaction_response(db: AsyncSession, txn: Transaction, *, just_c
         refund_transaction_ids=refunds_by_original.get(txn.id),
         bank_source=bank_source,
     )
+    response.parts = (await get_part_responses_batch(db, [txn.id]))[txn.id] if txn.is_split else []
+    return response
+
+
+async def get_part_responses_batch(db: AsyncSession, split_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[TransactionResponse]]:
+    """Return the parts of each split transaction as responses, in their order, in a fixed number of queries
+
+    Args:
+        db: Active database session
+        split_ids: Split transactions whose parts to return
+
+    Returns:
+        Each split transaction's part responses keyed by its id
+    """
+    parts_by_split = await load_parts(db, split_ids)
+    parts = [part for split_parts in parts_by_split.values() for part in split_parts]
+    part_ids = [part.id for part in parts]
+    tag_ids = await get_tag_ids_batch(db, part_ids)
+    tags = await get_tags_batch(db, part_ids)
+    merchant_names = await get_merchant_names_batch(db, [part.merchant_id for part in parts])
+    original_by_refund, refunds_by_original = await get_transaction_links_batch(db, part_ids)
+    return {
+        split_id: [
+            build_transaction_response(
+                part,
+                tag_ids[part.id],
+                merchant_names.get(part.merchant_id) if part.merchant_id else None,
+                tags[part.id],
+                refund_of_transaction_id=original_by_refund.get(part.id),
+                refund_transaction_ids=refunds_by_original.get(part.id),
+            )
+            for part in split_parts
+        ]
+        for split_id, split_parts in parts_by_split.items()
+    }

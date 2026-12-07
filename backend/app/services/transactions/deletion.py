@@ -22,6 +22,7 @@ from app.services.transactions.accounts import (
     validate_transaction_account_is_not_archived,
 )
 from app.services.transactions.bulk_access import load_locked_transactions, load_writable_accounts
+from app.services.transactions.splits import part_tags_condition, refuse_deleting_parts
 from app.services.transactions.tags import delete_transaction_tag_assignments
 
 
@@ -59,6 +60,7 @@ async def delete_transaction_for_user(
         PermissionLevel.WRITE,
         lock_for_update=True,
     )
+    refuse_deleting_parts([txn])
     await refuse_deleting_bank_imports(db, [txn])
     account = await delete_transaction(db, txn)
 
@@ -91,8 +93,10 @@ async def delete_transaction(db: AsyncSession, txn: Transaction) -> Account:
     account_id = txn.account_id
     deleted_dt = txn.dt
 
-    # Remove tag assignments before deleting the transaction row in the same commit
+    # Remove tag assignments before deleting the transaction row in the same commit. A split
+    # transaction's parts go with it through the database, so theirs go first too
     await delete_transaction_tag_assignments(db, txn.id)
+    await db.execute(delete(TransactionTag).where(part_tags_condition(Transaction.id == txn.id)))
 
     # Delete the transaction row and flush before rebuilding dependent snapshots
     await db.delete(txn)
@@ -134,6 +138,7 @@ async def bulk_delete_transactions(
     transactions = await load_locked_transactions(db, user, requested_ids)
     accounts = await load_writable_accounts(db, user, {t.account_id for t in transactions})
     _refuse_grouped_accounts(accounts)
+    refuse_deleting_parts(transactions)
     await refuse_deleting_bank_imports(db, transactions, in_bulk=True)
 
     await delete_locked_transactions(
@@ -179,6 +184,7 @@ async def delete_locked_transactions(
     await db.execute(
         delete(TransactionTag).where(TransactionTag.transaction_id.in_(select(Transaction.id).where(condition))),
     )
+    await db.execute(delete(TransactionTag).where(part_tags_condition(condition)))
     await db.execute(delete(Transaction).where(condition))
     await db.flush()
 

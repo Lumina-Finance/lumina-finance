@@ -18,7 +18,7 @@ from app.models.import_run import ImportRunSource
 from app.models.merchant import Merchant
 from app.models.saved_insights_range import SavedInsightsRange
 from app.models.tag import Tag
-from app.models.transaction import Transaction
+from app.models.transaction import BALANCE_TRANSACTION, Transaction
 
 # The namespace separates this protocol's lock inputs from other advisory lock protocols
 _ALLOWANCE_LOCK_NAMESPACE = b"lumina:allowance:"
@@ -51,9 +51,14 @@ HELD_QUERIES: dict[AllowanceKind, Callable[[uuid.UUID], Select]] = {
         select(func.count()).select_from(SavedInsightsRange).where(SavedInsightsRange.user_id == user_id)
     ),
     AllowanceKind.BANK_CONNECTION: lambda user_id: select(func.count()).select_from(BankConnection).where(BankConnection.owner_id == user_id),
-    # An account has an owner or a group and never both, so the owner's accounts are the ones owned alone
+    # An account has an owner or a group and never both, so the owner's accounts are the ones owned alone.
+    # A split transaction counts once, as the one bank line it is, and its parts, at most
+    # MAX_SPLIT_PARTS stored rows each, don't count
     AllowanceKind.TRANSACTION: lambda user_id: (
-        select(func.count()).select_from(Transaction).join(Account, Account.id == Transaction.account_id).where(Account.owner_id == user_id)
+        select(func.count())
+        .select_from(Transaction)
+        .join(Account, Account.id == Transaction.account_id)
+        .where(Account.owner_id == user_id, BALANCE_TRANSACTION)
     ),
 }
 

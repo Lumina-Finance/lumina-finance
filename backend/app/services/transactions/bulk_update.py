@@ -45,6 +45,7 @@ from app.services.transactions.accounts import require_writable_account
 from app.services.transactions.bank_transaction_ids import BankTransactionKey, find_held_bank_transactions, find_waiting_file_rows
 from app.services.transactions.bulk_access import load_locked_transactions, load_writable_accounts
 from app.services.transactions.links import refuse_broken_links
+from app.services.transactions.splits import mirror_first_parts, refuse_bulk_split_edit
 from app.services.transactions.tags import add_transaction_tag_assignments, clear_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
@@ -116,6 +117,7 @@ async def bulk_update_transactions(
     # Loaded by identifier alone, ahead of the scope check below, since which rows resolve a
     # transfer end at all turns on whether their resulting category records a far side
     chosen_category = await _load_chosen_category(db, data, sent)
+    refuse_bulk_split_edit(transactions, sent, sets_tags=bool(data.add_tag_ids) or data.override_tags, part_category=chosen_category)
     categories_by_id = await _load_current_categories(db, transactions) if chosen_category is None else {}
 
     if target_account is not None:
@@ -183,6 +185,7 @@ async def bulk_update_transactions(
 
     # A linked transaction must stay a refund or an expense, so an edit that would undo that is refused
     await refuse_broken_links(db, transaction_ids)
+    await mirror_first_parts(db, transactions)
 
     if snapshot_starts:
         await recompute_account_snapshots(db, snapshot_starts)
