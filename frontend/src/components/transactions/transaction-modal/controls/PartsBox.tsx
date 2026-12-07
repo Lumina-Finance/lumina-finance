@@ -6,6 +6,7 @@ import { HintButton } from '@/components/tooltips/HintButton'
 import { EASE } from '@/components/transactions/transaction-modal/constants'
 import { useTransactionModalIds } from '@/components/transactions/transaction-modal/ids'
 import type { TransactionPartForm } from '@/components/transactions/transaction-modal/types'
+import { amountInputToMinorUnits } from '@/components/transactions/transaction-modal/utils/money'
 import { MAX_SPLIT_PARTS, MIN_SPLIT_PARTS } from '@/api/transactions'
 import { useMoneyInput } from '@/hooks/useMoneyInput'
 import { getSymbolInputStyle } from '@/utils/formatCurrency'
@@ -169,8 +170,11 @@ export default function PartsBox({
   const removeReason = parts.length <= MIN_SPLIT_PARTS ? KEEP_TWO_PARTS_REASON : undefined
   const footLine = error || remainderText
 
-  // A refused save marks the fields it waits on: each part with no category first, then the amounts
+  // A refused save marks the fields it waits on: each part with no category first, then each amount
+  // that is blank or zero, then every amount while they don't add up
   const isMissingCategory = parts.some((part) => !part.category_id)
+  const isEmptyAmount = (part: TransactionPartForm) => amountInputToMinorUnits(part.amount, currencyExponent) === null
+  const hasEmptyAmount = parts.some(isEmptyAmount)
 
   return (
     <div
@@ -196,7 +200,12 @@ export default function PartsBox({
               currencyExponent={currencyExponent}
               removeReason={removeReason}
               isCategoryInvalid={Boolean(error) && !part.category_id}
-              isAmountInvalid={Boolean(error) && !isMissingCategory && parts.length >= MIN_SPLIT_PARTS}
+              isAmountInvalid={
+                Boolean(error) &&
+                !isMissingCategory &&
+                parts.length >= MIN_SPLIT_PARTS &&
+                (!hasEmptyAmount || isEmptyAmount(part))
+              }
               readOnly={readOnly}
               onPartChange={onPartChange}
               onRemovePart={onRemovePart}
