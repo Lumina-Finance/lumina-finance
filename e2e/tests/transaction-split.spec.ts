@@ -332,6 +332,22 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   // Add part's box starts at its plus sign's box, whose drawn stroke sits a few pixels in from it
   expect(Math.abs(addPart.x - category1.x)).toBeLessThanOrEqual(4)
   expect(Math.abs(removeSplit.x + removeSplit.width - (category1.x + category1.width))).toBeLessThanOrEqual(3)
+  // Add part's plus is drawn 8px from its label, and the underline starts under the label's first letter
+  const addPartGap = await parts.getByRole('button', { name: 'Add part' }).evaluate((button) => {
+    const svg = button.querySelector('svg')!
+    const half = (parseFloat(getComputedStyle(svg).strokeWidth) * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width / 2
+    const plusRight = Math.max(...Array.from(svg.querySelectorAll<SVGGraphicsElement>('svg > *')).map((shape) => shape.getBoundingClientRect().right)) + half
+    const label = Array.from(button.querySelectorAll('*'))
+      .flatMap((element) => Array.from(element.childNodes))
+      .find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.includes('Add part'))!
+    const range = document.createRange()
+    range.selectNodeContents(label)
+    const labelLeft = range.getBoundingClientRect().left
+    const underlineStart = parseFloat(getComputedStyle(button).getPropertyValue('--link-underline-start'))
+    return { drawn: labelLeft - plusRight, underline: labelLeft - button.getBoundingClientRect().left - underlineStart }
+  })
+  expect(Math.abs(addPartGap.drawn - 8)).toBeLessThanOrEqual(1)
+  expect(Math.abs(addPartGap.underline)).toBeLessThanOrEqual(1)
 
   // Every split control takes a 44px tall tap on a phone: a tap 21px above or below a link's middle lands on it
   for (const name of ['Add part', 'Remove split']) {

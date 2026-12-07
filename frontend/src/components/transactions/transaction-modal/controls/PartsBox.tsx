@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Plus, X } from 'lucide-react'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
+import { IconLabel } from '@/components/IconLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { HintButton } from '@/components/tooltips/HintButton'
 import { EASE } from '@/components/transactions/transaction-modal/constants'
@@ -228,13 +229,17 @@ export default function PartsBox({
           <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-start">
             <DisabledReasonButton
               type="button"
-              className="app-phone-tap-area inline-flex items-center gap-1 text-xs font-medium underline transition-control [--link-underline-start:17px]"
+              // The line starts under the label, past the 13px plus and the gap that puts its drawing 8px from
+              // the text
+              className="app-phone-tap-area inline-flex items-center text-xs font-medium underline transition-control [--link-underline-start:19px]"
               style={{ color: 'var(--app-accent)' }}
               disabledReason={parts.length >= MAX_SPLIT_PARTS ? MAX_PARTS_REASON : undefined}
               onClick={onAddPart}
             >
-              <Plus size={13} aria-hidden />
-              Add part
+              <IconLabel>
+                <Plus size={13} aria-hidden />
+                Add part
+              </IconLabel>
             </DisabledReasonButton>
             <HintButton
               className="app-phone-tap-area text-xs font-medium underline transition-control"
