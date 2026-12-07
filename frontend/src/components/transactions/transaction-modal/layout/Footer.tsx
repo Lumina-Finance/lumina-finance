@@ -111,7 +111,8 @@ export default function TransactionModalFooter({
           onClick={handleDeleteClick}
           disabled={isPending}
           disabledReason={deleteDisabledReason}
-          className={`app-danger-button overflow-hidden whitespace-nowrap ${
+          // Every footer button stands 44px tall on a phone, the height a finger needs
+          className={`app-danger-button overflow-hidden whitespace-nowrap max-sm:min-h-11 ${
             deleteButtonLoading ? 'app-primary-button-loading shrink-0' : 'w-full sm:w-auto'
           }`}
         >
@@ -171,7 +172,9 @@ export default function TransactionModalFooter({
         <button
           type="button"
           className={
-            readOnly ? 'app-secondary-button col-span-2 w-full sm:w-auto' : 'app-secondary-button w-full sm:w-auto'
+            readOnly
+              ? 'app-secondary-button col-span-2 w-full max-sm:min-h-11 sm:w-auto'
+              : 'app-secondary-button w-full max-sm:min-h-11 sm:w-auto'
           }
           onClick={onCancel}
           disabled={isPending}
@@ -187,7 +190,7 @@ export default function TransactionModalFooter({
             aria-keyshortcuts={ARIA_SUBMIT_SHORTCUT}
             disabled={isPending}
             disabledReason={isPending ? undefined : submitBlockedReason}
-            className={`app-primary-button overflow-hidden whitespace-nowrap${submitLoading ? ' app-primary-button-loading justify-self-center sm:justify-self-auto' : editing ? ' w-full sm:w-24' : ' w-full sm:w-44'}`}
+            className={`app-primary-button overflow-hidden whitespace-nowrap max-sm:min-h-11${submitLoading ? ' app-primary-button-loading justify-self-center sm:justify-self-auto' : editing ? ' w-full sm:w-24' : ' w-full sm:w-44'}`}
           >
             <PendingLabel pending={submitLoading} name={editing ? 'Save' : addLabel}>
               {editing ? 'Save' : addLabel}
