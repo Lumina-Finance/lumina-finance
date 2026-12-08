@@ -36,7 +36,7 @@ interface ModalTitledPanelProps {
   eyebrow: string
   /** Note appended to the eyebrow in warning colour, for something to take in before saving */
   headerStatus?: string
-  /** Controls for the header, 40px tall, drawn beside the close button, or on their own line under the title on a phone */
+  /** Controls for the header, drawn 40px tall beside the close button from 640px wide, or on their own line under the title below that */
   headerAction?: ReactNode
   /** Icon for the labelled edge of the panel. Left out together with railLabel by a panel with no rail */
   RailIcon?: LucideIcon

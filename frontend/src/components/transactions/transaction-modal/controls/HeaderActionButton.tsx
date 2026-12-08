@@ -17,10 +17,10 @@ interface HeaderActionButtonProps {
 }
 
 /**
- * An action in the transaction window's header, such as Refund or Split. It rests with its icon and label and no
- * border, so one button never pushes its neighbour aside by growing, and its border and fill ease in under
- * the pointer and on keyboard focus. It stands 44px tall on a phone for a finger's tap. While the action can't
- * be taken it is held off, with the reason in the shared tooltip
+ * An action in the transaction window's header, such as Refund or Split. It rests as its icon and grows to show
+ * its label under the pointer and on keyboard focus. A touch screen has no pointer to rest on it,
+ * so there it shows its label all the time. It stands 44px tall on a phone for a finger's tap. While the action
+ * can't be taken it is held off, with the reason in the shared tooltip
  */
 export default function HeaderActionButton({
   Icon,
@@ -38,7 +38,7 @@ export default function HeaderActionButton({
       disabledReason={disabledReason}
       // The reason hangs from the button under the pointer too, as it does on keyboard focus, so it never covers the button
       hangReasonFromControl
-      className="app-expanding-button app-expanding-button-open shrink-0 max-sm:h-11"
+      className="app-expanding-button shrink-0 max-sm:h-11"
     >
       <Icon size={16} aria-hidden />
       <span className="app-expanding-button-label" aria-hidden>
