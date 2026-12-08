@@ -18,6 +18,15 @@ export interface ProbeFrame {
 
   /** Its laid-out height. A transform such as a dialogue scaling in as it opens leaves it alone */
   layoutHeight: number
+
+  /** Its laid-out distance from the top of the page, left alone by transforms in the same way */
+  layoutTop: number
+
+  /** The right edge of what a viewer sees of it, once every box around it that clips has cut it */
+  visibleRight: number
+
+  /** The bottom edge of what a viewer sees of it, cut the same way */
+  visibleBottom: number
 }
 
 /** Every probed element on one frame, null for one not on the page */
@@ -25,6 +34,9 @@ export interface LayoutFrame {
   time: number
   probes: Record<string, ProbeFrame | null>
 }
+
+/** Finds an element by a selector, and by words in its text when they are given, for a control known by its words */
+export type ProbeTarget = string | { selector: string; text: string }
 
 /**
  * Marks an element so the recorder still finds it while it leaves, and returns the selector that finds it
@@ -35,28 +47,62 @@ export async function probe(target: Locator, name: string): Promise<string> {
 }
 
 /**
- * Records each element the selectors find on every frame until `stopLayoutFrames` is called. A selector that
- * finds nothing records null, so an element that arrives or leaves shows when it does
+ * Records each element the targets find on every frame until `stopLayoutFrames` is called. A target that finds
+ * nothing records null, so an element that arrives or leaves shows when it does
  */
-export async function startLayoutFrames(page: Page, probes: Record<string, string>): Promise<void> {
-  await page.evaluate((selectors) => {
+export async function startLayoutFrames(page: Page, probes: Record<string, ProbeTarget>): Promise<void> {
+  await page.evaluate((targets) => {
     const frames: LayoutFrame[] = []
     const holder = window as unknown as { __layoutFrames: LayoutFrame[]; __layoutSampling: boolean }
     holder.__layoutFrames = frames
     holder.__layoutSampling = true
-    const read = (selector: string): ProbeFrame | null => {
-      const element = document.querySelector<HTMLElement>(selector)
+    const find = (target: ProbeTarget): HTMLElement | null => {
+      if (typeof target === 'string') return document.querySelector<HTMLElement>(target)
+      return (
+        Array.from(document.querySelectorAll<HTMLElement>(target.selector)).find(
+          (element) => element.textContent?.includes(target.text),
+        ) ?? null
+      )
+    }
+    const read = (target: ProbeTarget): ProbeFrame | null => {
+      const element = find(target)
       if (!element) return null
       let opacity = 1
       for (let current: Element | null = element; current; current = current.parentElement) {
         opacity *= Number(getComputedStyle(current).opacity)
       }
+      let layoutTop = 0
+      for (let current: HTMLElement | null = element; current; current = current.offsetParent as HTMLElement | null) {
+        layoutTop += current.offsetTop
+      }
       const box = element.getBoundingClientRect()
-      return { opacity, x: box.x, y: box.y, width: box.width, height: box.height, layoutHeight: element.offsetHeight }
+      // A clip cuts at the padding edge, inside the border
+      let [visibleRight, visibleBottom] = [box.right, box.bottom]
+      for (let current = element.parentElement; current; current = current.parentElement) {
+        const style = getComputedStyle(current)
+        const clip = current.getBoundingClientRect()
+        if (style.overflowX !== 'visible') {
+          visibleRight = Math.min(visibleRight, clip.right - parseFloat(style.borderRightWidth))
+        }
+        if (style.overflowY !== 'visible') {
+          visibleBottom = Math.min(visibleBottom, clip.bottom - parseFloat(style.borderBottomWidth))
+        }
+      }
+      return {
+        opacity,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        layoutHeight: element.offsetHeight,
+        layoutTop,
+        visibleRight,
+        visibleBottom,
+      }
     }
     const tick = () => {
       const probes: Record<string, ProbeFrame | null> = {}
-      for (const [name, selector] of Object.entries(selectors)) probes[name] = read(selector)
+      for (const [name, target] of Object.entries(targets)) probes[name] = read(target)
       frames.push({ time: Number(document.timeline.currentTime), probes })
       if (holder.__layoutSampling) requestAnimationFrame(tick)
     }
@@ -74,12 +120,14 @@ export async function stopLayoutFrames(page: Page): Promise<LayoutFrame[]> {
   })
 }
 
-/** The frames on which an element is on the page and partly faded, between gone and fully drawn */
+/**
+ * The frames on which an element is on the page and partly faded, between gone and as drawn as it gets. A field
+ * shown faded at rest, such as a disabled one, counts from its own resting opacity
+ */
 export function fadingFrames(frames: LayoutFrame[], name: string): ProbeFrame[] {
-  return frames.flatMap((frame) => {
-    const seen = frame.probes[name]
-    return seen && seen.opacity > 0.02 && seen.opacity < 0.98 ? [seen] : []
-  })
+  const seen = frames.flatMap((frame) => (frame.probes[name] ? [frame.probes[name]] : []))
+  const resting = Math.max(0, ...seen.map((probe) => probe.opacity))
+  return seen.filter((probe) => probe.opacity > 0.02 && probe.opacity < resting - 0.02)
 }
 
 /** The frames on which a measure of an element sits more than a pixel from both its first and its last value */
