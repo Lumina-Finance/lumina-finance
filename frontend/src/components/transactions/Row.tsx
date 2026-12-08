@@ -32,6 +32,11 @@ const MAX_VISIBLE_TAGS = 1
 // Where the line joining a split transaction's parts runs: past the rail, in the row's own padding
 // before its icon
 const SPLIT_PART_LINE_OFFSET = '0.25rem'
+// From 750px wide a part's category and merchant sit 16px in from its split's. The padding widens the
+// category track only when a part holds the list's widest name, so every column still lines up, and the
+// icon moves by the same 16px to stay 8px from its text
+const SPLIT_PART_WIDE_INDENT = 'min-[750px]:pl-4'
+const SPLIT_PART_WIDE_INDENT_SHIFT = 'min-[750px]:translate-x-4'
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
 
@@ -700,8 +705,8 @@ export function TransactionRowView({
       </AnimatePresence>
 
       {/* A part sits in a little from its split transaction's row, with a line down its left edge
-          joining the two. On a phone its whole content moves in. From 750px wide its icon moves in
-          within the list's icon column, so its other cells keep the list's columns */}
+          joining the two. On a phone its whole content moves in. From 750px wide its icon, category
+          and merchant move in, and its account, note and amount keep the list's columns */}
       {isSplitPart && (
         <span
           aria-hidden
@@ -746,14 +751,14 @@ export function TransactionRowView({
               // column gap adds over 8px. It centres on the category line: the cell's second line and the
               // gap above it are 22px, so the icon rises 11px from the cell's middle. A part's icon is a size
               // smaller, so with the same right edge it starts further in than its split's
-              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block ${isSplitFolder ? SPLIT_ICON_WIDE_REACH : 'min-[750px]:-mr-1 min-[1300px]:-mr-2'} ${isSplitPart ? 'text-base' : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block ${isSplitFolder ? SPLIT_ICON_WIDE_REACH : 'min-[750px]:-mr-1 min-[1300px]:-mr-2'} ${isSplitPart ? `text-base ${SPLIT_PART_WIDE_INDENT_SHIFT}` : 'text-2xl'} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
               {categoryIcon}
             </span>
 
-            <span className="hidden min-w-0 min-[750px]:block">
+            <span className={`hidden min-w-0 min-[750px]:block ${isSplitPart ? SPLIT_PART_WIDE_INDENT : ''}`}>
               <span id={categoryId('wide')} className="block truncate font-medium">
                 {categoryName}
               </span>

@@ -482,10 +482,10 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const left = async (text: string, row: string) =>
     (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!.x
 
-  // From 750px wide a part keeps the list's columns, so its category starts where its split's does
+  // From 750px wide a part's category starts 16px in from its split's
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
-  expect(await left('Garden supplies', gardenPart.id)).toBeCloseTo(await left('Split into 2', id), 0)
+  expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeCloseTo(16, 0)
   // Every icon sits 8px from its category and centres on that line, and a part's smaller icon starts further in
   // The box of what the icon draws. An svg's shapes sit inside its box, so they are measured, grown by half their
   // line's width, since a shape's own box runs along the middle of its line. An emoji fills its own box
@@ -517,8 +517,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
     expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
     expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
   }
-  expect((await iconBox(gardenPart.id)).x - (await iconBox(id)).x).toBeGreaterThanOrEqual(4)
-  // A plain row's icon starts level with the day heading's label and sits 8px from its first line
+  expect((await iconBox(gardenPart.id)).x - (await iconBox(id)).x).toBeGreaterThanOrEqual(4)  // A plain row's icon starts level with the day heading's label and sits 8px from its first line
   const headingLabelX = () =>
     page
       .getByTestId('day-heading')
