@@ -141,6 +141,16 @@ describe('a split made while adding a transaction', () => {
     expect(validateTransactionForm({ ...form, parts: null }).category_id).toBe('Select a category')
   })
 
+  // A split transaction can't hold a link, so a link folded away out of sight would make Save fail
+  it('greys the Split button out while the window holds a refund link not yet saved', () => {
+    const form = { ...splitForm('1'), parts: null }
+
+    expect(getSplitBlockedReason(form, createTransaction({}), false, false, true)).toBe(
+      'Please save or remove the unsaved refund link before splitting it',
+    )
+    expect(getSplitBlockedReason(form, createTransaction({}), false, false, false)).toBeUndefined()
+  })
+
   it('greys the Split button out in the refund window', () => {
     const form = { ...splitForm('1'), parts: null }
 

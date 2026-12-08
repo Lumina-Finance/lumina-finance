@@ -400,12 +400,6 @@ export default function CreateTransactionModal({
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
   const canSplitHere = !reviewItem && !isPart
-  const splitBlockedReason = getSplitBlockedReason(
-    form,
-    storedTransaction,
-    Boolean(selectedAccount?.group_id),
-    refunding,
-  )
   const splitField: SplitFieldProps | undefined = !canSplitHere
     ? undefined
     : {
@@ -480,6 +474,15 @@ export default function CreateTransactionModal({
   // Links, unlinks and refunds made in this window are held until Save and dropped on Cancel
   const pending = usePendingLinks(editing ? liveTransaction : undefined, recordCreatedAccountId)
   const refundRoom = useRefundRoom(editing ? liveTransaction : undefined, pending)
+
+  // A link or refund held for Save would fold away out of sight once split, and Save would then be refused
+  const splitBlockedReason = getSplitBlockedReason(
+    form,
+    storedTransaction,
+    Boolean(selectedAccount?.group_id),
+    refunding,
+    pending.links.length + pending.refunds.length > 0,
+  )
 
   // Delete on a linked transaction opens a dialog asking what happens to the transactions linked to it
   const [linkedDelete, setLinkedDelete] = useState({ open: false, deleteLinked: false })
@@ -747,9 +750,10 @@ export default function CreateTransactionModal({
                       narrows away while the transaction is split */}
                   <AnimatePresence initial={false}>
                     {canOfferRefund && !form.parts && (
+                      // The space before Refund is a spacer inside the narrowing box, since padding on the box
+                      // itself would stay at its full width and snap away as the box goes
                       <motion.div
                         key="refund"
-                        className={canSplitHere && !readOnly ? 'pl-2' : undefined}
                         initial={{ width: 0, opacity: 0, overflow: 'hidden' }}
                         animate={{ width: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
                         exit={{ width: 0, opacity: 0, overflow: 'hidden' }}
@@ -758,21 +762,23 @@ export default function CreateTransactionModal({
                           ease: COLLAPSIBLE_SECTION_EASE,
                         }}
                       >
-                        <HeaderActionButton
-                          Icon={HandCoins}
-                          label="Refund"
-                          testId="transaction-refund"
-                          onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
-                          disabledReason={
-                            refundRoom === undefined || accounts.length === 0
-                              ? 'Checking what is left to refund'
-                              : refundRoom <= 0
-                                ? 'This expense is already fully refunded'
-                                : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
-                                  ? `You have no account in ${transaction.currency} to hold this refund`
-                                  : null
-                          }
-                        />
+                        <div className={canSplitHere && !readOnly ? 'pl-2' : undefined}>
+                          <HeaderActionButton
+                            Icon={HandCoins}
+                            label="Refund"
+                            testId="transaction-refund"
+                            onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
+                            disabledReason={
+                              refundRoom === undefined || accounts.length === 0
+                                ? 'Checking what is left to refund'
+                                : refundRoom <= 0
+                                  ? 'This expense is already fully refunded'
+                                  : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
+                                    ? `You have no account in ${transaction.currency} to hold this refund`
+                                    : null
+                            }
+                          />
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -956,7 +962,7 @@ export default function CreateTransactionModal({
                     transaction={liveTransaction}
                     readOnly={readOnly}
                     disabled={isPending}
-                    folded={Boolean(form.parts)}
+                    isSplit={Boolean(form.parts)}
                     canLinkRefund={canOfferRefund}
                     canLinkExpense={canLinkExpense}
                     pending={pending}

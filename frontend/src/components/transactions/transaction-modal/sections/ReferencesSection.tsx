@@ -126,7 +126,7 @@ interface TransactionReferencesSectionProps {
   onCreateTag: (name: string) => void
   onRemoveTag: (tagId: string) => void
 
-  // Whether the transaction is split. Its parts then hold the categorising, so Category and Tags leave
+  /** Whether the transaction is split. Its parts then hold the categorising, so Category and Tags leave */
   isSplit: boolean
 }
 

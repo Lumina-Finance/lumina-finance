@@ -375,11 +375,11 @@ export default function TransactionDetailsSection({
           )}
         </div>
         <AnimatePresence initial={false}>
-          {split && parts && (
+          {split?.parts && (
             <RevealRow key="parts" spacingClassName="pt-3">
               <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined} />
               <PartsBox
-                parts={parts}
+                parts={split.parts}
                 categoryOptions={split.partCategoryOptions}
                 currencySymbol={split.currencySymbol}
                 currencyExponent={split.currencyExponent}

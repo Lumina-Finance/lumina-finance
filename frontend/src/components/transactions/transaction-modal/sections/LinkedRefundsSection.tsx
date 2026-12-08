@@ -112,10 +112,10 @@ interface LinkedRefundsSectionProps {
   disabled: boolean
 
   /**
-   * True while the transaction is split. A refund then links to a part, so the sections close. A refunded
-   * transaction can't be split, so no link is hidden
+   * Whether the transaction is split. A refund then links to a part, so the sections close. Split is greyed out
+   * while the transaction has a link, saved or held for Save, so no link folds away with them
    */
-  folded: boolean
+  isSplit: boolean
 
   /** Money out that can be refunded, so a refund that already exists can be linked to it */
   canLinkRefund: boolean
@@ -140,7 +140,7 @@ export default function TransactionModalLinkedRefundsSection({
   transaction,
   readOnly,
   disabled,
-  folded,
+  isSplit,
   canLinkRefund,
   canLinkExpense,
   pending,
@@ -380,7 +380,7 @@ export default function TransactionModalLinkedRefundsSection({
   return (
     <>
       <AnimatePresence initial={false}>
-        {!folded && (
+        {!isSplit && (
           <RevealRow key="linked-refunds" spacingClassName="space-y-5 pt-5">
             {showRefundOf && (
               <CreateModalSectionFrame
