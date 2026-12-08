@@ -269,7 +269,7 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     await expect(edit.getByTestId('linked-transaction')).toHaveCount(1)
     // A split transaction can't hold a link, so folding the unsaved refund out of sight would make Save fail
     await expect(split).toHaveAttribute('aria-disabled', 'true')
-    await expect(split).toHaveAccessibleDescription('Please save or remove the unsaved refund link before splitting it')
+    await expect(split).toHaveAccessibleDescription('Please save or remove the unsaved links before splitting this transaction')
   })
 })
 

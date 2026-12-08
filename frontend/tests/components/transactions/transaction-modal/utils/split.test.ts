@@ -146,7 +146,7 @@ describe('a split made while adding a transaction', () => {
     const form = { ...splitForm('1'), parts: null }
 
     expect(getSplitBlockedReason(form, createTransaction({}), false, false, true)).toBe(
-      'Please save or remove the unsaved refund link before splitting it',
+      'Please save or remove the unsaved links before splitting this transaction',
     )
     expect(getSplitBlockedReason(form, createTransaction({}), false, false, false)).toBeUndefined()
   })

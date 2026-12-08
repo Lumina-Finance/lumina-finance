@@ -15,7 +15,7 @@ export const SPLIT_GROUP_ACCOUNT_REASON = 'Only transactions in your own account
 
 // Why the Split button is greyed out while the window holds a link Save hasn't made. A split folds the refunds
 // away, and the server refuses a link to a split transaction
-export const SPLIT_UNSAVED_LINK_REASON = 'Please save or remove the unsaved refund link before splitting it'
+export const SPLIT_UNSAVED_LINK_REASON = 'Please save or remove the unsaved links before splitting this transaction'
 
 // Why the Split button is greyed out in the window adding a refund to an expense, where nothing can be unlinked
 export const SPLIT_NEW_REFUND_REASON = "A refund linked to an expense can't be split"
