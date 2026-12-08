@@ -21,6 +21,7 @@ import {
   startLayoutFrames,
   stopLayoutFrames,
   type LayoutFrame,
+  type ProbeFrame,
   type ProbeTarget,
 } from '../support/layoutFrames'
 import { getTransactionRowButton } from '../support/selectors'
@@ -218,6 +219,32 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
   const expectFades = (frames: LayoutFrame[], names: string[], how: string) => {
     for (const name of names) expect.soft(fadingFrames(frames, name).length, `${name} ${how}`).toBeGreaterThanOrEqual(2)
   }
+  // Currency stays inside its own column while the column eases open or closed, so it never shows under Amount.
+  // Beside Amount it fades whole, never cut short to a line under its label. Amount stands in the same row, so
+  // anything the window's scrolling body cuts from one it cuts from both
+  const expectCurrencyInItsColumn = (frames: LayoutFrame[]) => {
+    const shown = (field: ProbeFrame) => (field.visibleBottom - field.y) / field.height
+    const wrong = frames.flatMap(({ probes: { currency: seen, amount: beside } }) => {
+      if (!seen || !beside || seen.opacity <= 0.02) return []
+      const found: string[] = []
+      if (seen.visibleRight > beside.x + 1) {
+        found.push(`drawn to ${seen.visibleRight.toFixed(1)} with Amount at ${beside.x.toFixed(1)}`)
+      }
+      if (shown(seen) < shown(beside) - 0.05) found.push(`${(shown(seen) * 100).toFixed(0)}% of its height drawn`)
+      return found
+    })
+    expect.soft(wrong, 'frames with Currency drawn past Amount or cut short').toEqual([])
+  }
+  // Refund's round button is gone from view before its box cuts it, so a viewer never sees it sliced flat
+  const expectRefundWhole = (frames: LayoutFrame[]) => {
+    const seen = frames.flatMap(({ probes }) => (probes.refund ? [probes.refund] : []))
+    const whole = Math.max(...seen.map((button) => button.width))
+    const sliced = seen.filter((button) => button.opacity > 0.05 && button.visibleRight - button.x < whole - 2)
+    expect.soft(
+      sliced.map((button) => `${(button.visibleRight - button.x).toFixed(1)}px of ${whole}px at ${button.opacity.toFixed(2)}`),
+      'frames with Refund drawn sliced',
+    ).toEqual([])
+  }
   // How far Split moves from one frame to the next, from the frame given. Without both frames, as when Refund
   // came or went unseen between two frames, the move counts as endless
   const splitStep = (frames: LayoutFrame[], from: number) => {
@@ -241,6 +268,8 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     )
     expectFades(frames, Object.keys(leaving), 'fades out')
     expectFades(frames, ['parts'], 'fades in')
+    expectCurrencyInItsColumn(frames)
+    expectRefundWhole(frames)
     // Amount slides over as Currency's column closes, Date rises as Category and Tags close above it, and Notes
     // moves as the parts open above it
     expect.soft(movingFrames(frames, 'amount', 'x').length, 'Amount slides over').toBeGreaterThanOrEqual(2)
@@ -268,6 +297,8 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     const frames = await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts], 'before')
     expectFades(frames, ['parts'], 'fades out')
     expectFades(frames, Object.keys(returning), 'fades back in')
+    expectCurrencyInItsColumn(frames)
+    expectRefundWhole(frames)
     expect.soft(movingFrames(frames, 'amount', 'x').length, 'Amount slides back').toBeGreaterThanOrEqual(2)
     expect.soft(movingFrames(frames, 'date', 'y').length, 'Date drops back').toBeGreaterThanOrEqual(2)
     // The recording starts before the press, so it sees Split on the frame before Refund returns. Split slides

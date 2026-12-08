@@ -168,6 +168,7 @@ export default function CreateTransactionModal({
     [accounts, refundOf?.currency, reviewItem?.account_id],
   )
   const prefersReducedMotion = useReducedMotion()
+  const refundMoveSeconds = prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS
   const reviewAccount = reviewItem && accounts.find((account) => account.id === reviewItem.account_id)
   const reviewCurrency = reviewAccount?.currency ?? ''
 
@@ -751,15 +752,36 @@ export default function CreateTransactionModal({
                   <AnimatePresence initial={false}>
                     {canOfferRefund && !form.parts && (
                       // The space before Refund is a spacer inside the narrowing box, since padding on the box
-                      // itself would stay at its full width and snap away as the box goes
+                      // itself would stay at its full width and snap away as the box goes. Refund fades out before
+                      // its box narrows and fades in once it has widened, so the box never cuts the round button
                       <motion.div
                         key="refund"
                         initial={{ width: 0, opacity: 0, overflow: 'hidden' }}
-                        animate={{ width: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
-                        exit={{ width: 0, opacity: 0, overflow: 'hidden' }}
-                        transition={{
-                          duration: prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
-                          ease: COLLAPSIBLE_SECTION_EASE,
+                        animate={{
+                          width: 'auto',
+                          opacity: 1,
+                          transitionEnd: { overflow: 'visible' },
+                          transition: {
+                            width: { duration: refundMoveSeconds, ease: COLLAPSIBLE_SECTION_EASE },
+                            opacity: {
+                              delay: refundMoveSeconds,
+                              duration: refundMoveSeconds,
+                              ease: COLLAPSIBLE_SECTION_EASE,
+                            },
+                          },
+                        }}
+                        exit={{
+                          width: 0,
+                          opacity: 0,
+                          overflow: 'hidden',
+                          transition: {
+                            opacity: { duration: refundMoveSeconds, ease: COLLAPSIBLE_SECTION_EASE },
+                            width: {
+                              delay: refundMoveSeconds,
+                              duration: refundMoveSeconds,
+                              ease: COLLAPSIBLE_SECTION_EASE,
+                            },
+                          },
                         }}
                       >
                         <div className={canSplitHere && !readOnly ? 'pl-2' : undefined}>

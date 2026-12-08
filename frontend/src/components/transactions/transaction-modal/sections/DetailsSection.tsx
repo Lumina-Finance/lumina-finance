@@ -25,6 +25,7 @@ import {
   readIsMac,
 } from '@/components/transactions/transaction-modal/utils/shortcuts'
 import { useAuth } from '@/hooks/useAuth'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useMoneyInput } from '@/hooks/useMoneyInput'
 import { getTodayYmd } from '@/utils/date'
 import { getSymbolInputStyle } from '@/utils/formatCurrency'
@@ -41,6 +42,9 @@ import {
 // it, so a split's closed Currency column leaves Date and Amount one gap apart
 const DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_9.25rem_minmax(0,1fr)]'
 const SPLIT_DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_0rem_minmax(0,1fr)]'
+
+// Where the row's `sm:` columns take over from the fields stacked one under another
+const DETAILS_ROW_SIDE_BY_SIDE_QUERY = '(min-width: 640px)'
 
 /** What the parts box under the date and amount needs */
 export type SplitFieldProps = {
@@ -164,6 +168,11 @@ export default function TransactionDetailsSection({
   const stepHighlight = useContext(DateStepHighlightContext)
   const { user } = useAuth()
   const prefersReducedMotion = useReducedMotion()
+  // Currency clips only while it moves, so at rest its focus ring draws past its edges
+  const isRowSideBySide = useMediaQuery(DETAILS_ROW_SIDE_BY_SIDE_QUERY)
+  const currencyHidden = isRowSideBySide
+    ? ({ opacity: 0, overflow: 'hidden' } as const)
+    : ({ height: 0, opacity: 0, overflow: 'hidden' } as const)
   const amountInput = useMoneyInput({
     value: amount,
     exponent: currencyExponent,
@@ -265,9 +274,20 @@ export default function TransactionDetailsSection({
           </AnimatePresence>
           <AnimatePresence initial={false}>
             {!parts && (
-              // Stacked on a phone it closes upwards, and side by side it keeps its width as its column closes over it
-              <RevealRow key="currency" spacingClassName="pt-3 sm:pt-0">
-                <div className="sm:w-[8.5rem]">
+              // Stacked on a phone it closes upwards. Side by side it fades whole at its own width while its column
+              // closes over it, and its cell clips it to the column, so it never shows under Amount
+              <motion.div
+                key="currency"
+                className="min-w-0"
+                initial={currencyHidden}
+                animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+                exit={currencyHidden}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
+                  ease: COLLAPSIBLE_SECTION_EASE,
+                }}
+              >
+                <div className="pt-3 sm:w-[8.5rem] sm:pt-0">
                   <div className="mb-1.5 flex items-center gap-2">
                     <label htmlFor={ids.currency} className="app-label block text-[0.9375rem] leading-5">
                       Currency
@@ -295,7 +315,7 @@ export default function TransactionDetailsSection({
                     disabledReason="Locked to the selected account's currency"
                   />
                 </div>
-              </RevealRow>
+              </motion.div>
             )}
           </AnimatePresence>
           {/* Held to the last column, so it stays there once Currency has gone from the one before it */}
