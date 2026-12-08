@@ -132,10 +132,16 @@ export function fadingFrames(frames: LayoutFrame[], name: string): ProbeFrame[] 
 
 /** The frames on which a measure of an element sits more than a pixel from both its first and its last value */
 export function movingFrames(frames: LayoutFrame[], name: string, measure: keyof ProbeFrame): number[] {
-  const values = frames.flatMap((frame) => {
-    const seen = frame.probes[name]
-    return seen ? [seen[measure]] : []
-  })
+  return movingValues(
+    frames.flatMap((frame) => {
+      const seen = frame.probes[name]
+      return seen ? [seen[measure]] : []
+    }),
+  )
+}
+
+/** The values, one a frame, that sit more than a pixel from both the first and the last */
+export function movingValues(values: number[]): number[] {
   if (values.length === 0) return []
   const [first, last] = [values[0], values[values.length - 1]]
   return values.filter((value) => Math.abs(value - first) > 1 && Math.abs(value - last) > 1)

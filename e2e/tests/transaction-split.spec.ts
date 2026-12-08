@@ -17,6 +17,7 @@ import { untilBoxStill } from '../support/layout'
 import {
   fadingFrames,
   movingFrames,
+  movingValues,
   probe,
   startLayoutFrames,
   stopLayoutFrames,
@@ -27,8 +28,8 @@ import {
 import { getTransactionRowButton } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
-// Runs on desktop only: the split's wiring is the same at every width. The layout test sets its own
-// sizes, a computer's and a phone's
+// Runs on desktop only: the split's wiring is the same at every width. The layout test and the folder test
+// set a phone's size themselves for what changes there
 
 /**
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
@@ -220,10 +221,12 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     for (const name of names) expect.soft(fadingFrames(frames, name).length, `${name} ${how}`).toBeGreaterThanOrEqual(2)
   }
   // Currency stays inside its own column while the column eases open or closed, so it never shows under Amount.
-  // Beside Amount it fades whole, never cut short to a line under its label. Amount stands in the same row, so
-  // anything the window's scrolling body cuts from one it cuts from both
+  // Beside Amount it fades whole, never cut short to a line under its label, and only while its column stands
+  // open, so a half-closed column never cuts it beside Amount. Amount stands in the same row, so anything the
+  // window's scrolling body cuts from one it cuts from both
   const expectCurrencyInItsColumn = (frames: LayoutFrame[]) => {
     const shown = (field: ProbeFrame) => (field.visibleBottom - field.y) / field.height
+    const whole = Math.max(0, ...frames.flatMap(({ probes }) => (probes.currency ? [probes.currency.width] : [])))
     const wrong = frames.flatMap(({ probes: { currency: seen, amount: beside } }) => {
       if (!seen || !beside || seen.opacity <= 0.02) return []
       const found: string[] = []
@@ -231,9 +234,13 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
         found.push(`drawn to ${seen.visibleRight.toFixed(1)} with Amount at ${beside.x.toFixed(1)}`)
       }
       if (shown(seen) < shown(beside) - 0.05) found.push(`${(shown(seen) * 100).toFixed(0)}% of its height drawn`)
+      if (seen.opacity > 0.05 && seen.visibleRight - seen.x < whole - 2) {
+        const drawn = seen.visibleRight - seen.x
+        found.push(`${drawn.toFixed(1)}px of ${whole}px drawn at ${seen.opacity.toFixed(2)}`)
+      }
       return found
     })
-    expect.soft(wrong, 'frames with Currency drawn past Amount or cut short').toEqual([])
+    expect.soft(wrong, 'frames with Currency drawn past Amount, cut short or cut by its column').toEqual([])
   }
   // Refund's round button is gone from view before its box cuts it, so a viewer never sees it sliced flat
   const expectRefundWhole = (frames: LayoutFrame[]) => {
@@ -301,6 +308,7 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     expectRefundWhole(frames)
     expect.soft(movingFrames(frames, 'amount', 'x').length, 'Amount slides back').toBeGreaterThanOrEqual(2)
     expect.soft(movingFrames(frames, 'date', 'y').length, 'Date drops back').toBeGreaterThanOrEqual(2)
+    expect.soft(movingFrames(frames, 'notes', 'y').length, 'Notes moves back').toBeGreaterThanOrEqual(2)
     // The recording starts before the press, so it sees Split on the frame before Refund returns. Split slides
     // back from there as Refund widens
     const firstWithRefund = frames.findIndex((frame) => frame.probes.refund !== null)
@@ -359,6 +367,27 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
       await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts], 'before'),
       ['parts', ...Object.keys(returning)],
     )
+  })
+
+  await test.step('on a phone Currency closes upwards and opens downwards, with Amount moving with it', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await edit.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(edit).toBeHidden()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openEdit(page, id)
+    await untilBoxStill(edit)
+    staying = await markStaying()
+    // Date sits above Currency and Amount under it, and the fields that leave above Details move both, so the
+    // room between Date and Amount is Currency's own height
+    const expectEased = (frames: LayoutFrame[], how: string) => {
+      expect.soft(fadingFrames(frames, 'currency').length, `Currency ${how} on a phone`).toBeGreaterThanOrEqual(2)
+      const room = frames.flatMap(({ probes: { date: above, amount: below } }) =>
+        above && below ? [below.y - above.y] : [],
+      )
+      expect.soft(movingValues(room).length, `Amount moves as Currency ${how} on a phone`).toBeGreaterThanOrEqual(2)
+    }
+    expectEased(await record(split, { currency: await probe(currency, 'currency') }, [currency]), 'closes')
+    expectEased(await record(removeSplit, { currency: returning.currency }, [parts], 'before'), 'opens')
   })
 })
 

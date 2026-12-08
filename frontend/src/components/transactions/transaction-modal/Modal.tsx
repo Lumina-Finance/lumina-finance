@@ -69,6 +69,7 @@ import TransactionDetailsSection, {
 import TransactionModalFooter from '@/components/transactions/transaction-modal/layout/Footer'
 import TransactionReviewFooter from '@/components/transactions/transaction-modal/layout/ReviewFooter'
 import BankFilingCard from '@/components/transactions/transaction-modal/controls/BankFilingCard'
+import InertWhileLeaving from '@/components/transactions/transaction-modal/controls/InertWhileLeaving'
 import { FileText, HandCoins, Landmark, ReceiptText, Split } from 'lucide-react'
 import { useAsideRoom } from '@/components/modal/asideRoom'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
@@ -753,14 +754,15 @@ export default function CreateTransactionModal({
                     {canOfferRefund && !form.parts && (
                       // The space before Refund is a spacer inside the narrowing box, since padding on the box
                       // itself would stay at its full width and snap away as the box goes. Refund fades out before
-                      // its box narrows and fades in once it has widened, so the box never cuts the round button
+                      // its box narrows and fades in once it has widened, so the box never cuts the round button.
+                      // While it moves, a click or Tab can't reach it, since a viewer can't see it
                       <motion.div
                         key="refund"
-                        initial={{ width: 0, opacity: 0, overflow: 'hidden' }}
+                        initial={{ width: 0, opacity: 0, overflow: 'hidden', pointerEvents: 'none' }}
                         animate={{
                           width: 'auto',
                           opacity: 1,
-                          transitionEnd: { overflow: 'visible' },
+                          transitionEnd: { overflow: 'visible', pointerEvents: 'auto' },
                           transition: {
                             width: { duration: refundMoveSeconds, ease: COLLAPSIBLE_SECTION_EASE },
                             opacity: {
@@ -774,6 +776,7 @@ export default function CreateTransactionModal({
                           width: 0,
                           opacity: 0,
                           overflow: 'hidden',
+                          pointerEvents: 'none',
                           transition: {
                             opacity: { duration: refundMoveSeconds, ease: COLLAPSIBLE_SECTION_EASE },
                             width: {
@@ -784,7 +787,7 @@ export default function CreateTransactionModal({
                           },
                         }}
                       >
-                        <div className={canSplitHere && !readOnly ? 'pl-2' : undefined}>
+                        <InertWhileLeaving className={canSplitHere && !readOnly ? 'pl-2' : undefined}>
                           <HeaderActionButton
                             Icon={HandCoins}
                             label="Refund"
@@ -800,7 +803,7 @@ export default function CreateTransactionModal({
                                     : null
                             }
                           />
-                        </div>
+                        </InertWhileLeaving>
                       </motion.div>
                     )}
                   </AnimatePresence>

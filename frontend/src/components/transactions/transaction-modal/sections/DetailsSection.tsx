@@ -43,8 +43,9 @@ import {
 const DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_9.25rem_minmax(0,1fr)]'
 const SPLIT_DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_0rem_minmax(0,1fr)]'
 
-// Where the row's `sm:` columns take over from the fields stacked one under another
-const DETAILS_ROW_SIDE_BY_SIDE_QUERY = '(min-width: 640px)'
+// Where the row's `sm:` columns take over from the fields stacked one under another. In rem as Tailwind writes
+// `sm`, so both agree whatever the browser's default text size
+const DETAILS_ROW_SIDE_BY_SIDE_QUERY = '(min-width: 40rem)'
 
 /** What the parts box under the date and amount needs */
 export type SplitFieldProps = {
@@ -168,11 +169,23 @@ export default function TransactionDetailsSection({
   const stepHighlight = useContext(DateStepHighlightContext)
   const { user } = useAuth()
   const prefersReducedMotion = useReducedMotion()
-  // Currency clips only while it moves, so at rest its focus ring draws past its edges
+  // Currency clips only while it moves, so at rest its focus ring draws past its edges. Side by side it fades out
+  // at its column's full width before the column closes, and fades in once the column has opened, so a column
+  // part closed never cuts it beside Amount. Stacked on a phone it closes upwards as it fades
   const isRowSideBySide = useMediaQuery(DETAILS_ROW_SIDE_BY_SIDE_QUERY)
+  const currencySeconds = prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS
+  const currencyEase = { duration: currencySeconds, ease: COLLAPSIBLE_SECTION_EASE }
   const currencyHidden = isRowSideBySide
     ? ({ opacity: 0, overflow: 'hidden' } as const)
     : ({ height: 0, opacity: 0, overflow: 'hidden' } as const)
+  const currencyShown = {
+    height: 'auto',
+    opacity: 1,
+    transitionEnd: { overflow: 'visible' },
+    transition: isRowSideBySide ? { opacity: { ...currencyEase, delay: currencySeconds } } : currencyEase,
+  } as const
+  // The column waits for Currency to fade before it closes, and opens at once for Currency to fade into
+  const columnDelaySeconds = parts ? currencySeconds : 0
   const amountInput = useMoneyInput({
     value: amount,
     exponent: currencyExponent,
@@ -213,13 +226,13 @@ export default function TransactionDetailsSection({
       <div>
         {/* The rows carry their own spacing rather than a row gap, since the grid would hold one open for the
           message from its first frame. Stacked on a phone, Currency and Amount keep the space above them. When a
-          split takes Currency away, its column eases shut as the field fades, so Amount slides over to Date */}
+          split takes Currency away, its column eases shut once the field has faded, so Amount slides over to Date */}
         <div
           className={`grid ${parts ? SPLIT_DETAILS_ROW_COLUMNS : DETAILS_ROW_COLUMNS}`}
           style={{
             transition: prefersReducedMotion
               ? undefined
-              : `grid-template-columns ${COLLAPSIBLE_SECTION_TRANSITION_SECONDS}s cubic-bezier(${COLLAPSIBLE_SECTION_EASE.join(',')})`,
+              : `grid-template-columns ${COLLAPSIBLE_SECTION_TRANSITION_SECONDS}s cubic-bezier(${COLLAPSIBLE_SECTION_EASE.join(',')}) ${columnDelaySeconds}s`,
           }}
         >
           <div className="sm:pr-3">
@@ -274,18 +287,13 @@ export default function TransactionDetailsSection({
           </AnimatePresence>
           <AnimatePresence initial={false}>
             {!parts && (
-              // Stacked on a phone it closes upwards. Side by side it fades whole at its own width while its column
-              // closes over it, and its cell clips it to the column, so it never shows under Amount
+              // Its cell clips it to its column while it moves, so it never shows under Amount
               <motion.div
                 key="currency"
                 className="min-w-0"
                 initial={currencyHidden}
-                animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
-                exit={currencyHidden}
-                transition={{
-                  duration: prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
-                  ease: COLLAPSIBLE_SECTION_EASE,
-                }}
+                animate={currencyShown}
+                exit={{ ...currencyHidden, transition: currencyEase }}
               >
                 <div className="pt-3 sm:w-[8.5rem] sm:pt-0">
                   <div className="mb-1.5 flex items-center gap-2">
