@@ -204,7 +204,7 @@ test('takes the parts away when a new split transaction becomes a transfer', asy
   await expect(add.getByTestId('split-transaction')).toHaveAttribute('aria-disabled', 'true')
 })
 
-test('sets parts in from their split transaction, and lays the parts out on a phone', async ({ page, request }) => {
+test('sets parts in from their split transaction, and lays the parts out on a phone', async ({ browser, page, request }) => {
   const { user, account, id, gardenPart } = await seedSplit(request)
   // A merchant of the user's own with no default category, so its transaction's window offers to make one
   await seedNamedRows(request, user, 'merchants', ['Corner Market'])
@@ -288,22 +288,33 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await expectPlainIcon('Corner Market')
   await expectSplitArrowPlaced()
 
-  // On a phone the header's Split and Refund buttons take their own line under the title, each a 44px tall tap,
-  // so their labels never squeeze the title onto a second line
-  const plain = await openEdit(page, plainId)
+  // On a touch phone the header's Split and Refund buttons show their labels, with no pointer to rest on them.
+  // They take their own line under the title, each a 44px tall tap, so their labels never squeeze the title onto
+  // a second line
+  const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const phone = await touch.newPage()
+  await logInViaApi(phone, user)
+  await openPage(phone, '/transactions')
+  const plain = await openEdit(phone, plainId)
   // The dialogue grows into place as it opens, so every box is read once it stands still
   await untilBoxStill(plain)
   const heading = plain.getByRole('heading', { name: 'Edit transaction' })
   const title = (await heading.boundingBox())!
   const titleLineHeight = await heading.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight))
   expect(title.height).toBeLessThanOrEqual(titleLineHeight + 1)
-  for (const button of [plain.getByTestId('split-transaction'), plain.getByTestId('transaction-refund')]) {
+  for (const [testId, label] of [
+    ['split-transaction', 'Split'],
+    ['transaction-refund', 'Refund'],
+  ] as const) {
+    const button = plain.getByTestId(testId)
+    await expect(button.getByText(label, { exact: true })).toBeVisible()
     const area = (await button.boundingBox())!
+    // The label is open in full, so the button is wider than its 46px icon alone
+    expect(area.width).toBeGreaterThan(60)
     expect(area.y).toBeGreaterThanOrEqual(title.y + title.height)
     expect(area.height).toBeGreaterThanOrEqual(44)
   }
-  await page.keyboard.press('Escape')
-  await expect(plain).toBeHidden()
+  await touch.close()
 
   const edit = await openEdit(page, id)
   await untilBoxStill(edit)
