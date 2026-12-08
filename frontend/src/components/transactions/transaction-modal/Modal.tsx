@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import {
+  COLLAPSIBLE_SECTION_EASE,
+  COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
+} from '@/components/collapsible-section/motion'
 import { useAccounts } from '@/api/accounts'
 import { useTransaction } from '@/api/transactions'
 import { useBankLinksByAccount, useRestoreBankValue, type EditableBankField } from '@/api/bank-sync'
@@ -59,7 +63,9 @@ import type {
   TransactionFormValues,
   TransactionPartForm,
 } from '@/components/transactions/transaction-modal/types'
-import TransactionDetailsSection from '@/components/transactions/transaction-modal/sections/DetailsSection'
+import TransactionDetailsSection, {
+  type SplitFieldProps,
+} from '@/components/transactions/transaction-modal/sections/DetailsSection'
 import TransactionModalFooter from '@/components/transactions/transaction-modal/layout/Footer'
 import TransactionReviewFooter from '@/components/transactions/transaction-modal/layout/ReviewFooter'
 import BankFilingCard from '@/components/transactions/transaction-modal/controls/BankFilingCard'
@@ -72,9 +78,7 @@ import TransactionBankSourcePanel, {
 } from '@/components/transactions/transaction-modal/controls/BankSourcePanel'
 import TransactionBankValueCaption from '@/components/transactions/transaction-modal/controls/BankValueCaption'
 import TransactionReferenceCreationModals from '@/components/transactions/transaction-modal/modals/ReferenceCreationModals'
-import TransactionReferencesSection, {
-  type SplitFieldProps,
-} from '@/components/transactions/transaction-modal/sections/ReferencesSection'
+import TransactionReferencesSection from '@/components/transactions/transaction-modal/sections/ReferencesSection'
 import {
   getSplitBlockedReason,
   PART_DELETE_REASON,
@@ -423,6 +427,7 @@ export default function CreateTransactionModal({
         onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
         onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
         onRemoveSplit: () => setForm(removeSplit),
+        onCreateCategory: categoryModal.openModal,
       }
 
   // While split, the merchant chosen above goes to every part
@@ -726,7 +731,8 @@ export default function CreateTransactionModal({
             }
             headerAction={
               (canOfferRefund || (canSplitHere && !readOnly)) && (
-                <>
+                // One box for both, so the space between them closes with Refund rather than after it
+                <div className="flex items-center">
                   {canSplitHere && !readOnly && (
                     <HeaderActionButton
                       Icon={Split}
@@ -737,24 +743,40 @@ export default function CreateTransactionModal({
                       disabledReason={splitBlockedReason}
                     />
                   )}
-                  {canOfferRefund && (
-                    <HeaderActionButton
-                      Icon={HandCoins}
-                      label="Refund"
-                      testId="transaction-refund"
-                      onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
-                      disabledReason={
-                        refundRoom === undefined || accounts.length === 0
-                          ? 'Checking what is left to refund'
-                          : refundRoom <= 0
-                            ? 'This expense is already fully refunded'
-                            : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
-                              ? `You have no account in ${transaction.currency} to hold this refund`
-                              : null
-                      }
-                    />
-                  )}
-                </>
+                  {/* A split's refund links to one of its parts, from the part's own window, so Refund
+                      narrows away while the transaction is split */}
+                  <AnimatePresence initial={false}>
+                    {canOfferRefund && !form.parts && (
+                      <motion.div
+                        key="refund"
+                        className={canSplitHere && !readOnly ? 'pl-2' : undefined}
+                        initial={{ width: 0, opacity: 0, overflow: 'hidden' }}
+                        animate={{ width: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+                        exit={{ width: 0, opacity: 0, overflow: 'hidden' }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
+                          ease: COLLAPSIBLE_SECTION_EASE,
+                        }}
+                      >
+                        <HeaderActionButton
+                          Icon={HandCoins}
+                          label="Refund"
+                          testId="transaction-refund"
+                          onClick={() => setRefundModal((state) => ({ open: true, key: state.key + 1 }))}
+                          disabledReason={
+                            refundRoom === undefined || accounts.length === 0
+                              ? 'Checking what is left to refund'
+                              : refundRoom <= 0
+                                ? 'This expense is already fully refunded'
+                                : getRefundAccounts(selectableAccounts, transaction.currency).length === 0
+                                  ? `You have no account in ${transaction.currency} to hold this refund`
+                                  : null
+                          }
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               )
             }
             RailIcon={reviewItem ? (reviewItem.source === 'file' ? FileText : Landmark) : ReceiptText}
@@ -885,58 +907,63 @@ export default function CreateTransactionModal({
                 onTagLoadMore={tagField.loadMore}
                 onCreateTag={tagModal.openModal}
                 onRemoveTag={tagField.handleRemoveTag}
-                split={splitField}
+                isSplit={Boolean(form.parts)}
               />
 
-              <TransactionDetailsSection
-                date={form.date}
-                dateError={suppliedDaysError ? undefined : showError('date')}
-                suppliedDaysError={suppliedDaysError}
-                isDateDisabled={suppliedDays.isDateDisabled}
-                getDateDisabledReason={suppliedDays.getDateDisabledReason}
-                currencyOptions={currencyOptions}
-                currencyValue={form.currency}
-                currencyPlaceholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : 'Select…'}
-                selectedCurrencySymbol={selectedCurrencySymbol}
-                currencyExponent={selectedCurrencyExponent}
-                isAmountLocked={isAmountLocked}
-                isPartLocked={isPart}
-                startsOnAmount={Boolean(reviewItem) && initialForm.amount === ''}
-                currencyState={currencyState}
-                amount={form.amount}
-                amountError={showError('amount')}
-                notes={form.notes}
-                notesError={showError('notes')}
-                readOnly={readOnly}
-                onDateChange={(value) => handleField('date', value)}
-                onDateBlur={() => refusal.touch('date')}
-                onAmountChange={handleAmountChange}
-                onAmountBlur={() => refusal.touch('amount')}
-                onNotesChange={(value) => handleField('notes', value)}
-                onNotesBlur={() => refusal.touch('notes')}
-                dateCaption={renderBankValueCaption('date')}
-                amountCaption={renderBankValueCaption('amount')}
-                amountNote={
-                  reviewItem && reviewCurrency
-                    ? getReviewAmountNote(reviewItem.bank, reviewCurrency)
-                    : isPart
-                      ? PART_LOCKED_REASON
-                      : null
-                }
-                amountNoteSpansRow={!reviewItem && isPart}
-              />
-
-              {liveTransaction && (
-                <TransactionModalLinkedRefundsSection
-                  transaction={liveTransaction}
+              {/* The refunds share a wrapper with Details, so the space above them closes with them */}
+              <div>
+                <TransactionDetailsSection
+                  date={form.date}
+                  dateError={suppliedDaysError ? undefined : showError('date')}
+                  suppliedDaysError={suppliedDaysError}
+                  isDateDisabled={suppliedDays.isDateDisabled}
+                  getDateDisabledReason={suppliedDays.getDateDisabledReason}
+                  currencyOptions={currencyOptions}
+                  currencyValue={form.currency}
+                  currencyPlaceholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : 'Select…'}
+                  selectedCurrencySymbol={selectedCurrencySymbol}
+                  currencyExponent={selectedCurrencyExponent}
+                  isAmountLocked={isAmountLocked}
+                  isPartLocked={isPart}
+                  startsOnAmount={Boolean(reviewItem) && initialForm.amount === ''}
+                  currencyState={currencyState}
+                  amount={form.amount}
+                  amountError={showError('amount')}
+                  notes={form.notes}
+                  notesError={showError('notes')}
                   readOnly={readOnly}
-                  disabled={isPending}
-                  canLinkRefund={canOfferRefund}
-                  canLinkExpense={canLinkExpense}
-                  pending={pending}
-                  refundRoom={refundRoom}
+                  onDateChange={(value) => handleField('date', value)}
+                  onDateBlur={() => refusal.touch('date')}
+                  onAmountChange={handleAmountChange}
+                  onAmountBlur={() => refusal.touch('amount')}
+                  onNotesChange={(value) => handleField('notes', value)}
+                  onNotesBlur={() => refusal.touch('notes')}
+                  dateCaption={renderBankValueCaption('date')}
+                  amountCaption={renderBankValueCaption('amount')}
+                  amountNote={
+                    reviewItem && reviewCurrency
+                      ? getReviewAmountNote(reviewItem.bank, reviewCurrency)
+                      : isPart
+                        ? PART_LOCKED_REASON
+                        : null
+                  }
+                  amountNoteSpansRow={!reviewItem && isPart}
+                  split={splitField}
                 />
-              )}
+
+                {liveTransaction && (
+                  <TransactionModalLinkedRefundsSection
+                    transaction={liveTransaction}
+                    readOnly={readOnly}
+                    disabled={isPending}
+                    folded={Boolean(form.parts)}
+                    canLinkRefund={canOfferRefund}
+                    canLinkExpense={canLinkExpense}
+                    pending={pending}
+                    refundRoom={refundRoom}
+                  />
+                )}
+              </div>
 
               <FormError id={submitErrorId} message={submitError} title={submitErrorTitle} />
             </motion.div>

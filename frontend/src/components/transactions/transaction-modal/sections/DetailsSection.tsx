@@ -12,6 +12,13 @@ import ShortcutHint from '@/components/transactions/transaction-modal/controls/S
 import ShortcutHints from '@/components/transactions/transaction-modal/controls/ShortcutHints'
 import { toShortcutKeyEvent } from '@/components/transactions/transaction-modal/hooks/useShortcuts'
 import { DETAILS_LINE_TRANSITION } from '@/components/transactions/transaction-modal/constants'
+import PartsBox from '@/components/transactions/transaction-modal/controls/PartsBox'
+import RevealRow from '@/components/transactions/transaction-modal/sections/RevealRow'
+import type { TransactionPartForm } from '@/components/transactions/transaction-modal/types'
+import {
+  COLLAPSIBLE_SECTION_EASE,
+  COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
+} from '@/components/collapsible-section/motion'
 import {
   getAriaFieldShortcut,
   getDateKeyAction,
@@ -29,6 +36,26 @@ import {
   CURRENCY_LIST_NOTICE,
   type CurrencyListState,
 } from '@/utils/currencyStatus'
+
+// The Date, Currency and Amount columns once they sit side by side. Each column but the last holds the space after
+// it, so a split's closed Currency column leaves Date and Amount one gap apart
+const DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_9.25rem_minmax(0,1fr)]'
+const SPLIT_DETAILS_ROW_COLUMNS = 'sm:grid-cols-[11.75rem_0rem_minmax(0,1fr)]'
+
+/** What the parts box under the date and amount needs */
+export type SplitFieldProps = {
+  parts: TransactionPartForm[] | null
+  partCategoryOptions: DropdownOption[]
+  currencySymbol?: string
+  currencyExponent: number
+  error?: string | false
+  remainderText: string | null
+  onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
+  onAddPart: () => void
+  onRemovePart: (key: string) => void
+  onRemoveSplit: () => void
+  onCreateCategory: (name: string) => void
+}
 
 type TransactionDetailsSectionProps = {
   date: string
@@ -86,10 +113,17 @@ type TransactionDetailsSectionProps = {
   // Sets the note across the whole row, for a note that names the date and account as well as the amount, so it
   // doesn't wrap down the narrow amount column
   amountNoteSpansRow?: boolean
+
+  /**
+   * The transaction's split, absent where the form can't split, such as a part's own window or a bank
+   * item under review. While its parts are set, the parts box sits under the date and amount, and
+   * Currency leaves the row, since the account decides it and every part shows its symbol
+   */
+  split?: SplitFieldProps
 }
 
 /**
- * Renders date, currency, amount, and notes controls for the transaction form
+ * Renders date, currency, amount, and notes controls for the transaction form, and a split's parts
  */
 export default function TransactionDetailsSection({
   date,
@@ -121,7 +155,9 @@ export default function TransactionDetailsSection({
   amountCaption,
   amountNote = null,
   amountNoteSpansRow = false,
+  split,
 }: TransactionDetailsSectionProps) {
+  const parts = split?.parts ?? null
   const ids = useTransactionModalIds()
   const amountNoteId = `${ids.amount}-note`
   const amountDescribedBy = [amountError && ids.errors.amount, amountNote && amountNoteId].filter(Boolean).join(' ')
@@ -164,161 +200,201 @@ export default function TransactionDetailsSection({
 
   return (
     <CreateModalSectionFrame step="03" title="Details">
-      {/* The rows carry their own spacing rather than a row gap, since the grid would hold one open for the
-          message from its first frame. Stacked on a phone, Currency and Amount keep the space above them */}
-      <div className="grid gap-x-3 sm:grid-cols-[11rem_8.5rem_minmax(0,1fr)]">
-        <div>
-          <CreateModalFieldLabelRow
-            htmlFor={ids.date}
-            label="Date"
-            accessory={
-              !readOnly && (
-                <ShortcutHints>
-                  <ShortcutHint field="date" />
-                </ShortcutHints>
-              )
-            }
-            error={dateError}
-            errorId={ids.errors.date}
-          />
-          <div onKeyDownCapture={handleDateKeyDown} onFocusCapture={handleDateFocus}>
-            <DateField
-              id={ids.date}
-              ariaLabel="Date"
-              keyShortcuts={getAriaFieldShortcut('date')}
-              value={date}
-              error={!!dateError || !!suppliedDaysError}
-              describedById={suppliedDaysError ? ids.suppliedDaysError : ids.errors.date}
-              disabled={readOnly || isPartLocked}
-              stepHighlight={stepHighlight}
-              onChange={onDateChange}
-              onBlur={onDateBlur}
-              isDateDisabled={isDateDisabled}
-              getDateDisabledReason={getDateDisabledReason}
+      {/* The parts box shares a wrapper with the row, so the space above it opens and closes with it */}
+      <div>
+        {/* The rows carry their own spacing rather than a row gap, since the grid would hold one open for the
+          message from its first frame. Stacked on a phone, Currency and Amount keep the space above them. When a
+          split takes Currency away, its column eases shut as the field fades, so Amount slides over to Date */}
+        <div
+          className={`grid ${parts ? SPLIT_DETAILS_ROW_COLUMNS : DETAILS_ROW_COLUMNS}`}
+          style={{
+            transition: prefersReducedMotion
+              ? undefined
+              : `grid-template-columns ${COLLAPSIBLE_SECTION_TRANSITION_SECONDS}s cubic-bezier(${COLLAPSIBLE_SECTION_EASE.join(',')})`,
+          }}
+        >
+          <div className="sm:pr-3">
+            <CreateModalFieldLabelRow
+              htmlFor={ids.date}
+              label="Date"
+              accessory={
+                !readOnly && (
+                  <ShortcutHints>
+                    <ShortcutHint field="date" />
+                  </ShortcutHints>
+                )
+              }
+              error={dateError}
+              errorId={ids.errors.date}
             />
+            <div onKeyDownCapture={handleDateKeyDown} onFocusCapture={handleDateFocus}>
+              <DateField
+                id={ids.date}
+                ariaLabel="Date"
+                keyShortcuts={getAriaFieldShortcut('date')}
+                value={date}
+                error={!!dateError || !!suppliedDaysError}
+                describedById={suppliedDaysError ? ids.suppliedDaysError : ids.errors.date}
+                disabled={readOnly || isPartLocked}
+                stepHighlight={stepHighlight}
+                onChange={onDateChange}
+                onBlur={onDateBlur}
+                isDateDisabled={isDateDisabled}
+                getDateDisabledReason={getDateDisabledReason}
+              />
+            </div>
+            {dateCaption}
           </div>
-          {dateCaption}
-        </div>
-        <AnimatePresence initial={false}>
-          {suppliedDaysError && (
-            // Its space above sits inside the collapsing element, so it opens and closes with the text
-            <motion.p
-              key="supplied-days-error"
-              id={ids.suppliedDaysError}
-              role="alert"
-              className="overflow-hidden text-xs font-medium leading-5 sm:order-last sm:col-span-3"
-              style={{ color: 'var(--app-negative)' }}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              transition={DETAILS_LINE_TRANSITION}
-            >
-              <span className="block pt-3">{suppliedDaysError}</span>
-            </motion.p>
-          )}
-        </AnimatePresence>
-        <div className="mt-3 sm:mt-0">
-          <div className="mb-1.5 flex items-center gap-2">
-            <label htmlFor={ids.currency} className="app-label block text-[0.9375rem] leading-5">
-              Currency
-            </label>
-            {currencyState === 'loading' && (
-              <IconTooltip label="Loading currencies" modalFieldTabStop>
-                {CURRENCY_LIST_LOADING}
-              </IconTooltip>
-            )}
-            {currencyState === 'unavailable' && (
-              <IconTooltip label="Currency list unavailable" level="important" modalFieldTabStop>
-                {CURRENCY_LIST_NOTICE}
-              </IconTooltip>
-            )}
-          </div>
-          <Dropdown
-            id={ids.currency}
-            options={currencyOptions}
-            value={currencyValue}
-            onChange={() => undefined}
-            placeholder={currencyPlaceholder}
-            searchable
-            searchPlaceholder="Search currencies…"
-            disabled
-            disabledReason="Locked to the selected account's currency"
-          />
-        </div>
-        <div className="mt-3 sm:mt-0">
-          <CreateModalFieldLabelRow
-            htmlFor={ids.amount}
-            label={
-              isAmountLocked ? (
-                <span className="inline-flex items-center gap-2">
-                  Amount
-                  {currencyState === 'loading' ? (
-                    <IconTooltip label="Loading currencies" modalFieldTabStop>
-                      {CURRENCY_LIST_LOADING}
-                    </IconTooltip>
-                  ) : (
-                    <IconTooltip label="Amount unavailable" level="important" modalFieldTabStop>
-                      {currencyState === 'unavailable' ? CURRENCY_AMOUNT_NOTICE : CURRENCY_AMOUNT_UNKNOWN}
-                    </IconTooltip>
-                  )}
-                </span>
-              ) : (
-                'Amount'
-              )
-            }
-            accessory={
-              !readOnly &&
-              !isAmountLocked && (
-                <ShortcutHints>
-                  <ShortcutHint field="amount" />
-                </ShortcutHints>
-              )
-            }
-            error={amountError}
-            errorId={ids.errors.amount}
-          />
-          <div className="relative">
-            {selectedCurrencySymbol && (
-              <span
-                className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-                style={{
-                  fontSize: '0.9375rem',
-                  lineHeight: 1,
-                }}
-                aria-hidden
+          <AnimatePresence initial={false}>
+            {suppliedDaysError && (
+              // Its space above sits inside the collapsing element, so it opens and closes with the text
+              <motion.p
+                key="supplied-days-error"
+                id={ids.suppliedDaysError}
+                role="alert"
+                className="overflow-hidden text-xs font-medium leading-5 sm:order-last sm:col-span-3"
+                style={{ color: 'var(--app-negative)' }}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                transition={DETAILS_LINE_TRANSITION}
               >
-                {selectedCurrencySymbol}
-              </span>
+                <span className="block pt-3">{suppliedDaysError}</span>
+              </motion.p>
             )}
-            <input
-              id={ids.amount}
-              className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${amountError ? 'app-input-error' : ''}`}
-              style={getSymbolInputStyle(selectedCurrencySymbol)}
-              aria-keyshortcuts={getAriaFieldShortcut('amount')}
-              aria-invalid={amountError ? true : undefined}
-              aria-describedby={amountDescribedBy || undefined}
-              placeholder={isAmountLocked ? undefined : getMoneyPlaceholder(currencyExponent)}
-              disabled={readOnly || isAmountLocked || isPartLocked}
-              data-modal-initial-focus={startsOnAmount || undefined}
-              {...amountInput}
+          </AnimatePresence>
+          <AnimatePresence initial={false}>
+            {!parts && (
+              // Stacked on a phone it closes upwards, and side by side it keeps its width as its column closes over it
+              <RevealRow key="currency" spacingClassName="pt-3 sm:pt-0">
+                <div className="sm:w-[8.5rem]">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <label htmlFor={ids.currency} className="app-label block text-[0.9375rem] leading-5">
+                      Currency
+                    </label>
+                    {currencyState === 'loading' && (
+                      <IconTooltip label="Loading currencies" modalFieldTabStop>
+                        {CURRENCY_LIST_LOADING}
+                      </IconTooltip>
+                    )}
+                    {currencyState === 'unavailable' && (
+                      <IconTooltip label="Currency list unavailable" level="important" modalFieldTabStop>
+                        {CURRENCY_LIST_NOTICE}
+                      </IconTooltip>
+                    )}
+                  </div>
+                  <Dropdown
+                    id={ids.currency}
+                    options={currencyOptions}
+                    value={currencyValue}
+                    onChange={() => undefined}
+                    placeholder={currencyPlaceholder}
+                    searchable
+                    searchPlaceholder="Search currencies…"
+                    disabled
+                    disabledReason="Locked to the selected account's currency"
+                  />
+                </div>
+              </RevealRow>
+            )}
+          </AnimatePresence>
+          {/* Held to the last column, so it stays there once Currency has gone from the one before it */}
+          <div className="mt-3 sm:col-start-3 sm:mt-0">
+            <CreateModalFieldLabelRow
+              htmlFor={ids.amount}
+              label={
+                isAmountLocked ? (
+                  <span className="inline-flex items-center gap-2">
+                    Amount
+                    {currencyState === 'loading' ? (
+                      <IconTooltip label="Loading currencies" modalFieldTabStop>
+                        {CURRENCY_LIST_LOADING}
+                      </IconTooltip>
+                    ) : (
+                      <IconTooltip label="Amount unavailable" level="important" modalFieldTabStop>
+                        {currencyState === 'unavailable' ? CURRENCY_AMOUNT_NOTICE : CURRENCY_AMOUNT_UNKNOWN}
+                      </IconTooltip>
+                    )}
+                  </span>
+                ) : (
+                  'Amount'
+                )
+              }
+              accessory={
+                !readOnly &&
+                !isAmountLocked && (
+                  <ShortcutHints>
+                    <ShortcutHint field="amount" />
+                  </ShortcutHints>
+                )
+              }
+              error={amountError}
+              errorId={ids.errors.amount}
             />
+            <div className="relative">
+              {selectedCurrencySymbol && (
+                <span
+                  className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                  style={{
+                    fontSize: '0.9375rem',
+                    lineHeight: 1,
+                  }}
+                  aria-hidden
+                >
+                  {selectedCurrencySymbol}
+                </span>
+              )}
+              <input
+                id={ids.amount}
+                className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${amountError ? 'app-input-error' : ''}`}
+                style={getSymbolInputStyle(selectedCurrencySymbol)}
+                aria-keyshortcuts={getAriaFieldShortcut('amount')}
+                aria-invalid={amountError ? true : undefined}
+                aria-describedby={amountDescribedBy || undefined}
+                placeholder={isAmountLocked ? undefined : getMoneyPlaceholder(currencyExponent)}
+                disabled={readOnly || isAmountLocked || isPartLocked}
+                data-modal-initial-focus={startsOnAmount || undefined}
+                {...amountInput}
+              />
+            </div>
+            {amountNote && !amountNoteSpansRow && (
+              <p id={amountNoteId} className="py-0.5 text-xs leading-4" style={{ color: 'var(--app-text-muted)' }}>
+                {amountNote}
+              </p>
+            )}
+            {amountCaption}
           </div>
-          {amountNote && !amountNoteSpansRow && (
-            <p id={amountNoteId} className="py-0.5 text-xs leading-4" style={{ color: 'var(--app-text-muted)' }}>
+          {amountNote && amountNoteSpansRow && (
+            <p
+              id={amountNoteId}
+              className="py-0.5 text-xs leading-4 sm:col-span-3"
+              style={{ color: 'var(--app-text-muted)' }}
+            >
               {amountNote}
             </p>
           )}
-          {amountCaption}
         </div>
-        {amountNote && amountNoteSpansRow && (
-          <p
-            id={amountNoteId}
-            className="py-0.5 text-xs leading-4 sm:col-span-3"
-            style={{ color: 'var(--app-text-muted)' }}
-          >
-            {amountNote}
-          </p>
-        )}
+        <AnimatePresence initial={false}>
+          {split && parts && (
+            <RevealRow key="parts" spacingClassName="pt-3">
+              <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined} />
+              <PartsBox
+                parts={parts}
+                categoryOptions={split.partCategoryOptions}
+                currencySymbol={split.currencySymbol}
+                currencyExponent={split.currencyExponent}
+                error={split.error}
+                remainderText={split.remainderText}
+                readOnly={readOnly}
+                onPartChange={split.onPartChange}
+                onAddPart={split.onAddPart}
+                onRemovePart={split.onRemovePart}
+                onRemoveSplit={split.onRemoveSplit}
+                onCreateCategory={split.onCreateCategory}
+              />
+            </RevealRow>
+          )}
+        </AnimatePresence>
       </div>
 
       <div>

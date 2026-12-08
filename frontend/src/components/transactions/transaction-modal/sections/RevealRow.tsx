@@ -9,7 +9,7 @@ interface RevealRowProps {
   children: ReactNode
   testId?: string
 
-  /** The padding that spaces this row from the next, for a list that wants less than the default */
+  /** The padding that spaces this row from its neighbour, for a list that wants other than the default */
   spacingClassName?: string
 
   /** Places the clipping box itself, such as a negative margin that, with padding to match, lets the content draw
@@ -19,9 +19,10 @@ interface RevealRowProps {
 
 /**
  * Grows into place when it mounts and collapses away when its parent's `AnimatePresence` removes it, so
- * a row that joins or leaves a list moves the content beneath it smoothly rather than snapping. It
- * uses the timing the collapsible sections use. The row spaces itself with bottom padding, since a
- * margin or a gap between siblings would still snap as the row goes
+ * a row or field that joins or leaves moves the content beneath it smoothly rather than snapping. It
+ * uses the timing the collapsible sections use. The row spaces itself with padding, since a margin or
+ * a gap between siblings would still snap as the row goes. It clips only while it moves, so at rest an
+ * open dropdown list or a focus ring inside it draws past its edges
  */
 export default function RevealRow({ children, testId, spacingClassName = 'pb-2', className }: RevealRowProps) {
   const prefersReducedMotion = useReducedMotion()
@@ -31,11 +32,10 @@ export default function RevealRow({ children, testId, spacingClassName = 'pb-2',
   }
   return (
     <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
+      initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+      animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+      exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
       transition={transition}
-      style={{ overflow: 'hidden' }}
       className={className}
       data-testid={testId}
     >

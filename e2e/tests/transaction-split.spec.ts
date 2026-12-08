@@ -24,9 +24,11 @@ import { API_BASE_URL } from '../support/target'
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
  * and sends nothing until then, the saved parts carry the categories and amounts chosen, the list then
  * shows the transaction with its parts under it, and a part's own window holds the amount, date and
- * account its split transaction decides. These catch a split saved with parts short of the amount,
- * parts saved with the wrong values or left out of the list, and a part changed or deleted apart from
- * its split
+ * account its split transaction decides. While split, the window is a folder for its parts: Category,
+ * Tags, Currency, the refunds and the Refund button ease out, and the parts ease in under the date and
+ * amount. These catch a split saved with parts short of the amount, parts saved with the wrong values
+ * or left out of the list, a part changed or deleted apart from its split, and a field left behind,
+ * snapping or not coming back on Remove split
  */
 
 type SavedPart = { id: string; category_id: string; amount: number }
@@ -125,6 +127,92 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   await expect(page.getByTestId(`transaction-row-${id}`)).toContainText('Split into 2')
   for (const part of saved) await expect(page.getByTestId(`transaction-row-${part.id}`)).toBeVisible()
   await expect(page.getByTestId('split-part-line')).toHaveCount(2)
+})
+
+test('makes a split transaction a folder for its parts, and brings its fields back on Remove split', async ({
+  page,
+  request,
+}) => {
+  const user = await signUpUser(request)
+  const account = await createAccount(request, user, { name: 'Everyday Chequing' })
+  const id = await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -2500 })
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const edit = await openEdit(page, id)
+  await untilBoxStill(edit)
+  const parts = edit.getByRole('group', { name: 'Parts' })
+  const date = edit.getByRole('group', { name: 'Date', exact: true })
+  const amount = edit.getByLabel('Amount', { exact: true })
+  const details = edit.getByText('Details', { exact: true })
+  // What a split hands to its parts, or that only the parts can take: the categorising, the currency every part
+  // already shows, and the refunds. A refund links to a part from the part's own window
+  const leaving = [
+    edit.getByRole('combobox', { name: 'Category', exact: true }),
+    edit.getByRole('combobox', { name: 'Tags', exact: true }),
+    edit.getByRole('combobox', { name: 'Currency', exact: true }),
+    edit.getByText('Refunds', { exact: true }),
+    edit.getByTestId('transaction-refund'),
+  ]
+  const gapAfterDate = async () => (await amount.boundingBox())!.x - ((await date.boundingBox())!.x + (await date.boundingBox())!.width)
+  // Reads where an element stands on every frame for half a second while an action runs, so a field that snaps
+  // into place rather than easing shows as a jump with nothing between its two places
+  const framesOf = (target: typeof amount, side: 'x' | 'y') =>
+    target.evaluate(
+      (element, key) =>
+        new Promise<number[]>((resolve) => {
+          const seen: number[] = []
+          const start = performance.now()
+          const read = () => {
+            seen.push(Math.round(element.getBoundingClientRect()[key]))
+            if (performance.now() - start < 500) requestAnimationFrame(read)
+            else resolve(seen)
+          }
+          requestAnimationFrame(read)
+        }),
+      side,
+    )
+  const between = (frames: number[]) =>
+    frames.filter((at) => at !== frames[0] && at !== frames.at(-1)).length
+
+  await test.step('the whole window shows before the split', async () => {
+    for (const field of leaving) await expect(field).toBeVisible()
+    await expect(parts).toHaveCount(0)
+    // Currency sits between Date and Amount, one gap from each
+    expect(await gapAfterDate()).toBeGreaterThan(100)
+  })
+
+  await test.step('splitting eases the fields out and the parts in under the date and amount', async () => {
+    const [amountFrames, detailsFrames] = [framesOf(amount, 'x'), framesOf(details, 'y')]
+    await edit.getByTestId('split-transaction').click()
+    // Amount slides over as Currency's column closes, and Details rises as Category and Tags close above it
+    expect(between(await amountFrames)).toBeGreaterThanOrEqual(2)
+    expect(between(await detailsFrames)).toBeGreaterThanOrEqual(2)
+    for (const field of leaving) await expect(field).toHaveCount(0)
+    await expect(parts).toBeVisible()
+    await untilBoxStill(amount)
+    expect(Math.abs((await gapAfterDate()) - 12)).toBeLessThanOrEqual(1)
+    // The parts sit in Details, under the date and amount and above Notes
+    expect(await parts.evaluate((box) => box.closest('section')?.querySelector('p')?.textContent)).toBe('Details')
+    const partsBox = (await parts.boundingBox())!
+    expect(partsBox.y).toBeGreaterThan((await amount.boundingBox())!.y)
+    expect((await edit.getByLabel('Notes', { exact: true }).boundingBox())!.y).toBeGreaterThan(partsBox.y + partsBox.height)
+    // Type, Account, Merchant, Date, Amount and Notes stay
+    await expect(edit.getByRole('combobox', { name: 'Merchant', exact: true })).toBeVisible()
+    await expect(edit.getByTestId('transaction-account')).toBeVisible()
+    await expect(edit.getByLabel('Notes', { exact: true })).toBeVisible()
+  })
+
+  await test.step('Remove split eases every field back', async () => {
+    const [amountFrames, detailsFrames] = [framesOf(amount, 'x'), framesOf(details, 'y')]
+    await parts.getByRole('button', { name: 'Remove split' }).click()
+    expect(between(await amountFrames)).toBeGreaterThanOrEqual(2)
+    expect(between(await detailsFrames)).toBeGreaterThanOrEqual(2)
+    for (const field of leaving) await expect(field).toBeVisible()
+    await expect(parts).toHaveCount(0)
+    await untilBoxStill(amount)
+    expect(await gapAfterDate()).toBeGreaterThan(100)
+  })
 })
 
 test("holds a part's amount, date, account and delete to its split transaction", async ({ page, request }) => {
@@ -319,6 +407,12 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const edit = await openEdit(page, id)
   await untilBoxStill(edit)
   const parts = edit.getByRole('group', { name: 'Parts' })
+  // A saved split opens as a folder for its parts, with the fields its parts hold already gone
+  for (const name of ['Category', 'Tags', 'Currency']) {
+    await expect(edit.getByRole('combobox', { name, exact: true })).toHaveCount(0)
+  }
+  await expect(edit.getByText('Refunds', { exact: true })).toHaveCount(0)
+  await expect(edit.getByTestId('transaction-refund')).toHaveCount(0)
   const box = async (label: string) => (await parts.getByLabel(label, { exact: true }).boundingBox())!
   const [category1, amount1, category2] = [await box('Part 1 category'), await box('Part 1 amount'), await box('Part 2 category')]
   // Parts sit further apart than a part's own category and amount lines
