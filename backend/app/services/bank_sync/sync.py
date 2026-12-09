@@ -70,7 +70,6 @@ import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -133,12 +132,12 @@ from app.services.bank_sync.retries import (
     record_successful_attempt,
 )
 from app.services.bank_sync.review_pause import apply_review_pauses
-from app.services.bank_sync.schedule import next_scheduled_sync, schedule_next_sync
+from app.services.bank_sync.schedule import DailySyncTime, next_scheduled_sync, read_daily_sync_time, schedule_next_sync
 from app.services.bank_sync.windows import LinkNeed, SyncWindow, find_due_links, first_missing_day, is_caught_up, plan_window
 from app.services.cache_state.updates import mark_user_status_changed
 from app.services.fx.currency_exponent_helpers import get_all_currency_exponents
 from app.sync_interval_hook import SyncPause, find_sync_interval, find_sync_interval_or_daily
-from app.utils.dates import get_shifted_month_start_date, resolve_timezone
+from app.utils.dates import get_shifted_month_start_date
 
 logger = logging.getLogger(__name__)
 
@@ -221,8 +220,8 @@ async def run_sync_job(job: ClaimedJob) -> None:
         deferred, requested = (
             await db.execute(select(BankSyncJob.deferred_link_ids, BankSyncJob.requested_link_ids).where(BankSyncJob.id == job.id))
         ).one()
-        tz, base_currency = (await db.execute(select(User.tz, User.base_currency).where(User.id == job.owner_id))).one()
-        timezone = resolve_timezone(tz)
+        base_currency = await db.scalar(select(User.base_currency).where(User.id == job.owner_id))
+        daily = await read_daily_sync_time(db, job.owner_id)
         currency_exponents = await get_all_currency_exponents(db)
         meets_bar = await two_factor_requirement.meets_bank_sync_bar(db, job.owner_id)
 
@@ -260,7 +259,7 @@ async def run_sync_job(job: ClaimedJob) -> None:
                 outbox=outbox,
                 deferred=deferred,
                 requested=requested,
-                timezone=timezone,
+                daily=daily,
                 base_currency=base_currency,
                 currency_exponents=currency_exponents,
                 interval=interval,
@@ -320,7 +319,7 @@ class _JobRun:
         outbox: list[ActionEmail],
         deferred: Collection[uuid.UUID],
         requested: Collection[uuid.UUID],
-        timezone: ZoneInfo,
+        daily: DailySyncTime,
         base_currency: str,
         currency_exponents: Mapping[str, int],
         interval: timedelta | SyncPause | None,
@@ -328,7 +327,7 @@ class _JobRun:
     ) -> None:
         """Hold the job, its connection as read, its provider, its emails' outbox, the links it plans last or syncs now, and when it started
 
-        The owner's sync interval answer sets when the links it brings up to date next sync
+        The owner's sync interval answer and daily sync time set when the links it brings up to date next sync
         """
         self.job = job
         self.connection = connection
@@ -350,13 +349,14 @@ class _JobRun:
         # The action-needed emails of each save once it commits, sent right after it and logged as
         # unsent by the caller when the job is cancelled first
         self.outbox = outbox
-        self.timezone = timezone
+        self.timezone = daily.timezone
         self.currency_exponents = currency_exponents
         self.now = now
-        self.today: date = now.astimezone(timezone).date()
+        self.today: date = now.astimezone(daily.timezone).date()
 
-        # When the links this job brings up to date through today next sync
-        self.next_sync = next_scheduled_sync(now, interval)
+        # The owner's sync interval answer. When the links this job brings up to date next sync is
+        # worked out as each part saves, so a daily sync time changed meanwhile is the one they take
+        self.interval = interval
 
         # The first day the provider's history reaches today. A date range import fetches nothing before it
         self.provider_limit = get_shifted_month_start_date(self.today, -adapter.history_limit_months)
@@ -781,13 +781,13 @@ class _JobRun:
         whole through today, with the job's start, the moment today was read, so the day it falls on
         is never before the checkpoint. The attempt succeeded when it is stamped, and failed for each
         link given a failure. A link the part brought through today next syncs when the owner's sync
-        interval says, a day on when none is set, while one with days still to catch up stays due
+        interval says, at the owner's daily sync time when none is set, while one with days still to catch up stays due
         for the job's next window
 
         When the installed allowance check refuses the new items the part brought, the part stores
         nothing for the connection's links and moves no checkpoint. Each records the check's sentence
-        as its failed attempt and next syncs when the owner's sync interval says, a day on when none is
-        set and at once under a pause, so the same days are read again once the owner has room
+        as its failed attempt and next syncs when the owner's sync interval says, at the owner's daily sync
+        time when none is set and at once under a pause, so the same days are read again once the owner has room
 
         A part ending today also replaces the pending items of those links' accounts with what it
         found pending, whatever their checkpoints, since what is pending now doesn't depend on the
@@ -833,6 +833,10 @@ class _JobRun:
         async with async_session() as db:
             connection = await _hold_job(db, self.job, sent_with=sent_with)
 
+            # Read under the connection's lock. A change of daily sync time takes the same lock, so a
+            # change saved while the job ran is never overwritten with the time it started under
+            next_sync = next_scheduled_sync(self.now, self.interval, await read_daily_sync_time(db, self.job.owner_id))
+
             # Between the job and the links, the order a listing writes bank accounts in
             balances_changed = await store_fetched_balances(db, connection, synced.values())
             held = await lock_covered_links(db, [need.link for need in part.needs])
@@ -865,7 +869,7 @@ class _JobRun:
                         moved = True
                     if advanced or part.last_day == self.today:
                         link.last_success_at = self.now
-                        record_successful_attempt(link, at=sent_at, next_sync=self.next_sync if part.last_day == self.today else None)
+                        record_successful_attempt(link, at=sent_at, next_sync=next_sync if part.last_day == self.today else None)
                         succeeded.append(link)
             else:
                 for link in whole:
@@ -891,10 +895,10 @@ class _JobRun:
                 elif link.id in refusals:
                     record_refused_attempt(link, refusals[link.id], at=sent_at)
                 else:
-                    record_failed_attempt(link, failures[link.id], at=sent_at, next_sync=self.next_sync)
+                    record_failed_attempt(link, failures[link.id], at=sent_at, next_sync=next_sync)
             if refusal is not None:
                 for link in held_back:
-                    record_held_back_attempt(link, refusal.reason, at=sent_at, next_sync=self.next_sync)
+                    record_held_back_attempt(link, refusal.reason, at=sent_at, next_sync=next_sync)
                     self.failed.add(link.id)
             clear_signin_needed(whole)
             signin_needed = [link for link in failed if link.id in failures and failures[link.id].kind == ProviderErrorKind.BANK_LOGIN_NEEDED]
@@ -1184,7 +1188,7 @@ async def _end_job(
     async with async_session() as db:
         connection, held = await _hold_for_finish(db, job, failed if error is not None else (), sent_with=sent_with)
         now = datetime.now(UTC)
-        next_sync = next_scheduled_sync(started_at, interval)
+        next_sync = next_scheduled_sync(started_at, interval, await read_daily_sync_time(db, job.owner_id))
         for link in held:
             record_failed_attempt(link, error, at=attempted_at or now, next_sync=next_sync)
         emails = []

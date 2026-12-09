@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any
 from zoneinfo import available_timezones
 
@@ -159,6 +159,7 @@ class UserInfo(ProfilePreferences):
     base_currency: str
     created_at: datetime
     import_rules_mode: ImportRulesMode  # the page reads it from the sign-in, so the choice shows before /me is read
+    bank_sync_time: time  # read from the sign-in for the same reason
     second_factor_reenrollment_required: bool  # true holds the client to the forced re-enrolment screen
     deletion_due_at: datetime | None  # set while the profile waits to be deleted, so the client shows only the cancel screen
 

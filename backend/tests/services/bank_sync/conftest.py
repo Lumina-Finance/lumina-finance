@@ -13,7 +13,7 @@ from app.services.bank_sync import schedule, sync, worker
 from tests.conftest import ScopedSession, TestSession
 from tests.routes.support.bank_sync_helpers import _build_bank_connection, _build_user
 from tests.services.bank_sync.fake_provider import FakeProviderAdapter
-from tests.services.bank_sync.stand_ins import FROZEN_NOW
+from tests.services.bank_sync.stand_ins import FROZEN_LOCAL_TIME, FROZEN_NOW
 from tests.services.bank_sync.support import _CREDENTIAL
 
 
@@ -53,19 +53,25 @@ async def connections() -> list[BankConnection]:
 
 @pytest.fixture
 async def connection(connections, frozen_now) -> BankConnection:
-    """The first owner's connection, with a credential the job can read, listed an hour ago, and its owner in Brisbane"""
+    """The first owner's connection, with a credential the job can read, listed an hour ago, and its owner in Brisbane
+
+    The owner's daily sync time is 1 pm, the frozen clock's time there, so a sync started at the
+    frozen time next runs a day on
+    """
     async with TestSession() as session:
         stored = await session.get(BankConnection, connections[0].id)
         stored.credential_encrypted = encrypt(_CREDENTIAL)
         stored.discovered_at = frozen_now - timedelta(hours=1)
-        (await session.get(User, stored.owner_id)).tz = "Australia/Brisbane"
+        owner = await session.get(User, stored.owner_id)
+        owner.tz = "Australia/Brisbane"
+        owner.bank_sync_time = FROZEN_LOCAL_TIME
         await session.commit()
     return stored
 
 
 @pytest.fixture
 def day_later(monkeypatch) -> timedelta:
-    """Draw every daily sync's random wait at its longest, so a link's next daily sync falls 24 and a half hours after its sync started
+    """Draw every daily sync's random wait at its longest, so a sync started at the owner's daily sync time next runs 24 and a half hours on
 
     Returns:
         How long after a sync starts the links it brought up to date next sync

@@ -31,8 +31,8 @@ from tests.routes.support.bank_sync_helpers import (
     _seed_job,
 )
 from tests.services.bank_sync.fake_provider import FakeProviderAdapter, _bank_account
-from tests.services.bank_sync.stand_ins import FROZEN_NOW
-from tests.services.bank_sync.support import _CREDENTIAL, _KNOWN_BANK_IDS, _run_jobs_until_none_is_due
+from tests.services.bank_sync.stand_ins import FROZEN_LOCAL_TIME, FROZEN_NOW
+from tests.services.bank_sync.support import _CREDENTIAL, _KNOWN_BANK_IDS, _run_jobs_until_none_is_due, _set_owner_sync_time
 
 pytestmark = pytest.mark.usefixtures("worker_sessions")
 
@@ -106,7 +106,8 @@ def returns_both(fake_provider: FakeProviderAdapter) -> None:
 
 
 async def test_with_no_check_a_connection_next_syncs_on_the_daily_schedule(connections, frozen_now, day_later, returns_both):
-    """A server nobody installed a check on schedules the next sync 24 hours on plus the random wait, as it always has"""
+    """A server nobody installed a check on schedules the next sync at the owner's daily sync time tomorrow plus the random wait"""
+    await _set_owner_sync_time(connections[0], FROZEN_LOCAL_TIME)
     link = await _link_on(connections[0], "ACT-one")
     await _seed_job(connections[0], BankSyncJobKind.SCHEDULED)
 
@@ -123,6 +124,7 @@ async def test_a_longer_gap_sets_the_next_sync_that_far_ahead_for_that_owners_co
 
     The random wait is added to the three days as it is to the day, drawn at its longest here
     """
+    await _set_owner_sync_time(connections[1], FROZEN_LOCAL_TIME)
     slow = await _link_on(connections[0], "ACT-one")
     daily = await _link_on(connections[1], "ACT-two")
     await _seed_job(connections[0], BankSyncJobKind.SCHEDULED)

@@ -44,7 +44,7 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import override
 from zoneinfo import ZoneInfo
@@ -83,7 +83,7 @@ from app.services.bank_sync.jobs import enqueue_bank_sync_job
 from app.services.bank_sync.provider_requests import read_request_budget, reserve_provider_request
 from app.services.bank_sync.providers.contract import FetchResult, ProviderError, ProviderRecord
 from app.services.bank_sync.review_pause import lift_review_pauses, lock_account_links
-from app.services.bank_sync.schedule import next_scheduled_sync, queue_scheduled_sync, schedule_next_sync
+from app.services.bank_sync.schedule import DailySyncTime, next_scheduled_sync, queue_scheduled_sync, schedule_next_sync
 from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
 from app.services.bank_sync.worker import enqueue_due_work, run_jobs
 from app.services.cache_state import get_visible_cache_status, mark_user_cache_changed
@@ -129,6 +129,7 @@ from tests.services.bank_sync.support import (
     _checkpoints,
     _link,
     _run_jobs_until_none_is_due,
+    _set_owner_sync_time,
     _set_owner_timezone,
 )
 
@@ -143,6 +144,9 @@ _PHOENIX = ZoneInfo("America/Phoenix")
 # Where clocks go forward an hour at 2 am on 4 October, so a time worked out on the clock rather
 # than in elapsed time shows
 _SYDNEY = ZoneInfo("Australia/Sydney")
+
+# Where clocks go back an hour on 1 November and forward an hour on 8 March 2026
+_TORONTO = ZoneInfo("America/Toronto")
 
 # Yesterday's daily sync. It left a link complete through 3 October
 _YESTERDAYS_SYNC = datetime(2026, 10, 3, 9, 0, tzinfo=_BRISBANE)
@@ -4821,12 +4825,50 @@ async def test_job_withdrawing_an_item_the_user_is_adding_waits_and_opens_a_remo
     assert await _ledger_rows(link.account_id) == [(added[1], -42_00)]
 
 
-@pytest.mark.parametrize(("draw", "after"), [("shortest", timedelta(hours=24)), ("longest", timedelta(hours=24, minutes=30))])
-def test_next_scheduled_sync_falls_24_hours_on_plus_a_random_0_to_30_minutes(monkeypatch, draw, after):
-    """A sync at 9 am on 3 October next runs between 9 and 9:30 am on 4 October, both ends included"""
+@pytest.mark.parametrize(("draw", "after"), [("shortest", timedelta(0)), ("longest", timedelta(minutes=30))])
+def test_next_scheduled_sync_falls_at_the_daily_sync_time_the_next_day_plus_a_random_0_to_30_minutes(monkeypatch, draw, after):
+    """A sync at 6:12 pm on 3 October with 6 pm chosen next runs between 6 and 6:30 pm on 4 October, both ends included"""
     monkeypatch.setattr(schedule, "randbelow", lambda limit: 0 if draw == "shortest" else limit - 1)
+    daily = DailySyncTime(at=time(18, 0), timezone=_TORONTO)
 
-    assert next_scheduled_sync(_YESTERDAYS_SYNC, None) == _YESTERDAYS_SYNC + after
+    next_sync = next_scheduled_sync(datetime(2026, 10, 3, 18, 12, tzinfo=_TORONTO), None, daily)
+
+    assert next_sync == datetime(2026, 10, 4, 18, 0, tzinfo=_TORONTO) + after
+
+
+@pytest.mark.parametrize(
+    ("started_at", "at", "next_sync"),
+    [
+        (datetime(2026, 10, 6, 17, 40), time(18, 0), datetime(2026, 10, 7, 18, 0)),
+        (datetime(2026, 10, 6, 6, 30), time(18, 0), datetime(2026, 10, 7, 18, 0)),
+        (datetime(2026, 10, 6, 6, 0), time(18, 0), datetime(2026, 10, 6, 18, 0)),
+        (datetime(2026, 10, 6, 18, 12), time(7, 30), datetime(2026, 10, 7, 7, 30)),
+        (datetime(2026, 10, 31, 18, 12), time(18, 0), datetime(2026, 11, 1, 18, 0)),
+        (datetime(2026, 3, 7, 2, 40), time(2, 30), datetime(2026, 3, 8, 3, 30)),
+    ],
+    ids=[
+        "sync_now_less_than_12_hours_before_waits_a_day",
+        "eleven_and_a_half_hours_before_waits_a_day",
+        "exactly_12_hours_before_runs_that_day",
+        "half_hour_the_next_morning",
+        "keeps_local_time_as_clocks_go_back",
+        "a_time_the_clocks_skip_runs_when_they_have_moved_on",
+    ],
+)
+def test_next_scheduled_sync_is_the_first_daily_sync_time_at_least_12_hours_after_the_sync(monkeypatch, started_at, at, next_sync):
+    """The next daily sync is the chosen local time, never sooner than 12 hours after the sync started"""
+    monkeypatch.setattr(schedule, "randbelow", lambda limit: 0)
+    daily = DailySyncTime(at=at, timezone=_TORONTO)
+
+    assert next_scheduled_sync(started_at.replace(tzinfo=_TORONTO), None, daily) == next_sync.replace(tzinfo=_TORONTO)
+
+
+def test_next_scheduled_sync_under_a_gap_from_the_sync_interval_check_ignores_the_daily_sync_time(monkeypatch):
+    """A 7-day gap counts from the sync's start, whatever time was chosen"""
+    monkeypatch.setattr(schedule, "randbelow", lambda limit: 0)
+    daily = DailySyncTime(at=time(18, 0), timezone=_TORONTO)
+
+    assert next_scheduled_sync(_YESTERDAYS_SYNC, timedelta(days=7), daily) == _YESTERDAYS_SYNC + timedelta(days=7)
 
 
 @pytest.mark.parametrize(
@@ -4834,19 +4876,20 @@ def test_next_scheduled_sync_falls_24_hours_on_plus_a_random_0_to_30_minutes(mon
     [
         (_BRISBANE, datetime(2026, 10, 4, 13, tzinfo=_BRISBANE), _TODAY, datetime(2026, 10, 5, 13, 30, tzinfo=_BRISBANE)),
         (_PHOENIX, datetime(2026, 10, 3, 20, tzinfo=_PHOENIX), date(2026, 10, 3), datetime(2026, 10, 4, 20, 30, tzinfo=_PHOENIX)),
-        (_SYDNEY, datetime(2026, 10, 4, 1, tzinfo=_SYDNEY), _TODAY, datetime(2026, 10, 5, 2, 30, tzinfo=_SYDNEY)),
+        (_SYDNEY, datetime(2026, 10, 4, 1, tzinfo=_SYDNEY), _TODAY, datetime(2026, 10, 5, 1, 30, tzinfo=_SYDNEY)),
     ],
     ids=["brisbane", "phoenix_a_day_behind_utc", "sydney_as_clocks_go_forward"],
 )
 @pytest.mark.usefixtures("day_later")
 async def test_job_bringing_a_link_through_today_sets_its_next_sync_a_day_on(connection, provider, timezone, started_at, today, next_sync):
-    """A daily sync brings Everyday through today in the owner's timezone, and Everyday and its connection next sync 24 and a half hours on
+    """A sync at the owner's daily sync time brings Everyday through today there, and both next sync at that time tomorrow, plus the wait
 
     In Phoenix it's still 3 October, so today is the 3rd though UTC has reached the 4th. In
-    Sydney, a sync at 1 am on the day clocks go forward an hour next runs at 2:30 am, a day of
-    elapsed time on, not at 1:30 am by the clock
+    Sydney, a sync at 1 am on the day clocks go forward an hour next runs at 1:30 am by the clock,
+    23 and a half hours of elapsed time on
     """
     await _set_owner_timezone(connection, timezone)
+    await _set_owner_sync_time(connection, started_at.time())
     link = await _link(connection, "ACT-everyday", **_synced_through_yesterday(next_attempt_at=started_at))
     provider.outcomes = [_returned("ACT-everyday")]
     await _seed_job(connection, BankSyncJobKind.SCHEDULED)
@@ -4857,6 +4900,25 @@ async def test_job_bringing_a_link_through_today_sets_its_next_sync_a_day_on(con
     assert _fetched(provider) == [_window(date(2026, 9, 19), today, ["ACT-everyday"], pending=True, timezone=timezone)]
     assert [next_attempt for *_, next_attempt in await _attempts(link)] == [next_sync]
     assert await _next_sync(connection) == next_sync
+
+
+@pytest.mark.usefixtures("day_later")
+async def test_job_takes_a_daily_sync_time_saved_while_it_fetched(connection, provider, frozen_now, monkeypatch):
+    """The owner chooses 7:30 am while the 1 pm sync waits on the bank, so Everyday next syncs at 7:30 am tomorrow, not at 1 pm"""
+    link = await _link(connection, "ACT-everyday", **_synced_through_yesterday(next_attempt_at=frozen_now))
+    provider.outcomes = [_returned("ACT-everyday")]
+    fetch = provider.fetch
+
+    async def fetch_while_the_owner_changes_the_time(*args, **kwargs):
+        await _set_owner_sync_time(connection, time(7, 30))
+        return await fetch(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "fetch", fetch_while_the_owner_changes_the_time)
+    await _seed_job(connection, BankSyncJobKind.SCHEDULED)
+
+    await _run_jobs_until_none_is_due()
+
+    assert [next_attempt for *_, next_attempt in await _attempts(link)] == [datetime(2026, 10, 5, 8, 0, tzinfo=_BRISBANE)]
 
 
 async def test_job_brings_links_due_within_12_hours_onto_one_daily_sync(connection, provider, frozen_now, day_later):
@@ -4944,31 +5006,38 @@ async def test_connections_next_sync_waits_until_the_first_day_a_link_needs_star
 
 
 @pytest.mark.parametrize(
-    ("failed_ago", "last_sent_ago"),
-    [(None, timedelta(hours=1)), (timedelta(minutes=30), timedelta(minutes=30)), (timedelta(hours=2), timedelta(hours=1))],
-    ids=["listing_worked", "listing_failed_since", "listing_failed_before_the_one_that_worked"],
+    ("listed_ago", "failed_ago", "next_sync_after"),
+    [
+        (timedelta(hours=13), None, timedelta(minutes=30)),
+        (timedelta(hours=13), timedelta(hours=1), timedelta(days=1, minutes=30)),
+        (timedelta(hours=1), timedelta(hours=13), timedelta(days=1, minutes=30)),
+    ],
+    ids=["listing_worked_overnight", "listing_failed_since", "listing_failed_before_the_one_that_worked"],
 )
-async def test_connections_next_sync_lists_again_a_day_after_the_last_listing_while_a_link_waits_on_its_bank_account(
-    connection, frozen_now, day_later, failed_ago, last_sent_ago
+@pytest.mark.usefixtures("day_later")
+async def test_connections_next_sync_lists_again_at_the_daily_sync_time_after_the_last_listing_while_a_link_waits_on_its_bank_account(
+    connection, frozen_now, listed_ago, failed_ago, next_sync_after
 ):
-    """Everyday waits on Choose bank account, the connection's only link, and the bank accounts were listed an hour ago
+    """Everyday waits on Choose bank account, its connection's only link, so the bank accounts are listed again at the daily 1 pm
 
-    The connection next syncs a day after the last listing was sent, whether it worked or failed,
-    to list them again, never at Everyday's own next attempt, two hours ago
+    It lists at the first 1 pm at least 12 hours after the last listing was sent, whether it worked
+    or failed: today for a listing at midnight, tomorrow for one at noon. Never at Everyday's own
+    next attempt, two hours ago
     """
     await _link(
         connection,
         "ACT-everyday",
         **_synced_through_yesterday(state=BankLinkState.CHOOSE_ACCOUNT, next_attempt_at=frozen_now - timedelta(hours=2)),
     )
-    if failed_ago is not None:
-        async with TestSession() as session:
-            (await session.get(BankConnection, connection.id)).discovery_failed_at = frozen_now - failed_ago
-            await session.commit()
+    await _update_connection(
+        connection,
+        discovered_at=frozen_now - listed_ago,
+        discovery_failed_at=None if failed_ago is None else frozen_now - failed_ago,
+    )
 
     await _schedule_next_sync(connection, frozen_now)
 
-    assert await _next_sync(connection) == frozen_now - last_sent_ago + day_later
+    assert await _next_sync(connection) == frozen_now + next_sync_after
 
 
 async def test_scan_lists_a_connection_whose_every_link_waits_on_its_bank_account_and_resumes_the_link(
@@ -4994,12 +5063,13 @@ async def test_scan_lists_a_connection_whose_every_link_waits_on_its_bank_accoun
 
 
 async def test_scan_queues_one_scheduled_sync_once_a_day_has_passed_since_the_last(connection, provider, frozen_now, day_later):
-    """Everyday's sync at 12:30 pm on 3 October sets its connection's next sync for 1 pm on the 4th
+    """With 12:30 pm chosen, Everyday's sync at 12:30 pm on 3 October sets its connection's next sync for 1 pm on the 4th
 
     A scan at 12:59 pm queues nothing, the first scan from 1 pm queues a scheduled sync to run at
     once, and the scan after merges into it, so the connection still has one queued
     """
     started_at = frozen_now - day_later
+    await _set_owner_sync_time(connection, started_at.astimezone(_BRISBANE).time())
     await _link(
         connection,
         "ACT-everyday",

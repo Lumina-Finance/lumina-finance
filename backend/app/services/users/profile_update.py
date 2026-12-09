@@ -1,5 +1,7 @@
 """Updating the signed-in user's profile"""
 
+from datetime import UTC, datetime
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,16 +12,22 @@ from app.models.user import User
 from app.read_only_hook import find_read_only
 from app.schemas.user import UpdateProfileRequest, UserProfile
 from app.services.allowance.require import require_feature
+from app.services.bank_sync.schedule import move_daily_syncs
 from app.services.cache_state import mark_user_cache_changed
 from app.services.read_only.changes import read_only_refusal
 from app.services.users.profile import build_user_profile
+from app.sync_interval_hook import find_sync_interval_or_daily
 
 # Fields a request may leave out but never set to null
-NON_NULLABLE_FIELDS = {"first_name", "tz", "base_currency", "date_format", "import_rules_mode"}
+NON_NULLABLE_FIELDS = {"first_name", "tz", "base_currency", "date_format", "import_rules_mode", "bank_sync_time"}
 
 # Fields whose change alters what the user's data shows or how it comes in: the main currency converts
-# every total, the timezone decides today, and the import rules mode decides what an import saves
-DATA_SETTING_FIELDS = ("base_currency", "tz", "import_rules_mode")
+# every total, the timezone decides today, the import rules mode decides what an import saves, and the
+# daily sync time decides when bank data comes in
+DATA_SETTING_FIELDS = ("base_currency", "tz", "import_rules_mode", "bank_sync_time")
+
+# Fields whose change moves when each of the user's bank links next syncs on its own
+SYNC_TIME_FIELDS = ("tz", "bank_sync_time")
 
 
 async def update_user_profile(db: AsyncSession, user: User, data: UpdateProfileRequest) -> UserProfile:
@@ -33,7 +41,7 @@ async def update_user_profile(db: AsyncSession, user: User, data: UpdateProfileR
     Raises:
         HTTPException: 422 when a field that cannot be empty is set to null or the main currency
             does not exist, or 403 when the user is read only and the request changes the main
-            currency, timezone or import rules mode, or when the installed allowance check refuses
+            currency, timezone, import rules mode or daily sync time, or when the installed allowance check refuses
             a change of main currency, with its reason as the detail. Nothing is changed then
     """
     updates = data.model_dump(exclude_unset=True)
@@ -62,8 +70,17 @@ async def update_user_profile(db: AsyncSession, user: User, data: UpdateProfileR
         if updates["base_currency"] != user.base_currency:
             await require_feature(user.id, AllowanceKind.MAIN_CURRENCY_CHANGE)
 
+    # Compared before the change is applied, so a save that resends the same values leaves each link's next sync as it was
+    moves_sync_time = any(field in updates and updates[field] != getattr(user, field) for field in SYNC_TIME_FIELDS)
+
+    # Asked before the profile row is written, so a slow check never holds its lock. One that fails
+    # reads as the daily schedule, since the profile change can't wait for it
+    interval = await find_sync_interval_or_daily(user.id) if moves_sync_time else None
     for field, value in updates.items():
         setattr(user, field, value)
+    if moves_sync_time:
+        await db.flush()
+        await move_daily_syncs(db, user.id, now=datetime.now(UTC), interval=interval)
 
     await mark_user_cache_changed(db, user.id)
     await db.commit()

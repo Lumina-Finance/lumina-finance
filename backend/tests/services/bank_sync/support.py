@@ -1,6 +1,6 @@
 """Shared helpers for the bank sync service tests, including those of each provider"""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -119,4 +119,11 @@ async def _set_owner_timezone(connection: BankConnection, timezone: ZoneInfo) ->
     """Commit the connection's owner's profile timezone"""
     async with TestSession() as session:
         (await session.get(User, connection.owner_id)).tz = timezone.key
+        await session.commit()
+
+
+async def _set_owner_sync_time(connection: BankConnection, at: time) -> None:
+    """Commit the connection's owner's daily sync time"""
+    async with TestSession() as session:
+        (await session.get(User, connection.owner_id)).bank_sync_time = at
         await session.commit()

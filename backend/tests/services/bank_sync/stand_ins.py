@@ -5,7 +5,7 @@ records each request so a test can check what went over the wire
 """
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from ipaddress import ip_address
 
 import httpx
@@ -18,6 +18,10 @@ PUBLIC_ADDRESS = "93.184.215.14"
 # What the frozen_now fixture freezes the clock at: 8 pm on 3 October in Los Angeles, already
 # 4 October in UTC, so a date taken in the wrong timezone shows
 FROZEN_NOW = datetime(2026, 10, 4, 3, tzinfo=UTC)
+
+# The frozen clock's time in Brisbane, where the bank sync tests' owners live, chosen as their
+# daily sync time so a sync started at the frozen time next runs a day on
+FROZEN_LOCAL_TIME = time(13, 0)
 
 # Builds the answer to a request, or raises a transport error instead
 type Responder = Callable[[httpx.Request], httpx.Response]

@@ -2,9 +2,9 @@
 
 import enum
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
-from sqlalchemy import VARCHAR, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Text, func, text
+from sqlalchemy import VARCHAR, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Text, Time, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, check_values
@@ -12,6 +12,10 @@ from app.preferences import DATE_FORMATS, DEFAULT_DATE_FORMAT
 
 DATE_FORMAT_MAX_LENGTH = 32
 IMPORT_RULES_MODE_MAX_LENGTH = 16
+
+# The daily bank sync starts at 6:00 PM until the user chooses another time, so the day's
+# transactions are in by the evening. The migration that adds the column repeats it
+DEFAULT_BANK_SYNC_TIME = time(18, 0)
 
 _DATE_FORMAT_CHECK_VALUES = ", ".join(f"'{value}'" for value in DATE_FORMATS)
 
@@ -36,6 +40,11 @@ class User(Base):
     __table_args__ = (
         CheckConstraint(f"date_format IN ({_DATE_FORMAT_CHECK_VALUES})", name="ck_users_date_format"),
         CheckConstraint(f"import_rules_mode IN ({check_values(ImportRulesMode)})", name="ck_users_import_rules_mode"),
+        # The settings page offers times on the hour and half hour only
+        CheckConstraint(
+            "EXTRACT(MINUTE FROM bank_sync_time) IN (0, 30) AND EXTRACT(SECOND FROM bank_sync_time) = 0",
+            name="ck_users_bank_sync_time",
+        ),
         # An address is one account whatever the capitals of its letters A to Z. The lookups in
         # app.db.rls.functions and app.services.auth.user_lookup.fold_email fold the same way
         Index("uq_users_email_lower", text('lower(email COLLATE "C")'), unique=True),
@@ -65,6 +74,9 @@ class User(Base):
         default=ImportRulesMode.AUTOMATIC,
         server_default=ImportRulesMode.AUTOMATIC.value,
     )
+
+    # When in the day, in the profile timezone, the user's bank connections sync on their own
+    bank_sync_time: Mapped[time] = mapped_column(Time, nullable=False, default=DEFAULT_BANK_SYNC_TIME, server_default="18:00")
 
     # Set when a recovery-code login wipes every factor, forcing re-enrolment before the account unlocks
     second_factor_reenrollment_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
