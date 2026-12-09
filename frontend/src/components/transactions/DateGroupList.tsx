@@ -306,7 +306,7 @@ export default function TransactionDateGroupList({
                         dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
                         onShowReview={onShowReview}
                         onOpen={() => onEditTransaction(opens)}
-                        isSplitPart={opens !== transaction}
+                        splitTransaction={opens !== transaction ? opens : undefined}
                       />
                     )
                   })}

@@ -35,7 +35,7 @@ import { API_BASE_URL } from '../support/target'
 /**
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
  * and sends nothing until then, the saved parts carry the categories and amounts chosen, and the list then
- * shows the parts in the transaction's place, each a row of its own with a split badge that opens the split.
+ * shows the parts in the transaction's place, each a row of its own that says the split's whole amount and opens the split.
  * While split, the window is a folder for its parts: Category, Tags, Currency, the refunds and the Refund
  * button ease out, and the parts ease in under the date and amount. These catch a split saved with parts
  * short of the amount, parts saved with the wrong values or left out of the list, a part opening anything
@@ -156,7 +156,7 @@ test('splits a transaction into two parts once they add up, and lists the parts 
     { category_id: groceriesId, amount: -8000 },
     { category_id: gardenId, amount: -4000 },
   ])
-  // The parts take the split's place in the list, each a full row with its category, account, amount and badge
+  // The parts take the split's place in the list, each a full row with its category, account, amount and the split's whole amount
   await expect(page.getByTestId(`transaction-row-${id}`)).toHaveCount(0)
   for (const [part, name, amount] of [
     [saved[0], 'Groceries', '$80.00'],
@@ -166,7 +166,7 @@ test('splits a transaction into two parts once they add up, and lists the parts 
     await expect(row).toContainText(name)
     await expect(row).toContainText('Everyday Chequing')
     await expect(row.getByTestId('transaction-amount').filter({ visible: true })).toContainText(amount)
-    await expect(row.getByTestId('split-part-badge').filter({ visible: true })).toHaveCount(1)
+    await expect(row.getByTestId('split-part-total').filter({ visible: true })).toHaveText(/^of .*\$120\.00$/)
   }
 })
 
@@ -486,7 +486,7 @@ test('takes the parts away when a new split transaction becomes a transfer', asy
   await expect(add.getByTestId('split-transaction')).toHaveAttribute('aria-disabled', 'true')
 })
 
-test("lays a part out as a plain row with a split badge, and lays out the split's window on a phone", async ({
+test("lays a part out as a plain row with the split's whole amount under its own, and lays out the split's window on a phone", async ({
   browser,
   page,
   request,
@@ -502,7 +502,7 @@ test("lays a part out as a plain row with a split badge, and lays out the split'
   })
   await logInViaApi(page, user)
   const row = (rowId: string) => page.getByTestId(`transaction-row-${rowId}`)
-  // The category icon's own box. The badge sits over the emoji and leaves this box unchanged
+  // The category icon's own box
   const iconBox = async (rowId: string) =>
     (await row(rowId).locator('span[aria-hidden]:not([data-testid])').filter({ visible: true }).first().boundingBox())!
   const lineBox = async (text: string, rowId: string) =>
@@ -513,21 +513,21 @@ test("lays a part out as a plain row with a split badge, and lays out the split'
       .filter({ visible: true })
       .first()
       .evaluate((heading) => heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft))
-  // A part's icon stands where a plain row's does: level with the day heading's label and 8px from its first line.
-  // Its badge rides the icon's top right corner, overlapping it and reaching a little past it
+  // A part's icon stands where a plain row's does: level with the day heading's label and 8px from its first line
   const expectPlaced = async (rowId: string, firstLine: string) => {
     const [icon, line] = [await iconBox(rowId), await lineBox(firstLine, rowId)]
     expect(Math.abs(icon.x - (await headingLabelX()))).toBeLessThanOrEqual(2)
     expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
   }
-  const expectBadged = async () => {
-    const icon = await iconBox(gardenPart.id)
-    const badge = (await row(gardenPart.id).getByTestId('split-part-badge').filter({ visible: true }).boundingBox())!
-    expect(badge.x).toBeLessThan(icon.x + icon.width)
-    expect(badge.x + badge.width).toBeGreaterThan(icon.x + icon.width)
-    expect(badge.y).toBeLessThan(icon.y + icon.height / 2)
-    expect(badge.y + badge.height).toBeGreaterThan(icon.y)
-    await expect(row(plainId).getByTestId('split-part-badge')).toHaveCount(0)
+  // The split's whole amount sits under the part's amount, its right edge on the amount's, and a plain row has none
+  const expectTotalled = async () => {
+    const amount = (await row(gardenPart.id).getByTestId('transaction-amount').filter({ visible: true }).boundingBox())!
+    const total = row(gardenPart.id).getByTestId('split-part-total').filter({ visible: true })
+    await expect(total).toHaveText(/^of .*\$120\.00$/)
+    const box = (await total.boundingBox())!
+    expect(Math.abs(box.x + box.width - (amount.x + amount.width))).toBeLessThanOrEqual(1)
+    expect(box.y).toBeGreaterThanOrEqual(amount.y + 14)
+    await expect(row(plainId).getByTestId('split-part-total')).toHaveCount(0)
   }
 
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -535,13 +535,13 @@ test("lays a part out as a plain row with a split badge, and lays out the split'
   await expect(row(id)).toHaveCount(0)
   await expectPlaced(plainId, 'Groceries')
   await expectPlaced(gardenPart.id, 'Garden supplies')
-  await expectBadged()
+  await expectTotalled()
 
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, '/transactions')
   await expectPlaced(plainId, 'Corner Market')
   await expectPlaced(gardenPart.id, 'Unknown')
-  await expectBadged()
+  await expectTotalled()
 
   // On a touch phone the header's Split and Refund buttons show their labels, with no pointer to rest on them.
   // They take their own line under the title, each a 44px tall tap, so their labels never squeeze the title onto
