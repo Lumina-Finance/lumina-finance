@@ -1,7 +1,7 @@
 """split transactions into parts
 
 Revision ID: c3d8f1a6e297
-Revises: c3a8e5d1f7b2
+Revises: b5e2d8a4c1f7
 Create Date: 2026-12-06 20:00:00.000000
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 from app.db.rls.functions import create_helper_functions
 
 revision: str = "c3d8f1a6e297"
-down_revision: str | Sequence[str] | None = "c3a8e5d1f7b2"
+down_revision: str | Sequence[str] | None = "b5e2d8a4c1f7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

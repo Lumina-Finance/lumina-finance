@@ -13,7 +13,7 @@ from tests.migrations.support import _create_engine_for_database, _drop_database
 
 _DATABASE_NAME = f"{WORKER_DB_NAME}_alembic_split_transactions"
 _REVISION = "c3d8f1a6e297"
-_PREVIOUS_REVISION = "c3a8e5d1f7b2"
+_PREVIOUS_REVISION = "b5e2d8a4c1f7"
 
 _IDS = {
     "user": "11111111-1111-4111-8111-111111111111",
