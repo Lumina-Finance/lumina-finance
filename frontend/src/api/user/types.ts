@@ -13,6 +13,7 @@ export interface UpdateProfilePayload {
   tz?: string
   date_format?: DateFormatSetting
   import_rules_mode?: ImportRulesMode
+  bank_sync_time?: string
 }
 
 /**

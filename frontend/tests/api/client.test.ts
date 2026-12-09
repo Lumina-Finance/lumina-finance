@@ -19,6 +19,7 @@ const refreshedAuthResponse: AuthResponse = {
     base_currency: 'CAD',
     date_format: 'month-day-year',
     import_rules_mode: 'automatic',
+    bank_sync_time: '18:00:00',
     created_at: '2026-06-12T00:00:00Z',
     second_factor_reenrollment_required: false,
     deletion_due_at: null,

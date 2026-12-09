@@ -58,7 +58,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // how far the user is from auto-match starting to the first page of the review list
 // Version 20 drops whether the institution differs from the account's from every listed bank account, and
 // adds whether the bank gives what a card owes as positive to every bank link
-const PERSISTED_CACHE_SHAPE = '20'
+// Version 21 adds the daily bank sync time to the signed-in user's profile
+const PERSISTED_CACHE_SHAPE = '21'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

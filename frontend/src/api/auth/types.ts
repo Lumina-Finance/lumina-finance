@@ -13,6 +13,8 @@ export interface User {
   base_currency: string
   date_format: DateFormatSetting
   import_rules_mode: ImportRulesMode
+  // When in the day, in the profile timezone, bank connections sync on their own, as "HH:MM:SS"
+  bank_sync_time: string
   created_at: string
   // True after a recovery-code login, holding the account to the forced re-enrolment screen
   second_factor_reenrollment_required: boolean

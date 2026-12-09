@@ -16,6 +16,7 @@ import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { ConnectionModal } from '@/pages/settings/components/bank-connections-section/ConnectionModal'
 import { ConnectionRow } from '@/pages/settings/components/bank-connections-section/ConnectionRow'
 import { ConnectModal } from '@/pages/settings/components/bank-connections-section/ConnectModal'
+import { SyncTimeSetting } from '@/pages/settings/components/bank-connections-section/SyncTimeSetting'
 import {
   CONNECTION_COLUMNS_CLASS,
   CONNECTION_LIST_HEIGHT_TRANSITION,
@@ -169,6 +170,8 @@ export function BankConnectionsSection() {
                 : 'Bank sync needs two-factor sign-in. Please add an authenticator app or a passkey first.'}
             </InfoCallout>
           )}
+
+          <SyncTimeSetting />
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <GlassSearchField

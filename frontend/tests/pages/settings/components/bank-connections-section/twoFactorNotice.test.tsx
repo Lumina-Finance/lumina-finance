@@ -27,6 +27,9 @@ vi.mock('@/api/client', async (importOriginal) => ({
 vi.mock('@/pages/settings/components/bank-connections-section/ConnectModal', () => ({ ConnectModal: () => null }))
 vi.mock('@/pages/settings/components/bank-connections-section/ConnectionModal', () => ({ ConnectionModal: () => null }))
 
+// Saves through a message in the corner a static render has no provider for, and says nothing about two-factor sign-in
+vi.mock('@/pages/settings/components/bank-connections-section/SyncTimeSetting', () => ({ SyncTimeSetting: () => null }))
+
 import { BankConnectionsSection } from '@/pages/settings/components/bank-connections-section/Section'
 
 const SETUP_NOTICE = 'Bank sync needs two-factor sign-in. Please add an authenticator app or a passkey first.'
