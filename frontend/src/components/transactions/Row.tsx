@@ -29,15 +29,6 @@ import { LOGO_PLACEHOLDER_STYLE, resolveInstitutionLogoUrl } from '@/utils/insti
 
 const MAX_VISIBLE_TAGS = 1
 
-// From 750px wide a part's category sits 16px in from its split's. The padding widens the category track
-// only when a part holds the list's widest name, so every column still lines up, and the icon moves by the
-// same 16px to stay 8px from its text
-const SPLIT_PART_WIDE_INDENT = 'min-[750px]:pl-4'
-const SPLIT_PART_WIDE_INDENT_SHIFT = 'min-[750px]:translate-x-4'
-// A row's vertical padding. A part is one short line, so it and the split row above it close up, and the
-// last part opens back out to the list's separator
-const ROW_PADDING = '0.625rem'
-const SPLIT_PART_PADDING = '0.25rem'
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
 
@@ -100,9 +91,6 @@ export interface TransactionRowSelection {
 
   onToggle: (withShift: boolean) => void
   onPointerEnter: () => void
-
-  /** Set on a split transaction's part. A part takes its split's mark and has no checkbox of its own */
-  hidesTick?: boolean
 }
 
 type DisabledReasonState = ReturnType<typeof useDisabledReason>
@@ -149,16 +137,9 @@ interface TransactionRowProps {
   onShowReview?: (reviewItemId: string) => void
   onOpen: (transaction: Transaction) => void
 
-  // How many parts a split transaction's row stands over. The row then shows the split icon and says
-  // how many parts it holds in place of a category, since its parts carry the categories
-  splitPartCount?: number
-
-  // Draws the row as one short line set in under the split transaction above it: the part's category and
-  // amount, with icons for its refund link, note and tags. The split's row above shows the merchant, account and date
+  // Marks a split transaction's part with a small split badge on its category icon. The list shows a split's
+  // parts in its place, as rows of their own
   isSplitPart?: boolean
-
-  // Marks the split's last part. That part closes the group with the list's separator
-  isLastSplitPart?: boolean
 }
 
 interface TransactionRowViewProps extends Omit<
@@ -196,12 +177,6 @@ const FADED_CATEGORY_ICON_OPACITY = 0.75
 
 // A row that stops being faded brings its icon back with the rest of the change, so the icon eases rather than snaps
 const ICON_FADE_CLASS_NAME = 'transition-opacity motion-reduce:transition-none'
-
-// The split arrow's drawing sits an eighth of its box in from each side, so the box reaches past its column by the
-// column gap plus that inset less 9px. The drawn line reaches half its width past the drawing's edge, 1px on a phone
-// and about 1.3px from 750px wide, so it ends about 8px from the text, as an emoji's box does
-const SPLIT_ICON_WIDE_REACH = 'min-[750px]:-mr-[7px] min-[1300px]:-mr-[11px]'
-const SPLIT_ICON_NARROW_REACH = '-mr-1'
 
 // An emoji draws higher than the middle of its line box, so on a phone it comes down 2px to centre on the capitals
 const EMOJI_ICON_NARROW_PLACE = '-mr-0.5 translate-y-0.5'
@@ -452,9 +427,7 @@ export function TransactionRowView({
   bankMarker,
   dateHeadingId,
   onOpen,
-  splitPartCount,
   isSplitPart = false,
-  isLastSplitPart = false,
 }: TransactionRowViewProps) {
   const wide = !phoneLayout
   const handleClick = (event: MouseEvent<HTMLElement>) => {
@@ -481,20 +454,24 @@ export function TransactionRowView({
   // The row clips its content only while the height animates, so the grow and collapse read cleanly
   // while the resting row still lets a tag tooltip overflow past its edges
   const [isAnimatingHeight, setIsAnimatingHeight] = useState(false)
-  const isSplitFolder = splitPartCount !== undefined
-  const categoryName = isSplitFolder ? `Split into ${splitPartCount}` : (category?.name ?? 'Uncategorized')
-  const categoryIcon = isSplitFolder ? (
-    // Its drawn line stands about as tall as a category emoji: 21px on a phone, 28px from 750px wide. A wider arrow would
-    // stand taller than the emoji and reach the row's focus ring. Being narrower than an emoji, it starts a few pixels
-    // in from the day heading's label. Its middle sits low in its box, so it rises to centre on the text's capitals.
-    // Its line is 2px wide at its 24px size and scales with the box to about 2.7px from 750px wide, near the weight
-    // of the text beside it
-    <Split
-      size={24}
-      strokeWidth={2}
-      absoluteStrokeWidth
-      className="-translate-y-px min-[750px]:size-8 min-[750px]:-translate-y-0.5"
-    />
+  const categoryName = category?.name ?? 'Uncategorized'
+  // The badge sits over the icon's top right corner on a disc of the list's own colour, so it reads apart from
+  // the emoji under it
+  const categoryIcon = isSplitPart ? (
+    <span className="relative inline-block">
+      {category?.icon ?? DEFAULT_CATEGORY_ICON}
+      <span
+        data-testid="split-part-badge"
+        className="absolute -right-1.5 -top-1 flex size-3.5 items-center justify-center rounded-full"
+        style={{
+          background: 'var(--app-bg)',
+          color: 'var(--app-text-muted)',
+          boxShadow: '0 0 0 1px var(--app-border)',
+        }}
+      >
+        <Split size={9} strokeWidth={2.5} absoluteStrokeWidth />
+      </span>
+    </span>
   ) : (
     (category?.icon ?? DEFAULT_CATEGORY_ICON)
   )
@@ -588,14 +565,6 @@ export function TransactionRowView({
   // hidden forms out of an element's text, so the description follows what the row draws
   const wideExtrasId = `${descriptionId}-extras-wide`
   const describingIds = (layout: RowLayout) => {
-    // A part's title is its category, so its amount and the icons its line draws describe it
-    if (isSplitPart)
-      return [
-        amountId(layout),
-        refundLink ? phoneIconIds.refund : null,
-        hasNotes ? phoneIconIds.note : null,
-        tags.length > 0 ? phoneIconIds.tags : null,
-      ]
     const category = categoryId(layout)
     const account = accountName ? accountId(layout) : null
     const amount = amountId(layout)
@@ -638,13 +607,9 @@ export function TransactionRowView({
         scrollMarginBottom: layout === 'narrow' ? NARROW_TITLE_SCROLL_MARGIN_BOTTOM : undefined,
       }}
     >
-      <span className="block truncate">{isSplitPart ? categoryName : title}</span>
+      <span className="block truncate">{title}</span>
     </button>
   )
-  // A split row and the parts under it read as one group, with the list's separator under the last part only
-  const hasRowSeparator = isSplitPart ? isLastSplitPart : !((splitPartCount ?? 0) > 0)
-  const paddingTop = isSplitPart ? SPLIT_PART_PADDING : ROW_PADDING
-  const paddingBottom = hasRowSeparator ? ROW_PADDING : SPLIT_PART_PADDING
 
   return (
     // The row's own box, around the content that carries transaction-row-<id>, with the row's padding
@@ -661,7 +626,7 @@ export function TransactionRowView({
       }
       // The row's whole vertical padding, set here rather than in a class, so it can animate from
       // zero and the row grows from a fully collapsed height
-      animate={{ opacity: 1, height: 'auto', paddingTop, paddingBottom }}
+      animate={{ opacity: 1, height: 'auto', paddingTop: '0.625rem', paddingBottom: '0.625rem' }}
       exit={
         prefersReducedMotion
           ? { opacity: 0, transition: { duration: 0 } }
@@ -679,7 +644,7 @@ export function TransactionRowView({
       onAnimationComplete={() => setIsAnimatingHeight(false)}
       className={`app-transaction-row relative flex items-center ${isHeldOff ? '' : 'hover:bg-[var(--app-hover-soft)]'} ${wide ? 'min-[750px]:col-span-full min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
       style={{
-        borderBottom: hasRowSeparator ? '1px solid var(--app-border)' : undefined,
+        borderBottom: '1px solid var(--app-border)',
         overflow: isAnimatingHeight ? 'hidden' : 'visible',
         background: selectionBackground,
         // The row starts at the left edge of the rail rather than after it, so its background and its
@@ -694,7 +659,7 @@ export function TransactionRowView({
           checkbox rather than growing one. AnimatePresence keeps the last rendered checkbox mounted
           through its exit, which is why it can still read the selection that has just gone */}
       <AnimatePresence initial={false}>
-        {selection && !selection.hidesTick && (
+        {selection && (
           <motion.span
             key="row-checkbox"
             // Laid over the rail rather than placed in the row, because a cell of the row would take
@@ -740,299 +705,229 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`${isSplitPart ? 'flex items-start gap-2 pl-[2.1875rem] pr-3' : 'block px-3'} w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} text-left ${wide ? `${isSplitPart ? 'min-[750px]:items-start min-[750px]:pl-3' : 'min-[750px]:items-center'} min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:gap-x-3 min-[1300px]:gap-x-4` : ''}`}
+        className={`block w-full min-w-0 flex-1 px-3 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} text-left ${wide ? `min-[750px]:items-center min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:gap-x-3 min-[1300px]:gap-x-4` : ''}`}
       >
-        {/* A part is one short line in both layouts: a smaller icon, its category, the icons for its refund
-            link, note and tags, and its amount. On a phone the line sits in from its split's. From 750px wide
-            the icon and category move 16px in, and the icons and amount keep the list's columns. Quieter than
-            the split's amount, since the split's amount is what the account moved. The cells line up on the
-            first line, so an exchange rate note under the amount leaves the category in place */}
-        {isSplitPart ? (
+        {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
+          list's content tracks, so every row shares the same column tracks and stays aligned. The
+          category and account tracks grow to their widest content across all rows, showing long
+          names while there is room and truncating only when there is not, with the note and tags
+          as the flexible filler that compresses first */}
+        {wide && (
           <>
             <span
-              className={`flex h-5 w-5 shrink-0 items-center justify-end text-base leading-none ${wide ? `min-[750px]:w-auto min-[750px]:-mr-1 min-[750px]:justify-self-end min-[1300px]:-mr-2 ${SPLIT_PART_WIDE_INDENT_SHIFT}` : ''} ${ICON_FADE_CLASS_NAME}`}
+              // The icon sits 8px from the category, at the end of its track, reaching past it by what the
+              // column gap adds over 8px. It centres on the first line, the category: the cell's second line and the gap above it are 22px, so the icon rises 11px from the
+              // cell's middle
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 text-2xl ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
               {categoryIcon}
             </span>
-            <span
-              className={`flex min-w-0 flex-1 text-sm leading-5 ${wide ? SPLIT_PART_WIDE_INDENT : ''}`}
-              style={{ color: 'var(--app-text-muted)' }}
-            >
-              {renderTitleButton(wide ? 'wide' : 'narrow')}
-            </span>
-            {hasSupplementalMeta && (
+
+            <span className="hidden min-w-0 min-[750px]:block">
+              <span id={categoryId('wide')} className="block truncate font-medium">
+                {categoryName}
+              </span>
+              {/* Set on the baseline, so the bank icon can centre on the title's capitals from it */}
               <span
-                className={`flex h-5 shrink-0 items-center text-sm ${wide ? 'min-[750px]:col-start-4 min-[750px]:justify-self-end' : ''}`}
+                className="mt-0.5 flex min-w-0 items-baseline gap-1 text-sm"
                 style={{ color: 'var(--app-text-muted)' }}
               >
-                <NoteAndTagIcons
-                  ids={phoneIconIds}
-                  hasNotes={hasNotes}
-                  tagCount={tags.length}
-                  refundLink={refundLink}
-                />
+                {renderTitleButton('wide')}
+                {markerFor('title')}
               </span>
-            )}
+            </span>
+
             <span
-              id={amountId(wide ? 'wide' : 'narrow')}
-              className={`ml-2 shrink-0 text-right font-financial text-sm leading-5 tabular-nums ${wide ? 'min-[750px]:col-start-5 min-[750px]:ml-0' : ''}`}
-              data-testid="transaction-amount"
+              className="hidden min-w-0 flex-col gap-1 text-sm font-medium leading-5 min-[750px]:flex"
               style={{ color: 'var(--app-text-muted)' }}
             >
-              {formattedAmount}
-              {fxNote && <FxNote note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />}
+              {hasAccountMeta && (
+                <>
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+                    <AccountLogo
+                      accountName={accountName}
+                      institution={accountInstitution}
+                      onAccentTint={isOnAccentTint}
+                    />
+                    {accountName && (
+                      <span id={accountId('wide')} className="min-w-0 truncate">
+                        {accountName}
+                      </span>
+                    )}
+                  </span>
+                  {readOnlyReason && (
+                    <ReadOnlyReasonPill id={readOnlyId('wide')} reason={readOnlyReason} showsReason={showsReason} />
+                  )}
+                </>
+              )}
             </span>
-          </>
-        ) : (
-          <>
-            {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
-          list's content tracks, so every row shares the same column tracks and stays aligned. The
-          category and account tracks grow to their widest content across all rows, showing long
-          names while there is room and truncating only when there is not, with the note and tags
-          as the flexible filler that compresses first */}
-            {wide && (
-              <>
-                <span
-                  // The icon sits 8px from the category, at the end of its track, reaching past it by what the
-                  // column gap adds over 8px. It centres on the first line, the category or a split's merchant:
-                  // the cell's second line and the gap above it are 22px, so the icon rises 11px from the
-                  // cell's middle
-                  className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block ${isSplitFolder ? SPLIT_ICON_WIDE_REACH : 'min-[750px]:-mr-1 min-[1300px]:-mr-2'} text-2xl ${ICON_FADE_CLASS_NAME}`}
-                  style={categoryIconStyle}
-                  aria-hidden
-                >
-                  {categoryIcon}
-                </span>
 
-                <span className="hidden min-w-0 min-[750px]:block">
-                  {/* A split's parts carry the categories, so its row leads with who was paid, as a phone's
-                  rows do, and says how many parts it holds under that */}
-                  {isSplitFolder ? (
-                    <>
-                      <span className="flex min-w-0 items-baseline gap-1 font-medium">
-                        {renderTitleButton('wide')}
-                        {markerFor('title')}
-                      </span>
-                      <span
-                        id={categoryId('wide')}
-                        className="mt-0.5 block truncate text-sm"
-                        style={{ color: 'var(--app-text-muted)' }}
-                      >
-                        {categoryName}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span id={categoryId('wide')} className="block truncate font-medium">
-                        {categoryName}
-                      </span>
-                      {/* Set on the baseline, so the bank icon can centre on the title's capitals from it */}
-                      <span
-                        className="mt-0.5 flex min-w-0 items-baseline gap-1 text-sm"
-                        style={{ color: 'var(--app-text-muted)' }}
-                      >
-                        {renderTitleButton('wide')}
-                        {markerFor('title')}
-                      </span>
-                    </>
-                  )}
-                </span>
-
-                <span
-                  className="hidden min-w-0 flex-col gap-1 text-sm font-medium leading-5 min-[750px]:flex"
-                  style={{ color: 'var(--app-text-muted)' }}
-                >
-                  {hasAccountMeta && (
-                    <>
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-                        <AccountLogo
-                          accountName={accountName}
-                          institution={accountInstitution}
-                          onAccentTint={isOnAccentTint}
-                        />
-                        {accountName && (
-                          <span id={accountId('wide')} className="min-w-0 truncate">
-                            {accountName}
-                          </span>
-                        )}
-                      </span>
-                      {readOnlyReason && (
-                        <ReadOnlyReasonPill id={readOnlyId('wide')} reason={readOnlyReason} showsReason={showsReason} />
-                      )}
-                    </>
-                  )}
-                </span>
-
-                {/* The note and the tags share the track the category, merchant and account leave over. It is
+            {/* The note and the tags share the track the category, merchant and account leave over. It is
           the same width in every row, so measuring it as a container switches every row together and
           each column stays one form down the list. With too little room the tags give way to an icon
           and count first, below 22rem, and then the note to its icon, below 12rem, which leaves under
           8rem of text where most notes would be cut to a few letters. Being a container makes the
           track its own stacking context, so a hovered one rises over the pinned day heading for the
           tag list that opens above it */}
-                <span className="@container/extras hidden min-w-0 hover:z-50 min-[750px]:block">
-                  <span
-                    id={wideExtrasId}
-                    className="flex min-w-0 items-center gap-3 text-sm leading-5 @min-[12rem]/extras:pl-5"
-                    style={{ color: 'var(--app-text-muted)' }}
-                  >
-                    <span className="hidden min-w-0 truncate @min-[12rem]/extras:block">{transaction.notes}</span>
-                    {hasNotes && (
-                      <NoteAndTagIcons ids={{}} hasNotes tagCount={0} className="@min-[12rem]/extras:hidden" />
-                    )}
-                    <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
-                      {refundLink && <NoteAndTagIcons ids={{}} hasNotes={false} tagCount={0} refundLink={refundLink} />}
-                      {hasVisibleTags && (
-                        <span className="group relative inline-flex @min-[22rem]/extras:hidden">
-                          <NoteAndTagIcons ids={{}} hasNotes={false} tagCount={tags.length} />
-                          <TagTooltip tags={tags} />
-                        </span>
-                      )}
-                      {visibleTags.map((tag) => (
-                        <span
-                          key={tag.id}
-                          className="group relative hidden max-w-[8rem] shrink-0 @min-[22rem]/extras:inline-flex"
-                        >
-                          <span
-                            className="inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-sm font-medium"
-                            style={{
-                              background: 'var(--app-surface-soft)',
-                              color: 'var(--app-text-muted)',
-                              border: '1px solid var(--app-border)',
-                            }}
-                          >
-                            <TagIcon size={11} aria-hidden className="shrink-0" />
-                            <span className="truncate">{tag.name}</span>
-                          </span>
-                          <TagTooltip tags={tags} />
-                        </span>
-                      ))}
-                      {extraTagCount > 0 && (
-                        <span className="group relative hidden shrink-0 @min-[22rem]/extras:inline-flex">
-                          <span
-                            className="inline-flex rounded-full px-2 py-0.5 text-sm font-medium"
-                            style={{
-                              background: 'var(--app-surface-soft)',
-                              color: 'var(--app-text-muted)',
-                              border: '1px solid var(--app-border)',
-                            }}
-                          >
-                            +{extraTagCount}
-                          </span>
-                          <TagTooltip tags={tags} />
-                        </span>
-                      )}
+            <span className="@container/extras hidden min-w-0 hover:z-50 min-[750px]:block">
+              <span
+                id={wideExtrasId}
+                className="flex min-w-0 items-center gap-3 text-sm leading-5 @min-[12rem]/extras:pl-5"
+                style={{ color: 'var(--app-text-muted)' }}
+              >
+                <span className="hidden min-w-0 truncate @min-[12rem]/extras:block">{transaction.notes}</span>
+                {hasNotes && <NoteAndTagIcons ids={{}} hasNotes tagCount={0} className="@min-[12rem]/extras:hidden" />}
+                <span className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
+                  {refundLink && <NoteAndTagIcons ids={{}} hasNotes={false} tagCount={0} refundLink={refundLink} />}
+                  {hasVisibleTags && (
+                    <span className="group relative inline-flex @min-[22rem]/extras:hidden">
+                      <NoteAndTagIcons ids={{}} hasNotes={false} tagCount={tags.length} />
+                      <TagTooltip tags={tags} />
                     </span>
-                  </span>
+                  )}
+                  {visibleTags.map((tag) => (
+                    <span
+                      key={tag.id}
+                      className="group relative hidden max-w-[8rem] shrink-0 @min-[22rem]/extras:inline-flex"
+                    >
+                      <span
+                        className="inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-sm font-medium"
+                        style={{
+                          background: 'var(--app-surface-soft)',
+                          color: 'var(--app-text-muted)',
+                          border: '1px solid var(--app-border)',
+                        }}
+                      >
+                        <TagIcon size={11} aria-hidden className="shrink-0" />
+                        <span className="truncate">{tag.name}</span>
+                      </span>
+                      <TagTooltip tags={tags} />
+                    </span>
+                  ))}
+                  {extraTagCount > 0 && (
+                    <span className="group relative hidden shrink-0 @min-[22rem]/extras:inline-flex">
+                      <span
+                        className="inline-flex rounded-full px-2 py-0.5 text-sm font-medium"
+                        style={{
+                          background: 'var(--app-surface-soft)',
+                          color: 'var(--app-text-muted)',
+                          border: '1px solid var(--app-border)',
+                        }}
+                      >
+                        +{extraTagCount}
+                      </span>
+                      <TagTooltip tags={tags} />
+                    </span>
+                  )}
                 </span>
+              </span>
+            </span>
 
-                {/* The note under the amount is part of what the amount's id names, so the description reads it with the amount */}
-                <span
-                  id={amountId('wide')}
-                  className="hidden min-w-0 text-right font-financial text-base font-semibold tabular-nums min-[750px]:block"
-                  data-testid="transaction-amount"
-                  style={{ color: transactionAmountColor }}
-                >
-                  {formattedAmount}
-                  {fxNote && <FxNote note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />}
-                </span>
-              </>
-            )}
+            {/* The note under the amount is part of what the amount's id names, so the description reads it with the amount */}
+            <span
+              id={amountId('wide')}
+              className="hidden min-w-0 text-right font-financial text-base font-semibold tabular-nums min-[750px]:block"
+              data-testid="transaction-amount"
+              style={{ color: transactionAmountColor }}
+            >
+              {formattedAmount}
+              {fxNote && <FxNote note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />}
+            </span>
+          </>
+        )}
 
-            {/* Three lines on a phone: merchant and amount, category, then account. Set close together, and
+        {/* Three lines on a phone: merchant and amount, category, then account. Set close together, and
           reaching a little into the row's padding, which the wide layout keeps, so a row takes less
           height without crowding the account in beside the category. Only so far that the first and
           last lines stay 4px clear of the focus ring. The ring sits 2px in from the row's edge, or 4px
           in a row inside the Upcoming section's edge */}
+        <span
+          // The icon's track and the gap after it hold a 27px emoji and 8px, so the icon starts level with the
+          // day heading's label
+          className={`-my-0.5 grid grid-cols-[1.5625rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
+        >
+          <span
+            // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
+            // 20px height and centred in it, so an icon of any size centres on the line
+            className={`row-span-3 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${EMOJI_ICON_NARROW_PLACE} ${ICON_FADE_CLASS_NAME}`}
+            style={categoryIconStyle}
+            aria-hidden
+          >
+            {categoryIcon}
+          </span>
+
+          <span className="col-start-2 row-start-1 flex min-w-0 items-center text-[0.9375rem] font-medium leading-5">
+            {renderTitleButton('narrow')}
+          </span>
+
+          <span
+            id={amountId('narrow')}
+            className="col-start-3 row-start-1 ml-2 justify-self-end font-financial text-[0.9375rem] font-semibold leading-5 tabular-nums"
+            data-testid="transaction-amount"
+            style={{ color: transactionAmountColor }}
+          >
+            {formattedAmount}
+          </span>
+
+          <span
+            id={categoryId('narrow')}
+            className={`col-start-2 row-start-2 min-w-0 truncate text-sm leading-[1.125rem] ${fxNote ? '' : 'col-span-2'}`}
+            style={{ color: 'var(--app-text-muted)' }}
+          >
+            {categoryName}
+          </span>
+
+          {/* In the category line's own row beside it, so the marker never moves the lines in the left column */}
+          {fxNote && (
+            <span className="col-start-3 row-start-2 ml-2 justify-self-end">
+              <FxNote id={phoneFxNoteId} note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />
+            </span>
+          )}
+
+          {(hasAccountMeta || hasSupplementalMeta || bankMarker) && (
             <span
-              // The icon's track and the gap after it hold a 27px emoji and 8px, so the icon starts level with the
-              // day heading's label
-              className={`-my-0.5 grid grid-cols-[1.5625rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
+              className="col-start-2 col-span-2 row-start-3 flex min-w-0 items-start gap-2 text-sm leading-[1.125rem]"
+              style={{ color: 'var(--app-text-muted)' }}
             >
-              <span
-                // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
-                // 20px height and centred in it, so an icon of any size centres on the line
-                className={`row-span-3 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${isSplitFolder ? SPLIT_ICON_NARROW_REACH : EMOJI_ICON_NARROW_PLACE} ${ICON_FADE_CLASS_NAME}`}
-                style={categoryIconStyle}
-                aria-hidden
-              >
-                {categoryIcon}
-              </span>
-
-              <span className="col-start-2 row-start-1 flex min-w-0 items-center text-[0.9375rem] font-medium leading-5">
-                {renderTitleButton('narrow')}
-              </span>
-
-              <span
-                id={amountId('narrow')}
-                className="col-start-3 row-start-1 ml-2 justify-self-end font-financial text-[0.9375rem] font-semibold leading-5 tabular-nums"
-                data-testid="transaction-amount"
-                style={{ color: transactionAmountColor }}
-              >
-                {formattedAmount}
-              </span>
-
-              <span
-                id={categoryId('narrow')}
-                className={`col-start-2 row-start-2 min-w-0 truncate text-sm leading-[1.125rem] ${fxNote ? '' : 'col-span-2'}`}
-                style={{ color: 'var(--app-text-muted)' }}
-              >
-                {categoryName}
-              </span>
-
-              {/* In the category line's own row beside it, so the marker never moves the lines in the left column */}
-              {fxNote && (
-                <span className="col-start-3 row-start-2 ml-2 justify-self-end">
-                  <FxNote id={phoneFxNoteId} note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />
-                </span>
-              )}
-
-              {(hasAccountMeta || hasSupplementalMeta || bankMarker) && (
-                <span
-                  className="col-start-2 col-span-2 row-start-3 flex min-w-0 items-start gap-2 text-sm leading-[1.125rem]"
-                  style={{ color: 'var(--app-text-muted)' }}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    {hasAccountMeta && (
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <AccountLogo
-                          accountName={accountName}
-                          institution={accountInstitution}
-                          onAccentTint={isOnAccentTint}
-                        />
-                        {accountName && (
-                          <span id={accountId('narrow')} className="min-w-0 truncate">
-                            {accountName}
-                          </span>
-                        )}
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                {hasAccountMeta && (
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <AccountLogo
+                      accountName={accountName}
+                      institution={accountInstitution}
+                      onAccentTint={isOnAccentTint}
+                    />
+                    {accountName && (
+                      <span id={accountId('narrow')} className="min-w-0 truncate">
+                        {accountName}
                       </span>
                     )}
-                    {readOnlyReason && (
-                      <ReadOnlyReasonPill id={readOnlyId('narrow')} reason={readOnlyReason} showsReason={showsReason} />
-                    )}
                   </span>
-                  {/* As tall as the line's text, so the icons centre on the first line however many the account
+                )}
+                {readOnlyReason && (
+                  <ReadOnlyReasonPill id={readOnlyId('narrow')} reason={readOnlyReason} showsReason={showsReason} />
+                )}
+              </span>
+              {/* As tall as the line's text, so the icons centre on the first line however many the account
                   column holds, and the bank marker's Needs review pill fits it exactly */}
-                  {(hasSupplementalMeta || bankMarker) && (
-                    <span className="inline-flex h-[1.125rem] shrink-0 items-center gap-2">
-                      {hasSupplementalMeta && (
-                        <NoteAndTagIcons
-                          ids={phoneIconIds}
-                          hasNotes={hasNotes}
-                          tagCount={tags.length}
-                          refundLink={refundLink}
-                        />
-                      )}
-                      {markerFor('icons')}
-                    </span>
+              {(hasSupplementalMeta || bankMarker) && (
+                <span className="inline-flex h-[1.125rem] shrink-0 items-center gap-2">
+                  {hasSupplementalMeta && (
+                    <NoteAndTagIcons
+                      ids={phoneIconIds}
+                      hasNotes={hasNotes}
+                      tagCount={tags.length}
+                      refundLink={refundLink}
+                    />
                   )}
+                  {markerFor('icons')}
                 </span>
               )}
             </span>
-          </>
-        )}
+          )}
+        </span>
       </div>
       {readOnlyFocus.tooltip}
     </motion.div>

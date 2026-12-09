@@ -254,17 +254,19 @@ export default function TransactionDateGroupList({
               </div>
 
               <AnimatePresence initial={false}>
-                {/* A split transaction's parts follow its row, always open, and the day's total above
-                    counts the split transaction alone */}
+                {/* A split transaction shows as its parts, each a row of its own that opens the split. The day's
+                    total above counts the split transaction, and the parts add up to it. The bank tie and any
+                    waiting review belong to the split, so each part carries the split's bank marker */}
                 {transactions
-                  .flatMap((parent) => [
-                    { transaction: parent, isLastSplitPart: false },
-                    ...(parent.parts ?? []).map((part, index, parts) => ({
-                      transaction: part,
-                      isLastSplitPart: index === parts.length - 1,
-                    })),
-                  ])
-                  .map(({ transaction, isLastSplitPart }) => {
+                  .flatMap((parent) =>
+                    parent.is_split && parent.parts?.length
+                      ? parent.parts.map((part) => ({
+                          transaction: { ...part, bank_source: parent.bank_source },
+                          opens: parent,
+                        }))
+                      : [{ transaction: parent, opens: parent }],
+                  )
+                  .map(({ transaction, opens }) => {
                     const category = categoryMap.get(transaction.category_id)
                     const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
 
@@ -273,26 +275,14 @@ export default function TransactionDateGroupList({
                     const counterpartyAccount = transaction.counterparty_account_id
                       ? accountMap.get(transaction.counterparty_account_id)
                       : undefined
-                    const readOnlyReason = getTransactionReadOnlyReason(
-                      transaction,
-                      accountMap,
-                      categoryMap,
-                      fixedAccount,
-                    )
-                    // A part is selected with its split transaction: it shows the split's mark, a press on
-                    // it ticks the split, and it has no tick of its own
-                    const rowSelection = buildRowSelection?.(
-                      transaction.split_parent_id ?? transaction.id,
-                      Boolean(readOnlyReason),
-                    )
+                    // A part opens its split, so the split's account and category decide whether it can be edited
+                    const readOnlyReason = getTransactionReadOnlyReason(opens, accountMap, categoryMap, fixedAccount)
+                    // A part is selected with its split transaction, so ticking one part ticks every part of it
+                    const rowSelection = buildRowSelection?.(opens.id, Boolean(readOnlyReason))
                     return (
                       <TransactionRow
                         key={transaction.id}
-                        selection={
-                          rowSelection && transaction.split_parent_id
-                            ? { ...rowSelection, hidesTick: true }
-                            : rowSelection
-                        }
+                        selection={rowSelection}
                         accountInstitution={rowAccount?.institution}
                         accountName={rowAccount?.name}
                         counterpartyAccountName={counterpartyAccount?.name}
@@ -315,10 +305,8 @@ export default function TransactionDateGroupList({
                         skipEnterAnimation={skipEnterAnimation}
                         dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
                         onShowReview={onShowReview}
-                        onOpen={onEditTransaction}
-                        splitPartCount={transaction.is_split ? transaction.parts?.length : undefined}
-                        isSplitPart={Boolean(transaction.split_parent_id)}
-                        isLastSplitPart={isLastSplitPart}
+                        onOpen={() => onEditTransaction(opens)}
+                        isSplitPart={opens !== transaction}
                       />
                     )
                   })}
