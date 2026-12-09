@@ -257,8 +257,14 @@ export default function TransactionDateGroupList({
                 {/* A split transaction's parts follow its row, always open, and the day's total above
                     counts the split transaction alone */}
                 {transactions
-                  .flatMap((parent) => [parent, ...(parent.parts ?? [])])
-                  .map((transaction) => {
+                  .flatMap((parent) => [
+                    { transaction: parent, isLastSplitPart: false },
+                    ...(parent.parts ?? []).map((part, index, parts) => ({
+                      transaction: part,
+                      isLastSplitPart: index === parts.length - 1,
+                    })),
+                  ])
+                  .map(({ transaction, isLastSplitPart }) => {
                     const category = categoryMap.get(transaction.category_id)
                     const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
 
@@ -312,6 +318,7 @@ export default function TransactionDateGroupList({
                         onOpen={onEditTransaction}
                         splitPartCount={transaction.is_split ? transaction.parts?.length : undefined}
                         isSplitPart={Boolean(transaction.split_parent_id)}
+                        isLastSplitPart={isLastSplitPart}
                       />
                     )
                   })}

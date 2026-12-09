@@ -136,8 +136,16 @@ test('splits a transaction into two parts once they add up, and lists the parts 
     { category_id: gardenId, amount: -4000 },
   ])
   await expect(page.getByTestId(`transaction-row-${id}`)).toContainText('Split into 2')
-  for (const part of saved) await expect(page.getByTestId(`transaction-row-${part.id}`)).toBeVisible()
-  await expect(page.getByTestId('split-part-line')).toHaveCount(2)
+  // Each part is one short line of its category and amount, and the account shows on the split's row alone
+  await expect(page.getByTestId(`transaction-row-${id}`)).toContainText('Everyday Chequing')
+  for (const [part, name] of [
+    [saved[0], 'Groceries'],
+    [saved[1], 'Garden supplies'],
+  ] as const) {
+    const row = page.getByTestId(`transaction-row-${part.id}`)
+    await expect(getTransactionRowButton(row)).toHaveText(name)
+    await expect(row).not.toContainText('Everyday Chequing')
+  }
 })
 
 test('makes a split transaction a folder for its parts, and brings its fields back on Remove split', async ({
@@ -486,7 +494,17 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
   expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeCloseTo(16, 0)
-  // Every icon sits 8px from its category and centres on that line, and a part's smaller icon starts further in
+  // A split's row leads with its payee and names its part count under that, and a part's amount keeps the amount column
+  const splitRow = page.getByTestId(`transaction-row-${id}`)
+  expect((await splitRow.getByText('Unknown', { exact: true }).filter({ visible: true }).boundingBox())!.y).toBeLessThan(
+    (await splitRow.getByText('Split into 2', { exact: true }).filter({ visible: true }).boundingBox())!.y,
+  )
+  const amountRight = async (row: string) => {
+    const box = (await page.getByTestId(`transaction-row-${row}`).getByTestId('transaction-amount').filter({ visible: true }).boundingBox())!
+    return box.x + box.width
+  }
+  expect(Math.abs((await amountRight(gardenPart.id)) - (await amountRight(id)))).toBeLessThanOrEqual(1)
+  // Every icon sits 8px from its first line and centres on it, and a part's smaller icon starts further in
   // The box of what the icon draws. An svg's shapes sit inside its box, so they are measured, grown by half their
   // line's width, since a shape's own box runs along the middle of its line. An emoji fills its own box
   const iconBox = async (row: string) =>
@@ -510,7 +528,7 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   const lineBox = async (text: string, row: string) =>
     (await page.getByTestId(`transaction-row-${row}`).getByText(text, { exact: true }).filter({ visible: true }).boundingBox())!
   for (const [row, text] of [
-    [id, 'Split into 2'],
+    [id, 'Unknown'],
     [gardenPart.id, 'Garden supplies'],
   ]) {
     const [icon, line] = [await iconBox(row), await lineBox(text, row)]
@@ -538,13 +556,16 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   }
   await expectSplitArrowPlaced()
 
-  // On a phone the part's whole content sits in from its split's
+  // On a phone the part's line sits in from its split's
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, '/transactions')
   expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeGreaterThanOrEqual(12)
-  // There each icon sits 8px from the row's first line, the merchant, and centres on it
-  for (const row of [id, gardenPart.id]) {
-    const [icon, line] = [await iconBox(row), await lineBox('Unknown', row)]
+  // There each icon sits 8px from the row's first line, the split's merchant or the part's category, and centres on it
+  for (const [row, text] of [
+    [id, 'Unknown'],
+    [gardenPart.id, 'Garden supplies'],
+  ]) {
+    const [icon, line] = [await iconBox(row), await lineBox(text, row)]
     expect(Math.abs(line.x - (icon.x + icon.width) - 8)).toBeLessThanOrEqual(2)
     expect(Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2))).toBeLessThanOrEqual(2)
   }
