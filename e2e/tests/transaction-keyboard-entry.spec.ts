@@ -3,7 +3,7 @@
 // action key is held. Every key is a real key press
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-import { asUser, createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
+import { addDays, asUser, createAccount, createTransaction, signUpUser, todayInTestTimezone } from '../support/api'
 import { logInViaApi, nextFrame, openModal, openPage, readSettled } from '../support/app'
 import { faintestText } from '../support/contrast'
 import { AT_EVERY_SIZE } from '../support/sizes'
@@ -13,6 +13,20 @@ import { API_BASE_URL } from '../support/target'
 // pointer, so it runs at every size. The keys are the same at every size
 
 type User = Awaited<ReturnType<typeof signUpUser>>
+
+// The moment every test takes as now. The browser's clock is pinned to it, so the date the dialogue opens on
+// and the dates the tests expect come from one moment, and a run that crosses midnight in the test timezone
+// can't make them disagree
+const NOW = new Date()
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(NOW)
+})
+
+/** The date a number of days from the pinned today, as yyyy-mm-dd */
+function daysFromToday(days: number): string {
+  return addDays(todayInTestTimezone(NOW), days)
+}
 
 // How long the action key is held before the key caps show, as the app sets it
 const HINT_LONG_PRESS_MS = 300
@@ -136,12 +150,12 @@ test('enters a whole transaction from the keyboard and saves it with Alt+Enter',
   // Two days back and one forward, from the date the dialogue opens on
   await page.keyboard.press('Alt+KeyW')
   await expect(dialog.getByRole('textbox', { name: 'Year', exact: true })).toBeFocused()
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(0))
+  expect(await readDate(dialog)).toBe(daysFromToday(0))
   await page.keyboard.press('BracketLeft')
   await page.keyboard.press('BracketLeft')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-2))
+  expect(await readDate(dialog)).toBe(daysFromToday(-2))
   await page.keyboard.press('BracketRight')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-1))
+  expect(await readDate(dialog)).toBe(daysFromToday(-1))
 
   await page.keyboard.press('Alt+KeyP')
   await expect(dialog.getByRole('textbox', { name: 'Amount', exact: true })).toBeFocused()
@@ -158,7 +172,7 @@ test('enters a whole transaction from the keyboard and saves it with Alt+Enter',
 
   const [row] = await listSaved(request, user, everyday.id)
   expect(row.amount).toBe(-1250)
-  expect(row.dt).toBe(daysFromTodayInTestTimezone(-1))
+  expect(row.dt).toBe(daysFromToday(-1))
   expect(row.notes).toBe('Entered with the keyboard')
   expect(row.tags.map((tag) => tag.name)).toEqual(['Holiday'])
 })
@@ -343,7 +357,7 @@ test('jumps to another field with its shortcut while a dropdown is open, closing
 
 test('types the shortcut letters and signs into a text field as ordinary characters, apart from the brackets', async ({ page, request }) => {
   const { dialog } = await openAddDialogue(page, request)
-  const today = daysFromTodayInTestTimezone(0)
+  const today = daysFromToday(0)
 
   await page.keyboard.press('Alt+KeyL')
   const notes = dialog.getByRole('textbox', { name: 'Notes', exact: true })
@@ -372,17 +386,17 @@ test('steps the date by a day with [ and ], and jumps to today with t', async ({
   await page.keyboard.press('Alt+KeyW')
   await page.keyboard.press('BracketRight')
   await page.keyboard.press('BracketRight')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(2))
+  expect(await readDate(dialog)).toBe(daysFromToday(2))
   await page.keyboard.press('BracketLeft')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(1))
+  expect(await readDate(dialog)).toBe(daysFromToday(1))
   await page.keyboard.press('KeyT')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(0))
+  expect(await readDate(dialog)).toBe(daysFromToday(0))
 
   // The old keys no longer step: Alt plus comma or period, and a - that only moves on to the next segment
   await page.keyboard.press('Alt+Period')
   await page.keyboard.press('Alt+Comma')
   await page.keyboard.press('Minus')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(0))
+  expect(await readDate(dialog)).toBe(daysFromToday(0))
   await page.keyboard.press('Alt+KeyW')
 
   // Typed digits are typing, and a bracket straight after them still steps the date they made
@@ -473,7 +487,7 @@ test('lights the date field with its focus look when [ or ] steps it from anothe
   expect(await reachedFocusLook).toBe(true)
   await expect(notes).toBeFocused()
   await expect(notes).toHaveValue('')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(1))
+  expect(await readDate(dialog)).toBe(daysFromToday(1))
 
   // Then it eases out to how it rests, and the presses in a row lit it once rather than blinking it
   await expect.poll(() => readDateBorder(dateField), { timeout: 5_000 }).toBe(rest)
@@ -519,7 +533,7 @@ test('steps the date of a transaction being edited and saves it with Alt+Enter',
     accountId: account.id,
     categoryName: 'Groceries',
     amount: -4200,
-    date: daysFromTodayInTestTimezone(-5),
+    date: daysFromToday(-5),
   })
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
@@ -528,10 +542,10 @@ test('steps the date of a transaction being edited and saves it with Alt+Enter',
   await expect(dialog).toBeVisible()
 
   // The form fills in from the saved transaction, so it is stepped only once it has
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-5))
+  expect(await readDate(dialog)).toBe(daysFromToday(-5))
   await page.keyboard.press('Alt+KeyW')
   await page.keyboard.press('BracketRight')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-4))
+  expect(await readDate(dialog)).toBe(daysFromToday(-4))
 
   const saved = page.waitForResponse(
     (response) => response.url() === `${API_BASE_URL}/transactions/${id}` && response.request().method() === 'PATCH',
@@ -540,7 +554,7 @@ test('steps the date of a transaction being edited and saves it with Alt+Enter',
   expect((await saved).status()).toBe(200)
   await expect(dialog).toBeHidden()
   const [row] = await listSaved(request, user, account.id)
-  expect(row.dt).toBe(daysFromTodayInTestTimezone(-4))
+  expect(row.dt).toBe(daysFromToday(-4))
 })
 
 test('cycles Type and Direction with each press of their shortcut, wrapping round, as a click would', async ({
@@ -880,21 +894,21 @@ test('steps the date with [ and ] from Notes, the amount and a dropdown search, 
   await page.keyboard.press('Alt+KeyL')
   await page.keyboard.type('a[b]c')
   await expect(dialog.getByRole('textbox', { name: 'Notes', exact: true })).toHaveValue('abc')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(0))
+  expect(await readDate(dialog)).toBe(daysFromToday(0))
 
   await page.keyboard.press('BracketRight')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(1))
+  expect(await readDate(dialog)).toBe(daysFromToday(1))
   await page.keyboard.press('Alt+KeyP')
   await page.keyboard.press('BracketLeft')
   await page.keyboard.press('BracketLeft')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-1))
+  expect(await readDate(dialog)).toBe(daysFromToday(-1))
 
   await page.keyboard.press('Alt+KeyM')
   const search = dialog.getByPlaceholder('Search merchants...')
   await expect(search).toBeFocused()
   await page.keyboard.type('Cafe[')
   await expect(search).toHaveValue('Cafe')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(-2))
+  expect(await readDate(dialog)).toBe(daysFromToday(-2))
 })
 
 test('adds no tag from an Enter pressed before the Tags search has narrowed, then adds the one typed', async ({
@@ -1179,7 +1193,7 @@ test('answers keys in the refund dialogue stacked over a transaction, and shows 
     accountId: account.id,
     categoryName: 'Groceries',
     amount: -3713,
-    date: daysFromTodayInTestTimezone(-6),
+    date: daysFromToday(-6),
   })
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
@@ -1188,7 +1202,7 @@ test('answers keys in the refund dialogue stacked over a transaction, and shows 
   const lower = page.getByRole('dialog', { name: 'Edit transaction', exact: true })
   await expect(lower).toBeVisible()
   const lowerDate = await readDate(lower)
-  expect(lowerDate).toBe(daysFromTodayInTestTimezone(-6))
+  expect(lowerDate).toBe(daysFromToday(-6))
   const lowerWhileCovered = page.getByRole('dialog', { name: 'Edit transaction', exact: true, includeHidden: true })
 
   await lower.getByTestId('transaction-refund').click()
@@ -1250,8 +1264,8 @@ test('steps the date with [ and ] while the keep-open checkbox has focus', async
   await keepOpen.focus()
   await expect(keepOpen).toBeFocused()
   await page.keyboard.press('BracketRight')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(1))
+  expect(await readDate(dialog)).toBe(daysFromToday(1))
   await page.keyboard.press('BracketLeft')
-  expect(await readDate(dialog)).toBe(daysFromTodayInTestTimezone(0))
+  expect(await readDate(dialog)).toBe(daysFromToday(0))
   await expect(keepOpen).toBeFocused()
 })
