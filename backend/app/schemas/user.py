@@ -1,7 +1,7 @@
 """User schemas"""
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -45,6 +45,9 @@ class UserProfile(ProfilePreferences):
     base_currency: str
     created_at: datetime
     import_rules_mode: ImportRulesMode
+
+    # When in the day, in the profile timezone, the user's bank connections sync on their own
+    bank_sync_time: time
 
     # The sentence the installed allowance check gave when it refuses records in a currency other
     # than the main one, or None. Filled by build_user_profile, since the user row holds no such column
@@ -114,6 +117,7 @@ class UpdateProfileRequest(BaseModel):
     base_currency: str | None = Field(None, min_length=3, max_length=3)
     date_format: DateFormat | None = None
     import_rules_mode: ImportRulesMode | None = None
+    bank_sync_time: time | None = None
 
     @field_validator("tz")
     @classmethod
@@ -122,6 +126,14 @@ class UpdateProfileRequest(BaseModel):
         if v is None:
             return v
         return validate_iana_timezone(v)
+
+    @field_validator("bank_sync_time")
+    @classmethod
+    def validate_bank_sync_time(cls, v: time | None) -> time | None:
+        """Take only a time on the hour or half hour, read in the profile timezone"""
+        if v is not None and (v.minute not in (0, 30) or v.second or v.microsecond or v.tzinfo is not None):
+            raise ValueError("Daily sync time must be on the hour or half hour")
+        return v
 
 
 class RunwayAccountsRequest(BaseModel):

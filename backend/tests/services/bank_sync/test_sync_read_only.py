@@ -5,7 +5,7 @@ that counted the skip as a failure would show a failed sync and email the owner 
 can fix. One that left the link due at once would queue an empty sync every scan
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,7 +16,6 @@ from app.models.bank_connection import BankAccountLink, BankConnection
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, ProviderErrorKind
 from app.models.bank_transaction import BankTransaction
 from app.services.bank_sync.providers.contract import FetchResult, ProviderError, ProviderRecord
-from app.services.bank_sync.schedule import DAILY_SYNC_INTERVAL
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import install_check, seed_usd_currency
 from tests.routes.support.bank_sync_helpers import _attempts, _build_account, _build_bank_link, _build_external_account, _seed_job
@@ -109,7 +108,7 @@ async def test_job_brings_nothing_into_a_read_only_account_records_no_attempt_an
     assert await _attempts(usd) == usd_before, "the skip changed the read-only account's link"
     assert (await _attempts(cad))[0][0] == frozen_now
     assert sent_action_emails == []
-    assert await _next_sync_at(connection) >= frozen_now + DAILY_SYNC_INTERVAL
+    assert await _next_sync_at(connection) >= frozen_now + timedelta(days=1)
     assert [request.kind for request in asked].count(AllowanceKind.FOREIGN_CURRENCIES) == 1
 
 

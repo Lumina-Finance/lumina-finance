@@ -57,7 +57,7 @@ def record_successful_attempt(link: BankAccountLink, *, at: datetime, next_sync:
         link: The link, locked by the caller
         at: When the attempt's request was sent
         next_sync: The link's next scheduled sync once the attempt brought it up to date through today,
-            a day on unless the owner's sync interval says otherwise, or None while it has days still
+            at the owner's daily sync time unless the owner's sync interval says otherwise, or None while it has days still
             to catch up, so it stays due
     """
     link.last_attempt_at = at
@@ -76,8 +76,8 @@ def record_held_back_attempt(link: BankAccountLink, reason: str, *, at: datetime
         link: The link, locked by the caller
         reason: The check's sentence, which the account's sync status shows
         at: When the attempt's request was sent
-        next_sync: When the link's next scheduled sync falls, a day on unless the owner's sync interval
-            says otherwise, and at once under a pause
+        next_sync: When the link's next scheduled sync falls, at the owner's daily sync time unless the
+            owner's sync interval says otherwise, and at once under a pause
     """
     link.last_attempt_at = at
     link.last_failure_reason = reason
@@ -97,8 +97,8 @@ def record_failed_attempt(link: BankAccountLink, error: ProviderError, *, at: da
         link: The link, locked by the caller
         error: Why the attempt failed. The account's sync status shows its reason
         at: When the attempt's request was sent, or the job stopped when it sent none
-        next_sync: When the link's next scheduled sync falls, a day on unless the owner's sync interval
-            says otherwise
+        next_sync: When the link's next scheduled sync falls, at the owner's daily sync time unless the
+            owner's sync interval says otherwise
     """
     link.last_attempt_at = at
     link.last_failure_reason = error.reason
