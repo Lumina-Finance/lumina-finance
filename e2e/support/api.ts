@@ -148,10 +148,11 @@ export async function enrollTotp(request: APIRequestContext, user: TestUser): Pr
  * the machine running the suite would put a transaction on tomorrow's date whenever that machine
  * is east of the zone the browser is pinned to.
  *
+ * @param now - The moment taken as now, for a test that pins the browser's clock to it
  * @returns The date as YYYY-MM-DD
  */
-export function todayInTestTimezone(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TEST_TIMEZONE }).format(new Date())
+export function todayInTestTimezone(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TEST_TIMEZONE }).format(now)
 }
 
 /**
@@ -179,7 +180,19 @@ export function formatDateLabel(date: string): string {
  * @returns The date as YYYY-MM-DD
  */
 export function daysFromTodayInTestTimezone(days: number): string {
-  const [year, month, day] = todayInTestTimezone().split('-').map(Number)
+  return addDays(todayInTestTimezone(), days)
+}
+
+/**
+ * A date a number of whole calendar days from another, stepped in UTC where no daylight saving change
+ * can skip or repeat a day
+ *
+ * @param date - The date as YYYY-MM-DD
+ * @param days - Days to step, negative for the past
+ * @returns The date as YYYY-MM-DD
+ */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
 
