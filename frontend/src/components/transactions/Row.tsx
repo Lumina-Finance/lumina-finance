@@ -154,7 +154,7 @@ interface TransactionRowProps {
   splitPartCount?: number
 
   // Draws the row as one short line set in under the split transaction above it: the part's category and
-  // amount, since its payee, account and date are the split's
+  // amount, with icons for its refund link, note and tags. The split's row above shows the merchant, account and date
   isSplitPart?: boolean
 
   // Marks the split's last part. That part closes the group with the list's separator
@@ -178,7 +178,8 @@ type RowLayout = 'wide' | 'narrow'
 
 // From 750px wide the title is the row's second line, under the category's line and the gap below
 // it, so a title brought into view below the pinned bars leaves room for that line too and the whole
-// row shows rather than the title alone
+// row shows rather than the title alone. A split's row leads with its title and a part has one line,
+// so for those the margin leaves a little more room than they need
 const TITLE_SCROLL_MARGIN: Record<RowLayout, string> = {
   wide: `calc(${TRANSACTION_ROW_SCROLL_MARGIN} + 1.625rem)`,
   narrow: TRANSACTION_ROW_SCROLL_MARGIN,
@@ -587,8 +588,14 @@ export function TransactionRowView({
   // hidden forms out of an element's text, so the description follows what the row draws
   const wideExtrasId = `${descriptionId}-extras-wide`
   const describingIds = (layout: RowLayout) => {
-    // A part's title is its category, so its amount alone describes it
-    if (isSplitPart) return [amountId(layout)]
+    // A part's title is its category, so its amount and the icons its line draws describe it
+    if (isSplitPart)
+      return [
+        amountId(layout),
+        refundLink ? phoneIconIds.refund : null,
+        hasNotes ? phoneIconIds.note : null,
+        tags.length > 0 ? phoneIconIds.tags : null,
+      ]
     const category = categoryId(layout)
     const account = accountName ? accountId(layout) : null
     const amount = amountId(layout)
@@ -637,8 +644,7 @@ export function TransactionRowView({
   // A split row and the parts under it read as one group, with the list's separator under the last part only
   const hasRowSeparator = isSplitPart ? isLastSplitPart : !((splitPartCount ?? 0) > 0)
   const paddingTop = isSplitPart ? SPLIT_PART_PADDING : ROW_PADDING
-  const paddingBottom =
-    isSplitPart && !isLastSplitPart ? SPLIT_PART_PADDING : hasRowSeparator ? ROW_PADDING : SPLIT_PART_PADDING
+  const paddingBottom = hasRowSeparator ? ROW_PADDING : SPLIT_PART_PADDING
 
   return (
     // The row's own box, around the content that carries transaction-row-<id>, with the row's padding
@@ -734,16 +740,17 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`${isSplitPart ? 'flex items-center gap-2 pl-[2.1875rem] pr-3' : 'block px-3'} w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} text-left ${wide ? `${isSplitPart ? 'min-[750px]:pl-3' : ''} min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4` : ''}`}
+        className={`${isSplitPart ? 'flex items-start gap-2 pl-[2.1875rem] pr-3' : 'block px-3'} w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} text-left ${wide ? `${isSplitPart ? 'min-[750px]:items-start min-[750px]:pl-3' : 'min-[750px]:items-center'} min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:gap-x-3 min-[1300px]:gap-x-4` : ''}`}
       >
-        {/* A part is one short line in both layouts: a smaller icon, its category and its amount. On a phone
-            the line sits in from its split's. From 750px wide the icon and category move 16px in, and the
-            amount keeps the list's amount column. Quieter than the split's amount, which is what the account
-            moved */}
+        {/* A part is one short line in both layouts: a smaller icon, its category, the icons for its refund
+            link, note and tags, and its amount. On a phone the line sits in from its split's. From 750px wide
+            the icon and category move 16px in, and the icons and amount keep the list's columns. Quieter than
+            the split's amount, since the split's amount is what the account moved. The cells line up on the
+            first line, so an exchange rate note under the amount leaves the category in place */}
         {isSplitPart ? (
           <>
             <span
-              className={`w-5 shrink-0 text-right text-base leading-none ${wide ? `min-[750px]:w-auto min-[750px]:-mr-1 min-[750px]:justify-self-end min-[1300px]:-mr-2 ${SPLIT_PART_WIDE_INDENT_SHIFT}` : ''} ${ICON_FADE_CLASS_NAME}`}
+              className={`flex h-5 w-5 shrink-0 items-center justify-end text-base leading-none ${wide ? `min-[750px]:w-auto min-[750px]:-mr-1 min-[750px]:justify-self-end min-[1300px]:-mr-2 ${SPLIT_PART_WIDE_INDENT_SHIFT}` : ''} ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
@@ -755,6 +762,19 @@ export function TransactionRowView({
             >
               {renderTitleButton(wide ? 'wide' : 'narrow')}
             </span>
+            {hasSupplementalMeta && (
+              <span
+                className={`flex h-5 shrink-0 items-center text-sm ${wide ? 'min-[750px]:col-start-4 min-[750px]:justify-self-end' : ''}`}
+                style={{ color: 'var(--app-text-muted)' }}
+              >
+                <NoteAndTagIcons
+                  ids={phoneIconIds}
+                  hasNotes={hasNotes}
+                  tagCount={tags.length}
+                  refundLink={refundLink}
+                />
+              </span>
+            )}
             <span
               id={amountId(wide ? 'wide' : 'narrow')}
               className={`ml-2 shrink-0 text-right font-financial text-sm leading-5 tabular-nums ${wide ? 'min-[750px]:col-start-5 min-[750px]:ml-0' : ''}`}
@@ -776,8 +796,9 @@ export function TransactionRowView({
               <>
                 <span
                   // The icon sits 8px from the category, at the end of its track, reaching past it by what the
-                  // column gap adds over 8px. It centres on the category line: the cell's second line and the
-                  // gap above it are 22px, so the icon rises 11px from the cell's middle
+                  // column gap adds over 8px. It centres on the first line, the category or a split's merchant:
+                  // the cell's second line and the gap above it are 22px, so the icon rises 11px from the
+                  // cell's middle
                   className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block ${isSplitFolder ? SPLIT_ICON_WIDE_REACH : 'min-[750px]:-mr-1 min-[1300px]:-mr-2'} text-2xl ${ICON_FADE_CLASS_NAME}`}
                   style={categoryIconStyle}
                   aria-hidden

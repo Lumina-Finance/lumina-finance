@@ -494,7 +494,18 @@ test('sets parts in from their split transaction, and lays the parts out on a ph
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
   expect((await left('Garden supplies', gardenPart.id)) - (await left('Split into 2', id))).toBeCloseTo(16, 0)
-  // A split's row leads with its payee and names its part count under that, and a part's amount keeps the amount column
+  // A part's line shows its own note as an icon, and its title is described by it
+  const noted = await request.patch(`${API_BASE_URL}/transactions/${gardenPart.id}`, {
+    headers: asUser(user),
+    data: { notes: 'Seeds for the spring beds' },
+  })
+  expect(noted.status(), await noted.text()).toBe(200)
+  await openPage(page, '/transactions')
+  const gardenRow = page.getByTestId(`transaction-row-${gardenPart.id}`)
+  await expect(gardenRow.getByLabel('Has note')).toBeVisible()
+  const noteId = await gardenRow.getByLabel('Has note').getAttribute('id')
+  await expect(getTransactionRowButton(gardenRow)).toHaveAttribute('aria-describedby', new RegExp(`(^| )${noteId}( |$)`))
+  // A split's row leads with its merchant and names its part count under that, and a part's amount keeps the amount column
   const splitRow = page.getByTestId(`transaction-row-${id}`)
   expect((await splitRow.getByText('Unknown', { exact: true }).filter({ visible: true }).boundingBox())!.y).toBeLessThan(
     (await splitRow.getByText('Split into 2', { exact: true }).filter({ visible: true }).boundingBox())!.y,
