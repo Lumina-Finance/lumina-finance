@@ -100,11 +100,29 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   await expect(edit.getByTestId('split-transaction')).toHaveAttribute('aria-disabled', 'true')
   const parts = edit.getByRole('group', { name: 'Parts' })
   await expect(parts.getByLabel('Part 1 amount')).toHaveValue('120.00')
+  // The parts start out adding up, with part 1 holding the whole amount, so nothing is red yet
+  const remainderLine = parts.getByText(/left to split/)
+  const isRemainderRed = () =>
+    remainderLine.evaluate((line) => {
+      const red = document.createElement('span')
+      red.style.color = 'var(--app-negative)'
+      document.body.append(red)
+      const matches = getComputedStyle(line).color === getComputedStyle(red).color
+      red.remove()
+      return matches
+    })
+  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
+  expect(await isRemainderRed()).toBe(false)
 
+  // Once they stop adding up, every amount and the line saying what is left turn red as the user types
   await parts.getByLabel('Part 1 amount').fill('80.00')
   await chooseFromDropdown(parts, 'Part 2 category', 'Garden supplies')
   await parts.getByLabel('Part 2 amount').fill('39.00')
   await expect(parts).toContainText('$1.00 left to split')
+  await expect(parts.getByLabel('Part 1 amount')).toHaveAttribute('aria-invalid', 'true')
+  await expect(parts.getByLabel('Part 2 amount')).toHaveAttribute('aria-invalid', 'true')
+  await expect(parts.getByLabel('Part 1 amount')).toHaveClass(/app-input-error/)
+  expect(await isRemainderRed()).toBe(true)
   let patches = 0
   page.on('request', (outgoing) => {
     if (outgoing.method() === 'PATCH' && outgoing.url().includes(`/transactions/${id}`)) patches += 1
@@ -112,21 +130,24 @@ test('splits a transaction into two parts once they add up, and lists the parts 
   await edit.getByTestId('transaction-submit').click()
   await expect(parts).toBeFocused()
   await expect(parts).toContainText('Please split the $1.00 left across the parts')
-  // No single amount is wrong while they don't add up, so the box's message marks it and no amount does
-  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
-  await expect(parts.getByLabel('Part 2 amount')).not.toHaveAttribute('aria-invalid')
+  await expect(parts.getByLabel('Part 1 amount')).toHaveAttribute('aria-invalid', 'true')
+  await expect(parts.getByLabel('Part 2 amount')).toHaveAttribute('aria-invalid', 'true')
   expect(patches).toBe(0)
   expect(await readParts(request, user, id)).toEqual([])
 
-  // After that refused save, blanking Part 2's amount marks that amount alone
+  // After that refused save, a blank Part 2 still leaves the parts short, so both amounts stay red
   await parts.getByLabel('Part 2 amount').fill('')
   await expect(parts).toContainText('Each part must be more than zero')
   await expect(parts.getByLabel('Part 2 amount')).toHaveAttribute('aria-invalid', 'true')
-  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
+  await expect(parts.getByLabel('Part 1 amount')).toHaveAttribute('aria-invalid', 'true')
   expect(patches).toBe(0)
 
+  // Adding up again clears the red
   await parts.getByLabel('Part 2 amount').fill('40.00')
   await expect(parts).toContainText('$0.00 left to split')
+  await expect(parts.getByLabel('Part 1 amount')).not.toHaveAttribute('aria-invalid')
+  await expect(parts.getByLabel('Part 2 amount')).not.toHaveAttribute('aria-invalid')
+  expect(await isRemainderRed()).toBe(false)
   await edit.getByTestId('transaction-submit').click()
   await expect(edit).toBeHidden()
 

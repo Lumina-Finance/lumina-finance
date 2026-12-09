@@ -33,6 +33,10 @@ type PartsBoxProps = {
   // What is left to split or how far the parts go over, written in the transaction's currency, or null
   // while the currency's decimal places are unknown
   remainderText: string | null
+
+  // Whether the parts add up to more or less than the transaction, so every amount and the line at
+  // the foot show in red while the user types, before any save
+  isUnbalanced: boolean
   readOnly: boolean
   onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
   onAddPart: () => void
@@ -161,6 +165,7 @@ export default function PartsBox({
   currencyExponent,
   error,
   remainderText,
+  isUnbalanced,
   readOnly,
   onPartChange,
   onAddPart,
@@ -173,8 +178,9 @@ export default function PartsBox({
   const footLine = error || remainderText
 
   // A refused save marks the fields it waits on: each part with no category first, then each amount
-  // that is blank or zero. Parts that don't add up mark no amount, since any of them can take the
-  // difference, so the box's outline and its message say it
+  // that is blank or zero. Parts that don't add up mark every amount as soon as they stop adding up,
+  // since any of them can take the difference
+  const isFootLineRed = Boolean(error) || isUnbalanced
   const isMissingCategory = parts.some((part) => !part.category_id)
   const isEmptyAmount = (part: TransactionPartForm) => !amountInputToMinorUnits(part.amount, currencyExponent)
 
@@ -203,7 +209,8 @@ export default function PartsBox({
               removeReason={removeReason}
               isCategoryInvalid={Boolean(error) && !part.category_id}
               isAmountInvalid={
-                Boolean(error) && !isMissingCategory && parts.length >= MIN_SPLIT_PARTS && isEmptyAmount(part)
+                isUnbalanced ||
+                (Boolean(error) && !isMissingCategory && parts.length >= MIN_SPLIT_PARTS && isEmptyAmount(part))
               }
               readOnly={readOnly}
               onPartChange={onPartChange}
@@ -219,7 +226,7 @@ export default function PartsBox({
         <p
           id={ids.errors.parts}
           className="min-h-4 text-xs font-medium"
-          style={{ color: error ? 'var(--app-negative)' : 'var(--app-text-muted)' }}
+          style={{ color: isFootLineRed ? 'var(--app-negative)' : 'var(--app-text-muted)' }}
           aria-live="polite"
         >
           {footLine}

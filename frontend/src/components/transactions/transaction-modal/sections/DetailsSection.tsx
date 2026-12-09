@@ -55,6 +55,7 @@ export type SplitFieldProps = {
   currencyExponent: number
   error?: string | false
   remainderText: string | null
+  isUnbalanced: boolean
   onPartChange: (key: string, change: Partial<TransactionPartForm>) => void
   onAddPart: () => void
   onRemovePart: (key: string) => void
@@ -413,6 +414,7 @@ export default function TransactionDetailsSection({
                 currencyExponent={split.currencyExponent}
                 error={split.error}
                 remainderText={split.remainderText}
+                isUnbalanced={split.isUnbalanced}
                 readOnly={readOnly}
                 onPartChange={split.onPartChange}
                 onAddPart={split.onAddPart}

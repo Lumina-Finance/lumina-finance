@@ -418,6 +418,7 @@ export default function CreateTransactionModal({
             : splitRemainder >= 0
               ? `${formatFormAmount(splitRemainder)} left to split`
               : `${formatFormAmount(-splitRemainder)} over the total`,
+        isUnbalanced: splitRemainder !== null && splitRemainder !== 0,
         onPartChange: (key, change) =>
           updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
         onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
