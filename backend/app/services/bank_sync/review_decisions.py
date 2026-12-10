@@ -17,6 +17,7 @@ every writer takes connections, links, bank transactions and their ledger transa
 """
 
 import uuid
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, select
@@ -39,7 +40,13 @@ from app.models.transaction import Transaction
 from app.models.user import User
 from app.permissions import check_transaction_access
 from app.schemas.bank_review import AddReviewItemRequest
-from app.schemas.transaction import CreateTransactionRequest, TransactionEntry, TransactionResponse, UpdateTransactionRequest
+from app.schemas.transaction import (
+    CreateTransactionRequest,
+    TransactionEntry,
+    TransactionPartEntry,
+    TransactionResponse,
+    UpdateTransactionRequest,
+)
 from app.services.accounts.access import get_own_personal_account, own_personal_account_condition
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.bank_sync.review_pause import lift_review_pauses, lock_account_links
@@ -152,7 +159,9 @@ async def dismiss_review_item(db: AsyncSession, user: User, item_id: uuid.UUID) 
     await db.commit()
 
 
-async def accept_bank_change(db: AsyncSession, user: User, item_id: uuid.UUID) -> TransactionResponse:
+async def accept_bank_change(
+    db: AsyncSession, user: User, item_id: uuid.UUID, *, parts: list[TransactionPartEntry] | None = None
+) -> TransactionResponse:
     """Write the bank's values for the fields a correction changes to its ledger transaction and close it, in one save
 
     The ledger transaction keeps its id and bank source and passes the checks an edit does, and its
@@ -162,12 +171,14 @@ async def accept_bank_change(db: AsyncSession, user: User, item_id: uuid.UUID) -
     field, so accepting it only closes the correction and ends any description the user kept, so
     the ledger follows the bank's. Values the user declined before no longer stand, so the bank
     sending them again asks again. A correction already decided answers with the transaction as it
-    stands, so a double submission accepts it once
+    stands, so a double submission accepts it once. A split transaction takes a changed amount only
+    with parts that add up to it, saved in the same write
 
     Args:
         db: Active database session
         user: The user reviewing
         item_id: The correction: its bank transaction's id
+        parts: A split transaction's parts adding up to the bank's amount, or None to leave them as they are
 
     Returns:
         The ledger transaction, with its bank source
@@ -176,8 +187,8 @@ async def accept_bank_change(db: AsyncSession, user: User, item_id: uuid.UUID) -
         HTTPException 404: The item isn't one of the user's
         HTTPException 409: The item isn't in the ledger, a removal has taken the correction's place,
             or another change held the transaction too long
-        HTTPException 422: The bank's amount can't be stored exactly, or a value fails the checks an
-            edit passes
+        HTTPException 422: The bank's amount can't be stored exactly, a value fails the checks an
+            edit passes, or a split transaction's parts don't add up to the bank's amount
     """
     record, account, _ = await _lock_review_item(db, user, item_id)
     _refuse_unless_in_ledger(record)
@@ -193,7 +204,7 @@ async def accept_bank_change(db: AsyncSession, user: User, item_id: uuid.UUID) -
     changed = [field for field in EDITABLE_COLUMNS if field in record.previous_values]
     txn = await check_transaction_access(db, record.transaction_id, user.id, PermissionLevel.WRITE, lock_for_update=True)
     bank = {EDITABLE_COLUMNS[field].ledger: getattr(record, EDITABLE_COLUMNS[field].observed) for field in changed}
-    await apply_transaction_update(db, user, txn, UpdateTransactionRequest(**bank))
+    await apply_transaction_update(db, user, txn, _bank_update(bank, parts))
     align_with_bank(record, record.previous_values)
     record.open_kind = None
     record.previous_values = None
@@ -308,7 +319,14 @@ async def keep_transaction(db: AsyncSession, user: User, item_id: uuid.UUID) -> 
     return await _commit_with_response(db, await db.get_one(Transaction, record.transaction_id))
 
 
-async def restore_bank_value(db: AsyncSession, user: User, transaction_id: uuid.UUID, field: EditableBankField) -> TransactionResponse:
+async def restore_bank_value(
+    db: AsyncSession,
+    user: User,
+    transaction_id: uuid.UUID,
+    field: EditableBankField,
+    *,
+    parts: list[TransactionPartEntry] | None = None,
+) -> TransactionResponse:
     """Write the bank's latest date or amount to a bank-imported transaction where the user edited it, in one save
 
     The transaction keeps its id and bank source and passes the checks an edit does, and its
@@ -318,13 +336,15 @@ async def restore_bank_value(db: AsyncSession, user: User, transaction_id: uuid.
     before no longer stand. A correction waiting on the field is settled, since the ledger now holds
     the bank's value, and closes once it has no field left. A field that isn't edited answers with
     the transaction as it stands, so a double submission restores it once, and a correction waiting
-    on a field the user left alone stays theirs to decide
+    on a field the user left alone stays theirs to decide. A split transaction takes the bank's amount
+    only with parts that add up to it, saved in the same write
 
     Args:
         db: Active database session
         user: The user restoring the value
         transaction_id: The bank-imported ledger transaction
         field: The edited field to put the bank's value back on
+        parts: A split transaction's parts adding up to the bank's amount, or None to leave them as they are
 
     Returns:
         The ledger transaction, with its bank source
@@ -333,8 +353,8 @@ async def restore_bank_value(db: AsyncSession, user: User, transaction_id: uuid.
         HTTPException 404: The user has no bank-imported transaction with this id. That covers one
             that is someone else's or was entered by hand, since only a personal account is linked
         HTTPException 409: Another change held the transaction too long
-        HTTPException 422: The bank's amount can't be stored exactly, or the bank's value fails the
-            checks an edit passes
+        HTTPException 422: The bank's amount can't be stored exactly, the bank's value fails the
+            checks an edit passes, or a split transaction's parts don't add up to the bank's amount
     """
     record, account, _ = await _lock_bank_transaction(db, user, BankTransaction.transaction_id == transaction_id, BANK_SOURCE_NOT_FOUND)
 
@@ -348,7 +368,7 @@ async def restore_bank_value(db: AsyncSession, user: User, transaction_id: uuid.
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_UNSTORABLE_RESTORE_DETAIL.format(currency=account.currency)
         )
 
-    await apply_transaction_update(db, user, txn, UpdateTransactionRequest(**{columns.ledger: bank}))
+    await apply_transaction_update(db, user, txn, _bank_update({columns.ledger: bank}, parts))
     align_with_bank(record, [field])
     if record.previous_values is not None:
         record.previous_values = {name: value for name, value in record.previous_values.items() if name != field} or None
@@ -459,6 +479,14 @@ async def _carry_file_row_into_ledger(db: AsyncSession, record: BankTransaction,
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_ALREADY_IN_LEDGER_DETAIL) from error
     await db.delete(record)
     await db.flush()
+
+
+def _bank_update(bank: dict[str, Any], parts: list[TransactionPartEntry] | None) -> UpdateTransactionRequest:
+    """Build the edit writing the bank's values, with a split transaction's parts when they're sent
+
+    Parts left out stay as they are, so the edit names them only when they are sent
+    """
+    return UpdateTransactionRequest(**bank, **({"parts": parts} if parts is not None else {}))
 
 
 async def _ledger_response(db: AsyncSession, record: BankTransaction) -> TransactionResponse:

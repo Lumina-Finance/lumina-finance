@@ -82,12 +82,16 @@ async def list_refund_link_candidates(
     anchor = await check_transaction_access(db, transaction_id, user.id, PermissionLevel.READ)
     account = await get_parent_account_for_transaction(db, anchor)
     category = await db.get(Category, anchor.category_id)
-    if account.group_id is not None or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
+    if anchor.is_split or account.group_id is not None or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
         return []
 
     # Linking accepts individually owned, unarchived accounts only
     linkable_account = Transaction.account_id.in_(select(Account.id).where(Account.group_id.is_(None), Account.is_archived.is_(False)))
-    conditions: list[ColumnElement[bool]] = [Transaction.id != anchor.id, Transaction.currency == anchor.currency, linkable_account]
+    conditions: list[ColumnElement[bool]] = [
+        Transaction.id != anchor.id,
+        Transaction.currency == anchor.currency,
+        linkable_account,
+    ]
     unlinked_ids = unlinked_ids or []
     own_original_id: uuid.UUID | None = None
 
@@ -140,6 +144,8 @@ async def list_refund_link_candidates(
         extra_conditions=conditions,
         leading_order=(sa.case((sa.and_(same_merchant, exact_amount), 0), (exact_amount, 1), (same_merchant, 2), else_=3),),
         nearest_amount=(abs(anchor.amount), anchor.currency),
+        # A split transaction can't be linked, and each of its parts can
+        parts_in_place=True,
     )
 
     # Expenses say how much is already refunded, so the picker can refuse a refund that would not fit

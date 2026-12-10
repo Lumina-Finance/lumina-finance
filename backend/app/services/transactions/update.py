@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.base import PermissionLevel
-from app.models.category import Category
+from app.models.category import Category, CategoryKind
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.permissions import check_account_access, check_transaction_access
@@ -30,6 +30,14 @@ from app.services.transactions.bank_transaction_ids import find_held_bank_transa
 from app.services.transactions.links import refuse_broken_links
 from app.services.transactions.response_helpers import get_transaction_response
 from app.services.transactions.snapshots import recompute_snapshots_after_transaction_update
+from app.services.transactions.splits import (
+    TRANSFER_PART_DETAIL,
+    follow_split_edit,
+    mirror_first_part,
+    refuse_part_edit,
+    refuse_split_folder_edit,
+    write_split,
+)
 from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     COUNTERPARTY_NOT_ALLOWED_DETAIL,
@@ -118,8 +126,14 @@ async def apply_transaction_update(
     await require_writable_account(db, user, current_account)
 
     changed_fields = data.model_dump(exclude_unset=True)
-    if not changed_fields:
+    changed_fields.pop("parts", None)
+    new_parts = data.parts if "parts" in data.model_fields_set else None
+    if not changed_fields and new_parts is None:
         return []
+    if txn.split_parent_id is not None:
+        refuse_part_edit(changed_fields)
+    elif txn.is_split and new_parts is None:
+        await refuse_split_folder_edit(db, txn, changed_fields)
 
     previous_account_id = txn.account_id
     previous_date = txn.dt
@@ -169,6 +183,8 @@ async def apply_transaction_update(
         # The answer is judged against the category the transaction ends up with, so an unchanged
         # category is still loaded
         category = await db.get(Category, txn.category_id)
+    if txn.split_parent_id is not None and category.kind == CategoryKind.TRANSFER:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TRANSFER_PART_DETAIL)
     # Editing brings the transaction onto the current rule, so one recorded before a merchant was
     # required has to name one before any other change to it is accepted, and one that already has
     # a merchant cannot have it taken away. Unsent fields keep their stored values, so an edit that
@@ -230,9 +246,18 @@ async def apply_transaction_update(
     await refuse_broken_links(db, [txn.id])
 
     # Validate requested tags before replacing junction rows
+    validated_tag_ids = None
     if new_tag_ids is not None:
         validated_tag_ids = await get_valid_transaction_tag_ids(db, user.id, new_tag_ids, account_group_id) if new_tag_ids else []
         await replace_transaction_tag_assignments(db, txn.id, validated_tag_ids)
+
+    # The parts follow the transaction's own row, so they're written once it is
+    if new_parts is not None:
+        await write_split(db, user, txn, new_account or current_account, new_parts)
+    elif txn.is_split:
+        await follow_split_edit(db, txn)
+    elif txn.split_parent_id is not None:
+        await mirror_first_part(db, txn, validated_tag_ids)
 
     # Flush row and tag changes before rebuilding any affected balance snapshots
     await recompute_snapshots_after_transaction_update(

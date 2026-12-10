@@ -97,7 +97,7 @@ async def list_review_items(
 
     # One row past the page says whether another page follows
     page_query = (
-        select(BankTransaction, Transaction.dt, Transaction.amount, Account.is_archived)
+        select(BankTransaction, Transaction.dt, Transaction.amount, Account.is_archived, Transaction.is_split)
         .join(Account, Account.id == BankTransaction.account_id)
         .outerjoin(Transaction, Transaction.id == BankTransaction.transaction_id)
         .where(*scope)
@@ -127,7 +127,7 @@ async def list_review_items(
     waiting = await read_saved_items(
         db,
         user,
-        [(record, archived) for record, _, _, archived in page if record.disposition == BankTransactionDisposition.AWAITING_REVIEW],
+        [(record, archived) for record, _, _, archived, _ in page if record.disposition == BankTransactionDisposition.AWAITING_REVIEW],
     )
     # Only the first page answers whether approving all would add anything, so only it asks which accounts are read-only
     writable = await writable_accounts_scope(db, user) if cursor is None else []
@@ -144,8 +144,10 @@ async def list_review_items(
     )
     return BankReviewPageResponse(
         items=[
-            build_review_item(record, ledger_date, ledger_amount, label_of(record, names), page_rules.fills.get(record.id))
-            for record, ledger_date, ledger_amount, _ in page
+            build_review_item(
+                record, ledger_date, ledger_amount, label_of(record, names), page_rules.fills.get(record.id), is_split=bool(is_split)
+            )
+            for record, ledger_date, ledger_amount, _, is_split in page
         ],
         counts=BankReviewCountsResponse(new=counts.get("new", 0), correction=counts.get("correction", 0), removal=counts.get("removal", 0)),
         next_cursor=_write_cursor(page[-1][0]) if len(rows) > limit else None,
@@ -195,8 +197,10 @@ def build_review_item(
     ledger_amount: int | None,
     provider_name: str,
     rule_fill: ReviewItemRuleFill | None = None,
+    *,
+    is_split: bool = False,
 ) -> BankReviewItemResponse:
-    """Return a bank transaction as a review item, given its ledger row's date and amount, its provider's name and its rule fill"""
+    """Return a bank transaction as a review item, given its ledger row's date, amount and split, its provider's name and its rule fill"""
     bank = read_bank_values(record)
     item = {
         "id": record.id,
@@ -237,6 +241,7 @@ def build_review_item(
         current=current,
         changed_fields=changed,
         protected_fields=[field for field in edited_fields(record, ledger_date, ledger_amount) if field in changed],
+        is_split=is_split,
     )
 
 

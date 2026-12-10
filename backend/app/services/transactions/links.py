@@ -80,6 +80,19 @@ async def get_refunded_amounts(db: AsyncSession, original_ids: Collection[uuid.U
     return {row[0]: int(row[1]) for row in rows}
 
 
+def refuse_linking_split(txn: Transaction) -> None:
+    """Refuse a link to a split transaction, which counts in no total, so a refund links to one of its parts
+
+    Raises:
+        HTTPException 422: The transaction is split
+    """
+    if txn.is_split:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A split transaction can't be linked. Please link one of its parts",
+        )
+
+
 async def validate_refund_original(
     db: AsyncSession,
     user: User,
@@ -111,6 +124,7 @@ async def validate_refund_original(
     """
     # Locked so an edit or delete of the expense cannot slip past the link being made
     original = await check_transaction_access(db, original_id, user.id, PermissionLevel.READ, lock_for_update=True)
+    refuse_linking_split(original)
     original_account = await get_parent_account_for_transaction(db, original)
     await require_writable_account(db, user, original_account)
     if original_account.group_id is not None or refund_account.group_id is not None:
@@ -248,6 +262,7 @@ async def link_existing_refund(
             linked, and 422 when they are the same transaction or the pairing is not a refund
     """
     refund = await check_transaction_access(db, refund_id, user.id, PermissionLevel.WRITE, lock_for_update=True)
+    refuse_linking_split(refund)
     refund_account = await get_parent_account_for_transaction(db, refund)
     await require_writable_account(db, user, refund_account)
     if refund_id == original_id:

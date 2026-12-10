@@ -14,7 +14,7 @@ import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { useToast } from '@/hooks/useToast'
 import { ReviewDecisionButton } from '@/components/transactions/bank-review/DecisionButton'
 import { FormError } from '@/components/forms/FormError'
-import { MISSING_BANK_VALUE, formatBankAmount } from '@/components/transactions/utils/bankReview'
+import { MISSING_BANK_VALUE, formatBankAmount, getSplitAmountReason } from '@/components/transactions/utils/bankReview'
 import { formatDateLabel } from '@/utils/date'
 
 // The rows the comparison lists, in the order the transaction modal shows its fields
@@ -134,7 +134,7 @@ export function BankComparisonModal({ open, item, currency, readOnlyReason, onCl
             loading={pendingResolution === apply.resolution}
             disabled={isLocked}
             // Accepting a correction changes the transaction. Removing one deletes it, and a delete stays open
-            disabledReason={isRemoval ? undefined : (readOnlyReason ?? undefined)}
+            disabledReason={isRemoval ? undefined : (readOnlyReason ?? getSplitAmountReason(item))}
             onClick={() => decide(apply)}
           />
           <ReviewDecisionButton

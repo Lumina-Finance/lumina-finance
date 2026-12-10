@@ -1,19 +1,19 @@
 """Transaction listing query builders"""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Literal
 
 import sqlalchemy as sa
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
-from sqlalchemy.orm import MappedColumn
+from sqlalchemy.orm import MappedColumn, aliased
 
 from app.models.category import Category
 from app.models.merchant import Merchant
 from app.models.tag import Tag, TransactionTag
-from app.models.transaction import Transaction
+from app.models.transaction import BALANCE_TRANSACTION, COUNTED_TRANSACTION, Transaction
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 
 # The values a request may name for the order of the list and how its tags are matched. The routes take
@@ -30,13 +30,9 @@ _SORT_FIELDS: dict[TransactionSortField, MappedColumn] = {
     "updated_at": Transaction.updated_at,
 }
 
-# Filter fields mapped to their SQLAlchemy column objects
-_FILTER_FIELDS: dict[str, MappedColumn] = {
-    "account_id": Transaction.account_id,
-    "category_id": Transaction.category_id,
-    "merchant_id": Transaction.merchant_id,
-    "currency": Transaction.currency,
-}
+# A condition built for whichever row it is given: the listed transaction, or one of its parts under a
+# name of its own
+RowMatch = Callable[[type[Transaction]], ColumnElement[bool]]
 
 
 def build_transaction_listing_query(
@@ -61,8 +57,13 @@ def build_transaction_listing_query(
     extra_conditions: Sequence[ColumnElement[bool]] = (),
     leading_order: Sequence[ColumnElement] = (),
     nearest_amount: tuple[int, str] | None = None,
+    parts_in_place: bool = False,
 ):
     """Build the SQL query for a filtered transaction page
+
+    A split transaction is listed once, and its category, merchant, tag, amount and search filters match
+    through its parts, whose responses the caller loads into it. With ``parts_in_place`` the parts are
+    listed as rows of their own instead, and the split transaction isn't
 
     Args:
         user_id: Identifier for the user requesting transactions
@@ -89,56 +90,52 @@ def build_transaction_listing_query(
         nearest_amount: Optional amount magnitude in minor units and its currency. Date sorting then puts the
             transactions in that currency with exactly that magnitude first, then the nearest magnitudes,
             and then the other currencies, each group newest first
+        parts_in_place: Whether to list a split transaction's parts as rows in its place
 
     Returns:
         A SQLAlchemy selectable for the requested transactions
     """
     accessible_account_ids_query = accessible_account_ids_subquery(user_id)
-    transaction_query = select(Transaction).where(Transaction.account_id.in_(accessible_account_ids_query), *extra_conditions)
 
+    # The list holds a split transaction with its parts inside it, and a list of single rows, such as an
+    # export, holds the parts in its place
+    row_scope = COUNTED_TRANSACTION if parts_in_place else BALANCE_TRANSACTION
+    transaction_query = select(Transaction).where(Transaction.account_id.in_(accessible_account_ids_query), row_scope, *extra_conditions)
+
+    # A part shares its split transaction's account, currency and date, so these filter the row itself.
     # Each multi-value filter keeps a transaction when its field matches any of the selected values
-    list_filters = {
-        "account_id": account_ids,
-        "category_id": category_ids,
-        "merchant_id": merchant_ids,
-        "currency": currencies,
-    }
-    for field_name, field_values in list_filters.items():
-        if field_values:
-            transaction_query = transaction_query.where(_FILTER_FIELDS[field_name].in_(field_values))
-
-    if tag_ids:
-        transaction_query = transaction_query.where(_has_tags(tag_ids, tag_match))
-
-    # Amounts are stored in each transaction's own currency minor units and are not comparable across
-    # currencies, so the range is matched as a magnitude within the single requested currency
-    if min_amount is not None or max_amount is not None:
-        transaction_query = transaction_query.where(Transaction.currency == amount_currency)
-        if min_amount is not None:
-            transaction_query = transaction_query.where(sa.func.abs(Transaction.amount) >= min_amount)
-        if max_amount is not None:
-            transaction_query = transaction_query.where(sa.func.abs(Transaction.amount) <= max_amount)
-
+    for column, values in ((Transaction.account_id, account_ids), (Transaction.currency, currencies)):
+        if values:
+            transaction_query = transaction_query.where(column.in_(values))
     if from_date is not None:
         transaction_query = transaction_query.where(Transaction.dt >= from_date)
     if to_date is not None:
         transaction_query = transaction_query.where(Transaction.dt <= to_date)
 
-    # Date sorting includes related names as tie-breakers, so it needs the category and merchant joins
-    merchant_is_joined = False
+    # Amounts are stored in each transaction's own currency minor units and are not comparable across
+    # currencies, so the range is matched as a magnitude within the single requested currency
+    if min_amount is not None or max_amount is not None:
+        transaction_query = transaction_query.where(Transaction.currency == amount_currency)
+
+    # A split transaction is found by what its parts carry. One part has to match the category, merchant
+    # and tags together, since the split transaction's own copy of the first part's would match a filter
+    # the parts don't. Its own amount and notes still find it, since the bank shows that amount
+    part_matches = (
+        (_carries(category_ids, merchant_ids, tag_ids, tag_match), False),
+        (_amount_within(min_amount, max_amount), True),
+        (_mentions(search_text), True),
+    )
+    for matches, split_matches_itself in part_matches:
+        if matches is not None:
+            transaction_query = transaction_query.where(
+                matches(Transaction) if parts_in_place else _through_parts(matches, split_matches_itself=split_matches_itself)
+            )
+
     if sort_by == "dt":
+        # Date sorting includes related names as tie-breakers, so it needs the category and merchant joins
         transaction_query = transaction_query.join(Category, Category.id == Transaction.category_id).outerjoin(
             Merchant, Transaction.merchant_id == Merchant.id
         )
-        merchant_is_joined = True
-
-    if search_text is not None:
-        search_pattern = f"%{_escape_like(search_text)}%"
-        if not merchant_is_joined:
-            transaction_query = transaction_query.outerjoin(Merchant, Transaction.merchant_id == Merchant.id)
-        transaction_query = transaction_query.where(Transaction.notes.ilike(search_pattern) | Merchant.name.ilike(search_pattern))
-
-    if sort_by == "dt":
         if limit is not None and not leading_order and nearest_amount is None:
             transaction_query = transaction_query.where(_within_date_page(transaction_query, sort_order, (offset or 0) + limit))
         transaction_query = transaction_query.order_by(
@@ -158,20 +155,116 @@ def build_transaction_listing_query(
     return transaction_query
 
 
-def _has_tags(tag_ids: list[uuid.UUID], tag_match: TagMatch) -> ColumnElement[bool]:
+def _through_parts(matches: RowMatch, *, split_matches_itself: bool) -> ColumnElement[bool]:
+    """Build the condition a listed row meets when it matches, or for a split transaction when one of its parts does
+
+    Args:
+        matches: The condition, built for whichever row it is given
+        split_matches_itself: Whether a split transaction's own values may match as well as its parts'
+
+    Returns:
+        A SQLAlchemy condition on the transaction
+    """
+    part = aliased(Transaction)
+    by_part = Transaction.is_split & sa.exists().where(part.split_parent_id == Transaction.id, matches(part))
+    by_itself = matches(Transaction) if split_matches_itself else ~Transaction.is_split & matches(Transaction)
+    return by_itself | by_part
+
+
+def _carries(
+    category_ids: list[uuid.UUID] | None,
+    merchant_ids: list[uuid.UUID] | None,
+    tag_ids: list[uuid.UUID] | None,
+    tag_match: TagMatch,
+) -> RowMatch | None:
+    """Build the condition a row meets when it has one of the selected categories, merchants and the selected tags
+
+    Args:
+        category_ids: Optional categories to keep, matching any selected category
+        merchant_ids: Optional merchants to keep, matching any selected merchant
+        tag_ids: Optional tags to filter by, combined per ``tag_match``
+        tag_match: ``all`` to require every selected tag, ``any`` to require at least one
+
+    Returns:
+        The condition, or None when no category, merchant or tag is selected
+    """
+    if not (category_ids or merchant_ids or tag_ids):
+        return None
+
+    def matches(row: type[Transaction]) -> ColumnElement[bool]:
+        conditions: list[ColumnElement[bool]] = []
+        if category_ids:
+            conditions.append(row.category_id.in_(category_ids))
+        if merchant_ids:
+            conditions.append(row.merchant_id.in_(merchant_ids))
+        if tag_ids:
+            conditions.append(_has_tags(row, tag_ids, tag_match))
+        return sa.and_(*conditions)
+
+    return matches
+
+
+def _amount_within(min_amount: int | None, max_amount: int | None) -> RowMatch | None:
+    """Build the condition a row meets when its amount's magnitude is within the bounds
+
+    Args:
+        min_amount: Optional inclusive lower bound on the magnitude in minor units
+        max_amount: Optional inclusive upper bound on the magnitude in minor units
+
+    Returns:
+        The condition, or None when neither bound is set
+    """
+    if min_amount is None and max_amount is None:
+        return None
+
+    def matches(row: type[Transaction]) -> ColumnElement[bool]:
+        conditions: list[ColumnElement[bool]] = []
+        if min_amount is not None:
+            conditions.append(sa.func.abs(row.amount) >= min_amount)
+        if max_amount is not None:
+            conditions.append(sa.func.abs(row.amount) <= max_amount)
+        return sa.and_(*conditions)
+
+    return matches
+
+
+def _mentions(search_text: str | None) -> RowMatch | None:
+    """Build the condition a row meets when its notes or its merchant's name hold the search text
+
+    Args:
+        search_text: Optional text to find
+
+    Returns:
+        The condition, or None without search text
+    """
+    if search_text is None:
+        return None
+    search_pattern = f"%{_escape_like(search_text)}%"
+
+    def matches(row: type[Transaction]) -> ColumnElement[bool]:
+        # A merchant of its own, so date sorting's join to the row's merchant isn't taken for this one
+        merchant = aliased(Merchant)
+        named = sa.exists().where(merchant.id == row.merchant_id, merchant.name.ilike(search_pattern))
+        return row.notes.ilike(search_pattern) | named
+
+    return matches
+
+
+def _has_tags(row: type[Transaction], tag_ids: list[uuid.UUID], tag_match: TagMatch) -> ColumnElement[bool]:
     """Build the condition a transaction meets when it carries the selected tags
 
     The tag links are looked up by each transaction's own id, so their read rule is checked only for
     the user's transactions, never every user's links to the selected tags
 
     Args:
+        row: The transaction, or a part under a name of its own
         tag_ids: Selected tag identifiers to match against
         tag_match: ``all`` to require every selected tag, ``any`` to require at least one
 
     Returns:
         A SQLAlchemy condition on the transaction
     """
-    own_selected_links = (TransactionTag.transaction_id == Transaction.id) & TransactionTag.tag_id.in_(tag_ids)
+    own_selected_links = (TransactionTag.transaction_id == row.id) & TransactionTag.tag_id.in_(tag_ids)
     if tag_match == "all":
         # Requiring every tag means the row must link to as many distinct selected tags as were selected
         return select(sa.func.count(sa.distinct(TransactionTag.tag_id))).where(own_selected_links).scalar_subquery() == len(tag_ids)

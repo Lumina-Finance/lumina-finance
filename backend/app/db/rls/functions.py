@@ -384,6 +384,7 @@ _HELPERS: tuple[_Helper, ...] = (
                 AND spent.dt >= b.period_start
                 AND spent.dt <= b.period_end
                 AND spent.dt <= (p_now AT TIME ZONE budget_owner.tz)::date
+                AND NOT spent.is_split
             OFFSET 0
         ) t
         WHERE b.id = ANY(p_budget_ids)
@@ -691,7 +692,14 @@ _SET_HELPER_SIGNATURES = (
 
 
 def create_helper_functions(connection: Connection) -> None:
-    """Create every SECURITY DEFINER helper the policies and the app rely on"""
+    """Create every SECURITY DEFINER helper the policies and the app rely on
+
+    Older migrations call this too, building the helpers from today's source against a schema that
+    may lack a column a body reads, such as the split columns budget spend skips. Postgres checks a
+    SQL body's columns at creation, so the check is off for this transaction and the bodies are
+    checked when called, which no migration does
+    """
+    connection.execute(text("SET LOCAL check_function_bodies = off"))
     _drop_obsolete_helper_functions(connection)
     for helper in _HELPERS:
         connection.execute(text(helper.create_sql))

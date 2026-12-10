@@ -26,6 +26,8 @@ import { uniqueIds } from '@/api/cache/invalidation/types'
 import type { Account, AccountKind, AccountsOverview } from '@/api/accounts/types'
 import type { BulkUpdateTransactionsPayload, Transaction, UpdateTransactionPayload } from '@/api/transactions/types'
 
+// A split transaction's parts carry the categories, merchants and tags every total counts, so
+// sending them reaches every set below that reads one of those
 const TRANSACTION_LIST_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'account_id',
   'dt',
@@ -36,6 +38,7 @@ const TRANSACTION_LIST_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'tag_ids',
   'counterparty_account_id',
   'counterparty_account_scope',
+  'parts',
 ])
 
 const TRANSACTION_OVERVIEW_FIELDS = new Set<keyof UpdateTransactionPayload>([
@@ -45,11 +48,18 @@ const TRANSACTION_OVERVIEW_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'amount',
   'merchant_id',
   'notes',
+  'parts',
 ])
 
 const ACCOUNT_BALANCE_FIELDS = new Set<keyof UpdateTransactionPayload>(['account_id', 'dt', 'amount'])
 
-const ACCOUNT_ACTIVITY_FIELDS = new Set<keyof UpdateTransactionPayload>(['account_id', 'dt', 'category_id', 'amount'])
+const ACCOUNT_ACTIVITY_FIELDS = new Set<keyof UpdateTransactionPayload>([
+  'account_id',
+  'dt',
+  'category_id',
+  'amount',
+  'parts',
+])
 
 const DASHBOARD_RECENT_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'account_id',
@@ -57,9 +67,16 @@ const DASHBOARD_RECENT_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'category_id',
   'amount',
   'merchant_id',
+  'parts',
 ])
 
-const INCOME_EXPENSE_FIELDS = new Set<keyof UpdateTransactionPayload>(['account_id', 'dt', 'category_id', 'amount'])
+const INCOME_EXPENSE_FIELDS = new Set<keyof UpdateTransactionPayload>([
+  'account_id',
+  'dt',
+  'category_id',
+  'amount',
+  'parts',
+])
 
 // Wider than the income and expense set, because a transfer between two accounts of one
 // tax-advantaged category counts toward its limits or not depending on the account recorded on it,
@@ -81,10 +98,11 @@ const MERCHANT_ACTIVITY_FIELDS = new Set<keyof UpdateTransactionPayload>([
   'category_id',
   'amount',
   'merchant_id',
+  'parts',
 ])
 
 // Usage is ranked by decayed transaction count, excluding Balance Adjustment categories
-const MERCHANT_USAGE_FIELDS = new Set<keyof UpdateTransactionPayload>(['dt', 'category_id', 'merchant_id'])
+const MERCHANT_USAGE_FIELDS = new Set<keyof UpdateTransactionPayload>(['dt', 'category_id', 'merchant_id', 'parts'])
 
 // A waiting bank item shows its transaction's ledger date and amount, and goes once the transaction
 // moves out of its account
@@ -107,27 +125,18 @@ function isInfiniteTransactionsData(data: unknown): data is InfiniteData<Transac
 }
 
 /**
- * Finds a cached transaction in detail or list responses to invalidate old and new account scopes
+ * Lists the transactions and every split transaction's parts. A list holds the parts inside their split transaction
+ */
+function withParts(transactions: readonly Transaction[]): Transaction[] {
+  return transactions.flatMap((transaction) => [transaction, ...(transaction.parts ?? [])])
+}
+
+/**
+ * Finds a cached transaction in detail or list responses to invalidate old and new account scopes. A
+ * part is found inside its split transaction
  */
 export function findCachedTransaction(queryClient: QueryClient, transactionId: string): Transaction | undefined {
-  const transactionQueries = queryClient.getQueriesData<Transaction | Transaction[] | InfiniteData<Transaction[]>>({
-    queryKey: transactionKeys.all,
-    exact: false,
-  })
-
-  for (const [, data] of transactionQueries) {
-    if (!data) continue
-    if (isInfiniteTransactionsData(data)) {
-      const transaction = data.pages.flat().find((item) => item.id === transactionId)
-      if (transaction) return transaction
-    } else if (Array.isArray(data)) {
-      const transaction = data.find((item) => item.id === transactionId)
-      if (transaction) return transaction
-    } else if (data.id === transactionId) {
-      return data
-    }
-  }
-  return undefined
+  return findCachedTransactions(queryClient, [transactionId])[0]
 }
 
 /**
@@ -155,9 +164,9 @@ export function findCachedTransactions(
   }
   for (const [, data] of transactionQueries) {
     if (!data) continue
-    if (isInfiniteTransactionsData(data)) data.pages.forEach((page) => page.forEach(keep))
-    else if (Array.isArray(data)) data.forEach(keep)
-    else keep(data)
+    if (isInfiniteTransactionsData(data)) data.pages.forEach((page) => withParts(page).forEach(keep))
+    else if (Array.isArray(data)) withParts(data).forEach(keep)
+    else withParts([data]).forEach(keep)
   }
   return transactionIds.map((id) => found.get(id))
 }
@@ -200,18 +209,22 @@ export function removeTransactionsFromLists(queryClient: QueryClient, transactio
 }
 
 /**
- * Returns the transaction without any link to the removed ones, or the same object when it has none
+ * Returns the transaction without any link to the removed ones, its parts' links included, or the same
+ * object when it has none
  */
 function withoutLinksTo(transaction: Transaction, removed: Set<string>): Transaction {
   const refundOf = transaction.refund_of_transaction_id
   const refunds = transaction.refund_transaction_ids
   const dropsOriginal = refundOf != null && removed.has(refundOf)
   const dropsRefund = refunds?.some((id) => removed.has(id)) ?? false
-  if (!dropsOriginal && !dropsRefund) return transaction
+  const parts = transaction.parts?.map((part) => withoutLinksTo(part, removed))
+  const partsChanged = parts?.some((part, index) => part !== transaction.parts?.[index]) ?? false
+  if (!dropsOriginal && !dropsRefund && !partsChanged) return transaction
   return {
     ...transaction,
     refund_of_transaction_id: dropsOriginal ? null : refundOf,
     refund_transaction_ids: refunds?.filter((id) => !removed.has(id)),
+    ...(partsChanged && { parts }),
   }
 }
 

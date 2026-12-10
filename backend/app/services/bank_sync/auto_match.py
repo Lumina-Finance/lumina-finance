@@ -32,7 +32,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.merchant import Merchant
 from app.models.tag import TransactionTag
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.models.user import ImportRulesMode, User
 from app.schemas.bank_review import AutoMatchProgress
 from app.services.accounts.access import own_personal_account_condition
@@ -164,14 +164,20 @@ def build_history(rows: Sequence[HistoryRow], merchant_defaults: Mapping[uuid.UU
 def _from_history(statement: Select, user_id: uuid.UUID) -> Select:
     """Return the statement over the history rows: accepted bank transactions of the owner's own personal accounts with no transfer category
 
-    Grouped resources are left out here, in the one place the history is read
+    Grouped resources are left out here, in the one place the history is read. So are split transactions.
+    A split transaction holds only its first part's category, and its parts have no bank transaction of their own
     """
     return (
         statement.select_from(BankTransaction)
         .join(Transaction, Transaction.id == BankTransaction.transaction_id)
         .join(Category, Category.id == Transaction.category_id)
         .join(Account, Account.id == BankTransaction.account_id)
-        .where(BankTransaction.owner_id == user_id, own_personal_account_condition(user_id), Category.kind != CategoryKind.TRANSFER)
+        .where(
+            BankTransaction.owner_id == user_id,
+            own_personal_account_condition(user_id),
+            Category.kind != CategoryKind.TRANSFER,
+            COUNTED_TRANSACTION,
+        )
     )
 
 

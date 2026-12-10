@@ -111,6 +111,12 @@ interface LinkedRefundsSectionProps {
   /** True while Save is applying the window's changes, which locks the controls that make more */
   disabled: boolean
 
+  /**
+   * Whether the transaction is split. A refund then links to a part, so the sections close. Split is greyed out
+   * while the transaction has a link, saved or held for Save, so no link folds away with them
+   */
+  isSplit: boolean
+
   /** Money out that can be refunded, so a refund that already exists can be linked to it */
   canLinkRefund: boolean
 
@@ -134,6 +140,7 @@ export default function TransactionModalLinkedRefundsSection({
   transaction,
   readOnly,
   disabled,
+  isSplit,
   canLinkRefund,
   canLinkExpense,
   pending,
@@ -369,131 +376,146 @@ export default function TransactionModalLinkedRefundsSection({
       ? pending.removeLink(pendingOriginal.id)
       : pending.unlink(current.id)
 
+  // The space above the sections sits inside what closes, so the window's content below moves up with them
   return (
     <>
-      {showRefundOf && (
-        <CreateModalSectionFrame
-          step="04"
-          title="Refund of"
-          titleEnd={refundOfStatus && <RefundStatusBadge status={refundOfStatus} />}
-        >
-          <div className="-mb-2">
-            <AnimatePresence initial={false}>
-              {savedOriginalId && savedOriginal.isError && !savedOriginal.data ? (
-                <RevealRow key="failed">
-                  <LoadFailedRow />
-                </RevealRow>
-              ) : savedOriginalId && !savedOriginal.data ? (
-                <RevealRow key="loading" testId="linked-row">
-                  <RefundChainPlaceholder />
-                </RevealRow>
-              ) : original ? (
-                <RevealRow key={original.id} testId="linked-row">
-                  <RefundChainBox>
-                    {expenseRow(original, original === pendingOriginal, 'linked-transaction')}
-                    <RefundChainLead />
-                    {chainIds.map((id, index) => (
-                      <div key={id}>
-                        <RefundChainGap place="above" />
-                        {id === current.id ? (
-                          <RefundChainRow
-                            icon={iconOf(original)}
-                            merchantName={current.merchant_name ?? NO_MERCHANT}
-                            kind="This refund"
-                            dt={current.dt}
-                            amount={current.amount}
-                            currency={current.currency}
-                            unlink={
-                              readOnly
-                                ? undefined
-                                : {
-                                    otherName: original.merchant_name ?? NO_MERCHANT,
-                                    disabled,
-                                    onUnlink: unlinkOriginal,
+      <AnimatePresence initial={false}>
+        {!isSplit && (
+          <RevealRow key="linked-refunds" spacingClassName="space-y-5 pt-5">
+            {showRefundOf && (
+              <CreateModalSectionFrame
+                step="04"
+                title="Refund of"
+                titleEnd={refundOfStatus && <RefundStatusBadge status={refundOfStatus} />}
+              >
+                <div className="-mb-2">
+                  <AnimatePresence initial={false}>
+                    {savedOriginalId && savedOriginal.isError && !savedOriginal.data ? (
+                      <RevealRow key="failed">
+                        <LoadFailedRow />
+                      </RevealRow>
+                    ) : savedOriginalId && !savedOriginal.data ? (
+                      <RevealRow key="loading" testId="linked-row">
+                        <RefundChainPlaceholder />
+                      </RevealRow>
+                    ) : original ? (
+                      <RevealRow key={original.id} testId="linked-row">
+                        <RefundChainBox>
+                          {expenseRow(original, original === pendingOriginal, 'linked-transaction')}
+                          <RefundChainLead />
+                          {chainIds.map((id, index) => (
+                            <div key={id}>
+                              <RefundChainGap place="above" />
+                              {id === current.id ? (
+                                <RefundChainRow
+                                  icon={iconOf(original)}
+                                  merchantName={current.merchant_name ?? NO_MERCHANT}
+                                  kind="This refund"
+                                  dt={current.dt}
+                                  amount={current.amount}
+                                  currency={current.currency}
+                                  unlink={
+                                    readOnly
+                                      ? undefined
+                                      : {
+                                          otherName: original.merchant_name ?? NO_MERCHANT,
+                                          disabled,
+                                          onUnlink: unlinkOriginal,
+                                        }
                                   }
-                            }
-                            lineAbove
-                            lineBelow={index < chainIds.length - 1}
-                            linkId={current.id}
-                            testId="refund-chain-self"
-                          />
-                        ) : (
-                          <SavedRefundRow
-                            refundId={id}
-                            icon={iconOf(original)}
-                            unlink={null}
-                            keepsUnlinkRoom={!readOnly}
-                            lineBelow={index < chainIds.length - 1}
-                            testId="refund-chain-sibling"
-                          />
-                        )}
-                        <RefundChainGap place="below" drawn={index < chainIds.length - 1} />
-                      </div>
-                    ))}
-                    {!siblingsLoadFailed && (
-                      <RefundChainFooter room={originalRoom} currency={original.currency} keepsUnlinkRoom={!readOnly} />
+                                  lineAbove
+                                  lineBelow={index < chainIds.length - 1}
+                                  linkId={current.id}
+                                  testId="refund-chain-self"
+                                />
+                              ) : (
+                                <SavedRefundRow
+                                  refundId={id}
+                                  icon={iconOf(original)}
+                                  unlink={null}
+                                  keepsUnlinkRoom={!readOnly}
+                                  lineBelow={index < chainIds.length - 1}
+                                  testId="refund-chain-sibling"
+                                />
+                              )}
+                              <RefundChainGap place="below" drawn={index < chainIds.length - 1} />
+                            </div>
+                          ))}
+                          {!siblingsLoadFailed && (
+                            <RefundChainFooter
+                              room={originalRoom}
+                              currency={original.currency}
+                              keepsUnlinkRoom={!readOnly}
+                            />
+                          )}
+                        </RefundChainBox>
+                      </RevealRow>
+                    ) : (
+                      fitKnown && (
+                        <RevealRow key={anythingFits ? 'prompt' : 'reason'}>
+                          {prompt(
+                            'If this gives money back for an expense, you can link them here.',
+                            'Link to an expense',
+                            NO_EXPENSE_FITS,
+                          )}
+                        </RevealRow>
+                      )
                     )}
-                  </RefundChainBox>
-                </RevealRow>
-              ) : (
-                fitKnown && (
-                  <RevealRow key={anythingFits ? 'prompt' : 'reason'}>
-                    {prompt(
-                      'If this gives money back for an expense, you can link them here.',
-                      'Link to an expense',
-                      NO_EXPENSE_FITS,
+                  </AnimatePresence>
+                </div>
+              </CreateModalSectionFrame>
+            )}
+            {showRefunds && (
+              <CreateModalSectionFrame
+                step={showRefundOf ? '05' : '04'}
+                title="Refunds"
+                titleAccessory={refundCount > 0 && <RefundCount count={refundCount} />}
+                titleEnd={refundsStatus && <RefundStatusBadge status={refundsStatus} />}
+              >
+                <div className="-mb-2">
+                  <AnimatePresence initial={false}>
+                    {refundCount > 0 && (
+                      <RevealRow key="chain">
+                        <RefundChainBox>
+                          {expenseRow(current, false, 'refund-chain-expense')}
+                          <RefundChainLead />
+                          <AnimatePresence initial={false}>
+                            {refundRows.map(({ row, notSaved }, index) =>
+                              row({
+                                last: index === refundRows.length - 1,
+                                joinsAbove: notSaved && refundRows[index - 1]?.notSaved === true,
+                                joinsBelow: notSaved && refundRows[index + 1]?.notSaved === true,
+                              }),
+                            )}
+                          </AnimatePresence>
+                          {!refundsLoadFailed && (
+                            <RefundChainFooter
+                              room={refundRoom}
+                              currency={current.currency}
+                              keepsUnlinkRoom={!readOnly}
+                            />
+                          )}
+                        </RefundChainBox>
+                      </RevealRow>
                     )}
-                  </RevealRow>
-                )
-              )}
-            </AnimatePresence>
-          </div>
-        </CreateModalSectionFrame>
-      )}
-      {showRefunds && (
-        <CreateModalSectionFrame
-          step={showRefundOf ? '05' : '04'}
-          title="Refunds"
-          titleAccessory={refundCount > 0 && <RefundCount count={refundCount} />}
-          titleEnd={refundsStatus && <RefundStatusBadge status={refundsStatus} />}
-        >
-          <div className="-mb-2">
-            <AnimatePresence initial={false}>
-              {refundCount > 0 && (
-                <RevealRow key="chain">
-                  <RefundChainBox>
-                    {expenseRow(current, false, 'refund-chain-expense')}
-                    <RefundChainLead />
-                    <AnimatePresence initial={false}>
-                      {refundRows.map(({ row, notSaved }, index) =>
-                        row({
-                          last: index === refundRows.length - 1,
-                          joinsAbove: notSaved && refundRows[index - 1]?.notSaved === true,
-                          joinsBelow: notSaved && refundRows[index + 1]?.notSaved === true,
-                        }),
-                      )}
-                    </AnimatePresence>
-                    {!refundsLoadFailed && (
-                      <RefundChainFooter room={refundRoom} currency={current.currency} keepsUnlinkRoom={!readOnly} />
-                    )}
-                  </RefundChainBox>
-                </RevealRow>
-              )}
-              {/* The reason and the prompt are rows of their own, so one eases out as the other and any new refund ease
+                    {/* The reason and the prompt are rows of their own, so one eases out as the other and any new refund ease
                   in, with no jump in the section's height */}
-              {offersRefundLink && fitKnown && (
-                <RevealRow key={anythingFits ? 'prompt' : 'reason'}>
-                  {prompt(
-                    'If a refund for this expense is already recorded, you can link them here.',
-                    'Link an existing refund',
-                    noRefundFits,
-                  )}
-                </RevealRow>
-              )}
-            </AnimatePresence>
-          </div>
-        </CreateModalSectionFrame>
-      )}
+                    {offersRefundLink && fitKnown && (
+                      <RevealRow key={anythingFits ? 'prompt' : 'reason'}>
+                        {prompt(
+                          'If a refund for this expense is already recorded, you can link them here.',
+                          'Link an existing refund',
+                          noRefundFits,
+                        )}
+                      </RevealRow>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </CreateModalSectionFrame>
+            )}
+          </RevealRow>
+        )}
+      </AnimatePresence>
       <TransactionModalLinkRefundPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}

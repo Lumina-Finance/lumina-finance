@@ -1,6 +1,6 @@
 import { useContext, useId, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { HandCoins, StickyNote, Tag as TagIcon } from 'lucide-react'
+import { HandCoins, Split, StickyNote, Tag as TagIcon } from 'lucide-react'
 import type { Institution } from '@/api/institutions'
 import type { Category } from '@/api/categories'
 import type { Transaction } from '@/api/transactions'
@@ -28,6 +28,7 @@ import { useUsableLogo } from '@/hooks/useUsableLogo'
 import { LOGO_PLACEHOLDER_STYLE, resolveInstitutionLogoUrl } from '@/utils/institutionLogo'
 
 const MAX_VISIBLE_TAGS = 1
+
 const DEFAULT_CATEGORY_ICON = '🏷️'
 const ROW_EXIT_EASE = [0.25, 0.1, 0.25, 1] as const
 
@@ -135,14 +136,20 @@ interface TransactionRowProps {
   // shows the review block. Without it the row leaves the Needs review marker out
   onShowReview?: (reviewItemId: string) => void
   onOpen: (transaction: Transaction) => void
+
+  // The split transaction a part belongs to. The list shows a split's parts in its place, as rows of their own,
+  // and each part says the split's whole amount under its own
+  splitTransaction?: Transaction
 }
 
 interface TransactionRowViewProps extends Omit<
   TransactionRowProps,
-  'transaction' | 'currency' | 'onShowReview' | 'onOpen'
+  'transaction' | 'currency' | 'onShowReview' | 'onOpen' | 'splitTransaction'
 > {
   transaction: TransactionRowMetadata
   amountPresentation: TransactionAmountPresentation
+  // The whole split transaction's amount, unsigned, shown under a part's amount
+  splitTotalText?: string
 
   // Present on a bank-imported transaction only, so a row entered by hand shows no bank marker
   bankMarker?: TransactionRowBankMarker
@@ -154,7 +161,8 @@ type RowLayout = 'wide' | 'narrow'
 
 // From 750px wide the title is the row's second line, under the category's line and the gap below
 // it, so a title brought into view below the pinned bars leaves room for that line too and the whole
-// row shows rather than the title alone
+// row shows rather than the title alone. A split's row leads with its title and a part has one line,
+// so for those the margin leaves a little more room than they need
 const TITLE_SCROLL_MARGIN: Record<RowLayout, string> = {
   wide: `calc(${TRANSACTION_ROW_SCROLL_MARGIN} + 1.625rem)`,
   narrow: TRANSACTION_ROW_SCROLL_MARGIN,
@@ -171,6 +179,9 @@ const FADED_CATEGORY_ICON_OPACITY = 0.75
 
 // A row that stops being faded brings its icon back with the rest of the change, so the icon eases rather than snaps
 const ICON_FADE_CLASS_NAME = 'transition-opacity motion-reduce:transition-none'
+
+// An emoji draws higher than the middle of its line box, so on a phone it comes down 2px to centre on the capitals
+const EMOJI_ICON_NARROW_PLACE = '-mr-0.5 translate-y-0.5'
 
 function amountColor(category: Category | undefined, amount: number) {
   if (category?.kind === 'expense' && amount > 0) return 'var(--app-positive)'
@@ -361,6 +372,24 @@ export function FxNote({
 }
 
 /**
+ * Says under a split transaction's part how much the whole split is, beside the split icon, so the part reads as
+ * a share of it and its amount as different from the bank's
+ */
+function SplitTotalNote({ id, text }: { id?: string; text: string }) {
+  return (
+    <span
+      id={id}
+      data-testid="split-part-total"
+      className="flex items-center justify-end gap-1 whitespace-nowrap text-right text-xs font-normal leading-4"
+      style={{ color: 'var(--app-text-muted)' }}
+    >
+      <Split size={12} strokeWidth={1.25} absoluteStrokeWidth aria-hidden className="shrink-0" />
+      of {text}
+    </span>
+  )
+}
+
+/**
  * Renders one transaction as a clickable row, showing its category, account, notes, tags, and signed
  * amount, and calling `onOpen` when clicked
  *
@@ -368,10 +397,20 @@ export function FxNote({
  * narrower screens, and animates its height on mount and removal unless
  * `prefersReducedMotion` is set. A `readOnlyReason` dims the row and shows why it cannot be edited
  */
-export default function TransactionRow({ transaction, currency, onShowReview, onOpen, ...props }: TransactionRowProps) {
-  const { formatMovedCurrency } = useMoneyFormatters()
+export default function TransactionRow({
+  transaction,
+  currency,
+  onShowReview,
+  onOpen,
+  splitTransaction,
+  ...props
+}: TransactionRowProps) {
+  const { formatCurrency, formatMovedCurrency } = useMoneyFormatters()
   const sign = getAmountSign(transaction.amount)
   const text = formatMovedCurrency(transaction.amount, currency)
+  const splitTotalText = splitTransaction
+    ? formatCurrency(Math.abs(splitTransaction.amount), splitTransaction.currency)
+    : undefined
 
   // Read from the source the transaction carries, so the marker needs no request of its own and stays
   // once the account is unlinked. A waiting correction or removal shows the Needs review marker where
@@ -391,6 +430,7 @@ export default function TransactionRow({ transaction, currency, onShowReview, on
       {...props}
       transaction={transaction}
       amountPresentation={{ text, sign }}
+      splitTotalText={splitTotalText}
       bankMarker={bankMarker}
       onOpen={() => onOpen(transaction)}
     />
@@ -418,6 +458,7 @@ export function TransactionRowView({
   bankMarker,
   dateHeadingId,
   onOpen,
+  splitTotalText,
 }: TransactionRowViewProps) {
   const wide = !phoneLayout
   const handleClick = (event: MouseEvent<HTMLElement>) => {
@@ -519,6 +560,7 @@ export function TransactionRowView({
   const accountId = (layout: RowLayout) => `${descriptionId}-account-${layout}`
   // Only the phone layout draws the note apart from the amount. The wide layout's amount holds it
   const phoneFxNoteId = `${descriptionId}-fx-narrow`
+  const phoneSplitTotalId = `${descriptionId}-split-total-narrow`
   const readOnlyId = (layout: RowLayout) => `${descriptionId}-read-only-${layout}`
   // The pill takes no tab stop of its own, so the title shows its reason beside the row on keyboard focus,
   // unless a reason holding the row off already shows there
@@ -547,6 +589,7 @@ export function TransactionRowView({
     // The phone layout shows the amount first
     return [
       amount,
+      splitTotalText ? phoneSplitTotalId : null,
       fxNote ? phoneFxNoteId : null,
       category,
       account,
@@ -676,7 +719,7 @@ export function TransactionRowView({
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault()
         }}
-        className={`block w-full min-w-0 flex-1 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} px-3 text-left ${wide ? 'min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:items-center min-[750px]:gap-x-3 min-[1300px]:gap-x-4' : ''}`}
+        className={`block w-full min-w-0 flex-1 px-3 ${isHeldOff ? 'cursor-not-allowed' : 'cursor-pointer'} text-left ${wide ? `min-[750px]:items-center min-[750px]:col-span-5 min-[750px]:grid min-[750px]:grid-cols-subgrid min-[750px]:gap-x-3 min-[1300px]:gap-x-4` : ''}`}
       >
         {/* Row from 750px wide: each cell is a direct child of this content's subgrid. The subgrid spans the
           list's content tracks, so every row shares the same column tracks and stays aligned. The
@@ -686,7 +729,10 @@ export function TransactionRowView({
         {wide && (
           <>
             <span
-              className={`hidden text-2xl leading-none min-[750px]:block ${ICON_FADE_CLASS_NAME}`}
+              // The icon sits 8px from the category, at the end of its track, reaching past it by what the
+              // column gap adds over 8px. It centres on the first line, the category: the cell's second line and the gap above it are 22px, so the icon rises 11px from the
+              // cell's middle
+              className={`hidden -translate-y-[0.6875rem] justify-self-end leading-none min-[750px]:block min-[750px]:-mr-1 min-[1300px]:-mr-2 text-2xl ${ICON_FADE_CLASS_NAME}`}
               style={categoryIconStyle}
               aria-hidden
             >
@@ -801,6 +847,7 @@ export function TransactionRowView({
               style={{ color: transactionAmountColor }}
             >
               {formattedAmount}
+              {splitTotalText && <SplitTotalNote text={splitTotalText} />}
               {fxNote && <FxNote note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />}
             </span>
           </>
@@ -812,10 +859,14 @@ export function TransactionRowView({
           last lines stay 4px clear of the focus ring. The ring sits 2px in from the row's edge, or 4px
           in a row inside the Upcoming section's edge */}
         <span
-          className={`-my-0.5 grid grid-cols-[2.125rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
+          // The icon's track and the gap after it hold a 27px emoji and 8px, so the icon starts level with the
+          // day heading's label
+          className={`-my-0.5 grid grid-cols-[1.5625rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 ${wide ? 'min-[750px]:hidden' : ''}`}
         >
           <span
-            className={`row-span-3 pt-0.5 text-[1.35rem] leading-none ${ICON_FADE_CLASS_NAME}`}
+            // At the end of its column and 2px past it, so it sits 8px from the first line. Held to that line's
+            // 20px height and centred in it, so an icon of any size centres on the line
+            className={`row-span-3 flex h-5 items-center justify-self-end text-[1.35rem] leading-none ${EMOJI_ICON_NARROW_PLACE} ${ICON_FADE_CLASS_NAME}`}
             style={categoryIconStyle}
             aria-hidden
           >
@@ -837,22 +888,28 @@ export function TransactionRowView({
 
           <span
             id={categoryId('narrow')}
-            className={`col-start-2 row-start-2 min-w-0 truncate text-sm leading-[1.125rem] ${fxNote ? '' : 'col-span-2'}`}
+            className={`col-start-2 row-start-2 min-w-0 truncate text-sm leading-[1.125rem] ${fxNote || splitTotalText ? '' : 'col-span-2'}`}
             style={{ color: 'var(--app-text-muted)' }}
           >
             {categoryName}
           </span>
 
-          {/* In the category line's own row beside it, so the marker never moves the lines in the left column */}
-          {fxNote && (
+          {/* Each note sits in a line's own row beside it, so the notes never move the lines in the left column. The
+            split's whole amount takes the category's line, and an exchange rate note under it takes the account's */}
+          {splitTotalText && (
             <span className="col-start-3 row-start-2 ml-2 justify-self-end">
+              <SplitTotalNote id={phoneSplitTotalId} text={splitTotalText} />
+            </span>
+          )}
+          {fxNote && (
+            <span className={`col-start-3 ml-2 justify-self-end ${splitTotalText ? 'row-start-3' : 'row-start-2'}`}>
               <FxNote id={phoneFxNoteId} note={fxNote} reason={fxWithheldReason} badgeLabel={fxBadgeLabel} />
             </span>
           )}
 
           {(hasAccountMeta || hasSupplementalMeta || bankMarker) && (
             <span
-              className="col-start-2 col-span-2 row-start-3 flex min-w-0 items-start gap-2 text-sm leading-[1.125rem]"
+              className={`col-start-2 row-start-3 flex min-w-0 items-start gap-2 text-sm leading-[1.125rem] ${fxNote && splitTotalText ? '' : 'col-span-2'}`}
               style={{ color: 'var(--app-text-muted)' }}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">

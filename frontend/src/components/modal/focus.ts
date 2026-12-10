@@ -75,11 +75,42 @@ export function revealControlText(control: HTMLElement, focusable: readonly HTML
     if (shortBy > 0) area.scrollTop -= Math.min(shortBy, Math.max(room, 0))
   }
 
+  // The browser can centre a control it scrolls to, and so leave a line of text above the control cut in half under
+  // the header, such as a row of tabs above a link with no label of its own. The body goes back up by what is cut.
+  // A body scrolled to its end stays there, since that end is where a panel opening at the foot is meant to show
+  const atEnd = area.scrollTop >= area.scrollHeight - area.clientHeight - 1
+  const cutBy = atEnd ? 0 : measureTextCutAtTop(area)
+  if (cutBy > 0) {
+    const room = area.getBoundingClientRect().bottom - bottomPadding - control.getBoundingClientRect().bottom
+    area.scrollTop -= Math.min(cutBy, Math.max(room, 0))
+  }
+
   // Never so far that the control reaches the top padding
   const reach = Math.max(control.getBoundingClientRect().bottom, label?.getBoundingClientRect().bottom ?? 0)
   const below = reach - (area.getBoundingClientRect().bottom - bottomPadding)
   const roomAbove = control.getBoundingClientRect().top - (area.getBoundingClientRect().top + topPadding)
   if (below > 0) area.scrollTop += Math.min(below, Math.max(roomAbove, 0))
+}
+
+/**
+ * How far above the top edge of a scrolling body the most cut line of text drawn across that edge starts, or 0 when
+ * no text is cut there. Text a closed dropdown keeps clipped out of sight isn't drawn, so it doesn't count
+ */
+function measureTextCutAtTop(area: HTMLElement): number {
+  const edge = area.getBoundingClientRect().top
+  let cutBy = 0
+  const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    for (const box of range.getClientRects()) {
+      if (box.height <= 4 || box.top >= edge - 1 || box.bottom <= edge + 1) continue
+      const drawn = document.elementFromPoint(box.left + box.width / 2, (edge + box.bottom) / 2)
+      if (drawn && node.parentElement?.contains(drawn)) cutBy = Math.max(cutBy, edge - box.top)
+    }
+  }
+  return cutBy
 }
 
 /**

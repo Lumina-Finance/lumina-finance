@@ -1,4 +1,5 @@
 """Spending breakdown category total query helpers"""
+
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +65,7 @@ async def query_spending_breakdown_category_daily_totals(
         .join(Category, Transaction.category_id == Category.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Category.kind.in_([CategoryKind.INCOME, CategoryKind.EXPENSE]),
             Transaction.dt >= start,
             Transaction.dt <= end,

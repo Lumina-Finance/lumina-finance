@@ -19,7 +19,7 @@ from sqlalchemy.orm import aliased
 
 from app.models.account import Account, AccountBalanceSnapshot
 from app.models.group import Group
-from app.models.transaction import Transaction
+from app.models.transaction import BALANCE_TRANSACTION, Transaction
 from app.models.user import User
 from app.utils.dates import ACCOUNT_OWNER_PROFILE, resolve_timezone
 from app.utils.money import MAX_MINOR_UNITS, MIN_MINOR_UNITS
@@ -182,7 +182,7 @@ async def _recompute_account_snapshots_from(
             Transaction.dt.label("dt"),
             (literal(anchor or 0, BigInteger) + func.sum(func.sum(Transaction.amount)).over(order_by=Transaction.dt)).label("balance"),
         )
-        .where(Transaction.account_id == account_id, Transaction.dt >= from_dt)
+        .where(Transaction.account_id == account_id, Transaction.dt >= from_dt, BALANCE_TRANSACTION)
         .group_by(Transaction.dt)
         .cte("daily_balances")
     )

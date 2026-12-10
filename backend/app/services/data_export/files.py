@@ -203,7 +203,8 @@ async def _accounts_cells(db: AsyncSession, rows: Sequence[Row[Any]], references
 
 def _transactions_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[Any]:
     # Numbered newest first inside the database, so a refund can name the number of the expense it
-    # refunds without the export holding every transaction's number in memory
+    # refunds, and a part the number of the transaction it was split from, without the export holding
+    # every transaction's number in memory
     numbered = (
         select(
             Transaction.id.label("id"),
@@ -213,6 +214,7 @@ def _transactions_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Sele
         .cte("numbered")
     )
     original = numbered.alias("original")
+    split_from = numbered.alias("split_from")
     return (
         select(
             Transaction.id,
@@ -227,10 +229,12 @@ def _transactions_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Sele
             Transaction.counterparty_account_id,
             Transaction.counterparty_account_scope,
             original.c.number.label("refund_of_number"),
+            split_from.c.number.label("split_from_number"),
         )
         .join(numbered, numbered.c.id == Transaction.id)
         .outerjoin(TransactionLink, TransactionLink.refund_transaction_id == Transaction.id)
         .outerjoin(original, original.c.id == TransactionLink.original_transaction_id)
+        .outerjoin(split_from, split_from.c.id == Transaction.split_parent_id)
         .order_by(numbered.c.number)
     )
 
@@ -259,6 +263,7 @@ async def _transactions_cells(db: AsyncSession, rows: Sequence[Row[Any]], refere
                 else _reference_cells(references.accounts.get(row.counterparty_account_id))
             ),
             _cell(row.refund_of_number),
+            _cell(row.split_from_number),
         ]
         for row in rows
     ]
@@ -619,6 +624,7 @@ DATA_EXPORT_FILES: tuple[DataExportFile, ...] = (
             "Transfer account",
             "Transfer account number",
             "Refund of transaction number",
+            "Split from transaction number",
         ),
         _transactions_query,
         _transactions_cells,

@@ -124,6 +124,8 @@ async def export_transactions_csv(
             sort_order="desc",
             limit=None,
             offset=None,
+            # Each row of the file is one category's amount, so a split transaction exports as its parts
+            parts_in_place=True,
         )
 
     transaction_query = build_query(to_date)
@@ -230,7 +232,9 @@ async def export_selected_transactions_csv(
         sort_order="desc",
         limit=None,
         offset=None,
-        extra_conditions=[Transaction.id.in_(requested_ids)],
+        # A chosen split transaction exports as its parts, like in the export of the whole list
+        extra_conditions=[Transaction.id.in_(requested_ids) | Transaction.split_parent_id.in_(requested_ids)],
+        parts_in_place=True,
     )
     request_hash = hash_request({"selected": sorted(map(str, requested_ids))})
     return await _export_part(db, user, transaction_query, request_hash, part, ensure_selection_readable)

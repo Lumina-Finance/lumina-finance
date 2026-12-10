@@ -469,7 +469,8 @@ export function BankReviewBlock({
               // of its own as the ledger's phone rows are. One set of elements serves both widths: on a
               // phone the merchant's line holder steps aside, so each of the three takes a whole line, and
               // each may narrow below its longest word so a long bank reference wraps rather than run under the amount
-              <div className="grid grid-cols-[2.125rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 py-2.5 min-[750px]:grid-cols-[2.75rem_minmax(0,1fr)_max-content] min-[750px]:items-center min-[750px]:gap-x-3">
+              // The icon and the gap after it match the ledger row's, so the text lines up with the rows below it
+              <div className="grid grid-cols-[1.5625rem_minmax(0,1fr)_max-content] items-start gap-x-2.5 py-2.5 min-[750px]:grid-cols-[1.625rem_minmax(0,1fr)_max-content] min-[750px]:items-center min-[750px]:gap-x-3">
                 <span
                   data-testid="review-item-icon"
                   aria-hidden

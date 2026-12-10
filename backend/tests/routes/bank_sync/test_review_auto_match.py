@@ -10,7 +10,7 @@ import uuid
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
@@ -362,3 +362,40 @@ async def test_progress_counts_only_rows_with_a_merchant_and_goes_away_with_the_
     assert second["rules"] is None
     await commit_filed_rows(inbox.user_id, inbox.everyday_id, _market_rows(ids, 1))
     assert (await _review_page(client, inbox.headers))["rules"]["auto_match_progress"] is None
+
+
+async def _mark_split(ledger_ids: list[uuid.UUID], *, is_split: bool = True) -> None:
+    """Mark the ledger transactions as split, as a split leaves the transaction its parts are listed under, or as not split"""
+    async with TestSession() as session:
+        await session.execute(update(Transaction).where(Transaction.id.in_(ledger_ids)).values(is_split=is_split))
+        await session.commit()
+
+
+async def test_a_split_transaction_teaches_nothing(client):
+    """Six coffees were filed and then split, so the new coffee gets nothing from them, and the same six unsplit teach it everything"""
+    inbox, ids = await _filed_inbox(client)
+    await commit_filed_rows(inbox.user_id, inbox.everyday_id, _market_rows(ids, _ENOUGH))
+    coffees = await commit_filed_rows(inbox.user_id, inbox.everyday_id, _blue_bottle_rows(ids, 6))
+    await _mark_split(coffees)
+
+    await _sync(inbox, [_record("TRN-1", "SQ *BLUE BOTTLE 4411")])
+
+    assert (await _stored("SQ *BLUE BOTTLE 4411")).rule_fill is None, "each split coffee holds only its first part's category"
+
+    await _mark_split(coffees, is_split=False)
+    await _sync(inbox, [_record("TRN-2", "SQ *BLUE BOTTLE 4412")])
+
+    assert (await _stored("SQ *BLUE BOTTLE 4412")).rule_fill == {
+        "merchant": _auto(ids["Blue Bottle"]),
+        "category": _auto(ids["Coffee"]),
+        "tags": [_auto(ids["Treats"])],
+    }, "the same six coffees, once unsplit, teach the new coffee, so only the split stopped them"
+
+
+async def test_a_split_transaction_is_not_counted_as_filed(client):
+    """Twelve market trips and three split coffees were filed, and the list counts only the twelve toward the fifty"""
+    inbox, ids = await _filed_inbox(client)
+    await commit_filed_rows(inbox.user_id, inbox.everyday_id, _market_rows(ids, 12))
+    await _mark_split(await commit_filed_rows(inbox.user_id, inbox.everyday_id, _blue_bottle_rows(ids, 3)))
+
+    assert (await _review_page(client, inbox.headers))["rules"]["auto_match_progress"] == {"filed": 12, "needed": _ENOUGH}

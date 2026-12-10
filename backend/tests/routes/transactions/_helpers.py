@@ -180,3 +180,43 @@ async def _setup_user_with_deps(client, email="test@example.com", name_prefix="M
     account_resp = await _create_account(client, headers, name=f"{name_prefix} Chequing")
     category_resp = await _create_category(client, headers, name=f"{name_prefix} Groceries")
     return headers, account_resp.json()["id"], category_resp.json()["id"]
+
+
+async def _split_setup(client):
+    """A user with an account, two expense categories and a merchant, for the tests of split transactions
+
+    Returns:
+        Tuple of (auth_headers, account_id, groceries_id, household_id, merchant_id)
+    """
+    headers, account_id, groceries_id = await _setup_user_with_deps(client)
+    household_id = (await _create_category(client, headers, name="Household")).json()["id"]
+    merchant_id = (await _create_merchant(client, headers, name="Costco")).json()["id"]
+    return headers, account_id, groceries_id, household_id, merchant_id
+
+
+def _part(category_id, merchant_id, amount, **overrides):
+    """One part of a split transaction as a request sends it"""
+    return {"category_id": category_id, "merchant_id": merchant_id, "amount": amount, **overrides}
+
+
+async def _balance(client, headers, account_id):
+    """The account's latest end-of-day balance from March 2026 on, or zero when it has none"""
+    resp = await client.get(f"/accounts/{account_id}/snapshots", params={"from_date": "2026-03-01"}, headers=headers)
+    return resp.json()[-1]["balance"] if resp.json() else 0
+
+
+# The refusals a split's tests read, spelled out since their wording is what the user sees
+_SPLIT_FOLDER = "A split transaction's category, merchant and tags come from its parts. Please change them in its parts"
+_PART_DELETE = "A part can't be deleted on its own. Please remove it in its split transaction's window"
+_PART_FIELDS = "A part's amount, date and account come from its split transaction. Please change them there"
+_PART_SPLIT = "A part can't be split"
+_PART_TRANSFER = "A part can't be a transfer or a balance adjustment"
+_UNKNOWN_PART = "This part isn't one of the transaction's parts"
+_GROUP_SPLIT = "Only transactions in your own accounts can be split"
+_LINKED_PART_REMOVAL = "Please unlink this part's refunds before removing it"
+_SPLIT_AMOUNT = "The parts must add up to the new amount. Please change the parts with it"
+_BULK_SHARED = (
+    "Split transactions and their parts can't take a new account, date or direction in bulk. "
+    "Please change them in the split transaction's window"
+)
+_BULK_FOLDER = "A split transaction's category, merchant and tags come from its parts. Please leave split transactions out of this edit"

@@ -754,6 +754,9 @@ export type BankReviewItem = {
   /** The fields the correction changes that the user had edited */
   protected_fields: EditableBankField[]
 
+  /** Whether the ledger transaction is split into parts. Its parts must then take a new amount with it */
+  is_split?: boolean
+
   /** What the import rules fill in. Null on a correction or removal, and on a new item no rule matches */
   rule_fill: BankReviewRuleFill | null
 

@@ -11,7 +11,7 @@ from app.models.account import Account
 from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.merchant import Merchant
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.fx import FxStatus
 from app.services.fx import FxConverter, build_user_fx_converter
 from app.services.fx.conversion_date_helpers import conversion_date
@@ -84,6 +84,7 @@ async def get_merchant_spend_stats(
         .join(Account, Transaction.account_id == Account.id)
         .where(
             Transaction.account_id.in_(account_ids),
+            COUNTED_TRANSACTION,
             Transaction.merchant_id.is_not(None),
             Category.kind == CategoryKind.EXPENSE,
             Transaction.dt >= from_date,

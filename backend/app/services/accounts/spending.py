@@ -1,4 +1,5 @@
 """Account spending analytics service"""
+
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -6,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.models.category import Category
-from app.models.transaction import Transaction
+from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.account import AccountSpendingBreakdown
 from app.schemas.dashboard import RangeKind
 from app.services.accounts.spending_query_helpers import get_account_spending_snapshot
@@ -76,6 +77,7 @@ def _build_expense_transaction_predicate(account_id: uuid.UUID, start: date, end
     """
     predicate = (
         (Transaction.account_id == account_id)
+        & COUNTED_TRANSACTION
         & (Transaction.dt >= start)
         & (Transaction.dt <= end)
         & (Category.kind == CategoryKind.EXPENSE)

@@ -254,51 +254,62 @@ export default function TransactionDateGroupList({
               </div>
 
               <AnimatePresence initial={false}>
-                {transactions.map((transaction) => {
-                  const category = categoryMap.get(transaction.category_id)
-                  const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
+                {/* A split transaction shows as its parts, each a row of its own that opens the split. The day's
+                    total above counts the split transaction, and the parts add up to it. The bank tie and any
+                    waiting review belong to the split, so each part carries the split's bank marker */}
+                {transactions
+                  .flatMap((parent) =>
+                    parent.is_split && parent.parts?.length
+                      ? parent.parts.map((part) => ({
+                          transaction: { ...part, bank_source: parent.bank_source },
+                          opens: parent,
+                        }))
+                      : [{ transaction: parent, opens: parent }],
+                  )
+                  .map(({ transaction, opens }) => {
+                    const category = categoryMap.get(transaction.category_id)
+                    const rowAccount = fixedAccount ?? accountMap.get(transaction.account_id)
 
-                  // Always from the full account list, since the counterparty account of a transfer is
-                  // often an account the current view is not showing
-                  const counterpartyAccount = transaction.counterparty_account_id
-                    ? accountMap.get(transaction.counterparty_account_id)
-                    : undefined
-                  const readOnlyReason = getTransactionReadOnlyReason(
-                    transaction,
-                    accountMap,
-                    categoryMap,
-                    fixedAccount,
-                  )
-                  return (
-                    <TransactionRow
-                      key={transaction.id}
-                      selection={buildRowSelection?.(transaction.id, Boolean(readOnlyReason))}
-                      accountInstitution={rowAccount?.institution}
-                      accountName={rowAccount?.name}
-                      counterpartyAccountName={counterpartyAccount?.name}
-                      category={category}
-                      currency={transaction.currency}
-                      readOnlyReason={readOnlyReason}
-                      hidesReadOnlyReason={
-                        readOnlyReason !== undefined && readOnlyReason === rowAccount?.read_only_reason
-                      }
-                      fxNote={
-                        isTransactionAmountUnconverted(transaction, fixedAccount)
-                          ? isUpcoming
-                            ? 'rateNotPublished'
-                            : 'unavailable'
-                          : undefined
-                      }
-                      fxWithheldReason={transaction.withheld_reason}
-                      transaction={transaction}
-                      prefersReducedMotion={prefersReducedMotion}
-                      skipEnterAnimation={skipEnterAnimation}
-                      dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
-                      onShowReview={onShowReview}
-                      onOpen={onEditTransaction}
-                    />
-                  )
-                })}
+                    // Always from the full account list, since the counterparty account of a transfer is
+                    // often an account the current view is not showing
+                    const counterpartyAccount = transaction.counterparty_account_id
+                      ? accountMap.get(transaction.counterparty_account_id)
+                      : undefined
+                    // A part opens its split, so the split's account and category decide whether it can be edited
+                    const readOnlyReason = getTransactionReadOnlyReason(opens, accountMap, categoryMap, fixedAccount)
+                    // A part is selected with its split transaction, so ticking one part ticks every part of it
+                    const rowSelection = buildRowSelection?.(opens.id, Boolean(readOnlyReason))
+                    return (
+                      <TransactionRow
+                        key={transaction.id}
+                        selection={rowSelection}
+                        accountInstitution={rowAccount?.institution}
+                        accountName={rowAccount?.name}
+                        counterpartyAccountName={counterpartyAccount?.name}
+                        category={category}
+                        currency={transaction.currency}
+                        readOnlyReason={readOnlyReason}
+                        hidesReadOnlyReason={
+                          readOnlyReason !== undefined && readOnlyReason === rowAccount?.read_only_reason
+                        }
+                        fxNote={
+                          isTransactionAmountUnconverted(transaction, fixedAccount)
+                            ? isUpcoming
+                              ? 'rateNotPublished'
+                              : 'unavailable'
+                            : undefined
+                        }
+                        fxWithheldReason={transaction.withheld_reason}
+                        transaction={transaction}
+                        prefersReducedMotion={prefersReducedMotion}
+                        skipEnterAnimation={skipEnterAnimation}
+                        dateHeadingId={dayHeadingId(isUpcoming, groupIndex)}
+                        onShowReview={onShowReview}
+                        onOpen={() => onEditTransaction(opens)}
+                        splitTransaction={opens !== transaction ? opens : undefined}
+                      />
+                    )
+                  })}
               </AnimatePresence>
             </motion.div>
           )

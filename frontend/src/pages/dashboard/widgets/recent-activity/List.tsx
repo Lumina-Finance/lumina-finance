@@ -24,26 +24,21 @@ function RecentActivityRowItem({ row, showDivider }: RecentActivityRowProps) {
   return (
     <div
       className="flex items-center justify-between gap-2 py-2.5"
-      style={
-        showDivider
-          ? { borderBottom: '1px solid var(--app-border)' }
-          : undefined
-      }
+      style={showDivider ? { borderBottom: '1px solid var(--app-border)' } : undefined}
     >
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium max-[1000px]:text-[0.7875rem]">
           {title}
           {category && (
             <>
-              <span className="mx-1.5" style={{ color: 'var(--app-text-subtle)' }}>·</span>
+              <span className="mx-1.5" style={{ color: 'var(--app-text-subtle)' }}>
+                ·
+              </span>
               <span style={{ color: 'var(--app-text-muted)' }}>{category.name}</span>
             </>
           )}
         </p>
-        <p
-          className="mt-0.5 text-xs max-[1000px]:text-[0.675rem]"
-          style={{ color: 'var(--app-text-muted)' }}
-        >
+        <p className="mt-0.5 text-xs max-[1000px]:text-[0.675rem]" style={{ color: 'var(--app-text-muted)' }}>
           {formatDashboardShortDate(transaction.dt)}
         </p>
       </div>
@@ -77,16 +72,14 @@ export function RecentActivityList({ rows }: RecentActivityListProps) {
     <>
       <div className="min-h-0 flex-1">
         {rows.map((row, index) => (
-          <RecentActivityRowItem
-            key={row.transaction.id}
-            row={row}
-            showDivider={index < rows.length - 1}
-          />
+          <RecentActivityRowItem key={row.transaction.id} row={row} showDivider={index < rows.length - 1} />
         ))}
       </div>
+      {/* A phone gives it the 44px a finger needs. A computer keeps the card's compact 36px. The pixel under it
+          is the room its 1px press drop needs, since the card's body clips at its bottom edge */}
       <Link
         to="/transactions"
-        className="app-secondary-button mt-3 h-9 text-xs max-[1000px]:text-[0.675rem]"
+        className="app-secondary-button mt-3 mb-px h-9 text-xs max-sm:h-11 max-[1000px]:text-[0.675rem]"
       >
         View all transactions
       </Link>

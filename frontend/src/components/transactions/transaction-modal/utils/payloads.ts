@@ -10,6 +10,7 @@ import {
   amountInputToMinorUnits,
   applyTransactionDirection,
 } from '@/components/transactions/transaction-modal/utils/money'
+import { arePartsChanged, buildPartsPayload } from '@/components/transactions/transaction-modal/utils/split'
 import type { TransactionDirection, TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 
 /**
@@ -48,6 +49,14 @@ export function buildCreateTransactionPayload(
   }
   if (form.tag_ids.length > 0) payload.tag_ids = form.tag_ids
   if (refundOfTransactionId) payload.refund_of_transaction_id = refundOfTransactionId
+
+  // A split transaction keeps a copy of its first part's category and tags, so it is sent with them
+  if (form.parts) {
+    const parts = buildPartsPayload(form, selectedCurrencyExponent)
+    payload.parts = parts
+    payload.category_id = parts[0]?.category_id ?? payload.category_id
+    payload.tag_ids = parts[0]?.tag_ids ?? []
+  }
   // Every other category rejects the pair outright, so it is only ever sent for a transfer
   if (form.kind === 'transfer') Object.assign(payload, splitCounterpartyAccountSelection(form.counterparty_account_id))
   return payload
@@ -139,9 +148,12 @@ export function buildUpdateTransactionPatch(
 ): UpdateTransactionPayload | null {
   const patch: UpdateTransactionPayload = {}
 
+  // While split, the parts carry the category, merchant and tags, and the transaction's own copy of
+  // the first part's follows them on the server, so they are sent through the parts alone
+  const isSplit = Boolean(form.parts)
   if (form.account_id !== transaction.account_id) patch.account_id = form.account_id
-  if (form.category_id !== transaction.category_id) patch.category_id = form.category_id
-  if (form.merchant_id !== (transaction.merchant_id ?? '')) patch.merchant_id = form.merchant_id || null
+  if (!isSplit && form.category_id !== transaction.category_id) patch.category_id = form.category_id
+  if (!isSplit && form.merchant_id !== (transaction.merchant_id ?? '')) patch.merchant_id = form.merchant_id || null
   // Left out entirely when the currency's decimal places are unknown. The field is blank in that state,
   // and a blank converts to zero, so sending it would wipe an amount the user was never shown
   if (selectedCurrencyExponent !== null) {
@@ -156,7 +168,17 @@ export function buildUpdateTransactionPatch(
     const notes = form.notes.trim() || null
     if (notes !== (transaction.notes ?? null)) patch.notes = notes
   }
-  if (!sameStringSet(form.tag_ids, transaction.tag_ids)) patch.tag_ids = form.tag_ids
+  if (!isSplit && !sameStringSet(form.tag_ids, transaction.tag_ids)) patch.tag_ids = form.tag_ids
+
+  // Parts are sent whole when any changed, and an empty list takes the split away. Left out when the
+  // currency's decimal places are unknown, since every part amount is blank then
+  if (isSplit && selectedCurrencyExponent !== null) {
+    if (!transaction.is_split || arePartsChanged(form, transaction, selectedCurrencyExponent)) {
+      patch.parts = buildPartsPayload(form, selectedCurrencyExponent)
+    }
+  } else if (!isSplit && transaction.is_split) {
+    patch.parts = []
+  }
 
   // Left out entirely once the category leaves transfer, since the backend clears the stored
   // answer itself when the category it ends up with no longer records a counterparty account

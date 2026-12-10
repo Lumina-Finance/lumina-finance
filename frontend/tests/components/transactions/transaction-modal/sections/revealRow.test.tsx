@@ -32,6 +32,18 @@ describe('a row joining or leaving a list of links', () => {
     })
   })
 
+  // A split's Category and Tags fold away in one, so an open dropdown list inside must draw past the row at rest
+  it('clips only while it moves', () => {
+    motion.reduced = false
+    renderToStaticMarkup(<RevealRow>row</RevealRow>)
+
+    expect(motion.props).toMatchObject({
+      initial: { overflow: 'hidden' },
+      animate: { transitionEnd: { overflow: 'visible' } },
+      exit: { overflow: 'hidden' },
+    })
+  })
+
   it('does not animate for a user who asks for reduced motion', () => {
     motion.reduced = true
     renderToStaticMarkup(<RevealRow>row</RevealRow>)

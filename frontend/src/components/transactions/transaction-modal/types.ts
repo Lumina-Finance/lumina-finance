@@ -26,6 +26,26 @@ export interface TransactionFormValues {
   // sentinel, or empty when not yet answered. Ignored for every category except a transfer that
   // is not Balance Adjustment
   counterparty_account_id: string
+
+  // The parts the transaction is split into, in order, or null when it isn't split. While split, the
+  // parts carry the categories and tags, and the merchant chosen above goes to every part
+  parts?: TransactionPartForm[] | null
+}
+
+/** One part of a split as its row in the edit window holds it */
+export type TransactionPartForm = {
+  // Tells the rows apart while they are added and taken away, never sent
+  key: string
+
+  // The saved part's id, absent on a part added in this window
+  id?: string
+  category_id: string
+  merchant_id: string
+
+  // Unsigned, as the transaction's own amount is. The transaction's direction signs it on save
+  amount: string
+  notes: string
+  tag_ids: string[]
 }
 
 export interface TransactionFormFieldErrors {
@@ -37,6 +57,7 @@ export interface TransactionFormFieldErrors {
   date?: string
   counterparty_account_id?: string
   notes?: string
+  parts?: string
 }
 
 export interface CreateTransactionModalProps {

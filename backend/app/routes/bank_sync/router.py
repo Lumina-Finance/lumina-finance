@@ -11,6 +11,7 @@ from app.dependencies import get_current_user
 from app.models.bank_connection import PROVIDER_ID_MAX_LENGTH
 from app.models.user import User
 from app.schemas.bank_review import (
+    AcceptBankChangeRequest,
     AddReviewItemRequest,
     ApplyImportRulesResponse,
     ApproveAllReviewItemsRequest,
@@ -20,6 +21,7 @@ from app.schemas.bank_review import (
     BulkAddReviewItemsRequest,
     BulkDismissReviewItemsRequest,
     BulkReviewResultResponse,
+    RestoreBankValueRequest,
 )
 from app.schemas.bank_sync import (
     AccountBankStatusResponse,
@@ -41,7 +43,6 @@ from app.schemas.bank_sync import (
     ReconnectBankConnectionRequest,
     ReconnectBankConnectionResponse,
     RecordBalanceMatchRequest,
-    RestoreBankValueRequest,
     StartBankAuthorizationRequest,
     StartBankAuthorizationResponse,
     UnlinkResponse,
@@ -299,14 +300,14 @@ async def restore_transaction_bank_value(
 
     Args:
         transaction_id: The bank-imported ledger transaction
-        request: The edited field to restore
+        request: The edited field to restore, and a split transaction's parts adding up to the bank's amount
         user: Authenticated owner of the transaction
         db: Active database session
 
     Returns:
         The ledger transaction, with its bank source
     """
-    return await restore_bank_value(db, user, transaction_id, request.field)
+    return await restore_bank_value(db, user, transaction_id, request.field, parts=request.parts)
 
 
 @router.get("/pending", response_model=list[BankPendingTransactionResponse])
@@ -709,6 +710,7 @@ async def accept_bank_review_change(
     item_id: uuid.UUID,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    request: AcceptBankChangeRequest | None = None,
 ):
     """Write the bank's corrected values to the ledger transaction and close the correction
 
@@ -716,11 +718,12 @@ async def accept_bank_review_change(
         item_id: The correction to accept
         user: Authenticated user reviewing
         db: Active database session
+        request: A split transaction's parts adding up to the bank's corrected amount, when it changes
 
     Returns:
         The ledger transaction, with its bank source
     """
-    return await accept_bank_change(db, user, item_id)
+    return await accept_bank_change(db, user, item_id, parts=request.parts if request is not None else None)
 
 
 @review_router.post("/items/{item_id}/keep-current", response_model=TransactionResponse)

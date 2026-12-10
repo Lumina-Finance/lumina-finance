@@ -116,7 +116,7 @@ test('puts a name problem above the field and another failure with the actions i
   const transaction = await openModal(page, ['Add transaction'], 'Add transaction')
   await chooseFromDropdown(transaction, 'Account', 'Everyday')
   await transaction.getByRole('combobox', { name: 'Tags', exact: true }).click()
-  await page.getByPlaceholder('Search tags...').fill('Fresh tag')
+  await page.getByPlaceholder('Search tags…').fill('Fresh tag')
   await page.getByRole('button', { name: 'Create tag "Fresh tag"' }).click()
 
   const dialog = page.getByRole('dialog', { name: 'Add tag' })

@@ -19,6 +19,11 @@ from app.utils.date_window import WindowDate
 # pages of scrolling
 MAX_BULK_UPDATE_TRANSACTIONS = 1_000
 
+# A split needs two parts to say anything one transaction can't. Twenty covers a long receipt while
+# keeping one split to a handful of rows in the list
+MIN_SPLIT_PARTS = 2
+MAX_SPLIT_PARTS = 20
+
 
 class TopCategorySpend(BaseModel):
     """One row in the top-categories breakdown."""
@@ -114,6 +119,13 @@ class TransactionResponse(BaseModel):
     # Where a bank-imported transaction came from, null on a manual one
     bank_source: TransactionBankSource | None = None
 
+    # A split transaction holds its parts, in the order the user entered them, and counts in no total.
+    # A part names the split transaction it belongs to and its place among the parts
+    is_split: bool = False
+    parts: list[TransactionResponse] = []
+    split_parent_id: uuid.UUID | None = None
+    split_position: int | None = None
+
     model_config = {"from_attributes": True}
 
 
@@ -133,6 +145,21 @@ class LinkRefundRequest(BaseModel):
     """Link an existing transaction as the refund of an expense."""
 
     original_transaction_id: uuid.UUID
+
+
+class TransactionPartEntry(BaseModel):
+    """One part of a split transaction, as the user enters it
+
+    A part shares its split transaction's account, date and currency, so it names none of them
+    """
+
+    # An existing part this entry keeps, so its refund links stay with it. Empty for a new part
+    id: uuid.UUID | None = None
+    category_id: uuid.UUID
+    merchant_id: uuid.UUID
+    amount: EnteredAmount
+    notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
+    tag_ids: list[uuid.UUID] = []
 
 
 class TransactionEntry(BaseModel):
@@ -161,6 +188,9 @@ class CreateTransactionRequest(TransactionEntry):
     currency: str = Field(min_length=3, max_length=3)
     fx_rate: float | None = Field(None, gt=0, le=MAX_FX_RATE)
 
+    # Saves the new transaction split into these parts. Empty saves it unsplit
+    parts: list[TransactionPartEntry] = Field(default=[], max_length=MAX_SPLIT_PARTS)
+
 
 class UpdateTransactionRequest(BaseModel):
     """Partial update for a transaction."""
@@ -175,6 +205,10 @@ class UpdateTransactionRequest(BaseModel):
     tag_ids: list[uuid.UUID] | None = None
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
+
+    # Replaces the transaction's parts. Unsent leaves them as they are, and an empty list removes the
+    # split, so the transaction counts again in the first part's category, merchant and tags
+    parts: list[TransactionPartEntry] | None = Field(None, max_length=MAX_SPLIT_PARTS)
 
 
 class TransferEnd(BaseModel):

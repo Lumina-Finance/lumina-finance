@@ -32,6 +32,7 @@ export function getTransactionModalIds(suffix: string) {
     merchant: `${TRANSACTION_MODAL_FIELD_IDS.merchant}${suffix}`,
     category: `${TRANSACTION_MODAL_FIELD_IDS.category}${suffix}`,
     tags: `${TRANSACTION_MODAL_FIELD_IDS.tags}${suffix}`,
+    parts: `${TRANSACTION_MODAL_FIELD_IDS.parts}${suffix}`,
     currency: `${TRANSACTION_MODAL_FIELD_IDS.currency}${suffix}`,
     date: `txn-date${suffix}`,
     // The message under the date row when its days are a linked bank's. The date's segments point at it

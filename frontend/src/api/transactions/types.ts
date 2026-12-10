@@ -77,6 +77,37 @@ export interface Transaction {
 
   /** Where a bank-imported transaction came from, null on one entered by hand */
   bank_source: TransactionBankSource | null
+
+  /**
+   * True on a transaction split into parts. Its parts carry the categories, merchants and tags that
+   * count everywhere, and it keeps a copy of the first part's. Absent on a response saved before splits
+   */
+  is_split?: boolean
+
+  /** A split transaction's parts in the order entered, each sharing its account, date and currency */
+  parts?: Transaction[]
+
+  /** The split transaction a part belongs to, null on any other transaction */
+  split_parent_id?: string | null
+
+  /** A part's place among its split transaction's parts, from 0 */
+  split_position?: number | null
+}
+
+/** The most parts one transaction splits into, matching the server's limit */
+export const MAX_SPLIT_PARTS = 20
+
+/** The fewest parts a split transaction holds */
+export const MIN_SPLIT_PARTS = 2
+
+/** One part of a split as a save sends it. A part sent with its id keeps that id, and one sent without is new */
+export type TransactionPartPayload = {
+  id?: string
+  category_id: string
+  merchant_id: string
+  amount: number
+  notes?: string | null
+  tag_ids?: string[]
 }
 
 export interface TransactionTag {
@@ -197,6 +228,9 @@ export interface CreateTransactionPayload {
 
   /** Saves the new transaction as the refund of this expense, in the same request */
   refund_of_transaction_id?: string
+
+  /** Splits the new transaction into these parts. They add up to its amount */
+  parts?: TransactionPartPayload[]
 }
 
 export interface UpdateTransactionPayload {
@@ -210,6 +244,9 @@ export interface UpdateTransactionPayload {
   tag_ids?: string[]
   counterparty_account_id?: string | null
   counterparty_account_scope?: TransferCounterpartyScope | null
+
+  /** The parts the transaction takes. Left out keeps them, and an empty list removes the split */
+  parts?: TransactionPartPayload[]
 }
 
 /**

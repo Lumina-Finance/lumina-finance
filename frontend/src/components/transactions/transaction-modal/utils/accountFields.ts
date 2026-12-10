@@ -26,7 +26,7 @@ export function getTransactionFieldLayout(placement: AccountPlacement): {
 } {
   const [top, second] = orderAccountFields<TransactionField>('account_id', 'counterparty_account_id', placement)
   return {
-    order: [top, second, 'merchant_id', 'category_id', 'date', 'currency', 'amount', 'notes'],
+    order: [top, second, 'merchant_id', 'category_id', 'parts', 'date', 'currency', 'amount', 'notes'],
     controlIds: {
       ...TRANSACTION_MODAL_FIXED_CONTROL_IDS,
       [top]: TRANSACTION_MODAL_FIELD_IDS.account,

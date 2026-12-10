@@ -2908,6 +2908,25 @@
     transform: translateY(1px);
   }
 
+  /* Grows a small text link's tap area to the 44px a finger needs below 640px wide, and moves nothing: an
+     invisible box at least 44px square sits centred on the link and takes its taps. It suits a link with
+     no clipping of its own, since a clipped link would cut the box off */
+  .app-phone-tap-area {
+    position: relative;
+  }
+
+  @media (max-width: 639.98px) {
+    .app-phone-tap-area::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+
   /* Unavailable for a reason, faded as the outlined buttons are and with no hover or press, so only the
      shared focus ring and the reason's tooltip answer the pointer and the keyboard */
   .app-icon-button[aria-disabled="true"],
