@@ -231,17 +231,15 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     for (const [name, field] of Object.entries(leaving)) marked[name] = await probe(field, name)
     return marked
   }
-  // Records until Amount stands still and whatever leaves has gone. Recording starts once the press is made,
-  // or just before it to see the frames as something arrives
+  // Records from just before the press until Amount stands still and whatever leaves has gone, so a slow
+  // machine that answers the press late still has the whole move recorded
   const record = async (
     press: Locator,
     probes: Record<string, ProbeTarget>,
     gone: Locator[],
-    from: 'press' | 'before' = 'press',
   ) => {
-    if (from === 'before') await startLayoutFrames(page, { ...staying, ...probes })
+    await startLayoutFrames(page, { ...staying, ...probes })
     await press.click()
-    if (from === 'press') await startLayoutFrames(page, { ...staying, ...probes })
     await untilBoxStill(amount)
     for (const field of gone) await expect(field).toHaveCount(0)
     return stopLayoutFrames(page)
@@ -331,7 +329,7 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
   })
 
   await test.step('Remove split eases every field back with its value', async () => {
-    const frames = await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts], 'before')
+    const frames = await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts])
     expectFades(frames, ['parts'], 'fades out')
     expectFades(frames, Object.keys(returning), 'fades back in')
     expectCurrencyInItsColumn(frames)
@@ -394,7 +392,7 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
     const splitProbes = await markLeaving()
     expectInstant(await record(split, splitProbes, Object.values(leaving)), Object.keys(splitProbes))
     expectInstant(
-      await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts], 'before'),
+      await record(removeSplit, { parts: await probe(parts, 'parts'), ...returning }, [parts]),
       ['parts', ...Object.keys(returning)],
     )
   })
@@ -417,7 +415,7 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
       expect.soft(movingValues(room).length, `Amount moves as Currency ${how} on a phone`).toBeGreaterThanOrEqual(2)
     }
     expectEased(await record(split, { currency: await probe(currency, 'currency') }, [currency]), 'closes')
-    expectEased(await record(removeSplit, { currency: returning.currency }, [parts], 'before'), 'opens')
+    expectEased(await record(removeSplit, { currency: returning.currency }, [parts]), 'opens')
   })
 })
 
