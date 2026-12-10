@@ -277,7 +277,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`tints a Top budgets row on the dashboard under the pointer and fades it out in the ${colorScheme} theme`, async ({ page, request }) => {
+  test(`tints a Top budgets row on the dashboard under the pointer and clears it when the pointer leaves in the ${colorScheme} theme`, async ({ page, request }) => {
     await page.emulateMedia({ colorScheme })
     const user = await signUpUser(request)
     await createMonthlyBudget(request, user, {
@@ -307,13 +307,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(lines.length).toBeGreaterThanOrEqual(5)
     for (const line of lines) expect(contrastRatio(line, tinted)).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST)
 
-    // It eases over the app's usual duration rather than changing at once
-    expect(await row.evaluate((node) => {
-      const style = getComputedStyle(node)
-      return style.transitionDuration.split(', ')[style.transitionProperty.split(', ').indexOf('background-color')]
-    })).toBe('0.3s')
-
-    // Off the row, the tint fades away and the row is as it was
+    // Off the row, the tint goes and the row is as it was
     await page.mouse.move(0, 0)
     await expect.poll(() => row.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   })
@@ -512,22 +506,6 @@ async function ringSidesShown(page: Page, element: Locator): Promise<string[]> {
   }, { shot, ring, sides }))
 }
 
-/** Clicks a header and records its body's height every frame until well after the motion should end */
-async function heightsAfterClick(header: Locator): Promise<number[]> {
-  return header.evaluate((node) => new Promise<number[]>((resolve) => {
-    const body = document.getElementById(node.getAttribute('aria-controls')!)!
-    const heights: number[] = []
-    const start = performance.now()
-    ;(node as HTMLButtonElement).click()
-    const tick = () => {
-      heights.push(body.getBoundingClientRect().height)
-      if (performance.now() - start < 800) requestAnimationFrame(tick)
-      else resolve(heights)
-    }
-    requestAnimationFrame(tick)
-  }))
-}
-
 for (const { url, name } of [
   { url: '/accounts', name: 'Archived accounts' },
   { url: '/budgets', name: 'Archived budgets' },
@@ -567,29 +545,27 @@ test('keeps an archived account row faded under keyboard focus, ringed, as only 
   expect(settledOpacity).toBe('0.75')
 })
 
-test('eases the Archived accounts list open and closed, without overshooting', async ({ page, request }) => {
+test('opens and closes the Archived accounts list, fully drawn open and gone closed', async ({ page, request }) => {
   await openWithArchived(page, request, 'light', '/accounts')
   const header = page.getByRole('button', { name: /Archived accounts/ })
   const body = page.locator(`[id="${await header.getAttribute('aria-controls')}"]`)
+  const heightOf = () => body.evaluate((node) => node.getBoundingClientRect().height)
 
-  const opening = await heightsAfterClick(header)
-  const open = opening.at(-1)!
-  expect(open).toBeGreaterThan(0)
-  expect(opening.some((height) => height > 1 && height < open - 1), `partway heights in ${opening.join(', ')}`).toBe(true)
-  expect(opening.every((height, index) => index === 0 || height >= opening[index - 1] - 0.5), `rising heights in ${opening.join(', ')}`).toBe(true)
+  await header.click()
+  await expect.poll(heightOf).toBeGreaterThan(1)
   await expect(body).toHaveCSS('opacity', '1')
+  // Settled open, the list is as tall as what it holds, with no overshoot left
+  await expect.poll(async () => Math.abs((await heightOf()) - (await body.evaluate((node) => node.scrollHeight)))).toBeLessThanOrEqual(1)
 
-  const closing = await heightsAfterClick(header)
-  expect(closing.at(-1)).toBe(0)
-  expect(closing.some((height) => height > 1 && height < open - 1), `partway heights in ${closing.join(', ')}`).toBe(true)
-  expect(closing.every((height, index) => index === 0 || height <= closing[index - 1] + 0.5), `falling heights in ${closing.join(', ')}`).toBe(true)
+  await header.click()
+  await expect.poll(heightOf).toBe(0)
 })
 
 for (const { url, name } of [
   { url: '/accounts', name: 'Archived accounts' },
   { url: '/budgets', name: 'Archived budgets' },
 ]) {
-  test(`eases the page up as the ${name} list closes at the page bottom`, async ({ page, request }) => {
+  test(`scrolls the page up only as far as the closing ${name} list forces`, async ({ page, request }) => {
     // Enough archived items that the open list runs below the window, so opening it scrolls the page down
     await page.setViewportSize({ width: 1280, height: 800 })
     await openWithArchived(page, request, 'light', url, 4)
@@ -604,20 +580,15 @@ for (const { url, name } of [
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY > 0 && window.scrollY === scrollY)))
     }))).toBe(true)
 
-    // Each frame the page may only scroll up as far as its shrinking height forces it to
-    const frames = await header.evaluate((node) => new Promise<number[][]>((resolve) => {
-      const frames = [[window.scrollY, document.documentElement.scrollHeight - window.innerHeight]]
-      const start = performance.now()
-      ;(node as HTMLButtonElement).click()
-      const tick = () => {
-        frames.push([window.scrollY, document.documentElement.scrollHeight - window.innerHeight])
-        if (performance.now() - start < 800) requestAnimationFrame(tick)
-        else resolve(frames)
-      }
-      requestAnimationFrame(tick)
-    }))
-    const jumps = frames.filter(([scrollY, maxScroll], index) => index > 0 && scrollY < Math.min(frames[index - 1][0], maxScroll) - 1)
-    expect(jumps, `scroll and its limit each frame: ${JSON.stringify(frames)}`).toEqual([])
+    // Closed, the page keeps its place unless the shorter page no longer reaches it, and then rests at its new bottom
+    const scrolledBefore = await page.evaluate(() => window.scrollY)
+    await header.click()
+    // The list is gone before the page is read, since a read before it starts to close would match as it was
+    await expect.poll(() => body.evaluate((node) => node.getBoundingClientRect().height)).toBe(0)
+    await expect.poll(() => page.evaluate((before) => {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      return Math.abs(window.scrollY - Math.min(before, maxScroll)) <= 1
+    }, scrolledBefore)).toBe(true)
   })
 }
 

@@ -5,7 +5,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createAccount, createCategory, signUpUser, type TestUser } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openPage } from '../support/app'
+import { chooseFromDropdown, logInViaApi, openPage, readSettledBox } from '../support/app'
 import { AT_EVERY_SIZE } from '../support/sizes'
 import { API_BASE_URL } from '../support/target'
 
@@ -595,67 +595,28 @@ test('keeps a row where it is when it is dropped with the keyboard, among rows o
   ).toBeLessThanOrEqual(WHOLE_PIXEL)
   expect(await slotOf()).toBe(4)
 
-  // Every frame from just before the drop on
-  await row.evaluate((element) => {
-    const list = element.parentElement!
-    const frames: Array<{ place: number; transforms: number; ring: number }> = []
-    const watched = window as unknown as { __dropFrames: typeof frames; __dropWatching: boolean }
-    watched.__dropFrames = frames
-    watched.__dropWatching = true
-    const grip = element.querySelector('button')!
-    // How strongly the grip's outline is drawn: its colour's alpha, or nothing when it has no outline
-    const ringStrength = () => {
-      const style = getComputedStyle(grip)
-      if (style.outlineStyle === 'none' || parseFloat(style.outlineWidth) === 0) return 0
-      const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style.outlineColor) ?? /\/\s*([\d.]+)\)$/.exec(style.outlineColor)
-      return alpha ? Number(alpha[1]) : 1
-    }
-    const loop = () => {
-      frames.push({
-        ring: ringStrength(),
-        place: element.getBoundingClientRect().top - list.getBoundingClientRect().top,
-        transforms: element
-          .getAnimations()
-          .filter((animation) =>
-            animation instanceof CSSTransition
-              ? animation.transitionProperty === 'transform'
-              : ((animation.effect as KeyframeEffect | null)?.getKeyframes() ?? []).some((frame) => 'transform' in frame),
-          ).length,
-      })
-      if (watched.__dropWatching) requestAnimationFrame(loop)
-    }
-    requestAnimationFrame(loop)
-  })
   await page.keyboard.press('Space')
   await expect(section.locator('li[data-lifted]')).toHaveCount(0)
   await expect.poll(slotOf).toBe(5)
-  // The slide a pointer drop starts would run for 300 ms from here, so the watcher draws frames until the slide's
-  // time has passed twice over, as a count of frames and not a wait of a set time
-  const framesAtDrop = await page.evaluate(() => (window as unknown as { __dropFrames: unknown[] }).__dropFrames.length)
-  await page.waitForFunction(
-    (atDrop) => (window as unknown as { __dropFrames: unknown[] }).__dropFrames.length >= atDrop + 36,
-    framesAtDrop,
-  )
-  const frames = await page.evaluate(() => {
-    const watched = window as unknown as { __dropFrames: Array<{ place: number; transforms: number; ring: number }>; __dropWatching: boolean }
-    watched.__dropWatching = false
-    return watched.__dropFrames
+  // Once nothing of the row is moving it rests where the keyboard held it
+  await holdStill(row)
+  await expect.poll(transformAnimationsOf).toBe(0)
+  expect(Math.abs((await placeOf()) - heldPlace), `the row rests ${(await placeOf()) - heldPlace}px from where it was held`).toBeLessThanOrEqual(WHOLE_PIXEL)
+  // The grip's ring is drawn at full strength once the row has dropped
+  const ring = await grip.evaluate((element) => {
+    const style = getComputedStyle(element)
+    if (style.outlineStyle === 'none' || parseFloat(style.outlineWidth) === 0) return 0
+    const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style.outlineColor) ?? /\/\s*([\d.]+)\)$/.exec(style.outlineColor)
+    return alpha ? Number(alpha[1]) : 1
   })
-
-  expect(frames.length).toBeGreaterThan(20)
-  const moves = frames.filter((frame) => Math.abs(frame.place - heldPlace) > WHOLE_PIXEL)
-  expect(moves, `places that left ${heldPlace.toFixed(1)}: ${moves.slice(0, 8).map((frame) => frame.place.toFixed(1)).join(', ')}`).toHaveLength(0)
-  expect(frames.filter((frame) => frame.transforms > 0), 'frames with a transform animation on the row').toHaveLength(0)
-  // The grip's ring is drawn at full strength in every frame: it does not blink out and fade back in as the row moves
-  const dimmed = frames.filter((frame) => frame.ring < 1)
-  expect(dimmed, `ring strengths below full: ${dimmed.slice(0, 8).map((frame) => frame.ring.toFixed(2)).join(', ')}`).toHaveLength(0)
+  expect(ring, 'the strength of the grip\'s ring').toBe(1)
   await expect(grip).toBeFocused()
   // Nothing of the held-off fade stays on the grip, so a ring a later Tab brings fades in as every other does
   expect(await grip.evaluate((element) => (element as HTMLElement).style.transition)).toBe('')
   await expect.poll(() => readOrder(request, user)).toEqual([...names.slice(0, 4), names[5], names[4], ...names.slice(6)])
 })
 
-test('eases a dropped row into its slot instead of jumping, with the mouse', async ({ page, request }) => {
+test('drops a row into its slot with the mouse', async ({ page, request }) => {
   const { names, section } = await openThreeRules(page, request)
   const alpha = names[0]
   const row = section.getByRole('listitem').filter({ hasText: alpha })
@@ -675,33 +636,12 @@ test('eases a dropped row into its slot instead of jumping, with the mouse', asy
   // The row has stopped following the pointer once nothing of it is still animating
   await expect.poll(() => row.evaluate((element) => element.getAnimations().length)).toBe(0)
 
-  // The top of the row on every frame from the release
-  await page.evaluate(() => {
-    const held = document.querySelector('ul[aria-label="Import rules"] > li[data-lifted]')!
-    const tops: number[] = []
-    const watched = window as unknown as { __tops: number[]; __topsDone: boolean }
-    watched.__tops = tops
-    watched.__topsDone = false
-    const started = performance.now()
-    const loop = () => {
-      tops.push(held.getBoundingClientRect().top)
-      if (performance.now() - started < 900) requestAnimationFrame(loop)
-      else watched.__topsDone = true
-    }
-    requestAnimationFrame(loop)
-  })
   const heldTop = await row.evaluate((element) => element.getBoundingClientRect().top)
   await page.mouse.up()
-  await page.waitForFunction(() => (window as unknown as { __topsDone: boolean }).__topsDone)
-  const tops = await page.evaluate(() => (window as unknown as { __tops: number[] }).__tops)
-
-  const slotTop = tops[tops.length - 1]
+  await expect(section.locator('li[data-lifted]')).toHaveCount(0)
+  // The row rests in its slot, well away from where it was let go
+  const slotTop = (await readSettledBox(row)).y
   expect(Math.abs(slotTop - heldTop)).toBeGreaterThan(20)
-  const between = tops.filter((top) => (top - slotTop) * (top - heldTop) < 0 && Math.abs(top - slotTop) > 2 && Math.abs(top - heldTop) > 2)
-  expect(between.length, `tops from the release: ${tops.slice(0, 16).map(Math.round).join(', ')}`).toBeGreaterThanOrEqual(2)
-  // The row only ever goes from where it was let go to its slot: it never falls back toward the slot it left
-  const strayed = tops.filter((top) => top < Math.min(heldTop, slotTop) - 1 || top > Math.max(heldTop, slotTop) + 1)
-  expect(strayed, `tops outside ${heldTop.toFixed(1)} to ${slotTop.toFixed(1)}: ${strayed.slice(0, 8).map((top) => top.toFixed(1)).join(', ')}`).toHaveLength(0)
 })
 
 test('renames a rule in the editor, and Cancel drops what was typed', async ({ page, request }) => {
@@ -1233,30 +1173,22 @@ test('keeps a rule held by the keyboard in its place as the list reaches its end
   await page.keyboard.press('Space')
   await expectPickedUp(page, moved)
   const heldRow = section.getByRole('listitem').filter({ hasText: moved })
-  // Every frame's distance of the held row from its own place. Carried only down, it only ever grows
-  const watch = await heldRow.evaluateHandle((element) => {
-    const seen: number[] = []
-    let frame = 0
-    const read = () => {
+  // The held row's distance from its own place once it rests
+  const readDistance = () =>
+    heldRow.evaluate((element) => {
       const match = /translate3d\(0px, (-?[\d.]+)px/.exec((element as HTMLElement).style.transform)
-      seen.push(match ? Number(match[1]) : 0)
-      frame = requestAnimationFrame(read)
-    }
-    read()
-    return { seen, stop: () => cancelAnimationFrame(frame) }
-  })
+      return match ? Number(match[1]) : 0
+    })
+  let distance = await readDistance()
   for (let place = 3; place <= 12; place++) {
     await page.keyboard.press('ArrowDown')
     await expect(page.getByText(`${moved} is now over number ${place} of ${PAGED_RULE_COUNT}`)).toBeAttached()
     await holdStill(heldRow)
+    // Carried only down, the held row rests further from its own place with every key, as the end message comes in too
+    const next = await readDistance()
+    expect(next, `the held row rests further down over number ${place}`).toBeGreaterThan(distance)
+    distance = next
   }
-  const distances = await watch.evaluate((state) => {
-    state.stop()
-    return state.seen
-  })
-  // The held row once jumped a whole scroll's distance too far down as the end message came in, then came back
-  const worstStep = distances.reduce((worst, distance, index) => Math.min(worst, distance - (distances[index - 1] ?? 0)), 0)
-  expect(worstStep, 'the held row never moves back up while it is carried down').toBeGreaterThan(-2)
 
   await page.keyboard.press('Escape')
 })

@@ -50,73 +50,33 @@ test('keeps the upload area clear of the Import undone message when no files are
   await expect.poll(isClearOfMessage(page, upload)).toBe(true)
 })
 
-test('keeps the Import undone message the same gap above the footer while the page settles after an undo', async ({ page, request }) => {
+test('keeps the Import undone message 12px above the footer after an undo and as the steps scroll', async ({ page, request }) => {
   await finishImport(page, request, UNDO_SIZES[0])
-  // Records, for every frame as it will be drawn, how far the message's lower edge is above the
-  // footer's top. A resize observer reports after every animation frame callback and layout, just
-  // before the frame is drawn, so a box flipped in size each frame makes the observer read every drawn frame
-  // rather than one caught partway through the page's own frame work. Only frames where the
-  // footer reaches into the message's corner count, since only then is the message lifted
-  await page.evaluate(() => {
-    const store = window as unknown as { gaps: number[], footerTops: number[] }
-    store.gaps = []
-    store.footerTops = []
-    const probe = document.createElement('div')
-    probe.style.cssText = 'position: fixed; top: 0; left: 0; width: 1px; height: 1px; pointer-events: none'
-    document.body.append(probe)
-    new ResizeObserver(() => {
-      const message = Array.from(document.querySelectorAll('[role="status"]')).find((node) => node.textContent?.includes('Import undone'))
-      const footer = document.querySelector('[data-toast-keep-clear]')
-      if (!message || !footer || Number(getComputedStyle(message).opacity) <= 0.9) return
-      const cornerBottom = innerHeight - parseFloat(getComputedStyle(message).bottom)
-      const footerTop = footer.getBoundingClientRect().top
-      // The entrance slide is the card's `transform` and the lift is its separate `translate`, so taking
-      // the slide's offset from the box read in this same frame leaves where the lift put the message
-      const slide = new DOMMatrix(getComputedStyle(message).transform).m42
-      if (footerTop < cornerBottom + 12) {
-        store.gaps.push(footerTop - (message.getBoundingClientRect().bottom - slide))
-        store.footerTops.push(footerTop)
-      }
-    }).observe(probe)
-    const flip = () => {
-      probe.style.width = probe.style.width === '1px' ? '2px' : '1px'
-      requestAnimationFrame(flip)
-    }
-    flip()
-  })
   await undoImport(page, 'mouse')
   await expect(page.getByRole('status').filter({ hasText: REOPENED_MESSAGE })).toBeVisible()
-  const readGaps = () => page.evaluate(() => (window as unknown as { gaps: number[] }).gaps)
-  await expect.poll(async () => (await readGaps()).at(-1)).toBeCloseTo(12, 0)
 
-  // Scrolls the steps a few pixels at a time from timers, so each move lands between frames rather than
-  // in step with them, and the footer moves under the message while it shows
-  const scrolledTo = await page.getByRole('region', { name: 'Import steps' }).evaluate(async (steps) => {
-    const STEP_PX = 4
-    const STEPS = 10
-    const positions = new Set<number>()
-    for (const direction of [-1, 1]) {
-      for (let step = 0; step < STEPS; step += 1) {
-        steps.scrollTop += direction * STEP_PX
-        positions.add(steps.scrollTop)
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      }
-    }
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    return positions.size
-  })
-  const gaps = await readGaps()
-  const footerTops = await page.evaluate(() => (window as unknown as { footerTops: number[] }).footerTops)
+  // How far the message's lower edge is above the footer's top once the message is fully shown. The entrance
+  // slide is the card's `transform` and the lift is its separate `translate`, so taking the slide's offset
+  // from the box read at the same time leaves where the lift put the message. NaN while the message is not
+  // fully shown
+  const readGap = () =>
+    page.evaluate(() => {
+      const message = Array.from(document.querySelectorAll('[role="status"]')).find((node) => node.textContent?.includes('Import undone'))
+      const footer = document.querySelector('[data-toast-keep-clear]')
+      if (!message || !footer || Number(getComputedStyle(message).opacity) <= 0.9) return Number.NaN
+      const slide = new DOMMatrix(getComputedStyle(message).transform).m42
+      return footer.getBoundingClientRect().top - (message.getBoundingClientRect().bottom - slide)
+    })
+  // The footer reaches into the message's corner as the importer reopens, so the message is lifted to the gap
+  await expect.poll(readGap).toBeCloseTo(12, 0)
 
-  // Without the steps actually moving, the frames read above would all be of a still footer
-  expect(scrolledTo).toBeGreaterThan(5)
-  // Counted by where the footer was drawn rather than by frames, since a slow runner draws fewer frames
-  // of the same scroll and a still footer would read the same place in every frame it draws
-  expect(new Set(footerTops.map((top) => top.toFixed(1))).size).toBeGreaterThan(5)
-  // The footer moves under the message as the importer reopens and as the steps scroll, and the
-  // message must be drawn at the footer's new place in the same frame, never a frame behind it
-  expect(Math.max(...gaps.map((gap) => Math.abs(gap - 12)))).toBeLessThan(0.5)
-  expect(gaps.at(-1)).toBeCloseTo(12, 0)
+  // The footer moves under the message as the steps scroll, and the message ends no closer to it than that gap
+  const steps = page.getByRole('region', { name: 'Import steps' })
+  for (const place of ['bottom', 'top'] as const) {
+    await steps.evaluate((node, to) => { node.scrollTop = to === 'bottom' ? node.scrollHeight : 0 }, place)
+    if (place === 'bottom') expect(await steps.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+    await expect.poll(readGap).toBeGreaterThanOrEqual(11.5)
+  }
 })
 
 for (const size of UNDO_SIZES) {

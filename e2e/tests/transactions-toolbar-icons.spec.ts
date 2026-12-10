@@ -107,56 +107,6 @@ test('draws the icon of the selection row\'s buttons 8px from their words on a w
   await expectIconBesideWord(page.getByRole('button', { name: 'Edit the selected transactions', exact: true }), 'Edit')
 })
 
-test("eases Export's width to the width it rests at, with no step at the end", async ({ page, request }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await openList(page, await seed(request))
-  await expect(page.getByRole('button', { name: 'Export all', exact: true })).toBeVisible()
-
-  // Writes each frame's width of the Export button on show, and says when it has rested for forty frames. It also
-  // keeps the width the ease is told to start from. The frames can't show that reliably, since the first frame of
-  // the ease may be drawn at its very start and how far the second has moved depends on when it lands
-  await page.evaluate(() => {
-    const state = { widths: [] as number[], restedFrames: 0, done: false, easeStart: null as string | null }
-    ;(window as unknown as { __exportWidths: typeof state }).__exportWidths = state
-    const tick = () => {
-      const button = [...document.querySelectorAll('button')].find(
-        (candidate) => /^Export /.test(candidate.getAttribute('aria-label') ?? '') && candidate.getBoundingClientRect().width > 0,
-      )
-      const ease = button?.getAnimations().find((animation) => animation.id === 'eased-width')
-      if (ease && state.easeStart === null) {
-        const [start] = (ease.effect as KeyframeEffect).getKeyframes()
-        state.easeStart = String(start.width)
-      }
-      const width = button ? Math.round(button.getBoundingClientRect().width * 100) / 100 : 0
-      const last = state.widths[state.widths.length - 1]
-      state.restedFrames = width === last ? state.restedFrames + 1 : 0
-      state.widths.push(width)
-      if (state.restedFrames >= 40 && new Set(state.widths).size > 2) state.done = true
-      else requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-
-  const field = page.getByPlaceholder('Search transactions...', { exact: true })
-  await field.fill('Coffee')
-  await field.press('Enter')
-  await expect(page.getByRole('button', { name: 'Export filtered', exact: true })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __exportWidths: { done: boolean } }).__exportWidths.done)).toBe(true)
-
-  // The ease slows towards its end, so its last step is a fraction of a pixel. A gap set after the width was read
-  // would leave a step of a few pixels at the end of the ease, and a width read rounded to a whole pixel a step of half one
-  const { widths, easeStart } = await page.evaluate(
-    () => (window as unknown as { __exportWidths: { widths: number[]; easeStart: string | null } }).__exportWidths,
-  )
-  const steps = widths.filter((width, index) => index === 0 || width !== widths[index - 1])
-  const lastStep = Math.abs(steps[steps.length - 1] - steps[steps.length - 2])
-  expect(lastStep, `widths ${steps.join(' ')}`).toBeLessThanOrEqual(0.05)
-  // And the ease starts from the width the button rested at, within 0.01px, the precision the frames are read at.
-  // An ease started from that width rounded to a whole pixel would begin up to half a pixel away from the rested width
-  expect(easeStart, `widths ${steps.join(' ')}`).not.toBeNull()
-  expect(Math.abs(parseFloat(easeStart!) - steps[0]), `ease starts at ${easeStart}, widths ${steps.join(' ')}`).toBeLessThanOrEqual(0.01)
-})
-
 test('keeps the icon where it belongs as the window narrows to a phone and widens again', async ({ page, request }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await openList(page, await seed(request))

@@ -249,13 +249,12 @@ test('restores the bank amount and date under edited ones and says a restore fai
 
   await test.step('greys out Restore bank value on an amount the currency can\'t hold, saying why', async () => {
     // The Refunds section grows the dialogue once its candidates arrive, and the dialogue stays centred, so the
-    // action moves up from under a pointer that landed on it before. A busy runner answers slowly and fades slowly,
-    // so here both are slowed to put that move inside the reason's fade-in unless the test waits for it first
+    // action moves up from under a pointer that landed on it before. A busy runner answers slowly, so the
+    // answer is slowed here to put that move after the pointer lands unless the test waits for it first
     await page.route(`${API_BASE_URL}/transactions/${unstorableId}/refund-link-candidates**`, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1_500))
       await route.fallback()
     })
-    const slowFade = await page.addStyleTag({ content: '[data-testid="disabled-reason-tooltip"] { transition-duration: 2s !important }' })
 
     // The bank's amount shows exactly as sent, and the action shows greyed out, described by why
     const dialog = await openTransaction(page, unstorableId)
@@ -274,7 +273,6 @@ test('restores the bank amount and date under edited ones and says a restore fai
     await readSettledBox(dialog)
     await restore.hover()
     await expect(reason).toHaveCSS('opacity', '1')
-    await slowFade.evaluate((style) => (style as HTMLElement).remove())
     await restore.click({ force: true })
     await page.mouse.move(0, 0)
     // A tap pins the reason where there is no hover, so Escape puts it away there

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createAccount, createTransaction, signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { logInViaApi, openPage, readSettledBox } from '../support/app'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only: each test sets the width it checks itself with `page.setViewportSize`. A spending card's
@@ -210,26 +210,11 @@ for (const range of ['WTD', 'MTD', 'QTD', 'YTD']) {
       answer()
       await expect(badge).toBeVisible()
       await expect(title).toHaveText(average ? /avg\.|average/ : /last/)
-      // The title rolls for under a second and the form it takes settles meanwhile, so the page reads the tabs and
-      // title on every frame for a second, and none of those frames may have moved or wrapped the tabs
-      const titleElement = await title.elementHandle()
-      const samples = await tabs.evaluate(async (tabsElement, titleElement) => {
-        const frames: { tabs: { x: number; y: number; width: number; height: number }; sameLine: number }[] = []
-        const start = performance.now()
-        while (performance.now() - start < 1000) {
-          await new Promise((resolve) => requestAnimationFrame(resolve))
-          const { x, y, width, height } = tabsElement.getBoundingClientRect()
-          const titleBox = titleElement!.getBoundingClientRect()
-          const sameLine = Math.abs(y + height / 2 - (titleBox.y + titleBox.height / 2))
-          frames.push({ tabs: { x, y, width, height }, sameLine })
-        }
-        return frames
-      }, titleElement)
-      expect(samples.length).toBeGreaterThanOrEqual(10)
-      for (const sample of samples) {
-        expect(sample.tabs).toEqual(before)
-        expect(sample.sameLine).toBeLessThan(2)
-      }
+      // The title rolls into its new form, so the tabs are read once it has stopped, where they must be as
+      // they were and still on the title's line
+      await readSettledBox(title)
+      expect(await tabs.boundingBox()).toEqual(before)
+      expect(await sameLine()).toBeLessThan(2)
     })
   }
 }

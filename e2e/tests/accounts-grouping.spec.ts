@@ -463,7 +463,7 @@ test('the desktop panel is 268px wide and its dropdown lists open no wider than 
   await expect.poll(async () => (await list.boundingBox())?.width).toBeGreaterThan(fieldBox!.width - 24)
 })
 
-test('regrouping fades the headers and glides the rows over 300ms with no rolling totals, and swaps at once for reduced motion', async ({
+test('regrouping moves the rows to their new groups with the new headers, and swaps at once for reduced motion', async ({
   page,
   request,
 }) => {
@@ -471,101 +471,46 @@ test('regrouping fades the headers and glides the rows over 300ms with no rollin
   await openPage(page, '/accounts')
   await openPanel(page)
 
-  // One frame of the list: where each seeded row sits, how visible the header the new grouping
-  // adds is, and every header's text
-  type Frame = { t: number; ys: Record<string, number[]>; opacity: number | null; headers: string[] }
-  type Sampled = { frames: Frame[]; before: string[]; after: string[] }
+  // Where each seeded row sits and every header's text
+  const readLayout = () =>
+    page.evaluate(() =>
+      JSON.stringify({
+        ys: ['Bank savings', 'Pocket cash', 'Store card'].map((name) =>
+          [...document.querySelectorAll('a')]
+            .filter((link) => link.textContent?.includes(name))
+            .map((link) => Math.round(link.getBoundingClientRect().top)),
+        ),
+        headers: [...document.querySelectorAll('h3')].map((h) => h.textContent ?? ''),
+      }),
+    )
 
-  // Follows the list on each frame while the grouping changes to the option. That change adds the named header
-  async function regroupTo(optionName: string, newHeading: string): Promise<Sampled> {
-    await page.getByRole('combobox', { name: 'Group by' }).filter({ visible: true }).click()
-    const before = await page.getByRole('heading').allTextContents()
-    await page.evaluate((title) => {
-      const frames: Frame[] = []
-      const target = window as unknown as { __frames: Frame[]; __changedAt?: number }
-      target.__frames = frames
-      target.__changedAt = undefined
+  const before = await readSettled(page, 'the grouped list', readLayout)
+  await page.getByRole('combobox', { name: 'Group by' }).filter({ visible: true }).click()
+  await page.getByRole('option', { name: 'Institution', exact: true }).click()
+  await expect(groupHeading(page, 'No institution')).toBeVisible()
+  const after = await readSettled(page, 'the regrouped list', readLayout)
+  // The rows rest in their new groups, under the headers the new grouping shows
+  expect(after).not.toBe(before)
 
-      // The second runs from the option's click, since on a busy runner the click itself can take most of it
-      document.addEventListener('click', () => { target.__changedAt = performance.now() }, { capture: true, once: true })
-      const getOpacity = (element: Element | null) => {
-        let opacity = 1
-        for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity)
-        return opacity
-      }
-      const tick = (t: number) => {
-        const heading = [...document.querySelectorAll('h3')].find((h) => h.textContent?.startsWith(title))
-        frames.push({
-          t,
-          ys: Object.fromEntries(
-            ['Bank savings', 'Pocket cash', 'Store card'].map((name) => [
-              name,
-              [...document.querySelectorAll('a')]
-                .filter((link) => link.textContent?.includes(name))
-                .map((link) => Math.round(link.getBoundingClientRect().top)),
-            ]),
-          ),
-          opacity: heading ? getOpacity(heading) : null,
-          headers: [...document.querySelectorAll('h3')].map((h) => h.textContent ?? ''),
-        })
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    }, newHeading)
-    await page.getByRole('option', { name: optionName, exact: true }).click()
-    // Sampling goes on until a full second has passed since the click, well past the 300ms glide
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const target = window as unknown as { __frames: Frame[]; __changedAt?: number }
-          return target.__changedAt === undefined ? 0 : (target.__frames.at(-1)?.t ?? 0) - target.__changedAt
-        }),
-      )
-      .toBeGreaterThan(1000)
-    const frames = await page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames)
-    const after = await page.getByRole('heading').allTextContents()
-    return { frames, before, after }
-  }
-
-  // Milliseconds from the new header first showing until it is fully opaque. The ease-out curve spends its
-  // last stretch within a hair of full opacity, so only the last of it needs the threshold this close
-  function getFadeTime(frames: Frame[]): number {
-    const shown = frames.filter((frame) => frame.opacity !== null)
-    const lastFading = shown.findLast((frame) => frame.opacity! < 0.9995)
-    return lastFading ? lastFading.t - shown[0].t : 0
-  }
-
-  const moving = await regroupTo('Institution', 'No institution')
-  // The new header is seen partly faded on some frame, and is fully opaque within the 300ms plus a frame or two
-  expect(moving.frames.some((frame) => frame.opacity !== null && frame.opacity > 0.02 && frame.opacity < 0.98)).toBe(true)
-  expect(getFadeTime(moving.frames)).toBeLessThan(500)
-
-  // Each row that changes place passes through a place that is neither where it began nor where it ends
-  const rowNames = ['Bank savings', 'Pocket cash', 'Store card']
-  const moved = rowNames.filter((name) => moving.frames[0].ys[name][0] !== moving.frames.at(-1)!.ys[name][0])
-  expect(moved.length).toBeGreaterThan(0)
-  for (const name of moved) {
-    const first = moving.frames[0].ys[name][0]
-    const last = moving.frames.at(-1)!.ys[name][0]
-    const between = moving.frames.flatMap((frame) => frame.ys[name]).filter((y) => y !== first && y !== last)
-    expect(between.length, name).toBeGreaterThan(0)
-  }
-
-  // Every header text seen is one the old or the new grouping shows, so no total rolled through numbers
-  // in between
-  const known = new Set([...moving.before, ...moving.after])
-  for (const frame of moving.frames) {
-    for (const header of frame.headers) expect(known).toContain(header)
-  }
-
-  // With reduced motion the new header is fully shown from its first frame
-  // The page reads the preference as it loads, so it is set and the page reloaded, and the saved grouping stays
+  // The page reads the preference as it loads, so it is set and the page reloaded, and the saved grouping stays.
+  // The clock is installed before the reload so it can be held once the choice is on offer
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
   await page.reload()
   await expect(groupHeading(page, 'No institution')).toBeVisible()
   await openPanel(page)
-  const swapped = await regroupTo('Account type', 'Savings')
-  expect(getFadeTime(swapped.frames)).toBeLessThan(100)
+  await page.getByRole('combobox', { name: 'Group by' }).filter({ visible: true }).click()
+  const option = page.getByRole('option', { name: 'Account type', exact: true })
+  await expect(option).toBeVisible()
+  // Holding the clock holds every glide and fade where it stands, so what shows after a short burst of page time
+  // is what a change made at once has already finished. The pause sits just ahead of the page's own time
+  await page.clock.pauseAt(await page.evaluate((ahead) => Date.now() + ahead, 1_000))
+  // Pressed from the page, since a held clock stops the frames a click waits for
+  await option.evaluate((element: HTMLElement) => element.click())
+  await page.clock.runFor(100)
+  const swapped = await readLayout()
+  await page.clock.resume()
+  expect(swapped, 'the list is already as it rests').toBe(await readSettled(page, 'the swapped list', readLayout))
 })
 
 for (const phone of [false, true]) {

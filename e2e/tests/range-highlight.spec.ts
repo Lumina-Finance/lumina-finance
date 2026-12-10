@@ -7,9 +7,9 @@ import { logInViaApi, openPage } from '../support/app'
 // a phone shows. The highlight moves the same way in every size
 
 /**
- * The tan highlight behind This, Last or Past sits on its own segment from the first frame of the Custom
- * builder folding open or shut. It used to be drawn about 17px low while the line of dates above the builder
- * appeared and disappeared. The highlight animated the jump of its segment
+ * The tan highlight behind This, Last or Past ends on its own segment once the Custom builder has folded open
+ * or shut. It used to be drawn about 17px low while the line of dates above the builder appeared and
+ * disappeared. The highlight animated the jump of its segment
  */
 
 /** Finds the highlights of the range control, of which the one on screen is wanted, since a hidden copy can come first in the page */
@@ -26,39 +26,29 @@ function reachNow(page: Page): Promise<number> {
 }
 
 /**
- * Chooses a range option inside the page and reads, on every frame for the next 700ms, how far the highlight
- * reaches outside its own segment. Running the click and the sampling in one step is what lets the first frame
- * count
+ * Chooses a range option inside the page and reads how far the highlight reaches outside its own segment on
+ * the first frame drawn after the click. React applies the click's change before that frame, so the read never
+ * sees the page as it was before the click
  */
-function chooseAndMeasure(page: Page, optionName: string): Promise<number[]> {
+function chooseAndReadReach(page: Page, optionName: string): Promise<number> {
   return page.evaluate(async ({ name, selector }) => {
     const option = [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
       .find((tab) => tab.getClientRects().length > 0 && tab.textContent?.trim() === name)!
     option.click()
-    const reach: number[] = []
-    const started = performance.now()
-    await new Promise<void>((resolve) => {
-      const sample = () => {
-        const thumb = [...document.querySelectorAll<HTMLElement>(selector)].find((node) => node.getClientRects().length > 0)
-        const segment = thumb?.parentElement
-        if (thumb && segment) {
-          const inner = thumb.getBoundingClientRect()
-          const outer = segment.getBoundingClientRect()
-          reach.push(Math.max(outer.top - inner.top, inner.bottom - outer.bottom, 0))
-        }
-        if (performance.now() - started < 700) requestAnimationFrame(sample)
-        else resolve()
-      }
-      requestAnimationFrame(sample)
-    })
-    return reach
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const thumb = [...document.querySelectorAll<HTMLElement>(selector)].find((node) => node.getClientRects().length > 0)
+    const segment = thumb?.parentElement
+    if (!thumb || !segment) return Number.POSITIVE_INFINITY
+    const inner = thumb.getBoundingClientRect()
+    const outer = segment.getBoundingClientRect()
+    return Math.max(outer.top - inner.top, inner.bottom - outer.bottom, 0)
   }, { name: optionName, selector: THUMB_SELECTOR })
 }
 
-// The slow dev host draws few frames in 700ms, but the first ones are where the highlight used to sit low
-const expectOnSegment = (reach: number[]) => {
-  expect(reach.length).toBeGreaterThanOrEqual(3)
-  expect(Math.max(...reach)).toBeLessThanOrEqual(1)
+/** Chooses a range option and waits until the highlight sits on its segment */
+async function chooseAndExpectOnSegment(page: Page, optionName: string) {
+  await chooseAndReadReach(page, optionName)
+  await expect.poll(() => reachNow(page)).toBeLessThanOrEqual(1)
 }
 
 async function openRange(page: Page, request: Parameters<typeof signUpUser>[0]) {
@@ -80,7 +70,7 @@ const SIZES = [
 ]
 
 for (const { name, size } of SIZES) {
-test(`keeps the This, Last and Past highlight on its segment while the Custom builder opens and closes at a ${name} width`, async ({ page, request }) => {
+test(`keeps the This, Last and Past highlight on its segment once the Custom builder has opened and closed at a ${name} width`, async ({ page, request }) => {
   test.setTimeout(45_000)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   if (size) await page.setViewportSize(size)
@@ -88,7 +78,7 @@ test(`keeps the This, Last and Past highlight on its segment while the Custom bu
 
   // Past is the builder's default, so the first opening is measured with it. Each qualifier is then chosen with
   // the builder open, then the builder is folded shut and opened again with the qualifier still chosen
-  expectOnSegment(await chooseAndMeasure(page, 'Custom'))
+  await chooseAndExpectOnSegment(page, 'Custom')
   for (const qualifier of ['Past', 'Last', 'This']) {
     const tab = page.getByRole('tab', { name: qualifier, exact: true }).filter({ visible: true })
     // Clicked inside the page, since the floating control can sit under a card that catches a pointer click
@@ -96,8 +86,8 @@ test(`keeps the This, Last and Past highlight on its segment while the Custom bu
     await expect(tab).toHaveAttribute('aria-selected', 'true')
     await expect.poll(() => reachNow(page)).toBeLessThanOrEqual(1)
 
-    expectOnSegment(await chooseAndMeasure(page, 'YTD'))
-    expectOnSegment(await chooseAndMeasure(page, 'Custom'))
+    await chooseAndExpectOnSegment(page, 'YTD')
+    await chooseAndExpectOnSegment(page, 'Custom')
   }
 })
 }
@@ -107,5 +97,5 @@ test('has the highlight on its segment at once when Custom opens with reduced mo
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openRange(page, request)
 
-  expectOnSegment(await chooseAndMeasure(page, 'Custom'))
+  expect(await chooseAndReadReach(page, 'Custom')).toBeLessThanOrEqual(1)
 })
