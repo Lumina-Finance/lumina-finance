@@ -8,7 +8,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser, todayInTestTimezone } from '../support/api'
 import { logInViaApi, openPage, waitForPageReady } from '../support/app'
-import { checkSubmitTransition } from '../support/buttonFrames'
+import { checkSubmitTransition } from '../support/buttonPending'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
@@ -311,7 +311,7 @@ test('holds a profile waiting to be deleted to the cancel screen, and cancelling
   })
 })
 
-test('fades Cancel deletion to its spinner while the cancel runs, and back when it fails', async ({ page, request }) => {
+test('turns Cancel deletion into a spinner while the cancel runs, and back when it fails', async ({ page, request }) => {
   const user = await signUpUser(request)
   await stubScheduledDeletion(page, STUBBED_WAIT_DAYS)
   await logInViaApi(page, user)

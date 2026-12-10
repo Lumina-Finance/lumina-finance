@@ -2,7 +2,7 @@ import { test, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createCategory, createTaxAdvantagedCategory, signUpUser, type TestUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
-import { checkIconSwap } from '../support/buttonFrames'
+import { checkIconSwap } from '../support/buttonPending'
 import { API_BASE_URL } from '../support/target'
 
 // Runs at 390px and 1280px wide, both set here. The settings lists draw their edit and delete confirmations
@@ -108,7 +108,7 @@ const ICON_CASES: IconCase[] = [
 
 for (const kind of ICON_CASES) {
   for (const size of SIZES) {
-    test(`fades ${kind.name}'s icon and spinner at ${size.width}px wide`, async ({ page, request }) => {      await page.setViewportSize(size)
+    test(`swaps ${kind.name}'s icon for a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {      await page.setViewportSize(size)
       const user = await signUpUser(request)
       const button = await kind.open(page, request, user)
       await checkIconSwap(page, button, kind.request)
@@ -133,7 +133,7 @@ async function openTaxCategory(page: Page, request: Request, withLimit: boolean)
 }
 
 for (const size of SIZES) {
-  test(`fades the tax-advantaged category dialogue's delete button at ${size.width}px wide`, async ({ page, request }) => {    await page.setViewportSize(size)
+  test(`swaps the tax-advantaged category dialogue's delete icon for a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {    await page.setViewportSize(size)
     const category = await openTaxCategory(page, request, false)
     // The first press asks to confirm and the second sends the request, from the same button
     const remove = category.locator('button.app-danger-button')
@@ -147,20 +147,20 @@ for (const size of SIZES) {
     await checkIconSwap(page, remove, { method: 'DELETE', path: '/tax-advantaged-categories/*' }, press)
   })
 
-  test(`fades the tax-advantaged year dialogue's save button at ${size.width}px wide`, async ({ page, request }) => {    await page.setViewportSize(size)
+  test(`swaps the tax-advantaged year dialogue's save label for a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {    await page.setViewportSize(size)
     const category = await openTaxCategory(page, request, false)
     await category.getByRole('button', { name: 'Add year', exact: true }).click()
     const year = page.getByRole('dialog').filter({ has: page.getByLabel('New tax year') }).last()
     await year.getByLabel('New tax year').fill('2027')
     await year.getByLabel('New tax-year contribution limit').fill('7000')
-    // This button keeps its width while pending, so only the label and spinner fade
+    // This button keeps its width while pending, so only the label and spinner swap
     await checkIconSwap(page, year.locator('button.app-primary-button').last(),
       { method: 'POST', path: '/tax-advantaged-categories/*/limits' }, undefined, ':scope > div:not(:has(.app-spinner))')
   })
 }
 
 for (const size of SIZES) {
-  test(`fades the profile pane's save button at ${size.width}px wide`, async ({ page, request }) => {
+  test(`swaps the profile pane's save label for a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {
     await page.setViewportSize(size)
     const user = await signUpUser(request)
     await logInViaApi(page, user)
@@ -168,14 +168,14 @@ for (const size of SIZES) {
     const profile = page.locator('#profile')
     await profile.getByLabel('First name').fill('Hand')
     // The pending button is named Saving, so it is found by its class, not its name. It keeps its width while
-    // pending, so only the label and spinner fade
+    // pending, so only the label and spinner swap
     await checkIconSwap(page, profile.locator('button.app-primary-button').last(),
       { method: 'PATCH', path: '/me' }, undefined, ':scope > div:not(:has(.app-spinner))', { staysEnabled: true })
   })
 }
 
 for (const size of SIZES) {
-  test(`fades the category details dialogue's save button at ${size.width}px wide`, async ({ page, request }) => {
+  test(`swaps the category details dialogue's save label for a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {
     await page.setViewportSize(size)
     const category = await openTaxCategory(page, request, false)
     await category.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -188,7 +188,7 @@ for (const size of SIZES) {
 }
 
 // The limit rows draw their delete control from 750px wide, so this runs at desktop width alone
-test('fades the tax-advantaged limit delete button at 1280px wide', async ({ page, request }) => {
+test('swaps the tax-advantaged limit delete icon for a spinner while its request runs at 1280px wide', async ({ page, request }) => {
   await page.setViewportSize(SIZES[1])
   const category = await openTaxCategory(page, request, true)
   // The control is named for what it asks, so it is found by what both names end with
