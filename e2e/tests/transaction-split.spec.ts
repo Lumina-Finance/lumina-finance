@@ -20,6 +20,7 @@ import {
   movingFrames,
   movingValues,
   probe,
+  slowAnimations,
   startLayoutFrames,
   stopLayoutFrames,
   type LayoutFrame,
@@ -174,6 +175,9 @@ test('makes a split transaction a folder for its parts, and brings its fields ba
   page,
   request,
 }) => {
+  // GitHub's machines draw too few frames a second to see a fade of a fifth of a second, so every animation here
+  // runs four times slower
+  await slowAnimations(page, 4)
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday Chequing' })
   const id = await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -2500 })

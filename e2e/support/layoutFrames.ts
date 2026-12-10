@@ -50,6 +50,22 @@ export async function probe(target: Locator, name: string): Promise<string> {
  * Records each element the targets find on every frame until `stopLayoutFrames` is called. A target that finds
  * nothing records null, so an element that arrives or leaves shows when it does
  */
+/**
+ * Runs every animation on the page the given number of times slower, from its next load on, so a machine that
+ * draws few frames a second still draws several during each fade and move. Animations the app drives from script
+ * read the page's clock, and the ones the browser runs itself take the browser's own playback rate
+ */
+export async function slowAnimations(page: Page, times: number): Promise<void> {
+  await page.addInitScript((slower) => {
+    const now = performance.now.bind(performance)
+    const start = now()
+    performance.now = () => start + (now() - start) / slower
+  }, times)
+  const session = await page.context().newCDPSession(page)
+  await session.send('Animation.enable')
+  await session.send('Animation.setPlaybackRate', { playbackRate: 1 / times })
+}
+
 export async function startLayoutFrames(page: Page, probes: Record<string, ProbeTarget>): Promise<void> {
   await page.evaluate((targets) => {
     const frames: LayoutFrame[] = []
