@@ -34,6 +34,17 @@ async function openRefusedBulkEdit(page: Page, request: APIRequestContext) {
   return dialog
 }
 
+/**
+ * Clicks a control held off with aria-disabled, forced past Playwright's check that the control is enabled.
+ * A forced click also skips the wait for the control to stop moving, so this helper waits first. Otherwise a
+ * click aimed while the page still moves, such as an error easing in above the control, can land on its
+ * neighbour
+ */
+async function forceClick(control: Locator) {
+  await readSettledBox(control)
+  await control.click({ force: true })
+}
+
 /** Expects the tooltip to be faded out, or gone from the page once its fade has ended */
 async function expectFadedOut(tooltip: Locator) {
   await expect.poll(() => tooltip.evaluateAll((nodes) => nodes.every((node) => getComputedStyle(node).opacity === '0'))).toBe(true)
@@ -60,8 +71,8 @@ test('does nothing when Apply is pressed with nothing chosen, and applies once s
   await expect(apply).toHaveAccessibleDescription(NOTHING_CHOSEN)
 
   // toBeDisabled passes for aria-disabled, so the press itself is made: a click, then Enter and Space
-  // on the focused button. The click is forced past the check that the button is enabled
-  await apply.click({ force: true })
+  // on the focused button
+  await forceClick(apply)
   await apply.focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Space')
@@ -96,7 +107,7 @@ test('sends nothing when a sign-up with a refused field is submitted by click or
   await expect(submit).toHaveAttribute('aria-disabled', 'true')
   await expect(submit).toHaveAccessibleDescription(FIX_FIELDS)
 
-  await submit.click({ force: true })
+  await forceClick(submit)
   await page.getByLabel('Email').press('Enter')
   await submit.focus()
   await page.keyboard.press('Enter')
@@ -122,7 +133,7 @@ test('saves nothing when Settings Save is pressed with no changes, and saves onc
   await expect(save).toHaveAttribute('aria-disabled', 'true')
   await expect(save).toHaveAccessibleDescription('There are no changes to save')
 
-  await save.click({ force: true })
+  await forceClick(save)
   await save.focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Space')
@@ -147,7 +158,7 @@ test('opens nothing when a dropdown held off for a reason is clicked or Enter is
   await expect(currency).toHaveAttribute('aria-disabled', 'true')
   await expect(currency).toHaveAccessibleDescription("Locked to the selected account's currency")
 
-  await currency.click({ force: true })
+  await forceClick(currency)
   await currency.focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
