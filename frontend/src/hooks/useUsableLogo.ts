@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore, type SyntheticEvent } from 'react'
 import { createLogoRetryStore } from '@/utils/logoRetryStore'
 
 // Shared by every logo on the page, so a failure shows the placeholder everywhere the logo appears
@@ -16,7 +16,9 @@ if (typeof window !== 'undefined') {
 /**
  * Drops a logo that fails to load, so the caller draws its own tile in place of a broken image, and
  * draws it again when a row mounts, the connection returns or the page is shown again, up to a few failures.
- * Returns the source to draw, null while dropped, and the handlers to put on the image
+ * A logo that loads as small as the icon service's stand-in globe is dropped for good, since drawing it
+ * again would show the same globe. Returns the source to draw, null while dropped, and the handlers to put
+ * on the image
  */
 export function useUsableLogo(src: string | null | undefined) {
   const isDropped = useSyncExternalStore(
@@ -35,8 +37,8 @@ export function useUsableLogo(src: string | null | undefined) {
       onError: () => {
         if (src) logoStore.fail(src)
       },
-      onLoad: () => {
-        if (src) logoStore.succeed(src)
+      onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
+        if (src) logoStore.load(src, event.currentTarget.naturalWidth)
       },
     },
   }

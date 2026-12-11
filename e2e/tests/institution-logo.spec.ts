@@ -12,10 +12,12 @@ const FAVICON_SERVICE_PATTERN = 'https://t2.gstatic.com/faviconV2**'
 // A name is taken once per country across the database, so each run needs a name of its own
 const RUN_TAG = crypto.randomUUID().slice(0, 8)
 
+// The icon service answers a website with no icon as "not found" with a 16px grey globe. The page can't
+// tell that globe from a real logo except by its size
 const BANKS = [
-  { name: `Tiny Bank ${RUN_TAG}`, website: 'https://tiny.example', logoWidth: 16 },
-  { name: `Small Bank ${RUN_TAG}`, website: 'https://small.example', logoWidth: 32 },
-  { name: `Broken Bank ${RUN_TAG}`, website: 'https://broken.example', logoWidth: null },
+  { name: `Tiny Bank ${RUN_TAG}`, website: 'https://tiny.example', logoWidth: 16, status: 404 },
+  { name: `Small Bank ${RUN_TAG}`, website: 'https://small.example', logoWidth: 32, status: 200 },
+  { name: `Broken Bank ${RUN_TAG}`, website: 'https://broken.example', logoWidth: null, status: 200 },
 ]
 
 function iconFor(width: number): string {
@@ -31,7 +33,7 @@ async function stubIconService(page: Page) {
       await route.abort()
       return
     }
-    await route.fulfill({ contentType: 'image/svg+xml', body: iconFor(bank.logoWidth) })
+    await route.fulfill({ status: bank.status, contentType: 'image/svg+xml', body: iconFor(bank.logoWidth) })
   })
 }
 
@@ -45,7 +47,7 @@ async function seedAccountAt(request: Parameters<typeof createAccount>[0], user:
   await createAccount(request, user, { name: `${bank.name} account`, institutionId: id })
 }
 
-test('shows every logo the icon service returns, a 16px one included, and falls back only when it fails to load', async ({
+test('shows a logo the icon service returns wider than 16px, and the bank initial for a 16px globe or a failed load', async ({
   page,
   request,
 }) => {
@@ -58,15 +60,15 @@ test('shows every logo the icon service returns, a 16px one included, and falls 
 
   const row = (name: string) => getAccountRow(page, `${name} account`)
 
-  // The icon that fails to load is the fence: its error is handled by the same code that would drop a loaded icon,
-  // so once its initial shows, a loaded icon that was going to be dropped has been
-  const broken = row(BANKS[2].name)
-  await expect(broken.getByText(BANKS[2].name.charAt(0), { exact: true })).toBeVisible()
-  await expect(broken.getByRole('img')).toHaveCount(0)
-
-  for (const bank of BANKS.filter((item) => item.logoWidth !== null)) {
-    const logo = row(bank.name).getByRole('img', { name: `${bank.name} logo` })
-    await expect(logo).toHaveJSProperty('naturalWidth', bank.logoWidth)
-    await expect(row(bank.name).getByText(bank.name.charAt(0), { exact: true })).toHaveCount(0)
+  for (const bank of BANKS.filter((item) => item.logoWidth === null || item.logoWidth <= 16)) {
+    await expect(row(bank.name).getByText(bank.name.charAt(0), { exact: true })).toBeVisible()
+    await expect(row(bank.name).getByRole('img')).toHaveCount(0)
   }
+
+  const small = BANKS[1]
+  await expect(row(small.name).getByRole('img', { name: `${small.name} logo` })).toHaveJSProperty(
+    'naturalWidth',
+    small.logoWidth,
+  )
+  await expect(row(small.name).getByText(small.name.charAt(0), { exact: true })).toHaveCount(0)
 })

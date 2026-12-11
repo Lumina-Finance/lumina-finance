@@ -10,11 +10,20 @@ import { API_BASE_URL } from '../support/target'
 
 const GROUPING_KEY = 'lumina:settings:accountGrouping'
 
-// A one pixel image, standing in for the favicon every institution's logo is drawn from
-const PIXEL_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
+// A 32 pixel image, standing in for the favicon every institution's logo is drawn from. The app counts a
+// logo 16 pixels wide or smaller as missing, so a smaller stand-in would never be drawn
+const ICON_SVG = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#0a6"/></svg>',
 )
+
+// Answers the icon service from the browser, so no test reaches it. The service answers a website with no
+// icon, such as example.com, with a 16 pixel globe the app counts as missing. A bank's initial would then
+// stand in front of its name in every header
+async function stubIconService(page: Page) {
+  await page.route(/gstatic\.com\/faviconV2/, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: ICON_SVG }),
+  )
+}
 
 type Seed = { user: TestUser; bank: string }
 
@@ -50,6 +59,7 @@ async function seedAccounts(
     creditLimit: 100_000,
   })
   await logInViaApi(page, user)
+  await stubIconService(page)
   return { user, bank }
 }
 
@@ -234,9 +244,6 @@ test('shows bank logos on group headers, and on rows a bank header doesn’t hea
   request,
 }) => {
   const { bank } = await seedAccounts(page, request)
-  await page.route(/gstatic\.com\/faviconV2/, (route) =>
-    route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL_PNG }),
-  )
   await openPage(page, '/accounts')
   const logos = page.getByRole('img', { name: `${bank} logo` })
 
@@ -601,9 +608,7 @@ test('on a phone, a bank’s full name keeps its line, and a long account name w
   })
   await createAccount(request, user, { name: 'Chequing', startingBalance: 642_600, institutionId: id })
   await logInViaApi(page, user)
-  await page.route(/gstatic\.com\/faviconV2/, (route) =>
-    route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL_PNG }),
-  )
+  await stubIconService(page)
   // Set once, so the switch to account type below survives its reload
   await page.addInitScript((key) => localStorage.getItem(key) ?? localStorage.setItem(key, 'institution'), GROUPING_KEY)
   await page.setViewportSize({ width: 390, height: 844 })

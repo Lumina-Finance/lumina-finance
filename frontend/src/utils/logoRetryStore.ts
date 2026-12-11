@@ -6,13 +6,19 @@ export const MAX_LOGO_FAILURES = 3
 // re-renders as it loads does not spend a logo's attempts before the connection could have returned
 export const LOGO_RETRY_DELAY_MS = 5000
 
+// The icon service answers a website with no icon by sending a grey globe 16 pixels wide, so a logo that
+// loads this small or smaller is taken to be that stand-in, not the bank's own logo. The page can't read
+// the service's "not found" answer, so a bank whose only icon is this small is treated the same
+export const MAX_STAND_IN_LOGO_WIDTH = 16
+
 /**
- * Tracks the logos that failed to load, so every place drawing one shows its placeholder together and
- * draws the image again when asked to. Failures while offline are free, since the connection is the
- * likely cause, and a logo that fails online too often stays dropped
+ * Tracks the logos that failed to load or loaded as the icon service's stand-in globe, so every place
+ * drawing one shows its placeholder together and draws a failed image again when asked to, never a
+ * stand-in. Failures while offline are free, since the connection is the likely cause, and a logo that
+ * fails online too often stays dropped
  */
 export function createLogoRetryStore(isOnline: () => boolean, now: () => number = Date.now) {
-  // Each dropped logo with the time it failed
+  // Each dropped logo with the time it was dropped
   const dropped = new Map<string, number>()
   const failures = new Map<string, number>()
   const listeners = new Set<() => void>()
@@ -31,8 +37,19 @@ export function createLogoRetryStore(isOnline: () => boolean, now: () => number 
       notify()
     },
 
-    succeed(url: string) {
-      failures.delete(url)
+    // For an image that loaded, with the width the browser reports. One as small as the icon service's
+    // stand-in globe is the service's settled answer, so it is dropped for the page's life, with no retry
+    // that would draw the globe again. A zero width means the browser reports no size, as for an SVG, and
+    // is taken as fine
+    load(url: string, naturalWidth: number) {
+      if (naturalWidth <= 0 || naturalWidth > MAX_STAND_IN_LOGO_WIDTH) {
+        failures.delete(url)
+        return
+      }
+      failures.set(url, MAX_LOGO_FAILURES)
+      if (dropped.has(url)) return
+      dropped.set(url, now())
+      notify()
     },
 
     // For a row that mounts, which waits out the delay
