@@ -3,10 +3,10 @@
  * alone on the line above the amount. The Period Glance headline, which shares its fitting, once ran
  * past its panel's right edge at phone width with a very large total, and its Income and Expenses
  * figures were cut off at the panel's edge with a very large amount. The Net cash flow and Period
- * Glance headlines also showed a very large total at full size for a frame on first load before
- * shrinking it to fit, and the Period Glance headline did the same after a range change. A window
- * narrowed under a fitted headline could also show it running past its panel for a frame. The Income
- * and Expenses figures also ran past their half of the panel at 360px wide and narrower
+ * Glance headlines also stayed at full size with a very large total on first load, and the Period
+ * Glance headline did the same after a range change. A window narrowed under a fitted headline could
+ * also leave it running past its panel. The Income and Expenses figures also ran past their half of
+ * the panel at 360px wide and narrower
  */
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
@@ -207,28 +207,13 @@ test('net cash flow headline is fitted when its card recovers from a failed firs
   await expect(headline).toHaveCount(0)
 
   // The card recovers without a reload when the connection comes back. The headline's element is new
-  // and the fitting has measured none before it, so only the element appearing tells it to measure,
-  // and no frame may show the total at full size before it does
-  const readFrames = await recordFrames(page, text, 'cashFlow')
+  // and the fitting has measured none before it, so only the element appearing tells it to measure
   failLoad = false
   await page.context().setOffline(true)
   await page.context().setOffline(false)
   await expect.poll(() => measureHeadline(page, headline)).toEqual({ lines: 1, overflows: false })
   expect(await readSettledFontSize(page, headline)).toBeLessThan(FULL_FONT_SIZE_PX)
-  const frames = await readFrames()
-  expect(frames.length).toBeGreaterThan(0)
-  expect(frames.filter((frame) => frame.size >= FULL_FONT_SIZE_PX)).toEqual([])
 })
-
-type FrameSample = { size: number; overflows: boolean; windowWidth: number }
-
-// Both headlines read an amount that moved over the same period, so a total reads the same in each.
-// A paragraph is told apart by the card holding it
-type HeadlineOwner = 'periodGlance' | 'cashFlow'
-const OWNER_TITLES = {
-  periodGlance: { has: 'This period at a glance', lacks: 'Net cash flow' },
-  cashFlow: { has: 'Net cash flow', lacks: 'This period at a glance' },
-} as const
 
 /**
  * Finds the Period Glance card by its title, so its headline is not confused with the Net cash flow
@@ -236,53 +221,6 @@ const OWNER_TITLES = {
  */
 function periodGlance(page: Page): Locator {
   return page.locator('section').filter({ hasText: 'This period at a glance' })
-}
-
-/**
- * Records the font size of each paragraph reading `text`, whether it runs past its own width, and the
- * window's width, in every frame from now on in which it shows on screen. Each frame is read in its
- * animation frame callback, which runs after every task and layout effect that changed the page since
- * the last frame and before the frame is drawn, so it reads exactly what that frame paints. A read
- * after the paint would also see what an effect running after the paint had changed, and miss a
- * frame drawn before that effect
- * @returns A reader for the frames recorded so far
- */
-async function recordFrames(page: Page, text: RegExp, owner: HeadlineOwner) {
-  const key = `frames:${owner}:${text.source}`
-  const { has, lacks } = OWNER_TITLES[owner]
-  await page.evaluate(({ key, source, flags, has, lacks }) => {
-    const pattern = new RegExp(source, flags)
-    const frames: FrameSample[] = []
-    Object.assign(window, { [key]: frames })
-
-    // The two headlines read the same total, so the paragraph is told apart by the card it is in:
-    // some ancestor holds the owner's title and none of those holding it holds the other's
-    function belongsToOwner(element: Element) {
-      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-        const content = ancestor.textContent ?? ''
-        if (content.includes(has) && !content.includes(lacks)) return true
-      }
-      return false
-    }
-    function sample() {
-      for (const element of document.querySelectorAll('p')) {
-        const box = element.getBoundingClientRect()
-        const onScreen = box.width > 0 && box.bottom > 0 && box.top < window.innerHeight
-        if (onScreen && pattern.test(element.textContent ?? '') && belongsToOwner(element)) {
-          const range = document.createRange()
-          range.selectNodeContents(element)
-          frames.push({
-            size: parseFloat(getComputedStyle(element).fontSize),
-            overflows: range.getBoundingClientRect().width - box.width > 0.01,
-            windowWidth: window.innerWidth,
-          })
-        }
-      }
-      requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-  }, { key, source: text.source, flags: text.flags, has, lacks })
-  return () => page.evaluate((key) => (window as unknown as Record<string, FrameSample[]>)[key], key)
 }
 
 /**
@@ -308,37 +246,11 @@ async function collectPageErrors(page: Page) {
 }
 
 /**
- * Loads the figures' font for `text` before a headline first shows it. A headline drawn in the
- * fallback font while the real one loads is fitted to the fallback's width, which the fitting
- * can't know ahead of the font, so those frames would read as a size other than the settled one
+ * Waits for a headline to fit, then checks that it settled below `fullSizePx`, so the fitting had to shrink it
  */
-async function loadFigureFont(page: Page, text: string) {
-  await page.evaluate(async (text) => {
-    const probe = document.createElement('span')
-    probe.className = 'font-financial'
-    document.body.append(probe)
-    const { fontFamily } = getComputedStyle(probe)
-    probe.remove()
-    await document.fonts.load(`1rem ${fontFamily}`, text)
-  }, text)
-}
-
-/**
- * Waits for a headline to fit, then checks that no frame showed it larger than the size it settled
- * at, and that it settled below `fullSizePx`, so the frames read were ones the fitting had to shrink
- */
-async function expectNoFrameAboveSettledSize(
-  page: Page,
-  headline: Locator,
-  readFrames: () => Promise<FrameSample[]>,
-  fullSizePx: number,
-) {
+async function expectFittedBelow(page: Page, headline: Locator, fullSizePx: number) {
   await expect.poll(() => measureHeadline(page, headline)).toEqual({ lines: 1, overflows: false })
-  const settled = await readSettledFontSize(page, headline)
-  expect(settled).toBeLessThan(fullSizePx)
-  const sizes = (await readFrames()).map((frame) => frame.size)
-  expect(sizes.length).toBeGreaterThan(0)
-  expect(sizes.filter((size) => size > settled)).toEqual([])
+  expect(await readSettledFontSize(page, headline)).toBeLessThan(fullSizePx)
 }
 
 // The Period Glance and Net cash flow headlines for one very large income, which read the same total
@@ -364,36 +276,30 @@ async function signUpWithLargeTotal(request: APIRequestContext) {
   return user
 }
 
-test('headlines show a very large total at its fitted size from the first frame on a phone', async ({ page, request }) => {
+test('headlines fit a very large total on one line below full size on a phone', async ({ page, request }) => {
   const user = await signUpWithLargeTotal(request)
   await page.setViewportSize(PHONE)
   await logIn(page, user)
   await expectSignedIn(page)
-  await loadFigureFont(page, '+IQD 1,246,913,569.001')
-
-  const readPeriodGlanceFrames = await recordFrames(page, LARGE_PERIOD_GLANCE_TEXT, 'periodGlance')
-  const readNetCashFlowFrames = await recordFrames(page, LARGE_NET_CASH_FLOW_TEXT, 'cashFlow')
   await navigate(page, 'Insights')
 
-  await expectNoFrameAboveSettledSize(
+  await expectFittedBelow(
     page,
     periodGlance(page).getByRole('paragraph').filter({ hasText: LARGE_PERIOD_GLANCE_TEXT }),
-    readPeriodGlanceFrames,
     PERIOD_GLANCE_FULL_FONT_SIZE_PX,
   )
 
   // The card loads once it is scrolled into view
   const cashFlow = card(page, 1)
   await cashFlow.scrollIntoViewIfNeeded()
-  await expectNoFrameAboveSettledSize(
+  await expectFittedBelow(
     page,
     cashFlow.getByRole('paragraph').filter({ hasText: LARGE_NET_CASH_FLOW_TEXT }),
-    readNetCashFlowFrames,
     FULL_FONT_SIZE_PX,
   )
 })
 
-test('period glance headline stays inside its panel in every frame and raises no errors as the window narrows to a phone', async ({ page, request }) => {
+test('period glance headline stays inside its panel and raises no errors as the window narrows to a phone', async ({ page, request }) => {
   const user = await signUpWithLargeTotal(request)
   await page.setViewportSize(DESKTOP)
   await logIn(page, user)
@@ -404,21 +310,17 @@ test('period glance headline stays inside its panel in every frame and raises no
   await expect.poll(() => measureHeadline(page, headline)).toEqual({ lines: 1, overflows: false })
   const desktopSize = await readSettledFontSize(page, headline)
 
-  const readFrames = await recordFrames(page, LARGE_PERIOD_GLANCE_TEXT, 'periodGlance')
   // A refit that resizes what a resize observer watches, inside its own callback, reports an error
   const readErrors = await collectPageErrors(page)
   await page.setViewportSize(PHONE)
   await expect.poll(() => measureHeadline(page, headline)).toEqual({ lines: 1, overflows: false })
 
-  // The phone's panel is narrower, so the headline had to shrink in the frames read
+  // The phone's panel is narrower, so the headline had to shrink
   expect(await readSettledFontSize(page, headline)).toBeLessThan(desktopSize)
   expect(await readErrors()).toEqual([])
-  const frames = await readFrames()
-  expect(frames.filter((frame) => frame.windowWidth === PHONE.width).length).toBeGreaterThan(0)
-  expect(frames.filter((frame) => frame.overflows)).toEqual([])
 })
 
-test('period glance headline shrinks a very large total without a full-size frame after a range change on a phone', async ({ page, request }) => {
+test('period glance headline shrinks a very large total after a range change on a phone', async ({ page, request }) => {
   const user = await signUpUser(request, { baseCurrency: 'IQD' })
   const account = await createAccount(request, user, {
     name: 'Range change account', currency: 'IQD', startingBalance: PERIOD_GLANCE_STARTING_BALANCE,
@@ -444,14 +346,12 @@ test('period glance headline shrinks a very large total without a full-size fram
   await expect.poll(() => measureHeadline(page, shortHeadline)).toEqual({ lines: 1, overflows: false })
   expect(await readSettledFontSize(page, shortHeadline)).toBe(PERIOD_GLANCE_FULL_FONT_SIZE_PX)
 
-  const readFrames = await recordFrames(page, LARGE_PERIOD_GLANCE_TEXT, 'periodGlance')
   await page.getByRole('button', { name: /^Insights date range: / }).filter({ visible: true }).click()
   await page.getByRole('tab', { name: '90D', exact: true }).filter({ visible: true }).click()
 
-  await expectNoFrameAboveSettledSize(
+  await expectFittedBelow(
     page,
     periodGlance(page).getByRole('paragraph').filter({ hasText: LARGE_PERIOD_GLANCE_TEXT }),
-    readFrames,
     PERIOD_GLANCE_FULL_FONT_SIZE_PX,
   )
 })

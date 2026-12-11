@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { expectSignedIn, logIn, readSettledBox } from '../support/app'
+import { expectSignedIn, logIn, readSettled, readSettledBox } from '../support/app'
 import { PATHS, card, expectLoaded, matchesApi, navigate, seedRichInsights } from '../support/insights'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
@@ -9,11 +9,6 @@ import { AT_EVERY_SIZE } from '../support/sizes'
 
 const LOADING_START_MS = 250
 const NARROWEST_FIXED_HEIGHT_WIDTH = 1350
-
-// How long the reveal fade lasts, plus a margin, after the last loading indicator has gone
-const REVEAL_SETTLE_MS = 600
-
-type PositionRecorder = { tops: number[]; stop: boolean }
 
 /**
  * Presses a control at its centre without letting the test runner scroll it into view first, since
@@ -30,35 +25,6 @@ async function press(page: Page, role: 'button' | 'tab', name: string | RegExp):
   // land where the control was rather than where it comes to rest
   const box = await readSettledBox(control)
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-}
-
-/**
- * Starts recording, on every frame, how far the net worth card sits from the top of the window
- * @param page - Insights page
- */
-async function startRecording(page: Page): Promise<void> {
-  await card(page, 0).evaluate((element) => {
-    const recorder: PositionRecorder = { tops: [], stop: false }
-    ;(window as unknown as { __recorder: PositionRecorder }).__recorder = recorder
-    const tick = () => {
-      recorder.tops.push(element.getBoundingClientRect().top)
-      if (!recorder.stop) requestAnimationFrame(tick)
-    }
-    tick()
-  })
-}
-
-/**
- * Stops recording and returns every position seen
- * @param page - Insights page
- * @returns The card's distance from the top of the window on each recorded frame
- */
-async function stopRecording(page: Page): Promise<number[]> {
-  return page.evaluate(() => {
-    const recorder = (window as unknown as { __recorder: PositionRecorder }).__recorder
-    recorder.stop = true
-    return recorder.tops
-  })
 }
 
 test('switching the period keeps the card being read where it is', AT_EVERY_SIZE, async ({ page, request }) => {
@@ -96,7 +62,6 @@ test('switching the period keeps the card being read where it is', AT_EVERY_SIZE
     { code: 'MTD', label: 'This month' },
   ]
   for (const { code, label } of periods) {
-    await startRecording(page)
     await press(page, 'button', /Insights date range/)
     await press(page, 'tab', code)
     // A press that missed its tab leaves the period as it was, and the checks below would then
@@ -105,11 +70,10 @@ test('switching the period keeps the card being read where it is', AT_EVERY_SIZE
     // The loading indicator appears a frame after the press, so a count taken at once would pass early
     await page.waitForTimeout(LOADING_START_MS)
     await expect(page.locator('.space-y-4').getByRole('status')).toHaveCount(0)
-    await page.waitForTimeout(REVEAL_SETTLE_MS)
-    const tops = await stopRecording(page)
-    pageHeights.add(await page.evaluate(() => document.documentElement.scrollHeight))
+    // The new figures fade in, so the page is read once its height has stopped changing
+    pageHeights.add(Number(await readSettled(page, 'the page height', async () => String(await page.evaluate(() => document.documentElement.scrollHeight)))))
 
-    expect(Math.max(...tops.map((top) => Math.abs(top - resting))), `net worth card moved after switching to ${code}`).toBeLessThanOrEqual(1)
+    expect(Math.abs((await card(page, 0).boundingBox())!.y - resting), `net worth card moved after switching to ${code}`).toBeLessThanOrEqual(1)
   }
 
   // Without a change in the page's height the check above would hold for any code

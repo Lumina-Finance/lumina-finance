@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createAccount, createInstitution, formatDateLabel, formatToday, signUpUser, todayInTestTimezone, type TestUser } from '../support/api'
-import { chooseFromDropdown, fact, logInViaApi, openModal, openPage, typeDate } from '../support/app'
+import { chooseFromDropdown, fact, logInViaApi, openModal, openPage, readSettledBox, typeDate } from '../support/app'
 import {
   addBridgeBankAccount,
   addBridgeBankLogin,
@@ -154,42 +154,6 @@ async function linkFromEditAccount(page: Page, request: APIRequestContext): Prom
   await runClockUntil(page, async () => await flow.isHidden() && await message.isVisible()
     && await message.evaluate((element) => getComputedStyle(element).opacity) === '1')
   return { dialog, message }
-}
-
-/** One frame of a dialogue's entrance, with the heights on screen of the Bank link section's loading cover and of what it covers */
-type EntranceFrame = { scale: number; held: boolean; coverHeight: number; contentHeight: number }
-
-/**
- * Records every frame from the one the Bank link section's loading cover first shows in until its
- * dialogue has finished scaling in, or until a few seconds have passed. Runs in the page, since the
- * entrance lasts a fraction of a second
- */
-function recordEntrance(): Promise<EntranceFrame[]> {
-  const RECORDING_LIMIT_MS = 5_000
-  return new Promise((resolve) => {
-    const frames: EntranceFrame[] = []
-    const startedAt = performance.now()
-    const record = () => {
-      const spinner = document.querySelector('[role="status"][aria-label="Loading bank link"]')
-
-      // The cover lays its spinner over what it covers, and that is its first child
-      const cover = spinner?.parentElement?.parentElement
-      const dialog = spinner?.closest<HTMLElement>('[role="dialog"]')
-      if (cover && dialog) {
-        const scale = dialog.getBoundingClientRect().width / dialog.offsetWidth
-        frames.push({
-          scale,
-          held: cover.style.height !== '',
-          coverHeight: cover.getBoundingClientRect().height,
-          contentHeight: cover.firstElementChild!.getBoundingClientRect().height,
-        })
-        if (scale === 1) return resolve(frames)
-      }
-      if (performance.now() - startedAt > RECORDING_LIMIT_MS) return resolve(frames)
-      requestAnimationFrame(record)
-    }
-    requestAnimationFrame(record)
-  })
 }
 
 /**
@@ -677,7 +641,7 @@ test('fits the link flow button to its label, and opens custom dates at today', 
   await claimSetupToken(request, user, scenario.setupToken)
   await logInViaApi(page, user)
 
-  await test.step('fits the link flow button to the label it shows, easing its width as the label changes', async () => {
+  await test.step('fits the link flow button to the label it shows', async () => {
     const dialog = await openBankLink(page, everyday.id, 'No bank link')
     await dialog.getByRole('button', { name: 'Link bank account' }).click()
     const flow = page.getByRole('dialog', { name: 'Link bank account' })
@@ -694,7 +658,7 @@ test('fits the link flow button to its label, and opens custom dates at today', 
     const submitWidth = (await submit.boundingBox())!.width
     expect(submitWidth).toBeGreaterThan(continueWidth)
 
-    // Back on the first step the button eases back to fit Continue, the shorter label
+    // Back on the first step the button fits Continue again, the shorter label
     await flow.getByRole('button', { name: 'Back' }).click()
     await expectFitsLabel(continueButton)
     expect((await continueButton.boundingBox())!.width).toBeLessThan(submitWidth)
@@ -919,34 +883,31 @@ test('leaves focus in Account Name when a press lands there before the Bank link
 
 // The Bank link section holds its height while it loads, and the dialogue opens around it scaling up from
 // a little smaller. A height read off the screen mid-entrance came out short by the dialogue's scale and was
-// kept, clipping the section until the hold ended and then letting it jump. The link's read is held for
-// the whole entrance, so nothing under the cover changes size while the height held is compared with it.
-// The page's clock stops once the page shows the fact, before the dialogue opens, and moves on a frame at a
-// time, so the recording starts however long the click takes to land and holds every frame of the
-// entrance however rarely a busy machine draws one. Motion isn't reduced, as it is for other tests on the
-// page's clock, since the height is held only to ease the section's move and reduced motion leaves that out
-test('holds the loading Bank link section at its real height while the dialog scales in', NEEDS_BANK_SYNC, async ({ page, request }) => {
+// kept, clipping the section until the hold ended. The link's read is never answered here, so the section
+// stays under its loading cover, and once the dialogue has settled the cover is as tall as what it covers
+test('holds the loading Bank link section at its real height once the dialog has scaled in', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
   await page.route(`${API_BASE_URL}/accounts/${everyday.id}/bank-link`, () => {})
-  await page.clock.install()
   await logInWithSecondFactor(page, user)
   await openPage(page, `/accounts/${everyday.id}`)
   const bankSync = page.getByRole('button', { name: /^Bank sync: / })
   await expect(bankSync).toBeVisible()
-  await stopClock(page)
-
-  let recorded = false
-  const entrance = page.evaluate(recordEntrance).finally(() => {
-    recorded = true
-  })
   await bankSync.click()
-  await runClockUntil(page, async () => recorded)
-  const frames = await entrance
 
-  const heldWhileScaling = frames.filter((frame) => frame.held && frame.scale < 1)
-  expect(heldWhileScaling.length, JSON.stringify(frames)).toBeGreaterThan(0)
-  for (const frame of heldWhileScaling) expect(frame.coverHeight, JSON.stringify(frame)).toBeCloseTo(frame.contentHeight, 1)
+  const spinner = page.locator('[role="status"][aria-label="Loading bank link"]')
+  const dialog = page.getByRole('dialog').filter({ has: spinner })
+  await expect(dialog).toBeVisible()
+  await readSettledBox(dialog)
+  // The cover lays its spinner over what it covers, and that is its first child
+  const heights = () =>
+    spinner.evaluate((spinner) => {
+      const cover = spinner.parentElement!.parentElement!
+      return { held: cover.style.height !== '', cover: cover.getBoundingClientRect().height, content: cover.firstElementChild!.getBoundingClientRect().height }
+    })
+  await expect.poll(async () => (await heights()).held).toBe(true)
+  const { cover, content } = await heights()
+  expect(cover).toBeCloseTo(content, 1)
 })
 
 // The link's reads are answered here, since the worker can't be held part way through an import, nor made

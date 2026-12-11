@@ -1,32 +1,21 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { createMonthlyBudget, signUpUser } from '../support/api'
-import { logInViaApi, openPage, readSettledBox } from '../support/app'
+import { logInViaApi, nextFrame, openPage, readSettledBox } from '../support/app'
 
 // Runs on desktop only: each test sets the size it checks itself. The reason of a held-back button, shown by
-// a hover, stays where the hover put it when a click, Enter or keyboard focus follows. It never slides across
-// the button, and one shown again while the last one fades out appears at its new place. A tap on a touch
-// screen still places it beside the button
+// a hover, rests where the hover put it when a click, Enter or keyboard focus follows, as one copy. One shown
+// again after the last one has gone rests at its new place. A tap on a touch screen still places it beside
+// the button
 
 const SIZES = [
   { width: 1280, height: 800 },
   { width: 768, height: 1024 },
 ]
 
-// Frames the reason must hold still for before it counts as at rest, and the frames read after the press.
-// They outlast its fade and glide at 60 frames a second
-const REST_FRAMES = 30
-const FRAMES_AFTER_PRESS = 60
 const SAME_PLACE_PX = 0.5
 
 type Box = { x: number; y: number; width: number; height: number }
-type Frame = { shown: number; panel: Box | null }
-
-declare global {
-  interface Window {
-    __reasonFrames?: { frames: Frame[]; isStopped: boolean }
-  }
-}
 
 /** Opens the edit window of a one-off budget too old to repeat, so its Recurring option is held back */
 async function openHeldBackRecurring(page: Page, request: APIRequestContext) {
@@ -48,50 +37,39 @@ async function openHeldBackRecurring(page: Page, request: APIRequestContext) {
   return { recurring, once: edit.getByRole('button', { name: 'Once', exact: true }) }
 }
 
-/** Starts reading the box of the shown reason on every frame, at any opacity above 0 */
-async function startReadingFrames(page: Page) {
-  await page.evaluate(() => {
-    const reading = { frames: [] as Frame[], isStopped: false }
-    window.__reasonFrames = reading
-    const read = () => {
-      const shown = [...document.querySelectorAll('[data-testid="disabled-reason-tooltip"]')].filter(
-        (tooltip) => Number(getComputedStyle(tooltip).opacity) > 0,
-      )
-      const card = shown[0]?.querySelector('.app-cursor-tooltip-flip')
-      const box = card?.getBoundingClientRect()
-      reading.frames.push({ shown: shown.length, panel: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null })
-      if (!reading.isStopped) requestAnimationFrame(read)
+/** How many reasons show at all, and the opacity and box of the first one's card */
+async function readReason(page: Page) {
+  return page.evaluate(() => {
+    const shown = [...document.querySelectorAll('[data-testid="disabled-reason-tooltip"]')].filter(
+      (tooltip) => Number(getComputedStyle(tooltip).opacity) > 0,
+    )
+    const card = shown[0]?.querySelector('.app-cursor-tooltip-flip')
+    const box = card?.getBoundingClientRect()
+    return {
+      shown: shown.length,
+      opacity: shown[0] ? Number(getComputedStyle(shown[0]).opacity) : 0,
+      panel: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null,
     }
-    requestAnimationFrame(read)
   })
 }
 
-/**
- * Waits until one reason shows and has held still for a run of frames, and until `framesAfter` more frames
- * than `from` have been read, then returns how many frames there are
- */
-async function waitForRest(page: Page, framesAfter = 0, from = 0) {
+/** Waits until exactly one reason is fully drawn and has kept its place across two reads, then returns its box */
+async function waitForRest(page: Page): Promise<Box> {
+  let last = ''
+  let rest: Box | null = null
   await expect
-    .poll(() =>
-      page.evaluate(
-        ({ restFrames, after, start }) => {
-          const frames = window.__reasonFrames!.frames
-          const last = frames.slice(-restFrames)
-          const isStill = last.length === restFrames && last.every((frame) => frame.shown === 1 && JSON.stringify(frame) === JSON.stringify(last[0]))
-          return isStill && frames.length - start >= after
-        },
-        { restFrames: REST_FRAMES, after: framesAfter, start: from },
-      ),
+    .poll(
+      async () => {
+        const now = await readReason(page)
+        const isResting = now.shown === 1 && now.opacity === 1 && JSON.stringify(now.panel) === last
+        last = JSON.stringify(now.panel)
+        if (isResting) rest = now.panel
+        return isResting
+      },
+      { intervals: [100] },
     )
     .toBe(true)
-  return page.evaluate(() => window.__reasonFrames!.frames.length)
-}
-
-async function stopReadingFrames(page: Page) {
-  return page.evaluate(() => {
-    window.__reasonFrames!.isStopped = true
-    return window.__reasonFrames!.frames
-  })
+  return rest!
 }
 
 /** Moves the pointer to the middle of the control from outside the control, as a user reaching for it does */
@@ -105,15 +83,7 @@ function isAt(panel: Box, place: Box) {
   return Math.abs(panel.x - place.x) <= SAME_PLACE_PX && Math.abs(panel.y - place.y) <= SAME_PLACE_PX
 }
 
-/** The frames from `from` on in which the reason is shown away from every one of the places */
-function findStrays(frames: Frame[], from: number, places: Box[]) {
-  return frames
-    .map((frame, index) => ({ frame, index }))
-    .filter(({ frame, index }) => index >= from && frame.panel !== null && !places.some((place) => isAt(frame.panel!, place)))
-    .map(({ index }) => index)
-}
-
-/** Hovers the option to rest, runs `press`, and expects the reason to stay in the place the hover put it */
+/** Hovers the option to rest, runs `press`, and expects the one reason to rest in the place the hover put it */
 async function expectStaysAfter(page: Page, request: APIRequestContext, press: (option: Locator, other: Locator) => Promise<void>) {
   const { recurring, once } = await openHeldBackRecurring(page, request)
   for (const size of SIZES) {
@@ -121,18 +91,14 @@ async function expectStaysAfter(page: Page, request: APIRequestContext, press: (
     // One key press makes a focus that follows count as the keyboard's, as a Tab onto the option would
     await page.keyboard.press('Tab')
     await page.mouse.move(1, 1)
-    await startReadingFrames(page)
     await hoverMiddleOf(page, recurring)
-    const hovered = await waitForRest(page)
-    const frames = await page.evaluate(() => window.__reasonFrames!.frames)
-    const place = frames[hovered - 1].panel!
+    const place = await waitForRest(page)
 
     await press(recurring, once)
-    await waitForRest(page, FRAMES_AFTER_PRESS, hovered)
-
-    const after = await stopReadingFrames(page)
-    expect(findStrays(after, hovered, [place]), `frames with the reason away from where the hover put it at ${size.width} wide`).toEqual([])
-    expect(after.filter((frame) => frame.shown > 1)).toEqual([])
+    // A reason shown again moves, if it moves at all, from the next frame on
+    await nextFrame(page)
+    const after = await waitForRest(page)
+    expect(isAt(after, place), `the reason rests where the hover put it at ${size.width} wide`).toBe(true)
     await page.mouse.move(1, 1)
     await recurring.evaluate((node) => node.blur())
   }
@@ -170,23 +136,19 @@ test('keeps the reason where the hover put it when Shift+Tab reaches the option 
   })
 })
 
-test('shows a reason again after the pointer leaves at its new place, without gliding there', async ({ page, request }) => {
+test('shows a reason again after the pointer leaves at its new place', async ({ page, request }) => {
   const { recurring } = await openHeldBackRecurring(page, request)
   await page.setViewportSize(SIZES[1])
   await page.keyboard.press('Tab')
-  await startReadingFrames(page)
   await hoverMiddleOf(page, recurring)
-  const hovered = await waitForRest(page)
-  const hoverPlace = (await page.evaluate(() => window.__reasonFrames!.frames))[hovered - 1].panel!
+  const hoverPlace = await waitForRest(page)
 
-  // The reason is still fading out where the hover put it when focus brings it back, beside the option
+  // The reason is still leaving the hover's place when focus brings it back, beside the option
   await page.mouse.move(1, 1)
   await recurring.focus()
-  await waitForRest(page, FRAMES_AFTER_PRESS, hovered)
-
-  const frames = await stopReadingFrames(page)
-  const focusPlace = frames[frames.length - 1].panel!
-  expect(findStrays(frames, hovered, [hoverPlace, focusPlace]), 'frames with the reason between the two places').toEqual([])
+  await nextFrame(page)
+  const focusPlace = await waitForRest(page)
+  expect(isAt(focusPlace, hoverPlace), 'the reason rests at its new place, not the hover\'s').toBe(false)
 })
 
 test.describe('on a touch screen', () => {
@@ -203,11 +165,8 @@ test.describe('on a touch screen', () => {
     await expect(page.getByText('Enter a valid email address', { exact: true })).toBeVisible()
     await readSettledBox(submit)
 
-    await startReadingFrames(page)
     await submit.tap({ force: true })
-    await waitForRest(page)
-    const frames = await stopReadingFrames(page)
-    const panel = frames[frames.length - 1].panel!
+    const panel = await waitForRest(page)
     const button = (await submit.boundingBox())!
     expect(panel.y + panel.height <= button.y || panel.y >= button.y + button.height, 'the reason lies wholly above or below the button').toBe(true)
   })

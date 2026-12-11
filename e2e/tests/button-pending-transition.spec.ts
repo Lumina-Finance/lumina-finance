@@ -2,7 +2,7 @@ import { test, type Locator, type Page } from '@playwright/test'
 
 import { createAccount, createTransaction, signUpUser, type TestUser } from '../support/api'
 import { logInViaApi, openModal, openPage, reachTwoFactorChallenge } from '../support/app'
-import { checkSubmitTransition } from '../support/buttonFrames'
+import { checkSubmitTransition } from '../support/buttonPending'
 import { enrollTotp } from '../support/totp'
 
 // Runs at 390px and 1280px wide, both set here. Each case is one kind of button that turns into a spinner
@@ -80,7 +80,7 @@ const CASES: Case[] = [
 
 for (const kind of CASES) {
   for (const size of SIZES) {
-    test(`fades ${kind.name}'s label and spinner and eases its button at ${size.width}px wide`, async ({ page, request }) => {
+    test(`turns ${kind.name}'s label into a spinner while its request runs and back when it fails at ${size.width}px wide`, async ({ page, request }) => {
       await page.setViewportSize(size)
       const user = await signUpUser(request)
       const { button, press } = await kind.open(page, request, user)
@@ -90,7 +90,7 @@ for (const kind of CASES) {
 }
 
 for (const size of SIZES) {
-  test(`fades the second-factor step's label and spinner and eases its button at ${size.width}px wide`, async ({ page, request }) => {
+  test(`turns the second-factor step's label into a spinner while its request runs at ${size.width}px wide`, async ({ page, request }) => {
     await page.setViewportSize(size)
     const user = await signUpUser(request)
     await enrollTotp(request, user)

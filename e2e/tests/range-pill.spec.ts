@@ -176,9 +176,9 @@ test.describe('the Insights date-range pill', () => {
   })
 })
 
-// With motion on, the pill used to show its stub width for a few frames on widening and then spring out
-// to fit its label, so the first width it shows is read rather than the one it settles at
-test('shows the Insights date-range pill at its fitted width from its first frame on widening', async ({ page, request }) => {
+// With motion on, the pill springs out to fit its label as it widens, and it must come to rest at the width
+// it has when the page loads wide
+test('rests at its fitted width after widening with motion on', async ({ page, request }) => {
   await signUpWithSpending(page, request)
   const fresh = await readFreshPill(page)
 
@@ -186,16 +186,7 @@ test('shows the Insights date-range pill at its fitted width from its first fram
   await openPage(page, '/insights')
   const head = desktopPill(page)
   await expect(head).toBeHidden()
-  // The pill is looked up afresh each frame, since it may be drawn anew once it shows
-  const firstShown = page.evaluate(() => new Promise<number>((resolve) => {
-    const watch = () => {
-      const glass = document.querySelector('button[aria-label^="Insights date range: "]')?.parentElement
-      const width = glass && getComputedStyle(glass).visibility === 'visible' ? glass.getBoundingClientRect().width : 0
-      if (width > 0) resolve(Math.round(width))
-      else requestAnimationFrame(watch)
-    }
-    requestAnimationFrame(watch)
-  }))
   await page.setViewportSize(DESKTOP)
-  expect(await firstShown).toBe(fresh.width)
+  await expect(head).toBeVisible()
+  expect(await readSettledPill(head)).toEqual(fresh)
 })

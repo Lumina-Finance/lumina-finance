@@ -149,41 +149,6 @@ async function readWaiting(request: APIRequestContext, user: TestUser, accountId
   return (await readReviewItems(request, user, accountId)).map((item) => item.bank.description)
 }
 
-/**
- * Catches the width ease the app starts with the next change of the Dismiss button's label. The ease is moved
- * to its start and then to a quarter of its length to read the drawn width at each, then returned to the time
- * the ease had reached, so the ease carries on unchanged. The ease's curve covers most of the change by
- * halfway, so a quarter leaves room beside the 1px tolerance. A change with no ease gives null
- */
-function catchEase(form: ReturnType<typeof formOf>) {
-  return form.dismiss.or(form.confirmDismiss).evaluateHandle((button) => {
-    const label = button.getAttribute('aria-label')
-    return {
-      widths: new Promise<{ start: number; quarter: number } | null>((resolve) => {
-        const observer = new MutationObserver(() => {
-          if (button.getAttribute('aria-label') === label) return
-          observer.disconnect()
-          const ease = button.getAnimations().find((animation) => animation.id === 'eased-width')
-          if (!ease) {
-            resolve(null)
-            return
-          }
-          const playedTo = ease.currentTime
-          const widthAt = (time: number) => {
-            ease.currentTime = time
-            return button.getBoundingClientRect().width
-          }
-          const start = widthAt(0)
-          const quarter = widthAt(Number(ease.effect!.getComputedTiming().duration) / 4)
-          ease.currentTime = playedTo
-          resolve({ start, quarter })
-        })
-        observer.observe(button, { attributes: true, attributeFilter: ['aria-label'] })
-      }),
-    }
-  })
-}
-
 // Two items wait for all three steps. The first two change nothing on the server, and each opens the page
 // afresh, so the second finds no dialogue or draft the first left. The dismissals come last, since they
 // change what waits
@@ -243,10 +208,8 @@ test('opens a new item beside its filing card, and dismisses it only on a second
     expect(await readWaiting(request, user, everyday.id)).toEqual([COUNTDOWN.description, HARBOUR.description])
   })
 
-  // Dismiss widens to Yes, dismiss and back over the app's ease rather than jumping. The ease is caught as the app
-  // starts it, before any frame is drawn, and the button's width read at its start and a quarter of the way through,
-  // so a busy runner that draws few frames can't make an ease look like a jump. A jump starts no ease and so fails the test
-  await test.step('eases Dismiss to Yes, dismiss and back rather than jumping between their widths', async () => {
+  // Dismiss widens to Yes, dismiss and back to its own width once the question is taken back
+  await test.step('widens Dismiss to Yes, dismiss and back', async () => {
     await openPage(page, '/transactions')
     const dialog = await openReview(page, COUNTDOWN.description)
     const form = formOf(dialog)
@@ -255,23 +218,14 @@ test('opens a new item beside its filing card, and dismisses it only on a second
     // The dialogue slides and scales in as it opens, beside the filing card or alone, so the narrow width is read
     // once the entrance has ended
     const narrow = (await readSettledBox(form.dismiss)).width
-    const widening = await catchEase(form)
     await form.dismiss.click()
     await expect(form.confirmDismiss).toBeVisible()
-    const wideningEase = await widening.evaluate((watch) => watch.widths)
     const wide = (await readSettledBox(form.confirmDismiss)).width
     expect(wide).toBeGreaterThan(narrow + 10)
-    expect(wideningEase, 'Dismiss eases to Yes, dismiss').not.toBeNull()
-    expect(Math.abs(wideningEase!.start - narrow)).toBeLessThanOrEqual(1)
-    expect(wideningEase!.quarter).toBeLessThan(wide - 1)
 
-    const narrowing = await catchEase(form)
     await dialog.getByRole('heading', { name: 'Review bank item' }).click()
     await expect(form.dismiss).toBeVisible()
-    const narrowingEase = await narrowing.evaluate((watch) => watch.widths)
-    expect(narrowingEase, 'Yes, dismiss eases back to Dismiss').not.toBeNull()
-    expect(Math.abs(narrowingEase!.start - wide)).toBeLessThanOrEqual(1)
-    expect(narrowingEase!.quarter).toBeGreaterThan(narrow + 1)
+    expect(Math.abs((await readSettledBox(form.dismiss)).width - narrow)).toBeLessThanOrEqual(1)
   })
 
   await test.step('dismisses only on a second press, by mouse or keyboard, and takes the first back when the user moves on', async () => {

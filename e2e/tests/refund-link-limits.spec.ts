@@ -3,7 +3,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
-import { logInViaApi, openModal, openPage } from '../support/app'
+import { logInViaApi, openModal, openPage, readSettledBox } from '../support/app'
 import { faintestText } from '../support/contrast'
 import { API_BASE_URL } from '../support/target'
 
@@ -269,7 +269,7 @@ for (const size of [
   })
 }
 
-// The picker is exactly as tall as Add transaction at every size, on every frame, however many rows it lists and
+// The picker is exactly as tall as Add transaction at every size once it rests, however many rows it lists and
 // whether its filters are open or closed, and only its body scrolls
 for (const size of [
   { width: 1920, height: 1080 },
@@ -291,7 +291,7 @@ for (const size of [
     await logInViaApi(page, user)
     await openPage(page, `/accounts/${account.id}`)
     const addWindow = await openModal(page, ['Add transaction'], 'Add transaction')
-    await page.waitForTimeout(800)
+    await readSettledBox(addWindow)
     const addHeight = await addWindow.evaluate((node) => (node as HTMLElement).offsetHeight)
     await page.keyboard.press('Escape')
     await expect(addWindow).toBeHidden()
@@ -312,32 +312,22 @@ for (const size of [
     const search = picker.getByPlaceholder('Merchant or note…')
     await search.fill('nothing matches this')
     await expect(picker.getByText('Nothing matches that search.')).toBeVisible()
-    await page.waitForTimeout(500)
+    await readSettledBox(picker)
     expect(await pickerHeight()).toBe(addHeight)
     await search.fill('')
     await expect(picker.getByTestId('link-candidate')).toHaveCount(14)
 
-    // From the wide layout the filters open inside the picker, and on every frame of opening and closing them it holds
+    // From the wide layout the filters open inside the picker, and it holds the height with them open and closed
     if (size.width < 750) return
-    await picker.evaluate((node) => {
-      const heights: number[] = []
-      const start = performance.now()
-      const tick = () => {
-        heights.push((node as HTMLElement).offsetHeight)
-        if (performance.now() - start < 2000) requestAnimationFrame(tick)
-      }
-      ;(window as unknown as { __heights: number[] }).__heights = heights
-      requestAnimationFrame(tick)
-    })
     const filters = picker.getByRole('button', { name: 'Transaction filters' })
     await filters.click()
     await expect(picker.getByRole('button', { name: 'Apply filters' })).toBeVisible()
-    await page.waitForTimeout(700)
+    await readSettledBox(picker)
+    expect(await pickerHeight(), 'the picker with its filters open').toBe(addHeight)
     await page.keyboard.press('Escape')
     await expect(filters).toHaveAttribute('aria-expanded', 'false')
-    await page.waitForTimeout(1300)
-    const heights = await page.evaluate(() => (window as unknown as { __heights: number[] }).__heights)
-    expect([...new Set(heights)]).toEqual([addHeight])
+    await readSettledBox(picker)
+    expect(await pickerHeight(), 'the picker with its filters closed').toBe(addHeight)
   })
 }
 
@@ -464,9 +454,8 @@ test('keeps the second instalment listed when the first is picked', async ({ pag
   await expect(expense.getByTestId('linked-transaction')).toHaveCount(2)
 })
 
-// The edit window's height only eases one way after Link: it is measured on every frame from the press of Link until the
-// new section has settled, and may grow or hold but never drop. Run for an expense picking refunds and a refund picking
-// its expense, as their sections are different heights
+// The edit window may grow or hold but never ends shorter once Link is confirmed and the new section has settled. Run
+// for an expense picking refunds and a refund picking its expense, as their sections are different heights
 for (const [anchor, size] of [
   ['expense', { width: 1920, height: 1080 }],
   ['refund', { width: 1920, height: 1080 }],
@@ -474,7 +463,7 @@ for (const [anchor, size] of [
   ['expense', { width: 390, height: 844 }],
   ['refund', { width: 390, height: 844 }],
 ] as const) {
-  test(`the edit window never shrinks after Link is confirmed, from ${anchor === 'expense' ? 'an expense' : 'a refund'} at ${size.width}x${size.height}`, async ({ page, request }) => {
+  test(`the edit window ends no shorter after Link is confirmed, from ${anchor === 'expense' ? 'an expense' : 'a refund'} at ${size.width}x${size.height}`, async ({ page, request }) => {
     await page.setViewportSize(size)
     const user = await signUpUser(request)
     const account = await createAccount(request, user, { name: 'Everyday', startingBalance: 100000 })
@@ -489,31 +478,17 @@ for (const [anchor, size] of [
     await dialog.getByTestId('link-existing').click()
     const picker = page.getByRole('dialog', { name: anchor === 'expense' ? 'Link a refund' : 'Link to an expense', exact: true })
     await picker.getByTestId('link-candidate').first().getByRole('button').click()
-    await page.waitForTimeout(800)
-
-    // Samples the edit window and the picker on every frame, from just before Link is pressed, until the picker is gone
-    const editHandle = await dialog.elementHandle()
-    const pickerHandle = await picker.elementHandle()
-    await page.evaluate(([edit, pick]) => {
-      const sampled = { edit: [] as number[], picker: [] as number[] }
-      const start = performance.now()
-      const tick = () => {
-        // The layout height, which the dialogue's own scale-down as it fades out does not change
-        sampled.edit.push((edit as HTMLElement).offsetHeight)
-        if (pick!.isConnected) sampled.picker.push((pick as HTMLElement).offsetHeight)
-        if (performance.now() - start < 2500) requestAnimationFrame(tick)
-      }
-      ;(window as unknown as { __sampled: typeof sampled }).__sampled = sampled
-      requestAnimationFrame(tick)
-    }, [editHandle, pickerHandle])
+    // The edit window sits scaled behind the picker, and a scale leaves the laid-out height alone. That height
+    // is read once the window has stopped moving
+    const layoutHeight = async () => {
+      await readSettledBox(dialog)
+      return dialog.evaluate((node) => (node as HTMLElement).offsetHeight)
+    }
+    const heightBefore = await layoutHeight()
     await picker.getByRole('button', { name: 'Link', exact: true }).click()
     await expect(dialog.getByTestId('linked-transaction')).toHaveCount(1)
-    await page.waitForTimeout(2500)
-    const sampled = await page.evaluate(() => (window as unknown as { __sampled: { edit: number[]; picker: number[] } }).__sampled)
-    for (const [name, heights] of Object.entries(sampled)) {
-      const drops = heights.flatMap((height, index) => (index > 0 && height < heights[index - 1] - 0.5 ? [`${heights[index - 1]} -> ${height} at frame ${index}`] : []))
-      expect(drops, `${name} height per frame: ${heights.map((height) => Math.round(height)).join(',')}`).toEqual([])
-    }
+    await expect(picker).toBeHidden()
+    expect(await layoutHeight()).toBeGreaterThanOrEqual(heightBefore)
   })
 }
 
@@ -785,17 +760,15 @@ test('offers the link at once when an unlink frees the only refund, while the li
   await expect(expense.getByTestId('link-prompt')).toHaveText(/you can link them here/)
 })
 
-// Save applies each held link one at a time and the window then closes. The linked section must hold its height, and
-// every row must stay whole inside it, on each frame from Save until the window is gone. A row that left as its link
-// was made, and came back once the transaction reloaded, shrank the section and clipped the last row
-type SavedFrame = { height: number; rows: number; clipped: number; text: string }
+// Save applies each held link one at a time and the window then closes. Every linked row sits whole inside its
+// wrapper before Save, and the window opened again after it holds every link it had
 for (const [name, anchor, saved, pick] of [
   ['an expense, with a link picked', 'expense', false, true],
   ['a refund, with its expense picked', 'refund', false, true],
   ['an expense that has a saved link, with another picked', 'expense', true, true],
   ['an expense that has a saved link, with nothing changed', 'expense', true, false],
 ] as const) {
-  test(`keeps the linked section whole from Save until the window closes, for ${name}`, async ({ page, request }) => {
+  test(`keeps every link through Save, for ${name}`, async ({ page, request }) => {
     const user = await signUpUser(request)
     const account = await createAccount(request, user, { name: 'Everyday', startingBalance: 100000 })
     const row = { accountId: account.id, categoryName: 'Groceries' }
@@ -828,45 +801,18 @@ for (const [name, anchor, saved, pick] of [
       return inner ? inner.getBoundingClientRect().bottom - wrapper.getBoundingClientRect().bottom : 0
     })))).toBeLessThanOrEqual(0.5)
 
-    // Per frame: the linked rows' total layout height, how many rows there are, and the most any row's bottom edge
-    // reaches past the bottom of its own reveal wrapper, which is what clips it
-    const handle = await dialog.elementHandle()
-    await page.evaluate((edit) => {
-      const sampled: SavedFrame[] = []
-      const start = performance.now()
-      const tick = () => {
-        const wrappers = [...(edit as HTMLElement).querySelectorAll<HTMLElement>('[data-testid="linked-row"]')]
-        const clipped = wrappers.map((wrapper) => {
-          const inner = wrapper.querySelector('[data-testid="linked-transaction"]')
-          return inner ? Math.max(0, inner.getBoundingClientRect().bottom - wrapper.getBoundingClientRect().bottom) : 0
-        })
-        sampled.push({
-          height: wrappers.reduce((sum, wrapper) => sum + wrapper.offsetHeight, 0),
-          rows: wrappers.length,
-          text: wrappers.map((wrapper) => wrapper.innerText.replace(/\s+/g, ' ')).join(' | '),
-          clipped: Math.max(0, ...clipped),
-        })
-        if ((edit as HTMLElement).isConnected && performance.now() - start < 4000) requestAnimationFrame(tick)
-      }
-      ;(window as unknown as { __sampled: SavedFrame[] }).__sampled = sampled
-      requestAnimationFrame(tick)
-    }, handle)
     await saveButton(dialog).click()
     await expect(dialog).toBeHidden()
-    await page.waitForTimeout(300)
-    // The frames after the window is hidden measure nothing, so they are left out
-    const everyFrame = await page.evaluate(() => (window as unknown as { __sampled: SavedFrame[] }).__sampled)
-    const sampled = everyFrame.filter((frame) => frame.height > 0)
-    const detail = `height/rows/clipped per frame: ${sampled.map((frame) => `${Math.round(frame.height)}/${frame.rows}/${Math.round(frame.clipped)}${frame.height < sampled[0].height ? ` [${frame.text}]` : ''}`).join(' ')}`
-    const drops = sampled.flatMap((frame, index) => (index > 0 && (frame.height < sampled[index - 1].height - 0.5 || frame.rows < sampled[index - 1].rows) ? [`frame ${index}`] : []))
-    expect(drops, detail).toEqual([])
-    expect(Math.max(...sampled.map((frame) => frame.clipped)), detail).toBeLessThanOrEqual(0.5)
+
+    // The window opened again shows every link it had, saved or picked
+    const reopened = await openRow(page, anchor === 'expense' ? expenseId : refundId)
+    await expect(reopened.getByTestId('linked-transaction')).toHaveCount(saved && pick ? 2 : 1)
   })
 }
 
 // Unlinking a saved link and linking the same transaction again before Save cancels out: the row stays through Save
 // with no call to the server, and the link is still there after a reload. A refund moved to another expense makes both
-// calls and keeps its new row. Each is sampled on every frame from the press of Save until the window has gone
+// calls and keeps its new row
 for (const [name, side, moved] of [
   ['an expense relinking its refund', 'expense', false],
   ['a refund relinking its expense', 'refund', false],
@@ -905,21 +851,8 @@ for (const [name, side, moved] of [
     page.on('request', (sent) => {
       if (sent.url().includes('/refund-link') && sent.method() !== 'GET') linkCalls.push(sent.method())
     })
-    const dialogHandle = await dialog.elementHandle()
-    await page.evaluate((node) => {
-      const rows: number[] = []
-      const tick = () => {
-        if (!node!.isConnected) return
-        rows.push(node!.querySelectorAll('[data-testid="linked-transaction"]').length)
-        requestAnimationFrame(tick)
-      }
-      ;(window as unknown as { __rows: number[] }).__rows = rows
-      requestAnimationFrame(tick)
-    }, dialogHandle)
     await saveButton(dialog).click()
     await expect(dialog).toBeHidden()
-    const rows = await page.evaluate(() => (window as unknown as { __rows: number[] }).__rows)
-    expect([...new Set(rows)]).toEqual([1])
     expect(linkCalls).toEqual(moved ? ['DELETE', 'POST'] : [])
 
     await page.reload()

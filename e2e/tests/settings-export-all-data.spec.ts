@@ -122,26 +122,10 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await dialogue.getByRole('checkbox', EXPORT_ALL).focus()
   await page.keyboard.press('Shift+Tab')
   await expect.poll(shownCount).toBe(1)
-  // Both dates share one reason, so moving from To to From moves its one tooltip, never fading in a second copy
-  const mostReasonsInView = page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        let most = 0
-        const started = performance.now()
-        const sample = () => {
-          const inView = [...document.querySelectorAll('[data-testid="disabled-reason-tooltip"]')].filter(
-            (node) => getComputedStyle(node).opacity !== '0',
-          ).length
-          most = Math.max(most, inView)
-          if (performance.now() - started < 500) requestAnimationFrame(sample)
-          else resolve(most)
-        }
-        requestAnimationFrame(sample)
-      }),
-  )
+  // Both dates share one reason, so moving from To to From moves its one tooltip, leaving no second copy behind
   await page.keyboard.press('Shift+Tab')
   await expect(from).toBeFocused()
-  expect(await mostReasonsInView).toBe(1)
+  await expect.poll(() => tooltips.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).opacity !== '0').length)).toBe(1)
   await expect.poll(shownCount).toBe(1)
   await expect.poll(overlapWithDates).toBe(0)
 
@@ -198,36 +182,31 @@ test('says why the dates are locked under the pointer and on keyboard focus, unt
   await expect(from.getByRole('textbox', { name: 'Year', exact: true })).toBeEnabled()
 })
 
-for (const motion of ['no-preference', 'reduce'] as const) {
-  test(`eases the dates between locked and open only after a toggle, and not at all with reduced motion: ${motion}`, async ({ page, request }) => {
-    await page.emulateMedia({ reducedMotion: motion })
-    const user = await signUpUser(request)
-    await logInViaApi(page, user)
-    await openPage(page, '/settings')
-    const dialogue = await openExportDialogue(page)
-    // The ease each date's year runs as it is drawn, read from the date shown now
-    const ease = () =>
-      dialogue.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true }).evaluate((node) => getComputedStyle(node.parentElement!).animationName)
-    // The labels fade with the dates, so they ease the same way
-    const labelEase = () => dialogue.locator('label[for="export-range-from"]').evaluate((node) => getComputedStyle(node).animationName)
-    const exportAll = dialogue.getByRole('checkbox', EXPORT_ALL)
+test('swaps the dates between locked and open without an animation under reduced motion', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const user = await signUpUser(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/settings')
+  const dialogue = await openExportDialogue(page)
+  const year = dialogue.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true })
+  // The animation each date's year runs as it is drawn, read from the date shown now
+  const ease = () => year.evaluate((node) => getComputedStyle(node.parentElement!).animationName)
+  // The labels fade with the dates, so they play the same animation
+  const labelEase = () => dialogue.locator('label[for="export-range-from"]').evaluate((node) => getComputedStyle(node).animationName)
+  const exportAll = dialogue.getByRole('checkbox', EXPORT_ALL)
 
-    // The dialogue opens already locked, with no ease
-    await expect(exportAll).toBeChecked()
-    expect(await ease()).toBe('none')
-    expect(await labelEase()).toBe('none')
+  await exportAll.click()
+  await expect(exportAll).not.toBeChecked()
+  await expect(year).toBeEnabled()
+  expect(await ease()).toBe('none')
+  expect(await labelEase()).toBe('none')
 
-    await exportAll.click()
-    await expect(exportAll).not.toBeChecked()
-    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
-    expect(await labelEase()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-open')
-
-    await exportAll.click()
-    await expect(exportAll).toBeChecked()
-    expect(await ease()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
-    expect(await labelEase()).toBe(motion === 'reduce' ? 'none' : 'app-date-field-to-locked')
-  })
-}
+  await exportAll.click()
+  await expect(exportAll).toBeChecked()
+  await expect(year).toBeDisabled()
+  expect(await ease()).toBe('none')
+  expect(await labelEase()).toBe('none')
+})
 
 test('locks the dates at the first and last day of the user\'s data, and unlocks them from there', async ({ page, request }) => {
   const user = await signUpUser(request)

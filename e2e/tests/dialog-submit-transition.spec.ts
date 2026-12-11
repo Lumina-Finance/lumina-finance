@@ -2,7 +2,7 @@ import { test, type Page } from '@playwright/test'
 
 import { createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
-import { checkSubmitTransition } from '../support/buttonFrames'
+import { checkSubmitTransition } from '../support/buttonPending'
 
 // Runs at 390px and 1280px wide, both set here, since the submit button sits in a grid below the sm
 // breakpoint and in a row from it
@@ -47,7 +47,7 @@ const DIALOGS = [
 
 for (const dialogCase of DIALOGS) {
   for (const size of SIZES) {
-    test(`fades ${dialogCase.name}'s label and spinner and eases its button at ${size.width}px wide`, async ({ page, request }) => {
+    test(`turns ${dialogCase.name}'s label into a spinner while its request runs and back when it fails at ${size.width}px wide`, async ({ page, request }) => {
       await page.setViewportSize(size)
       const dialog = await dialogCase.open(page, request)
       const button = dialog.getByRole('button', { name: dialogCase.label, exact: true })

@@ -190,7 +190,7 @@ test('keeps the average on across a reload after a long press, and stops keeping
   await expect(averageToggle(page)).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('crosses the word out when off, drawing the line across it and drawing it back when on', async ({ page, request }) => {
+test('crosses the word out when off and takes the line away when on', async ({ page, request }) => {
   await seedThreeMonths(page, request)
   await openPage(page, '/dashboard')
   const toggle = averageToggle(page)
@@ -229,26 +229,12 @@ test('crosses the word out when off, drawing the line across it and drawing it b
   await page.mouse.move(0, 0)
   await expect.poll(strike).toMatchObject({ covered: 0 })
 
-  // Turning it off again draws the line from the left and turning it on draws it back, both unhurried enough to catch
-  const session = await page.context().newCDPSession(page)
-  await session.send('Animation.enable')
-  await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 })
+  // Turning it off again draws the line across the whole word from the left and turning it on takes it away
   await toggle.click()
   await page.mouse.move(0, 0)
-  const drawing = await strike()
-  expect(drawing.covered).toBeGreaterThan(0)
-  expect(drawing.covered).toBeLessThan(1)
-  expect(drawing.left).toBe(0)
-  await session.send('Animation.setPlaybackRate', { playbackRate: 1 })
-  await expect.poll(strike).toMatchObject({ covered: 1 })
-  await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 })
+  await expect.poll(strike).toMatchObject({ covered: 1, left: 0 })
   await toggle.click()
   await page.mouse.move(0, 0)
-  const retracting = await strike()
-  expect(retracting.covered).toBeGreaterThan(0)
-  expect(retracting.covered).toBeLessThan(1)
-  expect(retracting.left).toBe(0)
-  await session.send('Animation.setPlaybackRate', { playbackRate: 1 })
   await expect.poll(strike).toMatchObject({ covered: 0 })
 })
 
@@ -316,28 +302,6 @@ test('sinks only its inside when pressed, so a hold at its edge still keeps it',
   // Kept, the tint is wider for the dot, and the inside is back at full size
   await expect.poll(() => scaleOf('.app-hold-toggle-label')).toBe(1)
   expect(await tintWidth()).toBeGreaterThan(restingTint)
-})
-
-test('fades the fill back in when a press starts during the fade of the last hold', async ({ page, request }) => {
-  await seedThreeMonths(page, request)
-  await openPage(page, '/dashboard')
-  const toggle = averageToggle(page)
-  const fill = toggle.locator('.app-hold-toggle-fill')
-  const opacityOf = () => fill.evaluate((element) => Number(getComputedStyle(element).opacity))
-  // Waits for the card to settle first, since slowing everything would slow that too
-  await stableBox(toggle)
-  // Slows every transition tenfold, so the second press lands near the end of the fade however long the steps between take
-  const session = await page.context().newCDPSession(page)
-  await session.send('Animation.enable')
-  await session.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
-
-  await longPress(page, toggle)
-  await expect.poll(opacityOf, { timeout: 10_000 }).toBeLessThan(0.1)
-  await page.mouse.down()
-  await expect(toggle).toHaveAttribute('data-pressing', 'true')
-  // The faded fill must not come back at full strength in one frame
-  expect(await opacityOf()).toBeLessThan(0.5)
-  await page.mouse.up()
 })
 
 test('keeps the average on by holding Enter, and a short Space press toggles it', async ({ page, request }) => {

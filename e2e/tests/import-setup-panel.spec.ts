@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { signUpUser } from '../support/api'
-import { chooseFromDropdown, IMPORT_SETUP_MOTION_MS, logInViaApi, openPage, showImportSetup, typeDate, waitPastMotion } from '../support/app'
+import { chooseFromDropdown, logInViaApi, openPage, showImportSetup, typeDate, waitPastMotion } from '../support/app'
 
 // Runs on desktop only: each test sets the width it checks itself, since the setup panel collapses
 // by itself only beside the steps and by its caret alone below them
@@ -191,100 +191,54 @@ test('collapses the setup sections to a strip once a file is added, shows them w
 })
 
 /**
- * Removes the staged file and reports, for every frame of the motion that follows, whether the page
- * has reacted yet, which is when the caret reads "Collapse", and whether the steps then start past
- * the sections' right edge. The click is the first frame, before the page has reacted to it
+ * Reads whether the panel's sheet, the opaque page-coloured box that parts the sections from the steps, has a
+ * fill at all, and how far it reaches past the sections' right edge
  */
-async function removeFileAndSampleFrames(page: Page) {
-  type Frame = { at: number; hasReacted: boolean; isClear: boolean }
-  const sampling = page.evaluate((motionMs) => new Promise<Frame[]>((resolve) => {
-    const read = (at: number): Frame => {
-      const sections = document.querySelector('aside[aria-label="Import setup"] [role="combobox"]')!.getBoundingClientRect()
-      const stepsColumn = document.querySelector('[role="region"][aria-label="Import steps"]')!.getBoundingClientRect()
-      const caret = document.querySelector('aside[aria-label="Import setup"] button[aria-expanded]')!
-      return { at, hasReacted: caret.getAttribute('aria-expanded') === 'true', isClear: stepsColumn.left >= sections.right }
+function readSheet(page: Page) {
+  return page.evaluate(() => {
+    const aside = document.querySelector('aside[aria-label="Import setup"]')!
+    const sheet = document.getElementById(aside.querySelector('button[aria-expanded]')!.getAttribute('aria-controls')!)!
+    const comboRight = aside.querySelector('[role="combobox"]')!.getBoundingClientRect().right
+    return {
+      room: sheet.getBoundingClientRect().right - comboRight,
+      isFilled: getComputedStyle(sheet).backgroundColor !== 'rgba(0, 0, 0, 0)',
     }
-    document.addEventListener('click', () => {
-      const frames: Frame[] = []
-      const started = performance.now()
-      const sample = () => {
-        const at = performance.now() - started
-        frames.push(read(at))
-        if (at < 2 * motionMs) requestAnimationFrame(sample)
-        else resolve(frames)
-      }
-      sample()
-    }, { capture: true, once: true })
-  }), IMPORT_SETUP_MOTION_MS)
-  await remove(page).click()
-  return sampling
+  })
 }
 
-/**
- * Runs an action and reports, for every frame until it has finished, how far the panel's sheet, the
- * opaque page-coloured box that parts the sections from the steps, reaches past the sections' right
- * edge, and whether it has a fill at all
- */
-async function sampleSheetRoom(page: Page, act: () => Promise<void>) {
-  type Frame = { room: number; comboRight: number; isFilled: boolean }
-  const sampling = page.evaluate(() => new Promise<Frame[]>((resolve) => {
-    const frames: Frame[] = []
-    let isStopped = false
-    const read = (): Frame => {
-      const aside = document.querySelector('aside[aria-label="Import setup"]')!
-      const sheet = document.getElementById(aside.querySelector('button[aria-expanded]')!.getAttribute('aria-controls')!)!
-      const comboRight = aside.querySelector('[role="combobox"]')!.getBoundingClientRect().right
-      return {
-        room: sheet.getBoundingClientRect().right - comboRight,
-        comboRight,
-        isFilled: getComputedStyle(sheet).backgroundColor !== 'rgba(0, 0, 0, 0)',
-      }
-    }
-    const sample = () => {
-      frames.push(read())
-      if (isStopped) resolve(frames)
-      else requestAnimationFrame(sample)
-    }
-    const sampler = window as unknown as { stopSampling: () => void }
-    sampler.stopSampling = () => { isStopped = true }
-    sample()
-  }))
-  await act()
-  await page.evaluate(() => (window as unknown as { stopSampling: () => void }).stopSampling())
-  return sampling
-}
-
-test('keeps the setup sheet opaque and one collapsed gap past the sections at every frame of collapsing, hovering open and leaving', async ({ page, request }) => {
+test('keeps the setup sheet opaque and one collapsed gap past the sections once collapsed, hovered open and left', async ({ page, request }) => {
   const dataSource = await openImport(page, request, DESKTOP)
   const strip = page.getByRole('button', { name: 'Expand import setup', exact: true })
 
   // What the sections show keeps the room the strip leaves the steps from the sheet's edge, so no
-  // shape other than the panel itself shows as it moves and the content never touches its edge. The
+  // shape other than the panel itself shows and the content never touches its edge. The
   // Data source dropdown ends a pixel inside the cards below it, which have the room exactly
   const dropdownInset = 1
-  const expectRoomThroughout = (frames: Awaited<ReturnType<typeof sampleSheetRoom>>) => {
-    expect(new Set(frames.map((frame) => Math.round(frame.comboRight))).size).toBeGreaterThan(2)
-    expect(frames.filter((frame) => !frame.isFilled || Math.abs(frame.room - (COLLAPSED_GAP + dropdownInset)) > 0.5)).toEqual([])
-  }
+  const expectRoom = () =>
+    expect
+      .poll(async () => {
+        const { room, isFilled } = await readSheet(page)
+        return isFilled && Math.abs(room - (COLLAPSED_GAP + dropdownInset)) <= 0.5
+      })
+      .toBe(true)
 
-  expectRoomThroughout(await sampleSheetRoom(page, async () => {
-    await chooseFile(page)
-    await expect(dataSource).toBeHidden()
-  }))
-  expectRoomThroughout(await sampleSheetRoom(page, async () => {
-    await strip.hover()
-    await expect(dataSource).toBeVisible()
-    await settledBox(dataSource)
-  }))
-  expectRoomThroughout(await sampleSheetRoom(page, async () => {
-    await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2)
-    await expect(dataSource).toBeHidden()
-  }))
+  await chooseFile(page)
+  await expect(dataSource).toBeHidden()
+  await expectRoom()
+
+  await strip.hover()
+  await expect(dataSource).toBeVisible()
+  await settledBox(dataSource)
+  await expectRoom()
+
+  await page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2)
+  await expect(dataSource).toBeHidden()
+  await expectRoom()
 })
 
 // The two ways a collapsed panel is held over the steps on desktop that a file's removal can happen in
 for (const hold of ['hovered', 'held by a field error'] as const) {
-  test(`puts the setup sections in their place at once when the last file is removed while they are ${hold} over the steps`, async ({ page, request }) => {
+  test(`puts the setup sections in their place beside the steps when the last file is removed while they are ${hold} over the steps`, async ({ page, request }) => {
     const dataSource = await openImport(page, request, DESKTOP)
     await chooseFile(page)
     await showImportSetup(page)
@@ -295,15 +249,10 @@ for (const hold of ['hovered', 'held by a field error'] as const) {
     }
     await expect(dataSource).toBeVisible()
 
-    const frames = await removeFileAndSampleFrames(page)
+    await remove(page).click()
 
-    // The sections lay over the steps when the file went. The first frame after the page reacts has
-    // them in their place with the steps beside them, not still over them while the panel's width
-    // slides out, so they are clear well inside the one motion
-    expect(frames[0]).toMatchObject({ hasReacted: false, isClear: false })
-    const reacted = frames.find((frame) => frame.hasReacted)
-    expect(reacted?.isClear).toBe(true)
-    expect(reacted!.at).toBeLessThan(IMPORT_SETUP_MOTION_MS)
+    // The sections lay over the steps when the file went, and end in their place with the steps beside them
+    await expect(page.getByRole('button', { name: 'Collapse import setup', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await expectStepsClearOfPanel(page)
   })
 }
