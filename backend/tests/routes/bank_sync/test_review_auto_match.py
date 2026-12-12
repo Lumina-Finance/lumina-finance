@@ -1,8 +1,9 @@
 """A new bank item no import rule matches is filled from how the person filed similar accepted bank transactions before
 
 Merchant, category and tags are each filled only where the closest past transactions agree, and
-nothing is filled until the person has filed enough of them. A rule's own values come first, and an
-item filled this way always waits for review, even on skip review. The matcher's cases are tested in
+nothing is filled until the person has filed enough of them. A rule's own values come first, and on
+skip review an item filled this way with a merchant and a category goes to the ledger as a rule's would.
+The matcher's cases are tested in
 `tests/services/bank_sync/test_auto_match.py`, and here the path through a sync, the saved values and the list
 """
 
@@ -201,22 +202,46 @@ async def test_a_merchant_split_between_categories_gets_its_default_category_or_
     assert (await _stored("WALMART SUPERCENTER 7")).rule_fill == {"merchant": _auto(ids["Walmart"])}
 
 
-async def test_on_skip_review_an_item_filled_from_the_past_waits_until_approved_like_any_other(client):
-    """The coffee is filled completely and still waits, and approving all adds it with the matched values"""
+async def test_on_skip_review_items_filled_from_the_past_or_by_a_rule_go_to_the_ledger_and_one_missing_a_category_waits(client):
+    """In one sync, the coffee matched from the past and the bakery a rule fills are added, and Walmart, matched with no category, waits"""
     inbox, ids = await _filed_inbox(client, "skip_review")
-    await commit_filed_rows(inbox.user_id, inbox.everyday_id, [*_market_rows(ids, 74), *_blue_bottle_rows(ids, 6)])
-
-    await _sync(inbox, [_record("TRN-1", "SQ *BLUE BOTTLE 4411")])
-
-    waiting = await _stored("SQ *BLUE BOTTLE 4411")
-    assert waiting.disposition == BankTransactionDisposition.AWAITING_REVIEW
-    assert {"merchant", "category"} <= waiting.rule_fill.keys()
-    approved = await client.post("/bank-review/items/approve-all", json={"account_ids": None}, headers=inbox.headers)
-    assert approved.status_code == 200, approved.text
-    assert approved.json()["added_ids"] == [str(waiting.id)]
+    ids["Bakery"] = await _make_merchant(client, inbox.headers, "Bakery")
+    await _create_rule_ok(
+        client,
+        inbox.headers,
+        name="Bakery",
+        conditions=[_description_contains("bakery")],
+        merchant_id=ids["Bakery"],
+        category_id=ids["Dining"],
+    )
+    split = [
+        FiledRow(f"WALMART SUPERCENTER {number}", ids["Walmart"], ids[category], amount=-4000)
+        for number, category in enumerate(("Household", "Books", "Household", "Books", "Household", "Books"))
+    ]
+    await commit_filed_rows(inbox.user_id, inbox.everyday_id, [*_market_rows(ids, 68), *_blue_bottle_rows(ids, 6), *split])
+    arriving = {"SQ *BLUE BOTTLE 4411": -575, "ACME BAKERY": -575, "WALMART SUPERCENTER 7": -4000}
     async with TestSession() as session:
-        added = await session.get_one(Transaction, (await session.get_one(BankTransaction, waiting.id)).transaction_id)
-    assert (str(added.merchant_id), str(added.category_id)) == (ids["Blue Bottle"], ids["Coffee"])
+        before = await session.scalar(select(BankTransaction).where(BankTransaction.description.in_(arriving)))
+    assert before is None, "none of the three has arrived before the sync"
+
+    await _sync(inbox, [_record(f"TRN-{number}", text, amount) for number, (text, amount) in enumerate(arriving.items())])
+
+    async with TestSession() as session:
+        stored = {
+            row.description: row for row in await session.scalars(select(BankTransaction).where(BankTransaction.description.in_(arriving)))
+        }
+        ledger = {
+            row.id: (str(row.merchant_id), str(row.category_id))
+            for row in await session.scalars(select(Transaction).where(Transaction.id.in_([row.transaction_id for row in stored.values()])))
+        }
+    added = {description: ledger.get(row.transaction_id) for description, row in stored.items()}
+    coffee, bakery, walmart = stored["SQ *BLUE BOTTLE 4411"], stored["ACME BAKERY"], stored["WALMART SUPERCENTER 7"]
+    assert coffee.disposition == BankTransactionDisposition.ACCEPTED, "a complete match from the past skips review"
+    assert added["SQ *BLUE BOTTLE 4411"] == (ids["Blue Bottle"], ids["Coffee"]), "the coffee is added with the matched values"
+    assert bakery.disposition == BankTransactionDisposition.ACCEPTED, "a complete fill by a rule skips review"
+    assert added["ACME BAKERY"] == (ids["Bakery"], ids["Dining"]), "the bakery is added with the rule's values"
+    assert walmart.disposition == BankTransactionDisposition.AWAITING_REVIEW, "a match with no category waits"
+    assert walmart.rule_fill == {"merchant": _auto(ids["Walmart"])}, "Walmart keeps its matched merchant while it waits"
 
 
 async def test_another_persons_filed_transactions_never_teach_a_person_who_has_enough_of_their_own(client):
