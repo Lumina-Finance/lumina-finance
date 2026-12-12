@@ -124,8 +124,19 @@ async def test_setup_token_that_is_not_a_claim_url_is_refused_before_anything_is
     assert bridge.requests == []
 
 
-async def test_setup_token_for_a_server_not_added_names_its_host():
-    """A token pointing at a server the environment hasn't added is refused before anything is sent"""
+@pytest.mark.parametrize("host", ["beta-bridge.simplefin.org", "bridge.simplefin.org"])
+async def test_setup_token_for_either_simplefin_bridge_server_is_claimed_there(host):
+    """Both of SimpleFIN Bridge's servers are allowed, so a claim reaches whichever the token names"""
+    bridge = RecordingBridge(answer_with(200, f"{ACCESS_URL}\n".encode()))
+
+    await simplefin_adapter(bridge.transport).claim_setup_token(_setup_token(f"https://{host}/simplefin/claim/DEMO-CLAIM"))
+
+    [request] = bridge.requests
+    assert request.headers["host"] == host
+
+
+async def test_setup_token_for_a_server_other_than_simplefin_bridge_is_refused_naming_its_host():
+    """A token pointing anywhere but SimpleFIN Bridge's two servers is refused before anything is sent"""
     bridge = RecordingBridge()
 
     with pytest.raises(ClaimRefused) as refusal:
@@ -138,7 +149,7 @@ async def test_setup_token_for_a_server_not_added_names_its_host():
 
 
 async def test_setup_token_for_a_host_resolving_privately_is_refused_and_logged_by_host(caplog):
-    """An allowed host resolving to a private address is refused like one not added, with a warning naming only the host"""
+    """An allowed host resolving to a private address is refused like any other server, with a warning naming only the host"""
     caplog.set_level(logging.DEBUG)
     bridge = RecordingBridge()
     claim_url = "https://beta-bridge.simplefin.org/simplefin/claim/CLAIM-PATH-5e1d"
@@ -196,7 +207,7 @@ async def test_claim_without_a_usable_answer_reports_the_bridge_unreachable(resp
         await simplefin_adapter(RecordingBridge(respond).transport).claim_setup_token(_setup_token(_CLAIM_URL))
 
 
-async def test_access_url_for_a_server_not_added_is_refused():
+async def test_access_url_for_a_server_other_than_simplefin_bridge_is_refused():
     """A claim answering with an Access URL elsewhere is refused, since no request could follow it"""
     bridge = RecordingBridge(answer_with(200, b"https://user:pass@intranet.example/simplefin"))
 

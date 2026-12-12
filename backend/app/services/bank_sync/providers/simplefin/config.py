@@ -2,30 +2,20 @@
 
 import logging
 
-from app.config.bank_sync import provider_setting_key, read_origin_list_setting, read_test_origin_setting
+from app.config.bank_sync import provider_setting_key, read_test_origin_setting
 from app.config.env import read_count_setting
 
 logger = logging.getLogger(__name__)
 
 PROVIDER_ID = "simplefin"
 
-# SimpleFIN Bridge's two servers, always allowed. Servers set in the environment are added beside
-# them, so connections already made through the Bridge keep working
-SIMPLEFIN_BRIDGE_ORIGINS = ["https://beta-bridge.simplefin.org", "https://bridge.simplefin.org"]
+# SimpleFIN Bridge's two servers, the only origins SimpleFIN requests may reach while no test origin
+# is set, always over HTTPS and only at public addresses
+SIMPLEFIN_ORIGINS = ["https://beta-bridge.simplefin.org", "https://bridge.simplefin.org"]
 
-ORIGINS_KEY = provider_setting_key(PROVIDER_ID, "ORIGINS")
 TEST_ORIGIN_KEY = provider_setting_key(PROVIDER_ID, "TEST_ORIGIN")
 HISTORY_MONTHS_KEY = provider_setting_key(PROVIDER_ID, "HISTORY_MONTHS")
 DAILY_REQUESTS_KEY = provider_setting_key(PROVIDER_ID, "DAILY_REQUESTS")
-
-
-def read_simplefin_origins() -> list[str]:
-    """Return the origins SimpleFIN requests may reach: SimpleFIN Bridge's, then any the environment adds
-
-    Raises:
-        RuntimeError: An added entry is not an HTTPS origin
-    """
-    return [*SIMPLEFIN_BRIDGE_ORIGINS, *read_origin_list_setting(ORIGINS_KEY)]
 
 
 def warn_if_test_origin_set() -> None:
@@ -38,10 +28,6 @@ def warn_if_test_origin_set() -> None:
             SIMPLEFIN_TEST_ORIGIN,
         )
 
-
-# Origins SimpleFIN requests may reach while no test origin is set, always over HTTPS and only at
-# public addresses
-SIMPLEFIN_ORIGINS = read_simplefin_origins()
 
 # Testing only: while set, the one origin SimpleFIN requests may reach, exempt from the HTTPS and
 # public address checks, so development instances and browser tests reach a fake SimpleFIN Bridge on

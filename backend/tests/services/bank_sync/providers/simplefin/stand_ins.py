@@ -12,6 +12,7 @@ import httpx
 
 from app.services.bank_sync.outbound import OutboundGuard
 from app.services.bank_sync.providers.simplefin.adapter import SimpleFinAdapter
+from app.services.bank_sync.providers.simplefin.config import SIMPLEFIN_ORIGINS
 from tests.fake_simplefin_bridge import FakeBridgeTransport
 from tests.services.bank_sync.stand_ins import PUBLIC_ADDRESS, FixedResolver
 
@@ -22,14 +23,14 @@ ACCESS_URL = "https://demo-user:demo-password@beta-bridge.simplefin.org/simplefi
 
 
 def simplefin_adapter(transport: httpx.AsyncBaseTransport, *addresses: str) -> SimpleFinAdapter:
-    """Return a SimpleFIN adapter allowed to reach SimpleFIN Bridge. Its requests reach only the transport
+    """Return a SimpleFIN adapter allowed to reach the origins the app allows. Its requests reach only the transport
 
     Args:
         transport: Where every request goes
         addresses: What every host resolves to, a public address by default
     """
     resolver = FixedResolver(*(addresses or (PUBLIC_ADDRESS,)))
-    return SimpleFinAdapter(OutboundGuard([SIMPLEFIN_BRIDGE_ORIGIN], resolve=resolver, transport=transport))
+    return SimpleFinAdapter(OutboundGuard(SIMPLEFIN_ORIGINS, resolve=resolver, transport=transport))
 
 
 class AccountsTimeOut(httpx.AsyncBaseTransport):
