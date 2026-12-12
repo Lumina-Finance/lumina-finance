@@ -34,7 +34,7 @@ If Lumina Finance looks useful to you, star it on GitHub so more people can find
 
 <!-- markdownlint-disable MD033 -->
 
-https://github.com/user-attachments/assets/947d678e-509d-4459-809d-96e006e16554
+https://github.com/user-attachments/assets/5d12a813-86c7-47ee-aee7-10f641aa172a
 
 <!-- markdownlint-enable MD033 -->
 
