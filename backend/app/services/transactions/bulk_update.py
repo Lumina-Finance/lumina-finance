@@ -164,7 +164,7 @@ async def bulk_update_transactions(
         )
         for transaction in transactions
     ]
-    await refuse_edits_a_bank_supplies(db, user, edits, name_accounts=True)
+    await refuse_edits_a_bank_supplies(db, edits, name_accounts=True)
     await detach_moved_bank_imports(db, edits)
 
     # Collected before the update, because SQLAlchemy writes the new values back onto the loaded

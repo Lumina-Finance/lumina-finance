@@ -319,6 +319,9 @@ export type BankImportRange = {
   ledger_floor: string | null
   provider_limit_date: string
   provider_history_months: number
+
+  /** How many of the account's own transactions are dated after today. Once linked, the bank supplies those days */
+  later_transactions: number
 }
 
 export type LinkBankAccountPayload = {

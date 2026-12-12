@@ -474,6 +474,22 @@ async def test_job_keeps_a_bank_transaction_by_the_keyed_hash_of_its_id_and_stor
     assert "TRN-coffee" not in stored[0][0]
 
 
+async def test_job_keeps_a_record_the_bank_dates_after_today_waiting_for_review(connection, provider):
+    """Everyday's bank sends a rent payment dated 10 October, after today, and it waits like any other
+
+    Only the user's own writes are kept off the days the bank supplies, never the bank's own records
+    """
+    await _link(connection, "ACT-everyday", **_synced_through_yesterday())
+    provider.outcomes = [_returned_with({"ACT-everyday": [_record("TRN-rent", date(2026, 10, 10))]})]
+
+    await _seed_job(connection, BankSyncJobKind.MANUAL)
+    assert await run_jobs(1) == 1
+
+    assert await _bank_transactions(BankTransaction.observed_date, BankTransaction.disposition) == [
+        (date(2026, 10, 10), BankTransactionDisposition.AWAITING_REVIEW)
+    ]
+
+
 class _CardFailingProvider(FakeProviderAdapter):
     """Brings back each bank account asked for whole, except Card, as its bank login needs a sign-in on every request"""
 

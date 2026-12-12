@@ -44,7 +44,7 @@ from app.services.accounts.access import own_personal_account_condition
 from app.services.allowance.currency import find_session_foreign_currencies_reason
 from app.services.bank_sync import rule_fills
 from app.services.bank_sync.availability import LIVE_LINK
-from app.services.bank_sync.manual_entries import read_supplied_days
+from app.services.bank_sync.manual_entries import read_import_starts
 from app.services.bank_sync.review_state import AWAITING_REVIEW
 from app.services.bank_sync.rule_fills import ItemFill, category_misfit
 from app.services.import_rules.file_rows import FillTargets, read_fill_targets
@@ -114,7 +114,7 @@ async def _read_unusable_file_rows(db: AsyncSession, records: Sequence[BankTrans
     }
 
 
-async def read_saved_items(db: AsyncSession, user: User, rows: Sequence[tuple[BankTransaction, bool]]) -> list[SavedItem]:
+async def read_saved_items(db: AsyncSession, rows: Sequence[tuple[BankTransaction, bool]]) -> list[SavedItem]:
     """Return new items read from their bank transactions and whether each one's account is archived, in the order given
 
     An item from a file on a day its account's bank supplies is marked, since adding it would be refused.
@@ -123,19 +123,18 @@ async def read_saved_items(db: AsyncSession, user: User, rows: Sequence[tuple[Ba
 
     Args:
         db: Active database session
-        user: The user reviewing
         rows: Each new item's bank transaction with whether its account is archived
     """
     file_rows = [record for record, _ in rows if record.source == ReviewItemSource.FILE]
-    supplied_days = await read_supplied_days(db, user, {record.account_id for record in file_rows})
+    import_starts = await read_import_starts(db, {record.account_id for record in file_rows})
     unusable = await _read_unusable_file_rows(db, file_rows)
     return [
         saved_item_of(
             record,
             archived,
             record.source == ReviewItemSource.FILE
-            and record.account_id in supplied_days
-            and supplied_days[record.account_id][0] <= record.observed_date <= supplied_days[record.account_id][1],
+            and record.account_id in import_starts
+            and record.observed_date >= import_starts[record.account_id],
             record.id in unusable,
         )
         for record, archived in rows
@@ -285,12 +284,11 @@ async def keep_addable(db: AsyncSession, user_id: uuid.UUID, items: Sequence[Sav
     return [item for item in items if is_addable(item, read_saved_fill(item, targets))]
 
 
-def candidates_query(scope: Sequence[ColumnElement[bool]], today: date) -> Select:
+def candidates_query(scope: Sequence[ColumnElement[bool]]) -> Select:
     """Return the one statement reading the waiting new items of a scope whose saved values or file hold a merchant and a category
 
     Args:
         scope: The conditions limiting the items to the accounts in scope, which join Account
-        today: Today in the user's timezone, which ends the days a linked account's bank supplies
     """
     supplied_day = (
         select(BankAccountLink.id)
@@ -298,7 +296,6 @@ def candidates_query(scope: Sequence[ColumnElement[bool]], today: date) -> Selec
             BankAccountLink.account_id == BankTransaction.account_id,
             LIVE_LINK,
             BankAccountLink.import_start <= BankTransaction.observed_date,
-            BankTransaction.observed_date <= today,
         )
         .exists()
     )
@@ -359,14 +356,12 @@ async def writable_accounts_scope(db: AsyncSession, user: User) -> list[ColumnEl
     return [Account.currency == user.base_currency]
 
 
-async def stream_candidates(
-    db: AsyncSession, scope: Sequence[ColumnElement[bool]], today: date, *, newest_first: bool
-) -> AsyncIterator[list[SavedItem]]:
+async def stream_candidates(db: AsyncSession, scope: Sequence[ColumnElement[bool]], *, newest_first: bool) -> AsyncIterator[list[SavedItem]]:
     """Yield the candidates of a scope a chunk at a time from one statement, so thousands never sit in memory at once
 
     A caller that stops early closes this, which closes the statement's cursor
     """
-    query = candidates_query(scope, today)
+    query = candidates_query(scope)
     if newest_first:
         query = query.order_by(BankTransaction.observed_date.desc(), BankTransaction.id.desc())
     result = await db.stream(query.execution_options(yield_per=rule_fills.SCAN_CHUNK_SIZE))
@@ -377,9 +372,9 @@ async def stream_candidates(
         await result.close()
 
 
-async def any_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]], today: date) -> bool:
+async def any_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[ColumnElement[bool]]) -> bool:
     """Say whether any waiting new item of the scope can be added, reading chunks of candidates until one counts"""
-    async with aclosing(stream_candidates(db, scope, today, newest_first=False)) as chunks:
+    async with aclosing(stream_candidates(db, scope, newest_first=False)) as chunks:
         async for items in chunks:
             if await keep_addable(db, user_id, items):
                 return True
@@ -469,7 +464,6 @@ async def read_page_rules(
     user_id: uuid.UUID,
     scope: Sequence[ColumnElement[bool]],
     items: Sequence[SavedItem],
-    today: date,
     *,
     first_page: bool,
     any_waiting: bool,
@@ -483,7 +477,6 @@ async def read_page_rules(
         user_id: The user reviewing
         scope: The conditions limiting the list to the accounts shown
         items: The new items of the page
-        today: Today in the user's timezone, which ends the days a linked account's bank supplies
         first_page: Whether the page is the first, which answers the facts
         any_waiting: Whether any new item waits in the scope, since `any_addable` is false for none and costs nothing then.
             `changed` covers the person's own accounts whatever the scope, so it is always read
@@ -499,12 +492,12 @@ async def read_page_rules(
                 fills[item.id] = rule_fill
     rules = None
     if first_page:
-        addable = any_waiting and await any_addable(db, user_id, [*scope, *writable], today)
+        addable = any_waiting and await any_addable(db, user_id, [*scope, *writable])
 
         # An item ready to add in a read-only account would otherwise leave Approve all saying no item holds
         # a merchant and a category, so the check's own sentence says why instead
         read_only_reason = None
-        if any_waiting and not addable and writable and await any_addable(db, user_id, scope, today):
+        if any_waiting and not addable and writable and await any_addable(db, user_id, scope):
             read_only_reason = await find_session_foreign_currencies_reason(db, user_id)
         rules = BankReviewRulesResponse(
             any_addable=addable,

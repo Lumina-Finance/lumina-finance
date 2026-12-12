@@ -10,6 +10,7 @@ from app.models.currency import Currency
 from app.services.bank_sync.import_range import ImportRange, calculate_import_range, get_import_range
 from tests.routes.support.bank_sync_helpers import (
     _build_account,
+    _build_bank_transaction,
     _build_category,
     _build_ledger_transaction,
     _build_user,
@@ -112,3 +113,45 @@ async def test_import_range_reads_the_ledger_on_the_users_own_day(db, frozen_now
         date(2025, 10, 1),
         date(2026, 10, 3),
     )
+
+
+async def test_import_range_counts_the_accounts_own_transactions_after_today_on_the_users_own_day(db, frozen_now):
+    """At 8 pm on 3 October in Los Angeles, a 4 October payment and a 5 October split count, once each
+
+    A 3 October payment is today's, and a 6 October one the bank brought in is the bank's own, so neither counts
+    """
+    db.add(Currency(id="CAD", name="Canadian Dollar", symbol="$", minor_unit_exponent=2))
+    user = _build_user("later@example.com")
+    user.tz = "America/Los_Angeles"
+    db.add(user)
+    await db.flush()
+    account = _build_account(user.id)
+    category = _build_category(user.id)
+    db.add_all([account, category])
+    await db.flush()
+    rows = {}
+    for day in (date(2026, 10, 3), date(2026, 10, 4), date(2026, 10, 5), date(2026, 10, 6)):
+        rows[day] = _build_ledger_transaction(account, category.id, amount=-1000)
+        rows[day].dt = day
+        db.add(rows[day])
+    await db.flush()
+    for position, amount in enumerate((-400, -600)):
+        part = _build_ledger_transaction(account, category.id, amount=amount)
+        part.dt = date(2026, 10, 5)
+        part.split_parent_id = rows[date(2026, 10, 5)].id
+        part.split_position = position
+        db.add(part)
+    db.add(_build_bank_transaction(account, transaction=rows[date(2026, 10, 6)]))
+
+    # Another account of the same user holds a later payment too. It isn't this account's to count
+    savings = _build_account(user.id, "Savings")
+    db.add(savings)
+    await db.flush()
+    elsewhere = _build_ledger_transaction(savings, category.id)
+    elsewhere.dt = date(2026, 10, 4)
+    db.add(elsewhere)
+    await db.flush()
+
+    imported = await get_import_range(db, user, account.id, FAKE_PROVIDER)
+
+    assert imported.later_transactions == 2

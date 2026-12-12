@@ -60,7 +60,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // adds whether the bank gives what a card owes as positive to every bank link
 // Version 21 adds the daily bank sync time to the signed-in user's profile
 // Version 22 adds a split transaction's parts to every transaction, and lists them inside it
-const PERSISTED_CACHE_SHAPE = '22'
+// Version 23 adds how many of the account's own transactions are dated after today to a bank import's range
+const PERSISTED_CACHE_SHAPE = '23'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

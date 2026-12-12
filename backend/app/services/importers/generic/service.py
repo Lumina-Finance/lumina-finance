@@ -78,7 +78,7 @@ async def import_transactions(
     # Checked once every row has resolved to an account, so a row refused for its mapping says so
     # first, and before anything is written. A row the account already holds is left out, so its day
     # refuses nothing
-    await refuse_days_a_bank_supplies(db, user, [(transaction.account.id, transaction.dt) for transaction in transactions], name_accounts=True)
+    await refuse_days_a_bank_supplies(db, [(transaction.account.id, transaction.dt) for transaction in transactions], name_accounts=True)
 
     # Read here, so a file refused for the days it holds pays for no matching, and before anything is
     # written, so a row refused for its tags writes nothing. The rules are the ones now in force,
@@ -224,7 +224,7 @@ async def _hold_rows_for_review(
     """
     resolved = resolve_waiting_rows(data.rows, import_lookups, user.id)
     rows = await _leave_out_held_bank_transactions(db, resolved)
-    await refuse_days_a_bank_supplies(db, user, [(row.account.id, row.dt) for row in rows], name_accounts=True)
+    await refuse_days_a_bank_supplies(db, [(row.account.id, row.dt) for row in rows], name_accounts=True)
     try:
         first_date_by_account_id = await write_waiting_rows(
             db,

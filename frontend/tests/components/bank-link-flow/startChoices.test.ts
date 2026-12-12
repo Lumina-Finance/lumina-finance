@@ -21,6 +21,7 @@ const EMPTY_ACCOUNT: BankImportRange = {
   ledger_floor: null,
   provider_limit_date: '2025-10-01',
   provider_history_months: 12,
+  later_transactions: 0,
 }
 
 // The account's latest transaction is May 14. An import may still start anywhere the provider reaches

@@ -25,6 +25,7 @@ const RANGE: BankImportRange = {
   ledger_floor: null,
   provider_limit_date: '2025-10-01',
   provider_history_months: 12,
+  later_transactions: 0,
 }
 
 type StepErrors = { startChoice?: string; rangeFrom?: string; rangeTo?: string }
@@ -34,6 +35,7 @@ function renderStep(
   choice: string | null = CUSTOM_START,
   range = { from: '', to: RANGE.latest_allowed },
   advertisesHistory = true,
+  importRange = RANGE,
 ) {
   const startChoice = {
     choice,
@@ -57,7 +59,7 @@ function renderStep(
   } as unknown as StartChoiceState
   return renderToStaticMarkup(
     <StartStep
-      range={RANGE}
+      range={importRange}
       bankAccountName="Everyday Chequing"
       providerName="SimpleFIN"
       advertisesHistory={advertisesHistory}
@@ -129,4 +131,23 @@ describe('the start step', () => {
     expect(renderStep({}, null, undefined, false)).toContain(note)
     expect(renderStep({}, null)).not.toContain(note)
   })
+
+  it.each([
+    [0, null],
+    [1, 'This account holds 1 transaction dated after today'],
+    [3, 'This account holds 3 transactions dated after today'],
+  ])(
+    'with %i transactions dated after today, warns and asks to delete each once the bank’s arrives',
+    (count, opening) => {
+      const markup = renderStep({}, null, undefined, true, { ...RANGE, later_transactions: count })
+      const step = 'Please delete each one when the bank&#x27;s version arrives.'
+
+      if (opening === null) {
+        expect(markup).not.toContain(step)
+      } else {
+        expect(markup).toContain(opening)
+        expect(markup).toContain(step)
+      }
+    },
+  )
 })

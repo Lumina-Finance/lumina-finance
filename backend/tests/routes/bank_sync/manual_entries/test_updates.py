@@ -6,12 +6,15 @@ change its date but can't leave the account, and every edit is taken again once 
 
 from datetime import date
 
+import pytest
+
 from tests.routes.support.bank_sync_helpers import _record_bank_source
 from tests.routes.support.manual_entry_helpers import (
-    IMPORT_START,
+    BEFORE,
+    INSIDE,
+    LATER,
     MOVE_REFUSED,
     SUPPLIED,
-    TODAY,
     _added_id,
     _commit_link,
     _dates_in,
@@ -26,31 +29,28 @@ async def _edit(client, ledger: _Ledger, transaction_id: str, **fields):
     return await client.patch(f"/transactions/{transaction_id}", json=fields, headers=ledger.headers)
 
 
-async def test_changing_a_manual_transactions_date_into_the_range_is_refused(client):
-    """A Coffee from 30 May can't move to 1 June or 3 October, and can move to 31 May and then 4 October"""
+@pytest.mark.parametrize("day", INSIDE)
+async def test_changing_a_manual_transactions_date_into_the_range_is_refused(client, day):
+    """A Coffee from 30 May can't move to a day Fake Bank supplies, a later day included, and can move to 31 May"""
     ledger = await _ledger(client)
     coffee_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 30))
     await _commit_link(ledger, ledger.everyday_id)
 
-    to_start = await _edit(client, ledger, coffee_id, dt=IMPORT_START.isoformat())
-    to_today = await _edit(client, ledger, coffee_id, dt=TODAY.isoformat())
-    to_day_before = await _edit(client, ledger, coffee_id, dt="2026-05-31")
-    to_day_after = await _edit(client, ledger, coffee_id, dt="2026-10-04")
+    redated = await _edit(client, ledger, coffee_id, dt=day.isoformat())
+    to_day_before = await _edit(client, ledger, coffee_id, dt=BEFORE.isoformat())
 
-    assert to_start.status_code == 422, to_start.text
-    assert to_start.json()["detail"] == SUPPLIED
-    assert to_today.status_code == 422, to_today.text
-    assert to_today.json()["detail"] == SUPPLIED
+    assert redated.status_code == 422, redated.text
+    assert redated.json()["detail"] == SUPPLIED
     assert to_day_before.status_code == 200, to_day_before.text
-    assert to_day_after.status_code == 200, to_day_after.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 10, 4)]
+    assert await _dates_in(ledger.everyday_id) == [BEFORE]
 
 
-async def test_moving_a_manual_transaction_into_the_linked_account_is_refused_only_inside_the_range(client):
-    """Moving Savings' 12 July Coffee to Everyday is refused, and its 31 May Coffee moves"""
+@pytest.mark.parametrize("day", [date(2026, 7, 12), LATER])
+async def test_moving_a_manual_transaction_into_the_linked_account_is_refused_only_inside_the_range(client, day):
+    """Moving Savings' 12 July Coffee, or one a month after today, to Everyday is refused, and its 31 May Coffee moves"""
     ledger = await _ledger(client)
-    inside_id = await _added_id(client, ledger, ledger.savings_id, date(2026, 7, 12))
-    before_id = await _added_id(client, ledger, ledger.savings_id, date(2026, 5, 31))
+    inside_id = await _added_id(client, ledger, ledger.savings_id, day)
+    before_id = await _added_id(client, ledger, ledger.savings_id, BEFORE)
     await _commit_link(ledger, ledger.everyday_id)
 
     moved_inside = await _edit(client, ledger, inside_id, account_id=ledger.everyday_id)
@@ -59,8 +59,8 @@ async def test_moving_a_manual_transaction_into_the_linked_account_is_refused_on
     assert moved_inside.status_code == 422, moved_inside.text
     assert moved_inside.json()["detail"] == SUPPLIED
     assert moved_before.status_code == 200, moved_before.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 5, 31)]
-    assert await _dates_in(ledger.savings_id) == [date(2026, 7, 12)]
+    assert await _dates_in(ledger.everyday_id) == [BEFORE]
+    assert await _dates_in(ledger.savings_id) == [day]
 
 
 async def test_editing_a_transaction_inside_the_range_saves_while_its_date_and_account_stay(client):
@@ -119,7 +119,7 @@ async def test_a_bank_imported_transaction_moving_into_a_linked_account_is_check
 
 
 async def test_edits_the_link_refused_save_after_unlinking(client):
-    """Once Everyday is unlinked, a May Coffee moves to 12 July, a Savings one moves in, and a bank-imported one moves out, leaving the bank"""
+    """Once Everyday is unlinked, a May Coffee moves to a month after today, a Savings one moves in, and a bank-imported one moves out"""
     ledger = await _ledger(client)
     may_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 1))
     savings_id = await _added_id(client, ledger, ledger.savings_id, date(2026, 7, 13))
@@ -128,7 +128,7 @@ async def test_edits_the_link_refused_save_after_unlinking(client):
     await _record_bank_source(bank_id)
     await _unlink(client, ledger, ledger.everyday_id)
 
-    redated = await _edit(client, ledger, may_id, dt="2026-07-12")
+    redated = await _edit(client, ledger, may_id, dt=LATER.isoformat())
     moved_in = await _edit(client, ledger, savings_id, account_id=ledger.everyday_id)
     moved_out = await _edit(client, ledger, bank_id, account_id=ledger.savings_id)
 
@@ -136,5 +136,5 @@ async def test_edits_the_link_refused_save_after_unlinking(client):
     assert moved_in.status_code == 200, moved_in.text
     assert moved_out.status_code == 200, moved_out.text
     assert moved_out.json()["bank_source"] is None
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 12), date(2026, 7, 13)]
+    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 13), LATER]
     assert await _dates_in(ledger.savings_id) == [date(2026, 7, 20)]

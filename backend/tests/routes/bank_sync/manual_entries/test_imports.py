@@ -13,8 +13,9 @@ from sqlalchemy import select
 from app.models.bank_transaction import BankTransaction
 from tests.conftest import TestSession
 from tests.routes.support.manual_entry_helpers import (
+    BEFORE,
     INSIDE,
-    OUTSIDE,
+    LATER,
     SUPPLIED_IN_EVERYDAY,
     _commit_link,
     _dates_in,
@@ -116,15 +117,15 @@ async def test_a_file_import_with_a_row_inside_the_range_is_refused_whole(client
     assert await _dates_in(ledger.everyday_id) == []
 
 
-async def test_a_file_import_outside_the_range_saves(client):
-    """A file importing 31 May, 4 October and 10 October into Everyday writes all three"""
+async def test_a_file_import_before_the_range_saves(client):
+    """A file importing 31 May into Everyday writes it"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
 
-    imported = await _import_run(client, ledger.headers, _csv_import(ledger, *OUTSIDE))
+    imported = await _import_run(client, ledger.headers, _csv_import(ledger, BEFORE))
 
     assert imported.status_code == 200, imported.text
-    assert await _dates_in(ledger.everyday_id) == OUTSIDE
+    assert await _dates_in(ledger.everyday_id) == [BEFORE]
 
 
 async def _waiting_dates() -> list[date]:
@@ -147,16 +148,28 @@ async def test_a_file_import_on_manual_refuses_a_row_inside_the_range_and_holds_
     assert await _waiting_dates() == []
 
 
-async def test_a_file_import_on_manual_outside_the_range_holds_every_row(client):
-    """Rows on the days before the import start and after today wait for review"""
+async def test_a_file_import_on_manual_before_the_range_holds_the_row(client):
+    """A row on the day before the import start waits for review"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
     assert (await client.patch("/me", json={"import_rules_mode": "manual"}, headers=ledger.headers)).status_code == 200
 
-    imported = await _import_run(client, ledger.headers, _csv_import(ledger, *OUTSIDE))
+    imported = await _import_run(client, ledger.headers, _csv_import(ledger, BEFORE))
 
     assert imported.status_code == 200, imported.text
-    assert await _waiting_dates() == OUTSIDE
+    assert await _waiting_dates() == [BEFORE]
+    assert await _dates_in(ledger.everyday_id) == []
+
+
+async def test_a_statement_import_with_a_row_dated_after_today_is_refused_whole(client):
+    """A statement with a 31 May Coffee and one a month after today writes neither"""
+    ledger = await _ledger(client)
+    await _commit_link(ledger, ledger.everyday_id)
+
+    imported = await _import_run(client, ledger.headers, _ofx_import(ledger, ("A1", BEFORE), ("B1", LATER)), source="ofx")
+
+    assert imported.status_code == 422, imported.text
+    assert imported.json()["detail"] == SUPPLIED_IN_EVERYDAY
     assert await _dates_in(ledger.everyday_id) == []
 
 
@@ -216,32 +229,31 @@ async def test_a_journal_import_names_the_linked_account_whose_row_lands_inside_
     imported = await _import_run(client, ledger.headers, _journal_import(ledger, *rows), source="firefly")
 
     assert imported.status_code == 422, imported.text
-    assert imported.json()["detail"] == "Fake Bank supplies the transactions in Savings from Jun 1, 2026 to today"
+    assert imported.json()["detail"] == "Fake Bank supplies the transactions in Savings from Jun 1, 2026 onward"
 
 
-async def test_a_journal_import_outside_the_range_saves(client):
-    """Coffees on 31 May, 4 October and 10 October and a 31 May transfer from Savings all land in Everyday"""
+async def test_a_journal_import_before_the_range_saves(client):
+    """A 31 May Coffee and a 31 May transfer from Savings both land in Everyday"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
-    rows = [_journal_row(str(index), day) for index, day in enumerate(OUTSIDE, start=1)]
 
     imported = await _import_run(
-        client, ledger.headers, _journal_import(ledger, *rows, _journal_transfer("9", date(2026, 5, 31))), source="firefly"
+        client, ledger.headers, _journal_import(ledger, _journal_row("1", BEFORE), _journal_transfer("9", BEFORE)), source="firefly"
     )
 
     assert imported.status_code == 200, imported.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 5, 31), *OUTSIDE]
+    assert await _dates_in(ledger.everyday_id) == [BEFORE, BEFORE]
 
 
 async def test_imports_inside_the_range_save_after_unlinking(client):
-    """Once Everyday is unlinked, a file brings in a 14 July Coffee and a journal export a 15 July one"""
+    """Once Everyday is unlinked, a file brings in a 14 July Coffee and one a month after today, and a journal export a 15 July one"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
     await _unlink(client, ledger, ledger.everyday_id)
 
-    file_import = await _import_run(client, ledger.headers, _csv_import(ledger, date(2026, 7, 14)))
+    file_import = await _import_run(client, ledger.headers, _csv_import(ledger, date(2026, 7, 14), LATER))
     journal = await _import_run(client, ledger.headers, _journal_import(ledger, _journal_row("1", date(2026, 7, 15))), source="firefly")
 
     assert file_import.status_code == 200, file_import.text
     assert journal.status_code == 200, journal.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 14), date(2026, 7, 15)]
+    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 14), date(2026, 7, 15), LATER]

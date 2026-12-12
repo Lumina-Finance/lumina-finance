@@ -43,18 +43,15 @@ type GetSuppliedDaysOptions = {
   /** The account chosen as the other side of a transfer, absent when it is outside the app or not chosen */
   counterpartyAccount: Pick<AccountsOverview, 'id' | 'name'> | undefined
   linksByAccount: ReadonlyMap<string, SupplyingLink>
-
-  /** Today in the user's profile timezone, as YYYY-MM-DD */
-  today: string
 }
 
-function isSuppliedDay(date: string, link: SupplyingLink, today: string): boolean {
-  return date >= link.import_start && date <= today
+function isSuppliedDay(date: string, link: SupplyingLink): boolean {
+  return date >= link.import_start
 }
 
 /**
  * Works out which days the form can't date a transaction on, because a linked account's bank
- * supplies that account's transactions from its import start through today
+ * supplies that account's transactions from its import start onward, later days included
  *
  * Mirrors the backend's refusal, so the date is refused before a save rather than by it. A
  * bank-imported transaction in a linked account answers to that account's link instead: its date is
@@ -70,7 +67,6 @@ export function getSuppliedDays({
   recordedAccount,
   counterpartyAccount,
   linksByAccount,
-  today,
 }: GetSuppliedDaysOptions): SuppliedDays {
   const moved = transaction !== undefined && form.account_id !== transaction.account_id
   const accounts: SuppliedAccount[] = []
@@ -91,7 +87,7 @@ export function getSuppliedDays({
   if (accounts.length === 0) return NO_SUPPLIED_DAYS
 
   const isUnchanged = transaction !== undefined && !moved && form.date === transaction.dt
-  const findSupplying = (iso: string) => accounts.find(({ link }) => isSuppliedDay(iso, link, today))
+  const findSupplying = (iso: string) => accounts.find(({ link }) => isSuppliedDay(iso, link))
   const supplying = isUnchanged ? undefined : findSupplying(form.date)
   return {
     isDateDisabled: (iso) => findSupplying(iso) !== undefined,
@@ -126,7 +122,7 @@ const SUPPLIED_DAYS_STEP = 'Please choose an earlier date or another account.'
 function describeSuppliedDays({ link, accountName }: SuppliedAccount): string {
   const transactions = accountName ? `${possessive(accountName)} transactions` : "this account's transactions"
   const start = formatDateLabel(link.import_start).replaceAll(' ', ' ')
-  return `Bank sync adds ${transactions} from ${start} to today, so they can't be added by hand`
+  return `Bank sync adds ${transactions} from ${start} onward, so they can't be added by hand`
 }
 
 /** An account's name as its owner, so "Savings" reads "Savings'" rather than "Savings's" */

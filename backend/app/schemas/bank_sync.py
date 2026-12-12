@@ -349,6 +349,9 @@ class BankImportRangeResponse(BaseModel):
     provider_limit_date: date
     provider_history_months: int
 
+    # How many of the account's own transactions are dated after today. Once linked, the bank supplies those days
+    later_transactions: int
+
 
 class DiscoveredBankAccountResponse(BaseModel):
     """A bank account a connection lists, described for the account being linked"""

@@ -7,7 +7,6 @@ import {
   daysFromTodayInTestTimezone,
   formatToday,
   signUpUser,
-  startOfDayInTestTimezone,
   todayInTestTimezone,
 } from '../support/api'
 import { chooseFromDropdown, logInViaApi, openModal, openPage, readSettledBox, typeDate, waitForInitialFocus } from '../support/app'
@@ -23,8 +22,8 @@ import { API_BASE_URL } from '../support/target'
 // each width. The struck day's reason and the bulk delete run on desktop alone, since they read nothing
 // that depends on width
 
-// A linked account's bank supplies its transactions from the import start through today, so the
-// transaction modal refuses those days, a bank transaction can't leave the account or be deleted, and
+// A linked account's bank supplies its transactions from the import start onward, later days included,
+// so the transaction modal refuses those days, a bank transaction can't leave the account or be deleted, and
 // the account can't be archived until it is unlinked.
 //
 // Each test links its account on the server through the fake SimpleFIN Bridge, so the server refuses
@@ -41,7 +40,7 @@ const SAMPLE_COFFEE = 'EFTPOS BEAN THERE CAFE'
 const IMPORT_START_DAYS_AGO = 10
 
 // A struck calendar day gives the reason alone, and the form's message adds the step to take instead
-const REASON_FROM_TODAY = `Bank sync adds this account's transactions from ${formatToday()} to today, so they can't be added by hand`
+const REASON_FROM_TODAY = `Bank sync adds this account's transactions from ${formatToday()} onward, so they can't be added by hand`
 const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Please choose an earlier date or another account.`
 const MOVE_REFUSAL = 'While the account is linked, transactions from SimpleFIN stay in Everyday'
 const ARCHIVE_LINKED_REASON = 'This account is linked to SimpleFIN. Please unlink the account first.'
@@ -145,12 +144,15 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
       const calendar = page.getByRole('dialog', { name: 'Choose date', exact: true })
       const todayCell = calendar.locator(`[data-iso="${todayInTestTimezone()}"]`)
       const tomorrowCell = calendar.locator(`[data-iso="${daysFromTodayInTestTimezone(1)}"]`)
+      const yesterdayCell = calendar.locator(`[data-iso="${daysFromTodayInTestTimezone(-1)}"]`)
       const reason = page.getByTestId('disabled-reason-tooltip').filter({ hasText: REASON_FROM_TODAY })
 
-      // A screen reader hears the reason on the struck day, and a day the bank has not supplied has none
+      // A screen reader hears the reason on each struck day, a later one included, and the day before the
+      // import start has none
       await expect(todayCell).toHaveAttribute('aria-disabled', 'true')
       await expect(todayCell).toHaveAccessibleDescription(REASON_FROM_TODAY)
-      await expect(tomorrowCell).not.toHaveAttribute('aria-describedby')
+      await expect(tomorrowCell).toHaveAccessibleDescription(REASON_FROM_TODAY)
+      await expect(yesterdayCell).not.toHaveAttribute('aria-describedby')
       await expect(reason).toHaveCount(0)
 
       // A press shows the reason and picks nothing, so the calendar stays open on the same day
@@ -188,7 +190,7 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
       if (sent.url() === `${API_BASE_URL}/transactions` && sent.method() === 'POST') sentDates.push(sent.postDataJSON().dt)
     })
 
-    // The date starts on today, the last day the bank supplies, so the message shows as soon as the
+    // The date starts on today, the day the bank's import starts, so the message shows as soon as the
     // account is chosen, before anything else is filled in, and pressing Add still refuses the date
     await expect(message).toBeVisible()
     const year = date.getByRole('textbox', { name: 'Year' })
@@ -211,19 +213,21 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
     }
     await expect.poll(isPlaced).toBe(true)
 
-    // The calendar refuses today, and a later day the bank can't have supplied yet is taken
+    // The calendar refuses today and every later day, and the day before the import start is taken
     await dialog.getByRole('button', { name: 'Open calendar' }).click()
     const todayCell = page.getByRole('button').and(page.locator(`[data-iso="${todayInTestTimezone()}"]`))
     const tomorrowCell = page.getByRole('button').and(page.locator(`[data-iso="${daysFromTodayInTestTimezone(1)}"]`))
+    const yesterdayCell = page.getByRole('button').and(page.locator(`[data-iso="${daysFromTodayInTestTimezone(-1)}"]`))
     await expect(todayCell).toHaveAttribute('aria-disabled', 'true')
-    await expect(tomorrowCell).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(tomorrowCell).toHaveAttribute('aria-disabled', 'true')
+    await expect(yesterdayCell).not.toHaveAttribute('aria-disabled', 'true')
 
     // Today is the chosen day as well as a refused one, and its number stays readable, pointed at or not
     await expect(todayCell).toHaveAttribute('aria-pressed', 'true')
     expect((await faintestText(todayCell)).contrast).toBeGreaterThanOrEqual(4.5)
     await todayCell.hover()
     expect((await faintestText(todayCell)).contrast).toBeGreaterThanOrEqual(4.5)
-    await tomorrowCell.click()
+    await yesterdayCell.click()
     await expect(message).toBeHidden()
     await expect(year).toHaveAttribute('aria-invalid', 'false')
 
@@ -232,7 +236,7 @@ test('refuses a struck calendar day and a new manual entry on the days a linked 
     await dialog.getByTestId('transaction-submit').click()
     expect((await created).status()).toBe(201)
     await expect(dialog).toBeHidden()
-    expect(sentDates).toEqual([daysFromTodayInTestTimezone(1)])
+    expect(sentDates).toEqual([daysFromTodayInTestTimezone(-1)])
   })
 })
 
@@ -253,7 +257,7 @@ test('refuses the days the other account’s bank supplies once a new transfer i
   // Recorded in both, the transfer writes a transaction into Visa too, so Visa's days count
   const recordInBoth = dialog.getByRole('checkbox', { name: /Record in both accounts/ })
   const message = dialog.getByRole('alert').filter({
-    hasText: `Bank sync adds Visa's transactions from ${formatToday()} to today, so they can't be added by hand`,
+    hasText: `Bank sync adds Visa's transactions from ${formatToday()} onward, so they can't be added by hand`,
   })
   await recordInBoth.check()
   await expect(message).toBeVisible()
@@ -261,30 +265,6 @@ test('refuses the days the other account’s bank supplies once a new transfer i
   // Recorded in Everyday alone, it only notes where the money went
   await recordInBoth.uncheck()
   await expect(message).toBeHidden()
-})
-
-test.describe('with the browser in Tokyo and the profile in Toronto', () => {
-  test.use({ timezoneId: 'Asia/Tokyo' })
-
-  test('ends the days the bank supplies on today in the profile’s timezone', NEEDS_BANK_SYNC, async ({ page, request }) => {
-    const user = await signUpUser(request)
-    const account = await createAccount(request, user, { name: 'Everyday' })
-    const today = todayInTestTimezone()
-    const tomorrow = daysFromTodayInTestTimezone(1)
-    await linkToSampleBankAccount(request, user, { accountId: account.id, bankAccountName: SAMPLE_CHEQUING })
-    await logInViaApi(page, user)
-
-    // An hour before tomorrow begins in Toronto, when it is already tomorrow afternoon in Tokyo
-    await page.clock.install({ time: startOfDayInTestTimezone(tomorrow).getTime() - 3_600_000 })
-    await openPage(page, `/accounts/${account.id}`)
-
-    // The bank has supplied Toronto's today, and Tokyo's today is still to come in the profile
-    const dialog = await openAddTransaction(page, 'Everyday')
-    await dialog.getByRole('button', { name: 'Open calendar' }).click()
-    const dayCell = (iso: string) => page.getByRole('button').and(page.locator(`[data-iso="${iso}"]`))
-    await expect(dayCell(today)).toHaveAttribute('aria-disabled', 'true')
-    await expect(dayCell(tomorrow)).not.toHaveAttribute('aria-disabled', 'true')
-  })
 })
 
 // A manual entry on a day the bank supplies can't be seeded on the server, since an import starts after
@@ -305,7 +285,7 @@ test('lets an edit keep a date the linked account’s bank supplies, and refuses
   await openPage(page, `/accounts/${account.id}`)
   const row = page.getByTestId(`transaction-row-${id}`)
   const dialog = page.getByRole('dialog', { name: 'Edit transaction', exact: true })
-  const message = dialog.getByRole('alert').filter({ hasText: "Bank sync adds this account's transactions from Jan 1, 2026 to today" })
+  const message = dialog.getByRole('alert').filter({ hasText: "Bank sync adds this account's transactions from Jan 1, 2026 onward" })
 
   // Changing only the notes dates nothing anew, so it saves where the transaction already sits
   await row.click()
