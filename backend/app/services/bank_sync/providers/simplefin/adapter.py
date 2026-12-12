@@ -72,7 +72,7 @@ _SERVER_NOT_ALLOWED_MESSAGE = "This Lumina Finance server is not set up to conta
 
 
 class SimpleFinAdapter(ProviderAdapter):
-    """SimpleFIN, reached through SimpleFIN Bridge or another SimpleFIN server set in the environment"""
+    """SimpleFIN, reached through SimpleFIN Bridge"""
 
     provider_id = PROVIDER_ID
     provider_name = "SimpleFIN"
@@ -104,7 +104,7 @@ class SimpleFinAdapter(ProviderAdapter):
         warn_if_test_origin_set()
 
     def __init__(self, guard: OutboundGuard | None = None) -> None:
-        """Build the adapter over the configured origins, or over a guard tests supply
+        """Build the adapter over SimpleFIN Bridge's origins, or the test origin while set, or over a guard tests supply
 
         Args:
             guard: The guard requests go through

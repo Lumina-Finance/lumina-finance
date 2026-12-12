@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.config.env import optional_bool_env, optional_csv_env, read_count_setting
+from app.config.env import optional_bool_env, read_count_setting
 
 # Jobs the worker runs at once unless the environment sets another number, so one slow bank
 # doesn't hold up every other connection's sync
@@ -41,23 +41,19 @@ def read_provider_settings(provider_id: str) -> ProviderSettings:
     )
 
 
-def _read_origin(key: str, value: str, *, schemes: tuple[str, ...]) -> str:
-    """Return a configured origin after refusing anything beyond a scheme, host and port
+def read_test_origin_setting(key: str) -> str | None:
+    """Return a testing-only origin, or None when it is unset. The origin may use plain HTTP
 
     Parsed with httpx, the same parser the requests go out through, so the check and the
     request can't read one value two ways
 
-    Args:
-        key: Environment variable the value came from, named in the refusal
-        value: The configured origin
-        schemes: Schemes the origin may use
-
-    Returns:
-        The origin as configured
-
     Raises:
-        RuntimeError: The value is not an origin using one of the schemes
+        RuntimeError: The value is not an HTTP or HTTPS origin, or carries more than a scheme, host and port
     """
+    value = os.getenv(key, "").strip()
+    if not value:
+        return None
+
     try:
         url = httpx.URL(value)
     except httpx.InvalidURL:
@@ -65,7 +61,7 @@ def _read_origin(key: str, value: str, *, schemes: tuple[str, ...]) -> str:
 
     is_origin = (
         url is not None
-        and url.scheme in schemes
+        and url.scheme in ("http", "https")
         and bool(url.host)
         and not url.userinfo
         and url.path in ("", "/")
@@ -73,27 +69,8 @@ def _read_origin(key: str, value: str, *, schemes: tuple[str, ...]) -> str:
         and not url.fragment
     )
     if not is_origin:
-        raise RuntimeError(f"Invalid {key} entry {value!r}. Each must be {' or '.join(schemes)}://host, with an optional port")
+        raise RuntimeError(f"Invalid {key} {value!r}. It must be http://host or https://host, with an optional port")
     return value
-
-
-def read_origin_list_setting(key: str) -> list[str]:
-    """Return the HTTPS origins a comma-separated setting lists, empty when it is unset
-
-    Raises:
-        RuntimeError: An entry is not an HTTPS origin
-    """
-    return [_read_origin(key, origin, schemes=("https",)) for origin in optional_csv_env(key)]
-
-
-def read_test_origin_setting(key: str) -> str | None:
-    """Return a testing-only origin, or None when it is unset. The origin may use plain HTTP
-
-    Raises:
-        RuntimeError: The value is not an HTTP or HTTPS origin
-    """
-    value = os.getenv(key, "").strip()
-    return _read_origin(key, value, schemes=("http", "https")) if value else None
 
 
 # How many jobs the worker runs at once, each on a different connection
