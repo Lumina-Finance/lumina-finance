@@ -111,7 +111,7 @@ This roadmap may change as Lumina Finance evolves based on user feedback, techni
 In no particular order:
 
 - [ ] I18n support (in progress; [#92](https://github.com/Lumina-Finance/lumina-finance/discussions/92), [#77](https://github.com/Lumina-Finance/lumina-finance/discussions/77))
-- [ ] Goals ([#75](https://github.com/Lumina-Finance/lumina-finance/discussions/75))
+- [ ] Goals and reserves ([#75](https://github.com/Lumina-Finance/lumina-finance/discussions/75), [#438](https://github.com/Lumina-Finance/lumina-finance/discussions/438))
 - [ ] Plaid support (TBD)
 - [ ] Support for envelope budgeting within the existing workflows
 - [ ] Basic investment tracker (bring your own data)
