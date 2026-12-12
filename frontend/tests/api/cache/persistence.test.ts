@@ -400,8 +400,8 @@ describe('restoring the saved copy', () => {
     const stored = await savedCopyOf((client) =>
       client.setQueryData(['transactions', 'list'], { pages: [], pageParams: [] }),
     )
-    // The shape that was current before, '21'. This copy then reads as saved by it
-    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '21' })
+    // The shape that was current before, '22'. This copy then reads as saved by it
+    stored[QUERY_CACHE_STORAGE_KEY] = JSON.stringify({ ...JSON.parse(stored[QUERY_CACHE_STORAGE_KEY]), shape: '22' })
 
     const reloaded = loadPage(stored)
     await reloaded.restore()
@@ -918,7 +918,7 @@ describe('a restore that fails', () => {
   async function entryHolding(text: string) {
     const key = await importSavedCopyKey(savedCopySession().saved_copy_key!)
     const entry = {
-      shape: '22',
+      shape: '23',
       userId: USER_A,
       keyNumber: 0,
       savedAt: Date.now(),
@@ -1102,7 +1102,7 @@ describe('what the saved copy keeps of the last check', () => {
         }),
       )
       const entry = {
-        shape: '22',
+        shape: '23',
         userId: USER_A,
         keyNumber: 0,
         savedAt: Date.now(),

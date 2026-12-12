@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import type { BankImportRange } from '@/api/bank-sync'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
@@ -7,6 +8,7 @@ import { CUSTOM_START, type StartChoiceState } from '@/components/bank-link-flow
 import { Unfold } from '@/components/display/Unfold'
 import { FieldError } from '@/components/forms/FieldError'
 import { InfoCallout } from '@/components/InfoCallout'
+import { countNoun } from '@/utils/bankSync'
 import { formatDateLabel } from '@/utils/date'
 
 type StartStepProps = {
@@ -24,6 +26,14 @@ type StartStepProps = {
   /** Told when focus leaves one of the custom dates, so a date left wrong is marked before any press */
   onRangeBlur: (field: 'rangeFrom' | 'rangeTo') => void
   disabled: boolean
+}
+
+/**
+ * Asks the person to delete transactions the account holds after today once the bank's own arrive.
+ * Once linked, the bank supplies those days too, so each one would otherwise count twice
+ */
+function laterTransactionsNote(count: number): string {
+  return `This account holds ${countNoun(count, 'transaction')} dated after today, and once it's linked, bank sync adds its transactions on those days too. Please delete each one when the bank's version arrives.`
 }
 
 /**
@@ -133,6 +143,11 @@ export function StartStep({
         <InfoCallout>
           The app won't import {formatDateLabel(range.ledger_floor)} to {formatDateLabel(uncoveredUntil)}. Please add
           any transactions from those days by hand.
+        </InfoCallout>
+      )}
+      {range.later_transactions > 0 && (
+        <InfoCallout tone="review" icon={TriangleAlert}>
+          {laterTransactionsNote(range.later_transactions)}
         </InfoCallout>
       )}
     </div>

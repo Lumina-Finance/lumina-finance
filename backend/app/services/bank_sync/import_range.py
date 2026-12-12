@@ -11,15 +11,17 @@ profile timezone
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.transaction import Transaction
+from app.models.bank_transaction import BankTransaction
+from app.models.transaction import BALANCE_TRANSACTION, Transaction
 from app.models.user import User
+from app.schemas.bank_sync import BankImportRangeResponse
 from app.services.accounts.access import get_own_personal_account
 from app.services.bank_sync.availability import LINK_NOT_OWN_DETAIL, get_enabled_adapter, require_bank_linking
 from app.utils.dates import format_day, get_shifted_month_start_date, resolve_timezone
@@ -94,8 +96,13 @@ async def read_import_range(db: AsyncSession, account_id: uuid.UUID, *, history_
     return calculate_import_range(today=today, latest_ledger_date=latest_ledger_date, history_months=history_months)
 
 
-async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, provider: str) -> ImportRange:
+async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, provider: str) -> BankImportRangeResponse:
     """Return which days an import from a provider into one of the user's own accounts may cover
+
+    Also counts the account's own transactions dated after today. Once linked, the bank supplies those
+    days too, so the start step asks the person to delete each one once the bank's arrives. A part of a
+    split is counted once, as its split transaction, and a transaction the bank brought in is left out,
+    since it is the bank's own
 
     Args:
         db: Active database session
@@ -104,7 +111,7 @@ async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, 
         provider: The provider the import would come from
 
     Returns:
-        The allowed range, in the user's profile timezone
+        The allowed range, in the user's profile timezone, with the count of later transactions
 
     Raises:
         HTTPException 403: The user may not link bank accounts, or the account isn't their own
@@ -117,4 +124,13 @@ async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, 
     adapter = get_enabled_adapter(provider)
     account = await get_own_personal_account(db, account_id, user.id, not_own_detail=LINK_NOT_OWN_DETAIL)
     today = datetime.now(resolve_timezone(user.tz)).date()
-    return await read_import_range(db, account.id, history_months=adapter.history_limit_months, today=today)
+    import_range = await read_import_range(db, account.id, history_months=adapter.history_limit_months, today=today)
+    later_transactions = await db.scalar(
+        select(func.count()).where(
+            Transaction.account_id == account.id,
+            Transaction.dt > today,
+            BALANCE_TRANSACTION,
+            ~select(BankTransaction.id).where(BankTransaction.transaction_id == Transaction.id).exists(),
+        )
+    )
+    return BankImportRangeResponse(**asdict(import_range), later_transactions=later_transactions)
