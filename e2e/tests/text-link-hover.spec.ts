@@ -110,6 +110,9 @@ test.describe('text links', () => {
     const account = await createAccount(request, user, { name: 'Link account' })
     await logInViaApi(page, user)
     await openPage(page, `/accounts/${account.id}`)
+    // The loading placeholder draws its own back link and drops it once the account arrives. Measuring waits
+    // for the account itself, so the link it measures is the one that stays
+    await expect(page.getByRole('button', { name: 'Edit account', exact: true })).toBeVisible()
 
     const link = page.getByRole('link', { name: 'Back to accounts', exact: true })
     await expect(link).toBeVisible()
