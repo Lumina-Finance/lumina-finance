@@ -60,8 +60,20 @@ describe('reading Firefly III export files', () => {
 
 describe('removing the formula escape from Firefly III cells', () => {
   const HEADERS = [
-    'journal_id', 'type', 'amount', 'currency_code', 'foreign_amount', 'foreign_currency_code', 'date',
-    'description', 'source_name', 'source_type', 'destination_name', 'destination_type', 'category', 'tags',
+    'journal_id',
+    'type',
+    'amount',
+    'currency_code',
+    'foreign_amount',
+    'foreign_currency_code',
+    'date',
+    'description',
+    'source_name',
+    'source_type',
+    'destination_name',
+    'destination_type',
+    'category',
+    'tags',
   ].join(',')
 
   const CURRENCIES: Currency[] = [
@@ -118,8 +130,9 @@ describe('removing the formula escape from Firefly III cells', () => {
       ['-15.00', '-19.99'],
       ['-500.00', ''],
     ])
-    expect(draft.rows.map((row) => resolveFireflyRowLegs(row, resolutionOptions).legs?.map((leg) => leg.amount)))
-      .toEqual([[-4210], [-1999], [-50000]])
+    expect(
+      draft.rows.map((row) => resolveFireflyRowLegs(row, resolutionOptions).legs?.map((leg) => leg.amount)),
+    ).toEqual([[-4210], [-1999], [-50000]])
   })
 
   it('removes the escape from text cells', async () => {
@@ -164,7 +177,11 @@ describe('removing the formula escape from Firefly III cells', () => {
     const draft = await readFile(csv, 'transactions')
 
     expect(draft.error).toBeNull()
-    expect(draft.rows[0]).toMatchObject({ description: "'Tis the season", destination_name: "O'Brien's", category: "'" })
+    expect(draft.rows[0]).toMatchObject({
+      description: "'Tis the season",
+      destination_name: "O'Brien's",
+      category: "'",
+    })
   })
 
   it('removes the escape from the budgets export', async () => {
@@ -182,19 +199,21 @@ describe('removing the formula escape from Firefly III cells', () => {
     const unreadable = `${readable}Asset account,Savings,true,CAD,savingAsset\nExpense account,Shop,true,,\n`
 
     expect((await readFile(readable, 'accounts')).error).toBeNull()
-    expect((await readFile(unreadable, 'accounts')).error)
-      .toBe('Can\'t tell whether the account "Savings" is active, so the file can\'t be used.')
+    expect((await readFile(unreadable, 'accounts')).error).toBe(
+      'Can\'t tell whether the account "Savings" is active, so the file can\'t be used.',
+    )
   })
 })
 
 describe('reading the quoting Firefly III writes', () => {
   // Real Firefly III 6.7.3 exports of descriptions, notes and tags holding backslashes next to quotes,
   // which PHP writes without doubling the quote
-  const readExport = (fixture: string) => readFireflyCsvFile(
-    new File([readFileSync(new URL(`../fixtures/${fixture}`, import.meta.url), 'utf8')], 'transactions.csv'),
-    'transactions',
-    new Set(['EUR']),
-  )
+  const readExport = (fixture: string) =>
+    readFireflyCsvFile(
+      new File([readFileSync(new URL(`../fixtures/${fixture}`, import.meta.url), 'utf8')], 'transactions.csv'),
+      'transactions',
+      new Set(['EUR']),
+    )
 
   const expectColumnsInPlace = (rows: Record<string, string>[]) => {
     for (const row of rows) {
@@ -262,9 +281,9 @@ describe('reading the quoting Firefly III writes', () => {
 describe('delegating selected Firefly files to their supplied slot', () => {
   it('passes a transactions CSV to the transactions reader', async () => {
     const file = new File([TRANSACTIONS_CSV], 'transactions.csv', { type: 'text/csv' })
-    const readFile = vi.fn(([selectedFile]: File[]) => (
-      readFireflyCsvFile(selectedFile, 'transactions', SUPPORTED_CURRENCY_CODES)
-    ))
+    const readFile = vi.fn(([selectedFile]: File[]) =>
+      readFireflyCsvFile(selectedFile, 'transactions', SUPPORTED_CURRENCY_CODES),
+    )
 
     const result = await processImportFileIntake({
       files: [file],
@@ -282,9 +301,9 @@ describe('delegating selected Firefly files to their supplied slot', () => {
 
   it('passes a budgets CSV to the budgets reader', async () => {
     const file = new File([BUDGETS_CSV], 'budgets.csv', { type: 'text/csv' })
-    const readFile = vi.fn(([selectedFile]: File[]) => (
-      readFireflyCsvFile(selectedFile, 'budgets', SUPPORTED_CURRENCY_CODES)
-    ))
+    const readFile = vi.fn(([selectedFile]: File[]) =>
+      readFireflyCsvFile(selectedFile, 'budgets', SUPPORTED_CURRENCY_CODES),
+    )
 
     const result = await processImportFileIntake({
       files: [file],
