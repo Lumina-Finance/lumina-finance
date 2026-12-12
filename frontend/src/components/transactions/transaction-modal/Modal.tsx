@@ -249,7 +249,6 @@ export default function CreateTransactionModal({
         recordedAccount: selectedAccount,
         counterpartyAccount: selectedCounterpartyAccount,
         linksByAccount,
-        today: getTodayYmd(user?.tz),
       })
 
   // The account the stored transaction sits in. A bank-imported one can't leave it or be deleted

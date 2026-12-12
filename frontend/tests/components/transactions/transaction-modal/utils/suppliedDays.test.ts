@@ -1,7 +1,7 @@
 /**
  * Guards the days the transaction modal refuses because a linked account's bank supplies them, so a
  * manual entry can't duplicate a bank transaction, while an edit that dates nothing anew, a
- * bank-imported transaction's own date and every day outside the range stay open
+ * bank-imported transaction's own date and every day before the import start stay open
  */
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '@/api/transactions'
@@ -35,13 +35,13 @@ function unbroken(date: string): string {
 }
 
 // A struck day gives only its reason. The form's message adds the step to take instead
-const EVERYDAY_REASON = `Bank sync adds this account's transactions from ${unbroken('Jun 1, 2026')} to today, so they can't be added by hand`
+const EVERYDAY_REASON = `Bank sync adds this account's transactions from ${unbroken('Jun 1, 2026')} onward, so they can't be added by hand`
 const STEP = 'Please choose an earlier date or another account.'
 const EVERYDAY_MESSAGE = `${EVERYDAY_REASON}. ${STEP}`
 
 /** The reason a struck day gives when the message names the account it means */
 function namedReason(account: string, date: string): string {
-  return `Bank sync adds ${account}'s transactions from ${unbroken(date)} to today, so they can't be added by hand`
+  return `Bank sync adds ${account}'s transactions from ${unbroken(date)} onward, so they can't be added by hand`
 }
 
 /**
@@ -57,7 +57,6 @@ function check(overrides: Partial<TransactionFormValues>, transaction?: Transact
     recordedAccount: findAccount(form.account_id),
     counterpartyAccount: findAccount(form.counterparty_account_id),
     linksByAccount: LINKS,
-    today: TODAY,
   })
 }
 
@@ -83,7 +82,8 @@ describe('days a linked account’s bank supplies', () => {
     ['the day before the import start', '2026-05-31', null],
     ['the import start', '2026-06-01', EVERYDAY_MESSAGE],
     ['today', TODAY, EVERYDAY_MESSAGE],
-    ['tomorrow', '2026-10-05', null],
+    ['tomorrow', '2026-10-05', EVERYDAY_MESSAGE],
+    ['a day next year', '2027-03-01', EVERYDAY_MESSAGE],
   ])('treats %s alike in the date and the calendar', (_, date, message) => {
     const days = check({ date })
 
@@ -97,7 +97,7 @@ describe('days a linked account’s bank supplies', () => {
     expect(days.getDateDisabledReason?.('2026-05-31')).toBeNull()
     expect(days.getDateDisabledReason?.('2026-06-01')).toBe(EVERYDAY_REASON)
     expect(days.getDateDisabledReason?.(TODAY)).toBe(EVERYDAY_REASON)
-    expect(days.getDateDisabledReason?.('2026-10-05')).toBeNull()
+    expect(days.getDateDisabledReason?.('2026-10-05')).toBe(EVERYDAY_REASON)
   })
 
   it('words a refused day for the other account of a new pair, not the form’s current date', () => {
@@ -150,7 +150,7 @@ describe('days a linked account’s bank supplies', () => {
 
   it('names an account ending in "s" as its owner without a second "s"', () => {
     expect(pair(SAVINGS.id, JOINT_SAVINGS.id, '2026-09-15').message).toBe(
-      `Bank sync adds Joint Savings' transactions from ${unbroken('Sep 1, 2026')} to today, so they can't be added by hand. ${STEP}`,
+      `Bank sync adds Joint Savings' transactions from ${unbroken('Sep 1, 2026')} onward, so they can't be added by hand. ${STEP}`,
     )
   })
 
