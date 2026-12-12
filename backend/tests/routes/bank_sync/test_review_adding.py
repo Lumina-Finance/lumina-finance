@@ -21,7 +21,7 @@ from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
 from app.models.transaction import Transaction
-from app.services.bank_sync import manual_entries, review_decisions, review_pause
+from app.services.bank_sync import review_decisions, review_pause
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
     BANK_DATE,
@@ -41,7 +41,7 @@ from tests.routes.support.bank_sync_helpers import (
     _without_progress,
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
-from tests.routes.support.manual_entry_helpers import NOW, SUPPLIED, _commit_link, _Ledger, _ledger
+from tests.routes.support.manual_entry_helpers import LATER, NOW, SUPPLIED, _commit_link, _Ledger, _ledger
 from tests.routes.support.merchant_helpers import _get_system_merchant_id
 from tests.routes.support.query_helpers import _recorded_statements, _writes
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
@@ -293,9 +293,8 @@ async def test_adding_as_a_transfer_to_a_group_or_another_users_account_is_refus
     assert await _ledger_rows(inbox.account_id) == []
 
 
-async def test_adding_to_a_linked_account_takes_a_day_its_bank_supplies(client, pin_clock):
+async def test_adding_to_a_linked_account_takes_a_day_its_bank_supplies(client):
     """Everyday's bank supplies 12 July. A hand-entered transaction is refused on it, but the bank's own is taken"""
-    pin_clock(NOW, manual_entries)
     inbox = await _tesco_waiting(client, observed_date=date(2026, 7, 12))
     await _commit_link(inbox.ledger, inbox.account_id)
 
@@ -306,6 +305,21 @@ async def test_adding_to_a_linked_account_takes_a_day_its_bank_supplies(client, 
     assert by_hand.json()["detail"] == SUPPLIED
     assert added.status_code == 201, added.text
     assert await _ledger_rows(inbox.account_id) == [(date(2026, 7, 12), -2340)]
+
+
+async def test_adding_to_a_linked_account_takes_the_banks_own_item_dated_after_today(client):
+    """Everyday's bank sends Tesco dated a month after today. A hand-entered transaction is refused on that day, but the bank's is taken"""
+    later = LATER
+    inbox = await _tesco_waiting(client, observed_date=later)
+    await _commit_link(inbox.ledger, inbox.account_id)
+
+    by_hand = await _create_transaction(client, inbox.headers, inbox.account_id, inbox.category_id, dt=later.isoformat(), amount=-2340)
+    added = await _add(client, inbox, dt=later.isoformat())
+
+    assert by_hand.status_code == 422, by_hand.text
+    assert by_hand.json()["detail"] == SUPPLIED
+    assert added.status_code == 201, added.text
+    assert await _ledger_rows(inbox.account_id) == [(later, -2340)]
 
 
 async def test_a_double_submitted_add_adds_the_item_once(client):

@@ -30,7 +30,7 @@ async def test_a_manual_transaction_on_a_supplied_day_is_refused_naming_the_stor
     added = await _add(client, ledger, ledger.everyday_id, IMPORT_START)
 
     assert added.status_code == 422, added.text
-    assert added.json()["detail"] == "Lunar Bank supplies this account's transactions from Jun 1, 2026 to today"
+    assert added.json()["detail"] == "Lunar Bank supplies this account's transactions from Jun 1, 2026 onward"
 
 
 async def test_archiving_is_refused_naming_the_stored_name(client):

@@ -1,10 +1,11 @@
 """Keeping transactions written by hand or from a file out of the days a linked account's bank supplies
 
-Once an account is linked, its bank supplies its transactions from the import start through today,
-in the user's profile timezone, so a transaction written any other way on one of those days would
-duplicate bank data. Every write that dates a transaction checks here, except a bank import itself:
-creating one, an edit that changes its date or account, a bulk edit, both import commits and the
-starting balance. Earlier days and future days stay open, and none of it applies once the account is
+Once an account is linked, its bank supplies its transactions from the import start onward, today
+and every later day included, so a transaction written any other way on one of those days would
+duplicate bank data. A later day counts too, since a payment planned ahead meets the bank's own
+record of it once that day comes. Every write that dates a transaction checks here, except a bank
+import itself: creating one, an edit that changes its date or account, a bulk edit, both import
+commits and the starting balance. Earlier days stay open, and none of it applies once the account is
 unlinked. A bank-imported transaction keeps an editable date, but can't leave its account or be
 deleted while the account is linked, since only a bank removal the user approves takes it out of the
 ledger then, and a linked account can't be archived, since archiving writes an adjustment dated
@@ -22,7 +23,7 @@ sees the link
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime
+from datetime import date
 from typing import NamedTuple
 
 from fastapi import HTTPException, status
@@ -33,9 +34,8 @@ from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection
 from app.models.bank_transaction import BankTransaction
 from app.models.transaction import Transaction
-from app.models.user import User
 from app.services.bank_sync.availability import LIVE_LINK, provider_label, read_provider_labels
-from app.utils.dates import format_day, resolve_timezone
+from app.utils.dates import format_day
 
 
 class LedgerEdit(NamedTuple):
@@ -58,7 +58,6 @@ class _LiveLink(NamedTuple):
 
 async def refuse_days_a_bank_supplies(
     db: AsyncSession,
-    user: User,
     entries: Iterable[tuple[uuid.UUID, date]],
     *,
     name_accounts: bool = False,
@@ -67,15 +66,13 @@ async def refuse_days_a_bank_supplies(
 
     Args:
         db: Active database session
-        user: The user writing. Their profile timezone sets today
         entries: The account each transaction to be written lands in, with its date
         name_accounts: Whether a refusal names the account, for a write that can cover more than
             one, since "this account" wouldn't say which
 
     Raises:
-        HTTPException 422: A transaction lands on a linked account from its import start through
-            today, saying which provider supplies those days, or the user's timezone isn't
-            recognized when one of the accounts is linked
+        HTTPException 422: A transaction lands on a linked account on or after its import start,
+            saying which provider supplies those days
     """
     dates_by_account: dict[uuid.UUID, list[date]] = defaultdict(list)
     for account_id, day in entries:
@@ -85,12 +82,11 @@ async def refuse_days_a_bank_supplies(
     links = await _read_live_links(db, dates_by_account.keys())
     if not links:
         return
-    today = today_for(user)
     for account_id in sorted(links):
-        _refuse_supplied_days(links[account_id], dates_by_account[account_id], today=today, name_account=name_accounts)
+        _refuse_supplied_days(links[account_id], dates_by_account[account_id], name_account=name_accounts)
 
 
-async def refuse_edits_a_bank_supplies(db: AsyncSession, user: User, edits: Sequence[LedgerEdit], *, name_accounts: bool = False) -> None:
+async def refuse_edits_a_bank_supplies(db: AsyncSession, edits: Sequence[LedgerEdit], *, name_accounts: bool = False) -> None:
     """Refuse edits that date a transaction on days a linked account's bank supplies, or take a bank-imported one out of its linked account
 
     Only a changed date or account is checked, so an edit leaving both alone saves wherever the
@@ -101,15 +97,13 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, user: User, edits: Sequ
 
     Args:
         db: Active database session
-        user: The user editing. Their profile timezone sets today
         edits: Each edited transaction's account and date before the edit and once it applies
         name_accounts: Whether a refused date names the account, for an edit that can cover more
             than one, since "this account" wouldn't say which
 
     Raises:
         HTTPException 422: A bank-imported transaction would leave its linked account, an edit
-            dates a transaction on a linked account from its import start through today, or the
-            user's timezone isn't recognized when one of the accounts is linked
+            dates a transaction on a linked account on or after its import start
     """
     changed = [edit for edit in edits if (edit.new_account_id, edit.new_dt) != (edit.account_id, edit.dt)]
     if not changed:
@@ -117,7 +111,6 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, user: User, edits: Sequ
     links = await _read_live_links(db, {edit.account_id for edit in changed} | {edit.new_account_id for edit in changed})
     if not links:
         return
-    today = today_for(user)
     bank_imported = set(
         await db.scalars(
             select(BankTransaction.transaction_id).where(BankTransaction.transaction_id.in_([edit.transaction_id for edit in changed]))
@@ -136,7 +129,7 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, user: User, edits: Sequ
                 continue
         target_link = links.get(edit.new_account_id)
         if target_link is not None:
-            _refuse_supplied_days(target_link, [edit.new_dt], today=today, name_account=name_accounts)
+            _refuse_supplied_days(target_link, [edit.new_dt], name_account=name_accounts)
 
 
 async def lock_bank_imports(db: AsyncSession, transaction_ids: Iterable[uuid.UUID]) -> None:
@@ -258,38 +251,32 @@ async def _read_live_links(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -
     }
 
 
-def today_for(user: User) -> date:
-    """Return today in the user's profile timezone, since every import start is a calendar day"""
-    return datetime.now(resolve_timezone(user.tz)).date()
-
-
-def _refuse_supplied_days(link: _LiveLink, dates: Iterable[date], *, today: date, name_account: bool) -> None:
-    """Refuse any date from a link's import start through today, naming the account when asked
+def _refuse_supplied_days(link: _LiveLink, dates: Iterable[date], *, name_account: bool) -> None:
+    """Refuse any date on or after a link's import start, naming the account when asked
 
     Raises:
         HTTPException 422: One of the dates is supplied by the link's bank
     """
-    if any(link.import_start <= day <= today for day in dates):
+    if any(day >= link.import_start for day in dates):
         transactions = f"the transactions in {link.account_name}" if name_account else "this account's transactions"
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"{link.provider_name} supplies {transactions} from {format_day(link.import_start)} to today",
+            detail=f"{link.provider_name} supplies {transactions} from {format_day(link.import_start)} onward",
         )
 
 
-async def read_supplied_days(db: AsyncSession, user: User, account_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[date, date]]:
-    """Return each linked account's first and last day its bank supplies, for a read that holds no lock
+async def read_import_starts(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, date]:
+    """Return the first day each linked account's bank supplies, for a read that holds no lock
 
     The write that adds a transaction on one of these days checks again under its own locks, so this
     only tells a list which items such a write would refuse
 
     Args:
         db: Active database session
-        user: The user reading. Their profile timezone sets today
         account_ids: The accounts to read
 
     Returns:
-        The import start and today, by account, leaving out an account that isn't linked
+        The import start by account, leaving out an account that isn't linked
     """
     ids = sorted(set(account_ids))
     if not ids:
@@ -297,5 +284,4 @@ async def read_supplied_days(db: AsyncSession, user: User, account_ids: Iterable
     rows = await db.execute(
         select(BankAccountLink.account_id, BankAccountLink.import_start).where(BankAccountLink.account_id.in_(ids), LIVE_LINK)
     )
-    today = today_for(user)
-    return {account_id: (import_start, today) for account_id, import_start in rows}
+    return dict(rows.tuples().all())

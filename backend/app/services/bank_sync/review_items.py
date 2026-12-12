@@ -38,7 +38,6 @@ from app.schemas.bank_review import (
 from app.services.accounts.access import check_own_personal_accounts, own_personal_account_condition, own_personal_accounts_scope
 from app.services.bank_sync.auto_match import read_progress
 from app.services.bank_sync.availability import read_provider_labels
-from app.services.bank_sync.manual_entries import today_for
 from app.services.bank_sync.review_pause import read_review_backlogs
 from app.services.bank_sync.review_state import AWAITING_REVIEW, IS_REVIEW_ITEM, approved_description, edited_fields
 from app.services.bank_sync.saved_fills import read_page_rules, read_saved_items, writable_accounts_scope
@@ -126,7 +125,6 @@ async def list_review_items(
     # says whether approving all would add any waiting item and whether the rules changed since
     waiting = await read_saved_items(
         db,
-        user,
         [(record, archived) for record, _, _, archived, _ in page if record.disposition == BankTransactionDisposition.AWAITING_REVIEW],
     )
     # Only the first page answers whether approving all would add anything, so only it asks which accounts are read-only
@@ -136,7 +134,6 @@ async def list_review_items(
         user.id,
         scope,
         waiting,
-        today_for(user),
         first_page=cursor is None,
         any_waiting=counts.get("new", 0) > 0,
         writable=writable,

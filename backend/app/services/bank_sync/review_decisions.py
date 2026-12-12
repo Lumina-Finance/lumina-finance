@@ -413,7 +413,7 @@ async def write_new_item(
     """
     is_file_row = record.source == ReviewItemSource.FILE
     if is_file_row:
-        await refuse_days_a_bank_supplies(db, user, [(account.id, entry.dt)])
+        await refuse_days_a_bank_supplies(db, [(account.id, entry.dt)])
     txn = await insert_transaction(
         db,
         user,

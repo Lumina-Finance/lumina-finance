@@ -1,13 +1,13 @@
 """Writing transactions into a linked account around the days its bank supplies
 
-Everyday is linked to Fake Bank from 1 June 2026, and it is 11pm on 3 October 2026 in the user's
-zone, already 4 October in UTC, so the bank supplies 1 June through 3 October. The tests pin the
-clock to NOW, so a check reading the day in UTC would refuse 4 October as well
+Everyday is linked to Fake Bank from 1 June 2026, so the bank supplies 1 June onward, today and
+later days included. It is 11pm on 3 October 2026 in the user's zone, already 4 October in UTC, and
+the tests pin the clock to NOW
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -24,10 +24,10 @@ NOW = datetime(2026, 10, 3, 23, 0, tzinfo=ZoneInfo("America/Toronto"))
 TODAY = NOW.date()
 IMPORT_START = date(2026, 6, 1)
 
-SUPPLIED = "Fake Bank supplies this account's transactions from Jun 1, 2026 to today"
+SUPPLIED = "Fake Bank supplies this account's transactions from Jun 1, 2026 onward"
 
 # A write that can cover several accounts names the one refused
-SUPPLIED_IN_EVERYDAY = "Fake Bank supplies the transactions in Everyday from Jun 1, 2026 to today"
+SUPPLIED_IN_EVERYDAY = "Fake Bank supplies the transactions in Everyday from Jun 1, 2026 onward"
 
 # A move is refused naming the account it would leave, for one transaction or several
 MOVE_REFUSED = "While the account is linked, transactions from Fake Bank stay in Everyday"
@@ -41,11 +41,15 @@ BULK_DELETE_REFUSED = "While Everyday is linked, you can't delete transactions f
 # A day the bank supplies. A manual transaction on it can only have been entered before the link
 COFFEE_DAY = date(2026, 7, 12)
 
-# Either end of the range the bank supplies, and a day inside it
-INSIDE = [IMPORT_START, date(2026, 7, 12), TODAY]
+# A day after today on the real clock as well as NOW's. The refusal reads no clock, so only a day still
+# to come whenever the tests run catches a check that ends the bank's days at today
+LATER = datetime.now(UTC).date() + timedelta(days=30)
 
-# The day before the import start, the day after today (already today in UTC), and a later future day
-OUTSIDE = [IMPORT_START - timedelta(days=1), TODAY + timedelta(days=1), date(2026, 10, 10)]
+# The import start, a day after it, today, the day after today (already today in UTC) and a later day
+INSIDE = [IMPORT_START, date(2026, 7, 12), TODAY, TODAY + timedelta(days=1), LATER]
+
+# The day before the import start, the last day the bank leaves open
+BEFORE = IMPORT_START - timedelta(days=1)
 
 
 @dataclass(frozen=True)

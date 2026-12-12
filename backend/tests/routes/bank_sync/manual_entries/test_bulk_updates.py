@@ -7,12 +7,16 @@ and is taken again once the account is unlinked
 
 from datetime import date
 
+import pytest
+
 from tests.routes.support.bank_sync_helpers import _record_bank_source
 from tests.routes.support.manual_entry_helpers import (
+    BEFORE,
     IMPORT_START,
+    INSIDE,
+    LATER,
     MOVE_REFUSED,
     SUPPLIED_IN_EVERYDAY,
-    TODAY,
     _added_id,
     _commit_link,
     _dates_in,
@@ -27,27 +31,23 @@ async def _bulk_edit(client, ledger: _Ledger, transaction_ids: list[str], **fiel
     return await client.patch("/transactions/bulk", json={"transaction_ids": transaction_ids, **fields}, headers=ledger.headers)
 
 
-async def test_a_bulk_edit_dating_manual_transactions_inside_the_range_is_refused_whole(client):
-    """Two May Coffees can't both move to 3 October or 1 June, and can move to 31 May and to 4 October"""
+@pytest.mark.parametrize("day", INSIDE)
+async def test_a_bulk_edit_dating_manual_transactions_inside_the_range_is_refused_whole(client, day):
+    """Two May Coffees can't both move to a day Fake Bank supplies, a later day included, and can move to 31 May"""
     ledger = await _ledger(client)
     first_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 1))
     second_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 2))
     await _commit_link(ledger, ledger.everyday_id)
 
-    to_today = await _bulk_edit(client, ledger, [first_id, second_id], dt=TODAY.isoformat())
-    to_start = await _bulk_edit(client, ledger, [first_id, second_id], dt=IMPORT_START.isoformat())
+    redated = await _bulk_edit(client, ledger, [first_id, second_id], dt=day.isoformat())
     unchanged = await _dates_in(ledger.everyday_id)
-    to_day_before = await _bulk_edit(client, ledger, [first_id, second_id], dt="2026-05-31")
-    to_day_after = await _bulk_edit(client, ledger, [first_id, second_id], dt="2026-10-04")
+    to_day_before = await _bulk_edit(client, ledger, [first_id, second_id], dt=BEFORE.isoformat())
 
-    assert to_today.status_code == 422, to_today.text
-    assert to_today.json()["detail"] == SUPPLIED_IN_EVERYDAY
-    assert to_start.status_code == 422, to_start.text
-    assert to_start.json()["detail"] == SUPPLIED_IN_EVERYDAY
+    assert redated.status_code == 422, redated.text
+    assert redated.json()["detail"] == SUPPLIED_IN_EVERYDAY
     assert unchanged == [date(2026, 5, 1), date(2026, 5, 2)]
     assert to_day_before.status_code == 200, to_day_before.text
-    assert to_day_after.status_code == 200, to_day_after.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 10, 4), date(2026, 10, 4)]
+    assert await _dates_in(ledger.everyday_id) == [BEFORE, BEFORE]
 
 
 async def test_a_bulk_move_into_the_linked_account_is_refused_when_a_row_lands_inside_the_range(client):
@@ -105,15 +105,15 @@ async def test_a_bulk_edit_may_redate_bank_imported_transactions_but_not_move_th
 
 
 async def test_a_bulk_edit_into_the_range_saves_after_unlinking(client):
-    """Once Everyday is unlinked, its May Coffee and Savings' 12 July Coffee both move to Everyday on 13 July"""
+    """Once Everyday is unlinked, its May Coffee and Savings' 12 July Coffee both move to Everyday on a day a month after today"""
     ledger = await _ledger(client)
     may_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 1))
     savings_id = await _added_id(client, ledger, ledger.savings_id, date(2026, 7, 12))
     await _commit_link(ledger, ledger.everyday_id)
     await _unlink(client, ledger, ledger.everyday_id)
 
-    edited = await _bulk_edit(client, ledger, [may_id, savings_id], dt="2026-07-13", account_id=ledger.everyday_id)
+    edited = await _bulk_edit(client, ledger, [may_id, savings_id], dt=LATER.isoformat(), account_id=ledger.everyday_id)
 
     assert edited.status_code == 200, edited.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 13), date(2026, 7, 13)]
+    assert await _dates_in(ledger.everyday_id) == [LATER, LATER]
     assert await _dates_in(ledger.savings_id) == []

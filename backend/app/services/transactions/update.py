@@ -168,7 +168,7 @@ async def apply_transaction_update(
         new_account_id=new_account.id if new_account is not None else txn.account_id,
         new_dt=changed_fields.get("dt") or txn.dt,
     )
-    await refuse_edits_a_bank_supplies(db, user, [edit])
+    await refuse_edits_a_bank_supplies(db, [edit])
     await detach_moved_bank_imports(db, [edit])
 
     # Confirm changed category and merchant records belong to the selected account group

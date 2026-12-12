@@ -1,7 +1,7 @@
 """Adding a manual transaction to a linked account
 
-The days the bank supplies are refused, from the import start through today in the user's zone, and
-taken again once the account is unlinked
+The days the bank supplies are refused, from the import start onward, and taken again once the
+account is unlinked
 """
 
 import asyncio
@@ -17,9 +17,10 @@ from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import _build_bank_link, _commit_listed_connection
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import (
+    BEFORE,
     IMPORT_START,
     INSIDE,
-    OUTSIDE,
+    LATER,
     SUPPLIED,
     _add,
     _commit_link,
@@ -30,8 +31,8 @@ from tests.routes.support.manual_entry_helpers import (
 
 
 @pytest.mark.parametrize("day", INSIDE)
-async def test_a_manual_transaction_dated_from_the_import_start_through_today_is_refused(client, day):
-    """Adding a Coffee to Everyday on a day Fake Bank supplies is refused, naming the range"""
+async def test_a_manual_transaction_dated_on_or_after_the_import_start_is_refused(client, day):
+    """Adding a Coffee to Everyday on a day Fake Bank supplies, a later day included, is refused, naming the range"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
 
@@ -42,16 +43,15 @@ async def test_a_manual_transaction_dated_from_the_import_start_through_today_is
     assert await _dates_in(ledger.everyday_id) == []
 
 
-@pytest.mark.parametrize("day", OUTSIDE)
-async def test_a_manual_transaction_dated_before_the_import_start_or_after_today_saves(client, day):
-    """31 May, 4 October and 10 October are outside the days Fake Bank supplies, so they save"""
+async def test_a_manual_transaction_dated_before_the_import_start_saves(client):
+    """31 May is before the days Fake Bank supplies, so it saves"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
 
-    added = await _add(client, ledger, ledger.everyday_id, day)
+    added = await _add(client, ledger, ledger.everyday_id, BEFORE)
 
     assert added.status_code == 201, added.text
-    assert await _dates_in(ledger.everyday_id) == [day]
+    assert await _dates_in(ledger.everyday_id) == [BEFORE]
 
 
 async def test_a_manual_transaction_inside_a_date_range_import_saves(client):
@@ -119,12 +119,12 @@ async def test_a_manual_transaction_waits_for_a_link_being_made_and_is_then_refu
 
 
 async def test_a_manual_transaction_inside_the_range_saves_after_unlinking(client):
-    """Once Everyday is unlinked, 12 July takes a manual Coffee"""
+    """Once Everyday is unlinked, a day a month after today takes a manual Coffee"""
     ledger = await _ledger(client)
     await _commit_link(ledger, ledger.everyday_id)
     await _unlink(client, ledger, ledger.everyday_id)
 
-    added = await _add(client, ledger, ledger.everyday_id, date(2026, 7, 12))
+    added = await _add(client, ledger, ledger.everyday_id, LATER)
 
     assert added.status_code == 201, added.text
-    assert await _dates_in(ledger.everyday_id) == [date(2026, 7, 12)]
+    assert await _dates_in(ledger.everyday_id) == [LATER]

@@ -18,7 +18,7 @@ from app.models.bank_transaction import BankTransaction
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
 from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH
-from app.services.bank_sync import manual_entries
+from app.services.bank_sync.saved_fills import read_saved_items
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
     BANK_DATE,
@@ -31,7 +31,7 @@ from tests.routes.support.bank_sync_helpers import (
     _still_stored,
 )
 from tests.routes.support.import_rule_helpers import _make_category, _make_merchant, _make_tag
-from tests.routes.support.manual_entry_helpers import NOW, TODAY
+from tests.routes.support.manual_entry_helpers import LATER, TODAY
 from tests.routes.support.review_rule_helpers import _coffee_rule, _rules_inbox, _RulesInbox
 
 _HASH = "a" * 64
@@ -260,17 +260,18 @@ async def test_file_rows_never_count_toward_a_banks_review_pause(client):
     assert (await _review_page(client, inbox.headers))["counts"]["new"] == 3
 
 
-async def test_a_file_row_on_a_day_the_banks_link_supplies_is_not_addable_and_the_add_is_refused(client):
-    """Approve all leaves it waiting, and adding it by hand says which bank supplies the day"""
+@pytest.mark.parametrize("day", [BANK_DATE, LATER])
+async def test_a_file_row_on_a_day_the_banks_link_supplies_is_not_addable_and_the_add_is_refused(client, day):
+    """Approve all leaves it waiting, a row dated after today included, and adding it by hand says which bank supplies the day"""
     inbox = await _rules_inbox(client)
     connection = await _commit_bank_connection(inbox.user_id, created_at=datetime(2026, 9, 1, tzinfo=UTC))
     await _commit_link(inbox.everyday_id, connection)
-    item_id = await _commit_file_row(inbox)
+    item_id = await _commit_file_row(inbox, observed_date=day)
 
     page = await _review_page(client, inbox.headers)
     with client.expecting_no_change():
         pressed = await client.post("/bank-review/items/approve-all", json={"account_ids": None}, headers=inbox.headers)
-    refused = await _add(client, inbox, item_id)
+    refused = await _add(client, inbox, item_id, dt=day.isoformat())
 
     assert page["rules"]["any_addable"] is False
     assert pressed.json()["added_ids"] == []
@@ -279,21 +280,40 @@ async def test_a_file_row_on_a_day_the_banks_link_supplies_is_not_addable_and_th
     assert await _still_stored(item_id)
 
 
-async def test_the_first_and_last_day_a_bank_supplies_wait_and_the_days_around_them_are_added(client, pin_clock):
-    """Rows on the first and last day Everyday's bank supplies wait, and the days outside are added, as any day in Savings is"""
-    pin_clock(NOW, manual_entries)
+async def test_the_days_a_bank_supplies_wait_and_the_day_before_is_added(client):
+    """Rows on the first day Everyday's bank supplies, today and the next day wait, and the day before is added, as any day in Savings is"""
     inbox = await _rules_inbox(client)
     connection = await _commit_bank_connection(inbox.user_id, created_at=datetime(2026, 8, 1, tzinfo=UTC))
     await _commit_link(inbox.everyday_id, connection)
-    waiting = [await _commit_file_row(inbox, observed_date=day) for day in (LINK_START, TODAY)]
-    around = [await _commit_file_row(inbox, observed_date=day) for day in (LINK_START - timedelta(days=1), TODAY + timedelta(days=1))]
-    unlinked = await _commit_file_row(inbox, account_id=inbox.savings_id, observed_date=TODAY)
+    waiting = [await _commit_file_row(inbox, observed_date=day) for day in (LINK_START, TODAY, TODAY + timedelta(days=1))]
+    before = await _commit_file_row(inbox, observed_date=LINK_START - timedelta(days=1))
+    unlinked = await _commit_file_row(inbox, account_id=inbox.savings_id, observed_date=TODAY + timedelta(days=1))
 
     pressed = await client.post("/bank-review/items/approve-all", json={"account_ids": None}, headers=inbox.headers)
 
     assert pressed.status_code == 200, pressed.text
-    assert sorted(pressed.json()["added_ids"]) == sorted(str(item_id) for item_id in (*around, unlinked))
+    assert sorted(pressed.json()["added_ids"]) == sorted(str(item_id) for item_id in (before, unlinked))
     assert all([await _still_stored(item_id) for item_id in waiting])
+
+
+async def test_reading_file_rows_marks_each_on_or_after_the_import_start_as_supplied(client):
+    """The read Approve all repeats under its locks marks rows from the first day Everyday's bank supplies on, a later day included
+
+    The day before stays open, and a row in unlinked Savings is never marked. Approve all reads this again
+    after locking, so a link made between its pick and its lock still keeps these rows waiting
+    """
+    inbox = await _rules_inbox(client)
+    connection = await _commit_bank_connection(inbox.user_id, created_at=datetime(2026, 8, 1, tzinfo=UTC))
+    await _commit_link(inbox.everyday_id, connection)
+    days = [LINK_START - timedelta(days=1), LINK_START, LATER]
+    ids = [await _commit_file_row(inbox, observed_date=day) for day in days]
+    unlinked = await _commit_file_row(inbox, account_id=inbox.savings_id, observed_date=LATER)
+
+    async with TestSession() as session:
+        records = [await session.get_one(BankTransaction, item_id) for item_id in (*ids, unlinked)]
+        items = await read_saved_items(session, [(record, False) for record in records])
+
+    assert [item.supplied for item in items] == [False, True, True, False]
 
 
 async def test_a_file_row_whose_transfer_account_is_gone_is_left_waiting_and_the_press_adds_the_others(client):
