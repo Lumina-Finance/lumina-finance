@@ -154,6 +154,25 @@ describe('removing the formula escape from Firefly III cells', () => {
     expect(draft.rows[1]).toMatchObject({ description: 'Tabbed', source_name: 'Chequing' })
   })
 
+  // Firefly III 6.7.10 and later also escape a value that starts with an apostrophe
+  it('removes the escape from a value starting with an apostrophe', async () => {
+    const csv = [
+      HEADERS,
+      "1,Withdrawal,'-8.00,CAD,,,2026-04-11,''Quoted once,Chequing,Asset account,''Apostrophe Café,Expense account,'''Twice,''",
+    ].join('\n')
+
+    const draft = await readFile(csv, 'transactions')
+
+    expect(draft.error).toBeNull()
+    expect(draft.rows[0]).toMatchObject({
+      amount: '-8.00',
+      description: "'Quoted once",
+      destination_name: "'Apostrophe Café",
+      category: "''Twice",
+      tags: "'",
+    })
+  })
+
   // The reader trims every cell, so removing the escape after trimming would leave a lone apostrophe
   // behind where the escaped value was nothing but whitespace
   it('reads an escaped cell holding only whitespace as empty', async () => {

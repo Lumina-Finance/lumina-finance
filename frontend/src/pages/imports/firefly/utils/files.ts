@@ -22,8 +22,10 @@ const REQUIRED_HEADERS_BY_KIND: Record<FireflyFileKind, string[]> = {
 const FORMULA_ESCAPE = "'"
 
 // The characters league/csv escapes by default. A newline stands in for the carriage return it also
-// escapes, because the reader rewrites every carriage return as a newline before parsing
-const FORMULA_TRIGGERS = new Set(['=', '-', '+', '@', '\t', '\n'])
+// escapes, because the reader rewrites every carriage return as a newline before parsing. League/csv
+// escapes the escape itself from 9.30, the version Firefly III ships from 6.7.10. An older export
+// leaves a value starting with two apostrophes as it was, and the import then removes one of them
+const FORMULA_TRIGGERS = new Set(['=', '-', '+', '@', '\t', '\n', FORMULA_ESCAPE])
 
 /**
  * Reads one Firefly III export file with the quoting Firefly III writes, flags missing required
