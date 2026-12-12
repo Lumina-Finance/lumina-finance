@@ -10,15 +10,16 @@ compose() { docker compose -f compose.yaml --profile seed "$@"; }
 compose down -v --remove-orphans
 compose up -d --wait firefly
 
-# A fresh instance has no personal access client, and a user made outside the web sign-up has no
-# user group until the database correction gives it one
-compose exec -T firefly php artisan passport:client --personal --name="Import check" --provider=users --no-interaction >/dev/null
-token=$(compose exec -T firefly php < make-token.php | grep -E '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' | tail -n 1 || true)
+# A fresh instance has no personal access client. Artisan prints its errors to standard output, so
+# that goes to standard error, where a failure shows in the log
+compose exec -T firefly php artisan passport:client --personal --name="Import check" --provider=users --no-interaction >&2
+made=$(compose exec -T firefly php < make-token.php 2>&1) || true
+token=$(grep -E '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' <<< "$made" | tail -n 1 || true)
 if [ -z "$token" ]; then
-  echo "Firefly III gave no API token" >&2
+  echo "Firefly III gave no API token:" >&2
+  echo "$made" >&2
   exit 1
 fi
-compose exec -T firefly php artisan firefly-iii:correct-database >/dev/null
 
 # The token only ever lives in this process's environment, never in output/
 rm -rf output
