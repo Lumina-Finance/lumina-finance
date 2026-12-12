@@ -1,7 +1,7 @@
 import type { DateFormatSetting } from '@/utils/dateFormat'
 
-// When import rules fill in imported transactions: never, as each arrives, or as each arrives with the ones
-// they complete going straight to the ledger
+// When import rules fill in imported transactions: never, as each arrives, or as each arrives with the bank
+// transactions the rules or auto-match complete going straight to the ledger
 export type ImportRulesMode = 'manual' | 'automatic' | 'skip_review'
 
 export interface User {

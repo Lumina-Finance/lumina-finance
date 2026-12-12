@@ -20,14 +20,15 @@ const MODES: { value: ImportRulesMode; label: string; hint: string }[] = [
   {
     value: 'skip_review',
     label: 'Apply rules and skip review',
-    hint: 'New bank transactions your rules fill in go straight to your ledger',
+    // A non-breaking hyphen keeps "auto-match" whole when the hint wraps on a phone
+    hint: 'New bank transactions your rules or auto‑match fill in go straight to your ledger',
   },
 ]
 
 /**
  * Chooses when the import rules apply, under a visible heading that also names the group of choices: on a
  * press of the person's own, as each transaction is imported, or as each is imported with the bank
- * transactions they complete going straight to the ledger
+ * transactions the rules or auto-match complete going straight to the ledger
  *
  * A choice saves as it is made, and the card shows the choice at once. With no save button to press, a
  * message says when the choice is saved, and a refused choice goes back to the saved one with the reason.
