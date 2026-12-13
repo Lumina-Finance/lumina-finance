@@ -12,6 +12,11 @@
   <a href="https://github.com/Lumina-Finance/lumina-finance"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Lumina-Finance/lumina-finance?label=GitHub%20Stars&style=flat&logo=github&logoColor=white&labelColor=181717&color=eac54f"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/sponsors/Lumina-Finance"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/GitHub%20Sponsors-Sponsor-white?style=flat&logo=githubsponsors&logoColor=white&labelColor=EA4AAA"></a>&nbsp;&nbsp;
+  <a href="https://www.buymeacoffee.com/lumina.finance"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Donate-white?style=flat&logo=buymeacoffee&logoColor=black&labelColor=FFDD00"></a>
+</p>
+
 <!-- markdownlint-enable MD033 -->
 
 Lumina Finance is a self-hosted personal finance app that helps you understand your spending behaviour, track expenses, and set budgets while keeping you in control of your data.
@@ -29,7 +34,7 @@ If Lumina Finance looks useful to you, star it on GitHub so more people can find
 
 <!-- markdownlint-disable MD033 -->
 
-https://github.com/user-attachments/assets/947d678e-509d-4459-809d-96e006e16554
+https://github.com/user-attachments/assets/5d12a813-86c7-47ee-aee7-10f641aa172a
 
 <!-- markdownlint-enable MD033 -->
 
@@ -68,8 +73,8 @@ The migrators move your whole history over from another app, from the Migrate pa
 <!-- markdownlint-disable MD033 -->
 | Migrator | Used for | Status |
 |-|-|-|
-| Actual Budget | Moving over from Actual Budget | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/actual-check.yml"><img alt="Actual Budget migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/actual-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
-| Firefly III | Moving over from Firefly III | Beta <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/firefly-check.yml"><img alt="Firefly III migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/firefly-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
+| Actual Budget | Moving over from Actual Budget | <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/actual-check.yml"><img alt="Actual Budget migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/actual-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
+| Firefly III | Moving over from Firefly III | <a href="https://github.com/Lumina-Finance/lumina-finance/actions/workflows/firefly-check.yml"><img alt="Firefly III migration check" src="https://img.shields.io/github/actions/workflow/status/Lumina-Finance/lumina-finance/firefly-check.yml?label=Weekly%20test&style=flat&logo=githubactions&logoColor=white"></a> |
 <!-- markdownlint-enable MD033 -->
 
 ### Roadmap
@@ -88,6 +93,15 @@ This roadmap may change as Lumina Finance evolves based on user feedback, techni
 - [X] Refunds linked to the expenses they repay
 - [X] Migrators for Actual Budget and Firefly III, and an importer for Quicken (QIF)
 - [X] Group accounts by institution or account type
+- [X] Splitting transactions
+- [X] Refunding transactions
+- [X] Docs site
+- [X] Bank sync support. We are always looking to add more. If you don't see the bank sync proivder that you are using, please feel free to open a feature request. Currently, we support:
+  - SimpleFIN
+  - Lunch Flow
+  - Akahu
+  - Enable Banking
+  - Pluggy
 
 </details>
 <!-- markdownlint-enable MD033 -->
@@ -96,20 +110,17 @@ This roadmap may change as Lumina Finance evolves based on user feedback, techni
 
 In no particular order:
 
-- [ ] SimpleFIN support (in progress)
-- [ ] Docs site (in progress)
-  - [X] self-hosting documentation
-  - [ ] user guides
-- [ ] Internationalization and multi-language support (in progress; [#92](https://github.com/Lumina-Finance/lumina-finance/discussions/92), [#77](https://github.com/Lumina-Finance/lumina-finance/discussions/77))
-- [ ] Goals ([#75](https://github.com/Lumina-Finance/lumina-finance/discussions/75))
-- [ ] Plaid support
-- [ ] Extend bank sync to other regions (**all TBD**, e.g. Akahu for New Zealand, Basiq for Australia, Open Banking for Europe). We aim to support as many regions as possible in addition to North America, so if you have any suggestions, please feel free to submit a feature request!
+- [ ] I18n support (in progress; [#92](https://github.com/Lumina-Finance/lumina-finance/discussions/92), [#77](https://github.com/Lumina-Finance/lumina-finance/discussions/77))
+- [ ] Goals and reserves ([#75](https://github.com/Lumina-Finance/lumina-finance/discussions/75), [#438](https://github.com/Lumina-Finance/lumina-finance/discussions/438))
+- [ ] Plaid support (TBD)
+- [ ] Support for envelope budgeting within the existing workflows
+- [ ] Basic investment tracker (bring your own data)
 
 #### Long Term
 
-- [ ] Basic investment tracker (bring your own data)
-- [ ] Native iOS and macOS app
-- [ ] Android app
+- [ ] Analysis tab for those who wants to dive deep into your spending data
+- [ ] A native desktop app
+- [ ] Android  and iOS apps
 - [ ] A few quite ambitious features we are not quite ready to spoil yet :)
 
 ## Screenshots

@@ -428,12 +428,14 @@ async def _load_reference_data(db):
 
 async def _seed_institutions(db):
     """Insert the made-up institutions the demo accounts use, reusing rows that already exist"""
-    # Names no real bank uses, so the demo never shows a real bank's name beside made-up money. Their
-    # sites sit under the .example domain, reserved so that no address under it ever resolves
+    # Names no real bank uses, so the demo never shows a real bank's name beside made-up money. They have
+    # no website, so the app draws its own mark for a bank with no logo. For a made-up site, Google's
+    # favicon service answers the logo lookup with a grey globe, and the app cannot tell that globe apart
+    # from a logo
     wanted = [
-        ("Maplewood Bank", "CA", "https://maplewood-bank.example"),
-        ("Harbourview Credit Union", "CA", "https://harbourview-cu.example"),
-        ("Northpeak Bank", "CA", "https://northpeak-bank.example"),
+        ("Maplewood Bank", "CA", ""),
+        ("Harbourview Credit Union", "CA", ""),
+        ("Northpeak Bank", "CA", ""),
     ]
     institutions = {}
     for name, country_code, website in wanted:
