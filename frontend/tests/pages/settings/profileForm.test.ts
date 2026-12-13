@@ -17,6 +17,7 @@ const SAVED_PROFILE: SavedProfile = {
   first_name: 'Ada',
   last_name: 'Lovelace',
   tz: 'America/Toronto',
+  base_currency: 'CAD',
   date_format: 'month-day-year',
 }
 
@@ -24,6 +25,8 @@ describe('saving the profile', () => {
   it.each<{ name: string; change: Partial<ProfileFormState>; patch: object }>([
     { name: 'a new date format', change: { date_format: 'iso' }, patch: { date_format: 'iso' } },
     { name: 'a new timezone', change: { tz: 'Asia/Tokyo' }, patch: { tz: 'Asia/Tokyo' } },
+    { name: 'a new base currency', change: { base_currency: 'USD' }, patch: { base_currency: 'USD' } },
+    { name: 'the base currency picked again', change: { base_currency: 'CAD' }, patch: {} },
     { name: 'nothing changed', change: {}, patch: {} },
   ])('sends only what changed, for $name', ({ change, patch }) => {
     const form = { ...profileFormFromUser(SAVED_PROFILE), ...change }

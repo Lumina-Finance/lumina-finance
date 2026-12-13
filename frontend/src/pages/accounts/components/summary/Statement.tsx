@@ -71,6 +71,7 @@ export default function SummaryStatement({
             }
           >
             <p
+              data-testid="net-worth"
               className="font-financial text-[3.125rem] font-semibold leading-none tracking-tight min-[730px]:text-[3.375rem]"
               style={{ color: getSignedAmountColor(netWorth) }}
             >

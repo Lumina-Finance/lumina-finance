@@ -11,6 +11,8 @@ export interface UpdateProfilePayload {
   first_name?: string
   last_name?: string | null
   tz?: string
+  /** ISO 4217 code of the currency every converted figure is shown in */
+  base_currency?: string
   date_format?: DateFormatSetting
   import_rules_mode?: ImportRulesMode
   bank_sync_time?: string

@@ -5,6 +5,7 @@ export interface ProfileFormState {
   first_name: string
   last_name: string
   tz: string
+  base_currency: string
   date_format: DateFormatSetting
 }
 
@@ -13,6 +14,7 @@ export type SavedProfile = {
   first_name: string
   last_name: string | null
   tz: string
+  base_currency: string
   date_format: DateFormatSetting
 }
 
@@ -26,6 +28,7 @@ export function profileFormFromUser(user: SavedProfile): ProfileFormState {
     first_name: user.first_name,
     last_name: user.last_name ?? '',
     tz: user.tz,
+    base_currency: user.base_currency,
     date_format: user.date_format,
   }
 }
@@ -38,6 +41,7 @@ export function isProfileFormDirty(profileForm: ProfileFormState, user: SavedPro
     profileForm.first_name !== user.first_name ||
     (profileForm.last_name === '' ? null : profileForm.last_name) !== user.last_name ||
     profileForm.tz !== user.tz ||
+    profileForm.base_currency !== user.base_currency ||
     profileForm.date_format !== user.date_format
   )
 }
@@ -52,6 +56,7 @@ export function getProfilePatch(profileForm: ProfileFormState, user: SavedProfil
   const nextLastName = profileForm.last_name === '' ? null : profileForm.last_name
   if (nextLastName !== user.last_name) patch.last_name = nextLastName
   if (profileForm.tz !== user.tz) patch.tz = profileForm.tz
+  if (profileForm.base_currency !== user.base_currency) patch.base_currency = profileForm.base_currency
   if (profileForm.date_format !== user.date_format) patch.date_format = profileForm.date_format
 
   return patch

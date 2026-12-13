@@ -51,6 +51,7 @@ export default function SettingsPage() {
     isProfilePending,
     canSaveProfile,
     profileSaveBlockedReason,
+    baseCurrencyError,
     profileSaveError,
     profileSaveStatus,
     handleSaveProfile,
@@ -185,6 +186,7 @@ export default function SettingsPage() {
             form={profileForm}
             onFieldChange={setProfileField}
             firstNameValid={firstNameValid}
+            baseCurrencyError={baseCurrencyError}
             userInformationActions={profileActions}
           />
           <SecuritySection

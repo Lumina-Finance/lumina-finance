@@ -8,10 +8,16 @@ import {
   profileFormFromUser,
   type ProfileFormState,
 } from '@/pages/settings/profileForm'
-import { getProfileSaveBlockedReason } from '@/pages/settings/utils/profileForm'
+import { getBaseCurrencyRefusal, getProfileSaveBlockedReason } from '@/pages/settings/utils/profileForm'
 import { DEFAULT_DATE_FORMAT } from '@/utils/dateFormat'
 
-const emptyProfileForm: ProfileFormState = { first_name: '', last_name: '', tz: '', date_format: DEFAULT_DATE_FORMAT }
+const emptyProfileForm: ProfileFormState = {
+  first_name: '',
+  last_name: '',
+  tz: '',
+  base_currency: '',
+  date_format: DEFAULT_DATE_FORMAT,
+}
 
 /**
  * Owns profile draft state, validation, mutation feedback, and save/discard actions
@@ -29,9 +35,16 @@ export function useProfileSettingsForm() {
   const firstNameValid = profileForm.first_name.trim().length > 0
   const isProfilePending = profileSaveFeedback.isPending || updateProfile.isPending
   const canSaveProfile = isProfileDirty && !isProfilePending && firstNameValid
-  const profileSaveError = updateProfile.isError
-    ? ((updateProfile.error as Error)?.message ?? 'Failed to save profile.')
-    : null
+  // A refused base currency is said on its own field, so the pane's error line doesn't repeat it
+  const baseCurrencyError = getBaseCurrencyRefusal(
+    updateProfile.error,
+    updateProfile.variables,
+    profileForm.base_currency,
+  )
+  const profileSaveError =
+    updateProfile.isError && baseCurrencyError === null
+      ? ((updateProfile.error as Error)?.message ?? 'Failed to save profile.')
+      : null
 
   /**
    * Applies a profile field override without losing untouched backend values
@@ -92,6 +105,7 @@ export function useProfileSettingsForm() {
     isProfilePending,
     canSaveProfile,
     profileSaveBlockedReason: getProfileSaveBlockedReason(firstNameValid),
+    baseCurrencyError,
     profileSaveError,
     profileSaveStatus: profileSaveFeedback.status,
     handleSaveProfile,

@@ -14,9 +14,7 @@ test('associates profile inputs with their visible labels', async ({ page, reque
   await expect(firstName).toHaveValue(user.firstName)
   await expect(page.getByRole('textbox', { name: 'Last name', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Timezone', exact: true })).toBeVisible()
-  const currency = page.getByRole('textbox', { name: 'Base currency', exact: true })
-  await expect(currency).toBeVisible()
-  await expect(currency).toBeDisabled()
+  await expect(page.getByRole('combobox', { name: 'Base currency', exact: true })).toBeVisible()
 })
 
 test('names the import file-picker entry without opening a picker', async ({ page, request }) => {

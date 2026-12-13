@@ -4,10 +4,11 @@ import { userKeys } from '@/api/cache/queryKeys'
 import type { RunwayResult, RunwaySettings, UpdateProfilePayload } from '@/api/user/types'
 
 /**
- * Invalidates aggregate data when profile timezone changes alter date-bucketed rollups
+ * Invalidates aggregate data when a profile change alters it: the timezone decides which day each
+ * amount falls on, and the base currency is what every total is converted into
  */
 export function invalidateProfileUpdateCaches(queryClient: QueryClient, payload: UpdateProfilePayload) {
-  if ('tz' in payload) invalidateAggregateData(queryClient)
+  if ('tz' in payload || 'base_currency' in payload) invalidateAggregateData(queryClient)
 }
 
 /**
