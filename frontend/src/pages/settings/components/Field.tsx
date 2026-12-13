@@ -25,7 +25,9 @@ export default function SettingsField({
     <div className="space-y-1.5 block">
       <div className="flex items-center gap-2">
         {htmlFor ? (
-          <label htmlFor={htmlFor} className="app-label block">{label}</label>
+          <label htmlFor={htmlFor} className="app-label block">
+            {label}
+          </label>
         ) : (
           <span className="app-label block">{label}</span>
         )}
