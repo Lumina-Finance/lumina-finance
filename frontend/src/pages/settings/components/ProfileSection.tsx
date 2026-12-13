@@ -1,60 +1,54 @@
 import type React from 'react'
 import { useCurrencies } from '@/api/currency'
 import Dropdown from '@/components/dropdown/Dropdown'
+import { FieldError } from '@/components/forms/FieldError'
 import SettingsField from '@/pages/settings/components/Field'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { buildDateFormatOptions } from '@/pages/settings/formatOptions'
 import type { ProfileFormState } from '@/pages/settings/profileForm'
+import { buildBaseCurrencyOptions } from '@/pages/settings/utils/profileForm'
 import type { DateFormatSetting } from '@/utils/dateFormat'
-import { formatCurrencyLabel } from '@/utils/formatCurrency'
 import { buildTimezoneOptions } from '@/utils/timezoneOptions'
 
 const PROFILE_TIMEZONE_FIELD_ID = 'profile-timezone'
 const PROFILE_DATE_FORMAT_FIELD_ID = 'profile-date-format'
+const PROFILE_BASE_CURRENCY_FIELD_ID = 'profile-base-currency'
+const PROFILE_BASE_CURRENCY_ERROR_ID = 'profile-base-currency-error'
 
 const TIMEZONES = Intl.supportedValuesOf('timeZone')
 
-const DISABLED_INPUT_STYLE: React.CSSProperties = {
-  opacity: 0.55,
-  cursor: 'not-allowed',
-}
-
 interface ProfileSectionProps {
-  user: { first_name: string; last_name: string | null; email: string; base_currency: string } | null
+  user: { first_name: string; last_name: string | null } | null
   form: ProfileFormState
   onFieldChange: <K extends keyof ProfileFormState>(key: K, value: ProfileFormState[K]) => void
   firstNameValid: boolean
+
+  /** The server's reason for refusing the base currency the field shows, or null */
+  baseCurrencyError: string | null
   userInformationActions: React.ReactNode
 }
 
 /**
  * Profile pane showing the signed-in person's initials and display name above the editable
- * first name, last name, and timezone fields
- *
- * Base currency is shown for reference only, since changing it is not supported yet, and its
- * field falls back to the bare currency code until the currency list arrives
+ * name, timezone, date format and base currency fields
  */
 export default function ProfileSection({
   user,
   form,
   onFieldChange,
   firstNameValid,
+  baseCurrencyError,
   userInformationActions,
 }: ProfileSectionProps) {
-  const { data: currencies } = useCurrencies()
+  const { data: currencies = [] } = useCurrencies()
 
-  // The timezone decides which day is today for the user's data, so the server refuses it while they may only
-  // read it. The name, picture and date format stay open
+  // The timezone decides which day is today for the user's data, and the base currency what every total is
+  // converted into, so the server refuses both while they may only read it. The name and date format stay open
   const readOnlyReason = useReadOnlyReason()
   const initials = user ? `${user.first_name[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() : ''
   const displayName = user ? `${user.first_name}${user.last_name ? ` ${user.last_name}` : ''}` : ''
-
-  // Fall back to the currency code until /currencies resolves, then render the
-  // same code/name/symbol label format used by account creation
-  const baseCurrency = currencies?.find((c) => c.id === user?.base_currency)
-  const baseCurrencyLabel = baseCurrency ? formatCurrencyLabel(baseCurrency) : (user?.base_currency ?? '')
 
   return (
     <section id="profile">
@@ -126,15 +120,27 @@ export default function ProfileSection({
               </SettingsField>
               <SettingsField
                 label="Base currency"
-                htmlFor="profile-base-currency"
-                hint="Planned, currently not supported to change"
+                htmlFor={PROFILE_BASE_CURRENCY_FIELD_ID}
+                labelAccessory={
+                  <FieldError
+                    message={baseCurrencyError}
+                    id={PROFILE_BASE_CURRENCY_ERROR_ID}
+                    className="ml-auto min-w-0 shrink"
+                  />
+                }
+                hint="Totals and insights are shown in this currency."
               >
-                <input
-                  id="profile-base-currency"
-                  className="app-input"
-                  value={baseCurrencyLabel}
-                  disabled
-                  style={DISABLED_INPUT_STYLE}
+                <Dropdown
+                  id={PROFILE_BASE_CURRENCY_FIELD_ID}
+                  options={buildBaseCurrencyOptions(currencies, form.base_currency)}
+                  value={form.base_currency}
+                  onChange={(v) => onFieldChange('base_currency', v)}
+                  searchable
+                  searchPlaceholder="Search currencies…"
+                  hasError={baseCurrencyError !== null}
+                  describedBy={baseCurrencyError ? PROFILE_BASE_CURRENCY_ERROR_ID : undefined}
+                  disabled={readOnlyReason !== null}
+                  disabledReason={readOnlyReason ?? undefined}
                 />
               </SettingsField>
             </div>

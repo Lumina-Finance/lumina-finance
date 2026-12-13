@@ -20,6 +20,7 @@ import { useInstitutionModal } from '@/hooks/useInstitutionModal'
 import { useMoneyInput } from '@/hooks/useMoneyInput'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { getCreateFailureMessage } from '@/utils/createFailure'
+import { buildCurrencyOptions } from '@/utils/currencyOptions'
 import { getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getCurrencyExponent } from '@/utils/moneyInput'
 import { getFieldLabelId } from '@/utils/fieldLabel'
@@ -38,10 +39,7 @@ import {
   getNextCreateAccountForm,
   validateCreateAccountForm,
 } from '@/pages/accounts/components/create-account-modal/utils/form'
-import {
-  buildCreateAccountCurrencyOptions,
-  buildCreateAccountTaxPlanOptions,
-} from '@/pages/accounts/components/create-account-modal/utils/options'
+import { buildCreateAccountTaxPlanOptions } from '@/pages/accounts/components/create-account-modal/utils/options'
 import type { CreateAccountFormField } from '@/pages/accounts/components/create-account-modal/types'
 
 const conditionalField = {
@@ -90,7 +88,7 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
     form,
     currencies,
   )
-  const currencyOptions = useMemo(() => buildCreateAccountCurrencyOptions(currencies), [currencies])
+  const currencyOptions = useMemo(() => buildCurrencyOptions(currencies), [currencies])
   const taxPlanOptions = useMemo(
     () => buildCreateAccountTaxPlanOptions(taxAdvantagedCategories, form.currency),
     [form.currency, taxAdvantagedCategories],

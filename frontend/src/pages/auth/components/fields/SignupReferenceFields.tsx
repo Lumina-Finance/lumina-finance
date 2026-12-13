@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Currency } from '@/api/currency'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import { SIGNUP_FIELD_ANIMATION } from '@/pages/auth/constants/authAnimations'
-import { buildCurrencyOptions, type AuthFormValues } from '@/pages/auth/utils/authForm'
+import type { AuthFormValues } from '@/pages/auth/utils/authForm'
+import { buildCurrencyOptions } from '@/utils/currencyOptions'
 
 interface AuthSignupReferenceFieldsProps {
   currencies: Currency[]
@@ -29,7 +30,9 @@ export function AuthSignupReferenceFields({
       <AnimatePresence>
         {show && (
           <motion.div className="space-y-1.5" {...SIGNUP_FIELD_ANIMATION}>
-            <label htmlFor="base_currency" className="app-label block">Base currency</label>
+            <label htmlFor="base_currency" className="app-label block">
+              Base currency
+            </label>
             <Dropdown
               id="base_currency"
               options={buildCurrencyOptions(currencies)}
@@ -46,7 +49,9 @@ export function AuthSignupReferenceFields({
       <AnimatePresence>
         {show && (
           <motion.div className="space-y-1.5" {...SIGNUP_FIELD_ANIMATION}>
-            <label htmlFor="tz" className="app-label block">Timezone</label>
+            <label htmlFor="tz" className="app-label block">
+              Timezone
+            </label>
             <Dropdown
               id="tz"
               options={timezones}

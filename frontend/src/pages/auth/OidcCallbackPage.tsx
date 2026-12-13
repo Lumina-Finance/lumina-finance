@@ -31,7 +31,8 @@ import {
   readOidcIntent,
   type OidcSignedInIntent,
 } from '@/utils/oidcIntent'
-import { buildCurrencyOptions, getCurrencyPlaceholder, REGISTRATION_CLOSED_NOTICE } from '@/pages/auth/utils/authForm'
+import { getCurrencyPlaceholder, REGISTRATION_CLOSED_NOTICE } from '@/pages/auth/utils/authForm'
+import { buildCurrencyOptions } from '@/utils/currencyOptions'
 import { getBrowserTimeZone } from '@/utils/date'
 import { buildTimezoneOptions } from '@/utils/timezoneOptions'
 import { withMinDelay } from '@/utils/timing'

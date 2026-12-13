@@ -48,8 +48,7 @@ export default function SummaryStatement({
         className="mb-3"
         style={{
           height: 1,
-          background:
-            'linear-gradient(to right, var(--app-accent), var(--app-accent-border), transparent)',
+          background: 'linear-gradient(to right, var(--app-accent), var(--app-accent-border), transparent)',
         }}
       />
       <div className="grid gap-5 min-[730px]:flex min-[730px]:flex-wrap min-[730px]:items-end min-[730px]:justify-between min-[730px]:gap-6">
@@ -64,14 +63,15 @@ export default function SummaryStatement({
           </div>
           <SummaryValueFade
             loading={isLoading}
-            skeleton={(
+            skeleton={
               <SummaryValueSkeleton
                 label="Loading net worth value"
                 className="h-[3.125rem] w-[min(18rem,76vw)] min-[730px]:h-[3.375rem]"
               />
-            )}
+            }
           >
             <p
+              data-testid="net-worth"
               className="font-financial text-[3.125rem] font-semibold leading-none tracking-tight min-[730px]:text-[3.375rem]"
               style={{ color: getSignedAmountColor(netWorth) }}
             >
@@ -85,24 +85,15 @@ export default function SummaryStatement({
             <p className="app-label mb-0.5">Assets</p>
             <SummaryValueFade
               loading={isLoading}
-              skeleton={(
+              skeleton={
                 <div className="grid w-max justify-items-start gap-1.5 min-[730px]:ml-auto min-[730px]:justify-items-end">
-                  <SummaryValueSkeleton
-                    label="Loading asset value"
-                    className="h-6 w-28"
-                  />
-                  <SummaryValueSkeleton
-                    label="Loading asset account count"
-                    className="h-4 w-20"
-                  />
+                  <SummaryValueSkeleton label="Loading asset value" className="h-6 w-28" />
+                  <SummaryValueSkeleton label="Loading asset account count" className="h-4 w-20" />
                 </div>
-              )}
+              }
             >
               <>
-                <p
-                  className="font-financial text-xl font-medium"
-                  style={{ color: getSignedAmountColor(totalAssets) }}
-                >
+                <p className="font-financial text-xl font-medium" style={{ color: getSignedAmountColor(totalAssets) }}>
                   {formatCurrency(totalAssets, displayCurrency)}
                 </p>
                 <p className="text-sm" style={{ color: 'var(--app-text-subtle)' }}>
@@ -115,18 +106,12 @@ export default function SummaryStatement({
             <p className="app-label mb-0.5">Liabilities</p>
             <SummaryValueFade
               loading={isLoading}
-              skeleton={(
+              skeleton={
                 <div className="ml-auto grid w-max justify-items-end gap-1.5">
-                  <SummaryValueSkeleton
-                    label="Loading liability value"
-                    className="h-6 w-28"
-                  />
-                  <SummaryValueSkeleton
-                    label="Loading liability account count"
-                    className="h-4 w-20"
-                  />
+                  <SummaryValueSkeleton label="Loading liability value" className="h-6 w-28" />
+                  <SummaryValueSkeleton label="Loading liability account count" className="h-4 w-20" />
                 </div>
-              )}
+              }
             >
               <>
                 <p

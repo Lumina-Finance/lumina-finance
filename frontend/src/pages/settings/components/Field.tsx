@@ -23,11 +23,15 @@ export default function SettingsField({
   // visual label directly through htmlFor instead
   return (
     <div className="space-y-1.5 block">
+      {/* The label keeps its one line at the top of the row, level with the first line of a message beside it,
+          such as a field's error, and the message wraps instead */}
       <div className="flex items-center gap-2">
         {htmlFor ? (
-          <label htmlFor={htmlFor} className="app-label block">{label}</label>
+          <label htmlFor={htmlFor} className="app-label block shrink-0 self-start">
+            {label}
+          </label>
         ) : (
-          <span className="app-label block">{label}</span>
+          <span className="app-label block shrink-0 self-start">{label}</span>
         )}
         {labelAccessory}
       </div>

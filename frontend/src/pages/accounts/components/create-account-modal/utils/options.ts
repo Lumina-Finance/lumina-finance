@@ -1,17 +1,5 @@
-import type { Currency } from '@/api/currency'
 import type { TaxAdvantagedCategory } from '@/api/tax-advantaged-categories'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
-import { formatCurrencyLabel } from '@/utils/formatCurrency'
-
-/**
- * Builds the currency selector labels without leaking formatting details into the modal component
- */
-export function buildCreateAccountCurrencyOptions(currencies: Currency[]): DropdownOption[] {
-  return currencies.map((currency) => ({
-    value: currency.id,
-    label: formatCurrencyLabel(currency),
-  }))
-}
 
 /**
  * Shows only top-level tax-advantaged categories matching the selected account currency
