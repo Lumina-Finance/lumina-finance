@@ -58,8 +58,8 @@ export function SettingsDesktopGroupSidebar({
     groups.find((group) => group.sections.some((section) => section.id === activeSection)) ?? groups[0]
 
   return (
-    <aside className="sticky top-6 hidden w-[220px] min-[1200px]:block">
-      <nav className="space-y-0.5" aria-label="Settings groups">
+    <aside className="hidden w-[220px] self-stretch min-[1200px]:flex min-[1200px]:flex-col">
+      <nav className="sticky top-6 space-y-0.5" aria-label="Settings groups">
         {groups.map((group) => {
           const Icon = group.icon
           const isActive = group.id === activeGroup.id
@@ -81,9 +81,11 @@ export function SettingsDesktopGroupSidebar({
           )
         })}
       </nav>
-      {/* Held to the bottom of the screen at the menu's own left edge, whatever the shown group's length
-          or the page's scroll. A fixed box with no left of its own keeps the left it would have in place */}
-      <div className="fixed bottom-6 w-[220px] space-y-0.5">
+      {/* Held 24 pixels above the bottom of the screen, whatever the shown group's length or the page's
+          scroll, since the menu's column reaches at least that far down. They sit in the page's own flow
+          rather than fixed to the screen, so they fade in with the rest of the page when it opens. A fixed
+          box would measure against the page's moving layer during that fade and appear only after it */}
+      <div className="sticky bottom-6 mt-auto space-y-0.5 pt-6">
         <DataButtons {...dataButtons} />
       </div>
     </aside>

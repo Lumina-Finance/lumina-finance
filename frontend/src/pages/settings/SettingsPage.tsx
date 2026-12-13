@@ -170,7 +170,10 @@ export default function SettingsPage() {
       : sections.some((section) => section.id === id && section.group === activeGroup))
 
   return (
-    <div>
+    // On a wide screen the page reaches down to 24 pixels above the bottom of the screen at least, below
+    // the page area's 40 pixels of top padding, so the group menu's column reaches that far down and holds
+    // Migrate and Export all data at the same height on every group
+    <div className="min-[1200px]:flex min-[1200px]:min-h-[calc(100dvh-64px)] min-[1200px]:flex-col">
       {showsBackLink ? (
         <SettingsBackLink onBack={sectionNavigation.navigateToSectionList} />
       ) : (
@@ -180,7 +183,7 @@ export default function SettingsPage() {
         </header>
       )}
 
-      <div className="min-[1200px]:grid min-[1200px]:grid-cols-[220px_minmax(0,1fr)] min-[1200px]:items-start min-[1200px]:gap-10">
+      <div className="min-[1200px]:grid min-[1200px]:flex-1 min-[1200px]:grid-cols-[220px_minmax(0,1fr)] min-[1200px]:items-start min-[1200px]:gap-10">
         <SettingsDesktopGroupSidebar
           sections={sections}
           activeSection={activeSection}
