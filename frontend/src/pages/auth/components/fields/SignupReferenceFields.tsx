@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Currency } from '@/api/currency'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import { SIGNUP_FIELD_ANIMATION } from '@/pages/auth/constants/authAnimations'
-import { buildCurrencyOptions, type AuthFormValues } from '@/pages/auth/utils/authForm'
+import type { AuthFormValues } from '@/pages/auth/utils/authForm'
+import { buildCurrencyOptions } from '@/utils/currencyOptions'
 
 interface AuthSignupReferenceFieldsProps {
   currencies: Currency[]

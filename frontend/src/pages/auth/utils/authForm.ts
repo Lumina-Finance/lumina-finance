@@ -6,11 +6,8 @@ import {
   type LoginPayload,
   type SignupPayload,
 } from '@/api/auth'
-import type { Currency } from '@/api/currency'
 import { isMaintenanceFailure } from '@/api/version'
-import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import { getEmailAddressError } from '@/utils/emailAddress'
-import { formatCurrencyLabel } from '@/utils/formatCurrency'
 import { SERVER_UNREACHABLE_MESSAGE } from '@/api/server'
 
 export type AuthMode = 'login' | 'signup' | 'forgot'
@@ -179,16 +176,6 @@ export function buildSignupPayload(form: AuthFormValues): SignupPayload {
     tz: form.tz,
     base_currency: form.base_currency,
   }
-}
-
-/**
- * Converts loaded currencies into dropdown options without exposing API objects to the form view
- */
-export function buildCurrencyOptions(currencies: Currency[]): DropdownOption[] {
-  return currencies.map((currency) => ({
-    value: currency.id,
-    label: formatCurrencyLabel(currency),
-  }))
 }
 
 /**

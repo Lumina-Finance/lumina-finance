@@ -1,19 +1,10 @@
 /**
- * Tests the dropdown options the create-account modal offers, so which currencies and
- * tax-advantaged plans appear cannot drift from the ownership scope and currency they are filtered by
+ * Tests the tax-advantaged plans the create-account modal offers, so which plans appear cannot drift
+ * from the ownership scope and currency they are filtered by
  */
 import { describe, expect, it } from 'vitest'
-import type { Currency } from '@/api/currency'
 import type { TaxAdvantagedCategory } from '@/api/tax-advantaged-categories'
-import {
-  buildCreateAccountCurrencyOptions,
-  buildCreateAccountTaxPlanOptions,
-} from '@/pages/accounts/components/create-account-modal/utils/options'
-
-const currencies: Currency[] = [
-  { id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 },
-  { id: 'JPY', name: 'Japanese Yen', symbol: '¥', minor_unit_exponent: 0 },
-]
+import { buildCreateAccountTaxPlanOptions } from '@/pages/accounts/components/create-account-modal/utils/options'
 
 const taxAdvantagedCategories: TaxAdvantagedCategory[] = [
   {
@@ -57,11 +48,7 @@ const taxAdvantagedCategories: TaxAdvantagedCategory[] = [
 ]
 
 describe('create account option helpers', () => {
-  it('builds dropdown options and filters tax-advantaged categories by ownership scope and currency', () => {
-    expect(buildCreateAccountCurrencyOptions(currencies)[0]).toEqual({
-      value: 'CAD',
-      label: 'CAD · Canadian Dollar (CA$)',
-    })
+  it('filters tax-advantaged categories by ownership scope and currency', () => {
     expect(buildCreateAccountTaxPlanOptions(taxAdvantagedCategories, 'CAD')).toEqual([
       { value: '', label: 'None' },
       { value: 'tfsa', label: 'TFSA' },

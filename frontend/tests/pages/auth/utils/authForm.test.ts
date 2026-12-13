@@ -3,11 +3,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError, buildApiError, MAINTENANCE_MESSAGE } from '@/api/auth'
-import type { Currency } from '@/api/currency'
 import { explainRequestFailure } from '@/api/server'
 import { beginPageLoad, reportMaintenance } from '@/api/version'
 import {
-  buildCurrencyOptions,
   buildInitialAuthForm,
   buildLoginPayload,
   buildSignupPayload,
@@ -26,11 +24,6 @@ import {
   providerSlugFromConfirmationToken,
   validateAuthFields,
 } from '@/pages/auth/utils/authForm'
-
-const currencies: Currency[] = [
-  { id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 },
-  { id: 'USD', name: 'US Dollar', symbol: 'US$', minor_unit_exponent: 2 },
-]
 
 describe('auth form helpers', () => {
   it('detects mode and builds initial form defaults from the page environment', () => {
@@ -101,10 +94,6 @@ describe('auth form helpers', () => {
   })
 
   it('guards signup when currencies are loading or failed', () => {
-    expect(buildCurrencyOptions(currencies)).toEqual([
-      { value: 'CAD', label: 'CAD · Canadian Dollar (CA$)' },
-      { value: 'USD', label: 'USD · US Dollar ($)' },
-    ])
     expect(getCurrencyPlaceholder(false, 0)).toBe('Loading currencies…')
     expect(getCurrencyPlaceholder(true, 0)).toBe('Failed to load currencies')
     expect(isAuthSubmitDisabled(false, {}, 'signup', 0)).toBe(true)
