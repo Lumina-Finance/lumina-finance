@@ -64,7 +64,9 @@ export function useProfileSettingsForm() {
         deferred.apply = () => {
           setUser(updated)
           setProfileOverrides((overrides) =>
-            Object.fromEntries(Object.entries(overrides).filter(([key, value]) => value !== sent[key as keyof ProfileFormState])),
+            Object.fromEntries(
+              Object.entries(overrides).filter(([key, value]) => value !== sent[key as keyof ProfileFormState]),
+            ),
           )
         }
       })

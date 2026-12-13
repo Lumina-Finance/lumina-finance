@@ -34,10 +34,12 @@ export function profileFormFromUser(user: SavedProfile): ProfileFormState {
  * Compares the controlled profile form against the saved profile
  */
 export function isProfileFormDirty(profileForm: ProfileFormState, user: SavedProfile): boolean {
-  return profileForm.first_name !== user.first_name
-    || (profileForm.last_name === '' ? null : profileForm.last_name) !== user.last_name
-    || profileForm.tz !== user.tz
-    || profileForm.date_format !== user.date_format
+  return (
+    profileForm.first_name !== user.first_name ||
+    (profileForm.last_name === '' ? null : profileForm.last_name) !== user.last_name ||
+    profileForm.tz !== user.tz ||
+    profileForm.date_format !== user.date_format
+  )
 }
 
 /**
