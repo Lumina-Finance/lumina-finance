@@ -3558,6 +3558,15 @@
     }
   }
 
+  /* On a wide column the title column widens back to the size it had when it showed only there, so a
+     long description doesn't wrap word by word beside the fields */
+  @container settings-sections (min-width: 52rem) {
+    .settings-sections section:has(> .app-section-header) {
+      grid-template-columns: 15rem minmax(0, 1fr);
+      column-gap: 3rem;
+    }
+  }
+
   /* A labelled settings field in the quiet style: a small label over a larger value written on a line,
      with a faint wash behind it so an empty field still reads as a place to type. The line thickens to
      the accent while the field is in use, and turns red when the server refused its value. An open
