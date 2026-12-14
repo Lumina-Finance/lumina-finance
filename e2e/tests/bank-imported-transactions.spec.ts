@@ -290,8 +290,9 @@ async function scrollBankIconUnderBars(page: Page, request: APIRequestContext): 
   // where they now end, so the gap is read once the bars have stuck, nothing in them is easing and
   // the heading sticks where the app places it under them
   await expect(bars).toHaveAttribute('data-stuck', 'true')
-  // The poll reads what it measured, so a run that never settles shows whether a transition, the bars' height or the
-  // heading's top held it
+  // A run that never settles fails with every measurement as text, since a failed object match prints only the
+  // field that differed. The measurements show whether a transition, the bars' height or the heading's top held
+  // the poll. A heading removed from the page reads its top as NaN and never settles, and then `headingConnected` is false
   await expect.poll(() => bars.evaluate((element, { stuckHeading, headingGap }) => {
     const easing = element.getAnimations({ subtree: true })
       .filter((animation): animation is CSSTransition => animation instanceof CSSTransition && animation.playState === 'running')
@@ -299,9 +300,10 @@ async function scrollBankIconUnderBars(page: Page, request: APIRequestContext): 
     const barsHeight = element.getBoundingClientRect().height
     const placed = Math.ceil(barsHeight) + parseFloat(getComputedStyle(element).top) + headingGap
     const headingTop = parseFloat(getComputedStyle(stuckHeading).top)
+    if (easing.length === 0 && headingTop === placed) return 'settled'
     const headingIsSticky = getComputedStyle(stuckHeading).position === 'sticky'
-    return { settled: easing.length === 0 && headingTop === placed, easing, barsHeight, placed, headingTop, headingIsSticky }
-  }, { stuckHeading: heading, headingGap: HEADING_GAP_UNDER_BARS_PX })).toMatchObject({ settled: true })
+    return JSON.stringify({ easing, barsHeight, placed, headingTop, headingIsSticky, headingConnected: stuckHeading.isConnected })
+  }, { stuckHeading: heading, headingGap: HEADING_GAP_UNDER_BARS_PX })).toBe('settled')
   const gap = await marker.evaluate((icon, element) => icon.getBoundingClientRect().top - element.getBoundingClientRect().bottom, heading)
   // Within a pixel, since the page scrolls by whole pixels and the icon can sit on a half one
   expect(gap).toBeGreaterThanOrEqual(ICON_UNDER_BARS_PX - 1)
