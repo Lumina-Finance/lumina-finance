@@ -51,7 +51,7 @@ export default function ProfileSection({
       <div className="space-y-4">
         <SettingsCard>
           <div className="space-y-6">
-            <div className="grid gap-4 min-[750px]:grid-cols-2">
+            <div className="settings-field-grid">
               <SettingsField label="First name" htmlFor="profile-first-name">
                 <input
                   id="profile-first-name"

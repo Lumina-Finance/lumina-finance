@@ -201,7 +201,7 @@ export default function SettingsPage() {
               keeps its content in place */}
           <motion.div
             key={contentKey}
-            className="flex flex-col gap-12"
+            className="settings-sections flex flex-col gap-12"
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}

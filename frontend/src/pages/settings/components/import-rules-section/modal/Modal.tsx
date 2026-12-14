@@ -266,7 +266,6 @@ export default function RuleModal({ open, rule, onClose, onExitComplete }: RuleM
                     id={item.key}
                     gripLabel={`Move ${itemNames[index].toLowerCase()}`}
                     disabledReason={form.items.length < 2 ? 'Please add another condition to reorder' : null}
-                    surface="dialogue"
                   >
                     {(grip) =>
                       item.kind === 'group' ? (

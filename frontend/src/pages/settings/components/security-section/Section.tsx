@@ -58,35 +58,37 @@ export default function SecuritySection({
         <div className="space-y-6">
           <h3 className="text-base font-semibold">Email and password</h3>
 
-          <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
-            <input
-              id="security-email"
-              className={`app-input ${email.error ? 'app-input-error' : ''}`}
-              type="email"
-              autoComplete="email"
-              aria-invalid={email.error ? true : undefined}
-              aria-describedby={email.error ? EMAIL_ERROR_ID : undefined}
-              value={email.value}
-              onChange={(e) => email.onChange(e.target.value)}
-              onBlur={email.onBlur}
-            />
-          </SettingsField>
+          {/* The email and the three password fields share one grid, so a wide screen sets them side by
+              side rather than stretching each across the card */}
+          <div className="settings-field-grid">
+            <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
+              <input
+                id="security-email"
+                className={`app-input ${email.error ? 'app-input-error' : ''}`}
+                type="email"
+                autoComplete="email"
+                aria-invalid={email.error ? true : undefined}
+                aria-describedby={email.error ? EMAIL_ERROR_ID : undefined}
+                value={email.value}
+                onChange={(e) => email.onChange(e.target.value)}
+                onBlur={email.onBlur}
+              />
+            </SettingsField>
 
-          {hasPassword ? (
-            <div className="grid gap-4 min-[750px]:grid-cols-2">
-              <div className="min-[750px]:col-span-2">
-                <SettingsField label="Current password" htmlFor="security-current-password">
-                  <input
-                    id="security-current-password"
-                    className="app-input"
-                    type="password"
-                    autoComplete="current-password"
-                    value={form.currentPassword}
-                    onChange={(e) => onFieldChange('currentPassword', e.target.value)}
-                  />
-                </SettingsField>
-              </div>
+            {hasPassword && (
+              <SettingsField label="Current password" htmlFor="security-current-password">
+                <input
+                  id="security-current-password"
+                  className="app-input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={form.currentPassword}
+                  onChange={(e) => onFieldChange('currentPassword', e.target.value)}
+                />
+              </SettingsField>
+            )}
 
+            {hasPassword && (
               <SettingsField label="New password" htmlFor="security-new-password">
                 <input
                   id="security-new-password"
@@ -99,7 +101,9 @@ export default function SecuritySection({
                 />
                 <PasswordRequirements password={form.newPassword} visible={showRules} />
               </SettingsField>
+            )}
 
+            {hasPassword && (
               <SettingsField label="Confirm new password" htmlFor="security-confirm-password">
                 <input
                   id="security-confirm-password"
@@ -116,10 +120,10 @@ export default function SecuritySection({
                   </span>
                 )}
               </SettingsField>
-            </div>
-          ) : (
-            <SetPasswordControls />
-          )}
+            )}
+          </div>
+
+          {!hasPassword && <SetPasswordControls />}
 
           {actions}
         </div>

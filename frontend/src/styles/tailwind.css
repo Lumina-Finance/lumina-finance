@@ -3480,6 +3480,122 @@
     border-top: 1px solid var(--app-border);
   }
 
+  /* A block of settings, drawn straight on the page with no panel behind it and set off from what comes
+     before it by a hairline. It is a size container, so the fields inside can flow into more columns as
+     it grows */
+  .settings-card {
+    @apply min-w-0 pt-6;
+    container: settings-card / inline-size;
+    border-top: 1px solid var(--app-border);
+  }
+
+  /* The fields of a settings card, one a line on a phone, then two, three and four abreast as the card
+     widens, so an ultrawide screen fills with fields instead of stretching each one */
+  .settings-field-grid {
+    @apply grid gap-x-8 gap-y-6;
+  }
+
+  @container settings-card (min-width: 34rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 66rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 96rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* The sections of a settings group, one under another: a strong line and wide space above each section
+     after the first, so where one ends and the next begins reads at a glance. The lighter line a block
+     of settings draws stays only between blocks of the same section, never under a section's title */
+  .settings-sections > [id] + [id] {
+    @apply pt-12;
+    border-top: 1px solid var(--app-border-strong);
+  }
+
+  .settings-sections .app-section-header + .settings-card,
+  .settings-sections .app-section-header + * > .settings-card:first-child {
+    @apply pt-0;
+    border-top: 0;
+  }
+
+  /* A labelled settings field in the quiet style: a small label over a larger value written on a line,
+     with a faint wash behind it so an empty field still reads as a place to type. The line thickens to
+     the accent while the field is in use, and turns red when the server refused its value. An open
+     dropdown keeps its usual floating box, since its list needs a frame */
+  .settings-field {
+    --app-dropdown-height-field: 2.75rem;
+    --app-dropdown-font-size: 1.0625rem;
+    --app-dropdown-padding-x: 0.75rem;
+    --app-dropdown-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+    --settings-field-wash: color-mix(in srgb, var(--app-text) 3.5%, transparent);
+    --settings-field-line: var(--app-input-border);
+  }
+
+  .settings-field .settings-field-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--app-text-muted);
+  }
+
+  .settings-field .app-input {
+    @apply h-11 px-3;
+    font-size: 1.0625rem;
+    border: 0;
+    border-radius: var(--app-dropdown-radius);
+    background: var(--settings-field-wash);
+    box-shadow: inset 0 -1.5px 0 var(--settings-field-line);
+  }
+
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating) {
+    border-color: transparent;
+    background: var(--settings-field-wash);
+    box-shadow: inset 0 -1.5px 0 var(--settings-field-line);
+  }
+
+  .settings-field .app-input:hover,
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating):hover {
+    --settings-field-line: var(--app-input-border-hover);
+    background: var(--settings-field-wash);
+  }
+
+  .settings-field .app-input:focus,
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating):focus-within {
+    border-color: transparent;
+    background: var(--app-input-bg);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  .settings-field .app-input-error,
+  .settings-field .app-input-error:hover,
+  .settings-field .app-input[aria-invalid="true"],
+  .settings-field .app-dropdown-glass.app-dropdown-glass-error:not(.app-dropdown-glass-floating) {
+    --settings-field-wash: var(--app-negative-soft);
+    --settings-field-line: var(--app-negative);
+    background: var(--settings-field-wash);
+  }
+
+  .settings-field .app-dropdown-glass.app-dropdown-glass-floating {
+    border-radius: 0.75rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-field .app-input {
+      transition:
+        background-color var(--app-ease-duration) var(--app-ease-curve),
+        box-shadow var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
   /* The key caps of the transaction dialogue, laid over the page while the action key is held. They sit
      out of the layout, so showing them moves nothing, and they exist only where a keyboard can press
      them: a screen wide enough to not be a phone and a precise pointer, since a touch screen has none.
