@@ -3527,6 +3527,37 @@
     border-top: 0;
   }
 
+  /* Where the group's column is wide enough, each section sets its title and description in a column of
+     their own on the left, held in view while its settings scroll past on the right. A section then
+     reads as one block from its title to the line above the next, with nothing of it under another's
+     title. Narrower, the title sits above the settings as before */
+  .settings-sections {
+    container: settings-sections / inline-size;
+  }
+
+  @container settings-sections (min-width: 52rem) {
+    .settings-sections section:has(> .app-section-header) {
+      display: grid;
+      grid-template-columns: 15rem minmax(0, 1fr);
+      column-gap: 3rem;
+      align-items: start;
+    }
+
+    .settings-sections section > .app-section-header {
+      @apply sticky top-6 mb-0;
+      grid-column: 1;
+      grid-row: 1 / span 20;
+    }
+
+    .settings-sections section:has(> .app-section-header) > :not(.app-section-header) {
+      grid-column: 2;
+    }
+
+    .settings-sections section > .app-section-header .app-section-title {
+      font-size: 1.75rem;
+    }
+  }
+
   /* A labelled settings field in the quiet style: a small label over a larger value written on a line,
      with a faint wash behind it so an empty field still reads as a place to type. The line thickens to
      the accent while the field is in use, and turns red when the server refused its value. An open
