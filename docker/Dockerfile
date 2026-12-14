@@ -1,7 +1,7 @@
 # Each base image names its tag and its digest, so a moved upstream tag can't change the published image and Dependabot updates both together
 
 # Frontend build
-FROM dhi.io/node:26.13.1-debian13-sfw-dev@sha256:5a6726242e896121afa83e2e6c24233b544afaf8053dde120ea012a0a855b176 AS frontend-builder
+FROM dhi.io/node:26.14.0-debian13-sfw-dev@sha256:0797d3a7f5fdc1de3830fed7a71b730f2fd9e6e886bff681be147af5e1f27d42 AS frontend-builder
 
 ARG APP_VERSION
 
