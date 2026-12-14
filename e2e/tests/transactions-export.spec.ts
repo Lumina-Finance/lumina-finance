@@ -500,6 +500,11 @@ async function readToolbar(page: Page) {
         scrollWidth: document.documentElement.scrollWidth,
       }
     })
+  // The button eases to its new width over 300 ms. Two reads that agree can both be the ease's first frame
+  // when a starved browser draws none between them, so nothing is read until every animation in it has ended
+  await expect
+    .poll(() => page.getByRole('button', { name: /^Export / }).filter({ visible: true }).first().evaluate((button) => button.getAnimations({ subtree: true }).length))
+    .toBe(0)
   let previous = ''
   let settled = await read()
   await expect

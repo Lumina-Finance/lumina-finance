@@ -546,6 +546,11 @@ export async function createMonthlyBudget(
   return body.id
 }
 
+// How long a save may go on. The longest save a test asks for, 4,500 rows, took 14.6 seconds on a host busy
+// with other runs, so this is eight times that. The app itself waits five minutes for a save, and one
+// still going past this is stuck rather than slow
+const STAGED_RUN_SAVE_TIMEOUT_MS = 120_000
+
 /**
  * Saves a staged import run and waits for the save to be done. The server answers the request to save
  * at once, so this then asks how it is going until it is
@@ -566,7 +571,13 @@ export async function saveStagedRun(
   const asked = await request.post(url, { headers })
   if (asked.status() === 200) return
   expect(asked.status()).toBe(202)
-  await expect.poll(async () => (await request.get(url, { headers })).status()).toBe(200)
+
+  // A refused save answers its refusal at once, so only a save still going is waited for
+  const askHowItIsGoing = async () => (await request.get(url, { headers })).status()
+  await expect
+    .poll(askHowItIsGoing, { timeout: STAGED_RUN_SAVE_TIMEOUT_MS, message: `Waiting for the save of staged run ${runId}` })
+    .not.toBe(202)
+  expect(await askHowItIsGoing(), `The save of staged run ${runId} was refused`).toBe(200)
 }
 
 /**
