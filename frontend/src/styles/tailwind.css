@@ -3530,7 +3530,8 @@
   /* Where the group's column is wide enough, each section sets its title and description in a column of
      their own on the left, held in view while its settings scroll past on the right. A section then
      reads as one block from its title to the line above the next, with nothing of it under another's
-     title. Narrower, the title sits above the settings as before */
+     title. The title column takes about a fifth of the width, between 176 and 384 pixels, so a description
+     reads in a line or two on any screen. Narrower, the title sits above the settings as before */
   .settings-sections {
     container: settings-sections / inline-size;
   }
@@ -3538,8 +3539,8 @@
   @container settings-sections (min-width: 36rem) {
     .settings-sections section:has(> .app-section-header) {
       display: grid;
-      grid-template-columns: 11rem minmax(0, 1fr);
-      column-gap: 2rem;
+      grid-template-columns: clamp(11rem, 22%, 24rem) minmax(0, 1fr);
+      column-gap: clamp(2rem, 3%, 4rem);
       align-items: start;
     }
 
@@ -3555,15 +3556,6 @@
 
     .settings-sections section > .app-section-header .app-section-title {
       font-size: 1.75rem;
-    }
-  }
-
-  /* On a wide column the title column widens back to the size it had when it showed only there, so a
-     long description doesn't wrap word by word beside the fields */
-  @container settings-sections (min-width: 52rem) {
-    .settings-sections section:has(> .app-section-header) {
-      grid-template-columns: 15rem minmax(0, 1fr);
-      column-gap: 3rem;
     }
   }
 
