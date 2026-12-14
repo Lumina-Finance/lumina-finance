@@ -90,6 +90,6 @@ export interface SpendingComparisonResponse {
   average_sums: number[]
   average_counts: number[]
   fx_status: FxStatus
-  // The conversions of the average's periods alone, so a missing old rate flags only the average
+  // The conversions of the average's periods alone, so a missing old rate leaves the card's own fx_status as it is
   average_fx_status: FxStatus
 }
