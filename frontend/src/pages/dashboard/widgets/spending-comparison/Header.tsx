@@ -8,13 +8,14 @@ import { FX_BADGE_WIDTH_PX } from '@/components/tooltips/fxToneClass'
 import { DashboardRangeSelector } from '@/pages/dashboard/components/RangeSelector'
 import { DashboardWidgetHeaderIcon } from '@/pages/dashboard/components/WidgetHeaderIcon'
 import { DASHBOARD_RANGE_SELECT_OPTIONS, PREVIOUS_PERIOD_LABEL_BY_RANGE } from '@/pages/dashboard/constants/ranges'
+import { combineFxStatuses } from '@/utils/fxStatus'
 import { getSpendingAverageFxStatusMessage, getSpendingComparisonFxStatusMessage } from '@/utils/fxTooltipMessages'
 
 type SpendingComparisonHeaderProps = {
   spendingRange: SpendingRange
   fxStatus: FxStatus | undefined
 
-  /** The conversions behind the average alone, which flag only the average when a rate is missing */
+  /** The conversions behind the average alone, whose gaps join the card's badge while the average shows */
   averageFxStatus: FxStatus | undefined
 
   /** Whether the line being compared with is the average, which the title says */
@@ -42,6 +43,25 @@ function countLines(widths: number[], rowWidth: number): number {
     }
   }
   return lines
+}
+
+/**
+ * Gives the card's one FX badge its status and tooltip. Spending the earlier periods behind the average left out, for
+ * a missing rate or a refused conversion, joins the card's own status, so the badge takes the worse tone of the two
+ * and its tooltip says what the average missed after the card's own sentence
+ */
+function getBadgeFx(fxStatus: FxStatus | undefined, averageFxStatus: FxStatus | undefined) {
+  const averageMissesRates = averageFxStatus?.state === 'incomplete' || averageFxStatus?.state === 'unavailable'
+  if (!fxStatus || !averageFxStatus || !(averageMissesRates || averageFxStatus.withheld_reason)) {
+    return { status: fxStatus, getMessage: getSpendingComparisonFxStatusMessage }
+  }
+  const cardMessage = getSpendingComparisonFxStatusMessage(fxStatus)
+  return {
+    status: combineFxStatuses([fxStatus, averageFxStatus]),
+    // The messages carry no closing full stop, as every FX tooltip's does, so only the join between them takes one
+    getMessage: () =>
+      averageMissesRates ? `${cardMessage}. ${getSpendingAverageFxStatusMessage(averageFxStatus)}` : cardMessage,
+  }
 }
 
 type AverageTitle = 'full' | 'short' | 'tight'
@@ -113,6 +133,7 @@ export function SpendingComparisonHeader({
   // word would push the selector onto its own row
   const hasFullWord = averageTitle === 'full'
   const averageWord = hasFullWord ? 'average' : 'avg.'
+  const badgeFx = getBadgeFx(fxStatus, showAverage ? averageFxStatus : undefined)
   return (
     <div ref={rowRef} className="relative flex flex-wrap items-center gap-2 mb-3">
       <DashboardWidgetHeaderIcon icon={BarChart3} />
@@ -147,17 +168,7 @@ export function SpendingComparisonHeader({
         &nbsp;
         <AppSlotMachineText text={periodLabel} />
       </span>
-      <FxStatusBadge label={FX_BADGE_LABEL} fxStatus={fxStatus} getMessage={getSpendingComparisonFxStatusMessage} />
-      {showAverage &&
-        (averageFxStatus?.state === 'incomplete' ||
-          averageFxStatus?.state === 'unavailable' ||
-          averageFxStatus?.withheld_reason) && (
-          <FxStatusBadge
-            label="Average FX status"
-            fxStatus={averageFxStatus}
-            getMessage={getSpendingAverageFxStatusMessage}
-          />
-        )}
+      <FxStatusBadge label={FX_BADGE_LABEL} fxStatus={badgeFx.status} getMessage={badgeFx.getMessage} />
       <DashboardRangeSelector
         value={spendingRange}
         options={DASHBOARD_RANGE_SELECT_OPTIONS}

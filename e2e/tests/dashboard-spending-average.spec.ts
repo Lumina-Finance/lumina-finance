@@ -796,7 +796,7 @@ test('shows the previous period with a reason when no earlier month held any spe
   await expect(page.getByText('Average month', { exact: true })).toHaveCount(0)
 })
 
-test('flags only the average when a rate behind an old period is missing', async ({ page, request }) => {
+test("folds a rate missing behind an old period into the card's one FX badge", async ({ page, request }) => {
   await seedThreeMonths(page, request)
   // The history answers with a gap in an old rate, while the card's own spending converted fine
   await page.route('**/dashboard/spending-comparison?*average=true*', async (route) => {
@@ -807,19 +807,29 @@ test('flags only the average when a rate behind an old period is missing', async
   })
   await openPage(page, '/dashboard')
   const toggle = averageToggle(page)
+  const card = page.locator('.app-card').filter({ has: toggle })
+  const fxBadges = card.getByRole('button', { name: /FX status$/ })
+  const cardBadge = card.getByRole('button', { name: 'Spending comparison FX status' })
+  const cardSentence = page.getByText('Spending in this comparison was already in your base currency', { exact: false })
+  const averageSentence = page.getByText('Some foreign currency spending in the earlier periods could not be converted', { exact: false })
   await expect(page.getByText('Last month', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Average FX status' })).toHaveCount(0)
+  await expect(fxBadges).toHaveCount(1)
 
   await toggle.click()
   await expect(page.getByText('Average month', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Average FX status' })).toBeVisible()
-  // The card's own badge still says its spending converted, since only the old period is missing a rate
-  const cardBadge = page.getByRole('button', { name: 'Spending comparison FX status' })
+  await expect(fxBadges).toHaveCount(1)
+  // The one badge says the card's own spending converted, then what the old period's missing rate left out
   await cardBadge.hover()
-  await expect(page.getByText('Spending in this comparison was already in your base currency')).toBeVisible()
+  await expect(cardSentence).toBeVisible()
+  await expect(averageSentence).toBeVisible()
+  await expect(page.getByText('Missing: USD/CAD', { exact: true })).toBeVisible()
 
   await toggle.click()
-  await expect(page.getByRole('button', { name: 'Average FX status' })).toHaveCount(0)
+  await expect(page.getByText('Last month', { exact: true })).toBeVisible()
+  await expect(fxBadges).toHaveCount(1)
+  await cardBadge.hover()
+  await expect(cardSentence).toBeVisible()
+  await expect(averageSentence).toHaveCount(0)
 })
 
 test('waits for the average after a range change instead of showing the previous period first', async ({ page, request }) => {
