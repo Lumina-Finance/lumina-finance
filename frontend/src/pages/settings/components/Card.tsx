@@ -5,9 +5,5 @@ import type React from 'react'
  * stretch the grid column it lives in
  */
 export default function SettingsCard({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="app-card min-w-0">
-      {children}
-    </div>
-  )
+  return <div className="app-card min-w-0">{children}</div>
 }
