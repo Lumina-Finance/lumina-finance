@@ -3535,11 +3535,11 @@
     container: settings-sections / inline-size;
   }
 
-  @container settings-sections (min-width: 52rem) {
+  @container settings-sections (min-width: 36rem) {
     .settings-sections section:has(> .app-section-header) {
       display: grid;
-      grid-template-columns: 15rem minmax(0, 1fr);
-      column-gap: 3rem;
+      grid-template-columns: 11rem minmax(0, 1fr);
+      column-gap: 2rem;
       align-items: start;
     }
 
