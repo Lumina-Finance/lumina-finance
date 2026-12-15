@@ -69,11 +69,16 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
   return (
     <>
       <div className="settings-line">
-        <h3 className="settings-line-label">Other devices</h3>
-        <p className="settings-line-detail">
-          <span className="inline-block text-pretty">Sign out everywhere else your account is signed in.</span>{' '}
-          <span className="inline-block text-pretty">You stay signed in on this browser.</span>
-        </p>
+        <div className="settings-line-head">
+          <h3 className="settings-line-label">Other devices</h3>
+          <p className="settings-line-detail">Sign out everywhere else your account is signed in.</p>
+        </div>
+        <dl className="settings-facts">
+          <div>
+            <dt>This browser</dt>
+            <dd>You stay signed in here</dd>
+          </div>
+        </dl>
         <ActionFeedbackButton
           ref={buttonRef}
           type="button"

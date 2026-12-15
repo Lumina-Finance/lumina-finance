@@ -34,8 +34,11 @@ export function DeleteProfileCard({
           its button, with no heading or panel of its own. The red outline of the button alone marks it as the
           one that deletes */}
       <div className="settings-line">
-        <h2 className="settings-line-label">Delete profile</h2>
-        <p className="settings-line-detail">This will permanently delete all your data and is irrevocable.</p>
+        <div className="settings-line-head">
+          <h2 className="settings-line-label">Delete profile</h2>
+          <p className="settings-line-detail">This will permanently delete all your data and is irrevocable.</p>
+        </div>
+        <span aria-hidden />
         <DisabledReasonButton
           className="app-danger-button app-danger-button-quiet shrink-0"
           disabledReason={blockedReason}

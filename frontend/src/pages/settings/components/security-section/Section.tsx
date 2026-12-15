@@ -1,4 +1,5 @@
 import type React from 'react'
+import { FieldError } from '@/components/forms/FieldError'
 import { PasswordRequirements } from '@/components/PasswordRequirements'
 import SettingsCard from '@/pages/settings/components/Card'
 import SettingsField from '@/pages/settings/components/Field'
@@ -54,12 +55,20 @@ export default function SecuritySection({
         description="Manage your account email, password, and two-factor authentication."
       />
 
+      {/* Every part of Security is one row of the same shape: its name and a line on what it's for on the left,
+          its fields or details in the middle, and its button on the right. The email and the password line up
+          with the sign-in rows under them, so the section reads as one list */}
       <SettingsCard>
-        <div className="space-y-6">
-          {/* The email sits on its own line, apart from the password, so the two things the card changes read
-              as two. The three password fields share a row of their own on a wide screen */}
-          <div className="settings-email-field">
-            <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
+        <div className="settings-security-row">
+          <div className="settings-line">
+            <div className="settings-line-head">
+              <label htmlFor="security-email" className="settings-line-label">
+                Email
+              </label>
+              <p className="settings-line-detail">The address you sign in with.</p>
+            </div>
+            <div className="settings-field settings-line-span space-y-1.5">
+              <FieldError message={email.error} id={EMAIL_ERROR_ID} className="min-w-0" />
               <input
                 id="security-email"
                 className={`app-input ${email.error ? 'app-input-error' : ''}`}
@@ -71,67 +80,71 @@ export default function SecuritySection({
                 onChange={(e) => email.onChange(e.target.value)}
                 onBlur={email.onBlur}
               />
-            </SettingsField>
-          </div>
-
-          {hasPassword && (
-            <div className="space-y-3">
-              <p className="settings-subheading">Change password</p>
-              <div className="settings-field-grid settings-field-grid-max-3">
-                <SettingsField label="Current password" htmlFor="security-current-password">
-                  <input
-                    id="security-current-password"
-                    className="app-input"
-                    type="password"
-                    autoComplete="current-password"
-                    value={form.currentPassword}
-                    onChange={(e) => onFieldChange('currentPassword', e.target.value)}
-                  />
-                </SettingsField>
-
-                <SettingsField label="New password" htmlFor="security-new-password">
-                  <input
-                    id="security-new-password"
-                    className="app-input"
-                    type="password"
-                    autoComplete="new-password"
-                    aria-invalid={form.newPassword.length > 0 && !newPasswordValid}
-                    value={form.newPassword}
-                    onChange={(e) => onFieldChange('newPassword', e.target.value)}
-                  />
-                  <PasswordRequirements password={form.newPassword} visible={showRules} />
-                </SettingsField>
-
-                <SettingsField label="Confirm new password" htmlFor="security-confirm-password">
-                  <input
-                    id="security-confirm-password"
-                    className="app-input"
-                    type="password"
-                    autoComplete="new-password"
-                    aria-invalid={showMismatch}
-                    value={form.confirmPassword}
-                    onChange={(e) => onFieldChange('confirmPassword', e.target.value)}
-                  />
-                  {showMismatch && (
-                    <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
-                      Passwords do not match
-                    </span>
-                  )}
-                </SettingsField>
-              </div>
             </div>
-          )}
-
-          {!hasPassword && <SetPasswordControls />}
-
-          {actions}
+          </div>
         </div>
-      </SettingsCard>
 
-      {/* How the account is signed in to, as one block of rows under a single line, rather than a block
-          and a line of its own for each, so the section reads as two parts: what you type, then how you
-          sign in */}
-      <SettingsCard>
+        <div className="settings-security-row">
+          <div className="settings-line">
+            <div className="settings-line-head">
+              <h3 className="settings-line-label">Password</h3>
+              <p className="settings-line-detail">
+                {hasPassword ? 'Change the password you sign in with.' : 'This account has no password yet.'}
+              </p>
+            </div>
+            <div className="settings-line-span space-y-6">
+              {hasPassword ? (
+                <div className="settings-field-grid settings-field-grid-max-3">
+                  <SettingsField label="Current password" htmlFor="security-current-password">
+                    <input
+                      id="security-current-password"
+                      className="app-input"
+                      type="password"
+                      autoComplete="current-password"
+                      value={form.currentPassword}
+                      onChange={(e) => onFieldChange('currentPassword', e.target.value)}
+                    />
+                  </SettingsField>
+
+                  <SettingsField label="New password" htmlFor="security-new-password">
+                    <input
+                      id="security-new-password"
+                      className="app-input"
+                      type="password"
+                      autoComplete="new-password"
+                      aria-invalid={form.newPassword.length > 0 && !newPasswordValid}
+                      value={form.newPassword}
+                      onChange={(e) => onFieldChange('newPassword', e.target.value)}
+                    />
+                    <PasswordRequirements password={form.newPassword} visible={showRules} />
+                  </SettingsField>
+
+                  <SettingsField label="Confirm new password" htmlFor="security-confirm-password">
+                    <input
+                      id="security-confirm-password"
+                      className="app-input"
+                      type="password"
+                      autoComplete="new-password"
+                      aria-invalid={showMismatch}
+                      value={form.confirmPassword}
+                      onChange={(e) => onFieldChange('confirmPassword', e.target.value)}
+                    />
+                    {showMismatch && (
+                      <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
+                        Passwords do not match
+                      </span>
+                    )}
+                  </SettingsField>
+                </div>
+              ) : (
+                <SetPasswordControls />
+              )}
+
+              {actions}
+            </div>
+          </div>
+        </div>
+
         <div className="settings-security-row">
           <MultiFactorControls hasPassword={hasPassword} />
         </div>

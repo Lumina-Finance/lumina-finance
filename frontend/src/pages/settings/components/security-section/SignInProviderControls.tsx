@@ -11,6 +11,7 @@ import {
 } from '@/api/oidc'
 import { ProviderMark } from '@/components/ProviderMark'
 import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
+import { ProviderLinkDates } from '@/pages/settings/components/security-section/ProviderLinkDates'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
 import { ProviderRowDetail } from '@/pages/settings/components/security-section/ProviderRowDetail'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
@@ -173,7 +174,10 @@ export default function SignInProviderControls() {
   return (
     <>
       <div ref={sectionRef} className="settings-line">
-        <h3 className="settings-line-label">Sign-in providers</h3>
+        <div className="settings-line-head">
+          <h3 className="settings-line-label">Sign-in providers</h3>
+          <p className="settings-line-detail">Linked providers are ways to sign in to your account.</p>
+        </div>
         <div className="settings-line-span space-y-3">
           {(nothingConfigured || configurationBroken) && (
             <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
@@ -207,7 +211,7 @@ export default function SignInProviderControls() {
                     <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
                   </span>
 
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium">{row.displayName}</p>
                       {row.identity && (
@@ -222,6 +226,7 @@ export default function SignInProviderControls() {
                       )}
                     </div>
                     <ProviderRowDetail identity={row.identity} offered={row.offered} />
+                    {row.identity && <ProviderLinkDates identity={row.identity} />}
                   </div>
 
                   {row.identity && (
