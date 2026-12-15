@@ -1,34 +1,26 @@
-import {
-  useState,
-  type ChangeEvent,
-  type ClipboardEvent,
-  type KeyboardEvent,
-} from 'react'
-import {
-  DEFAULT_RUNWAY_THRESHOLDS,
-  RUNWAY_BAND_STYLE,
-  clamp,
-} from '@/utils/runway'
+import { useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { DEFAULT_RUNWAY_THRESHOLDS, RUNWAY_BAND_STYLE, clamp } from '@/utils/runway'
 
 type RunwayBandLegendProps = {
   band: keyof typeof RUNWAY_BAND_STYLE
   value: string
 } & (
-  {
-    inputPrefix: string
-    inputLabel: string
-    inputValue: number
-    inputMin: number
-    inputMax: number
-    onInputChange: (value: number) => void
-  } | {
-    inputPrefix?: never
-    inputLabel?: never
-    inputValue?: never
-    inputMin?: never
-    inputMax?: never
-    onInputChange?: never
-  }
+  | {
+      inputPrefix: string
+      inputLabel: string
+      inputValue: number
+      inputMin: number
+      inputMax: number
+      onInputChange: (value: number) => void
+    }
+  | {
+      inputPrefix?: never
+      inputLabel?: never
+      inputValue?: never
+      inputMin?: never
+      inputMax?: never
+      onInputChange?: never
+    }
 )
 
 /**
@@ -64,13 +56,13 @@ export function RunwayBandLegend(props: RunwayBandLegendProps) {
 
     const trimmedText = inputText.trim()
     const nextValue = Number(trimmedText)
-    const invalidValue = trimmedText === '' || trimmedText === '.' || !Number.isFinite(nextValue)
-      || nextValue < props.inputMin || nextValue > props.inputMax
-    const fallbackValue = clamp(
-      defaultThresholdInputValue(band),
-      props.inputMin,
-      props.inputMax,
-    )
+    const invalidValue =
+      trimmedText === '' ||
+      trimmedText === '.' ||
+      !Number.isFinite(nextValue) ||
+      nextValue < props.inputMin ||
+      nextValue > props.inputMax
+    const fallbackValue = clamp(defaultThresholdInputValue(band), props.inputMin, props.inputMax)
     const committedValue = invalidValue ? fallbackValue : nextValue
 
     props.onInputChange(committedValue)
@@ -159,9 +151,7 @@ function isThresholdInputText(value: string) {
 }
 
 function defaultThresholdInputValue(band: keyof typeof RUNWAY_BAND_STYLE) {
-  return band === 'healthy'
-    ? DEFAULT_RUNWAY_THRESHOLDS.healthyAtMonths
-    : DEFAULT_RUNWAY_THRESHOLDS.riskyBelowMonths
+  return band === 'healthy' ? DEFAULT_RUNWAY_THRESHOLDS.healthyAtMonths : DEFAULT_RUNWAY_THRESHOLDS.riskyBelowMonths
 }
 
 function formatThresholdInputValue(value: number | undefined) {
