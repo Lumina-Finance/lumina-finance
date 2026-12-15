@@ -7,8 +7,8 @@ import IconTooltip from '@/components/tooltips/IconTooltip'
  * in a paragraph and rendering anything richer as it was given
  *
  * @param description - Left out for a section with nothing to say under its title
- * @param help - How the section works, behind a question mark after the description, for a section
- * whose workings would otherwise need a paragraph
+ * @param help - How the section works, behind a question mark, for a section
+ * whose workings would otherwise need a paragraph. It sits right after the title
  */
 export default function SettingsSectionHeader({
   title,
@@ -21,20 +21,24 @@ export default function SettingsSectionHeader({
 }) {
   return (
     <div className="app-section-header">
-      <h2 className="app-section-title">{title}</h2>
+      {/* The question mark sits right after the title, so it reads as part of the heading rather than as
+          a control of its own beside the description */}
+      <div className="flex items-center gap-2">
+        <h2 className="app-section-title">{title}</h2>
+        {help !== undefined && (
+          <IconTooltip
+            label={`How ${title.toLowerCase()} works`}
+            icon={CircleHelp}
+            placement="bottom"
+            widthClassName="w-72"
+          >
+            {help}
+          </IconTooltip>
+        )}
+      </div>
       {description !== undefined && (
-        <div className="app-section-description flex items-center gap-2">
-          <div className="space-y-2">{typeof description === 'string' ? <p>{description}</p> : description}</div>
-          {help !== undefined && (
-            <IconTooltip
-              label={`How ${title.toLowerCase()} works`}
-              icon={CircleHelp}
-              placement="bottom"
-              widthClassName="w-72"
-            >
-              {help}
-            </IconTooltip>
-          )}
+        <div className="app-section-description space-y-2">
+          {typeof description === 'string' ? <p>{description}</p> : description}
         </div>
       )}
     </div>
