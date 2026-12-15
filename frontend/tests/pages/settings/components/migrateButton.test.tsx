@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ActionName } from '@/api/action-status'
 import { actionStatusKeys } from '@/api/cache/queryKeys'
 import MigrateButton from '@/pages/settings/components/MigrateButton'
-import { SettingsDesktopGroupSidebar, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
+import { SettingsDesktopGroupTabs, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
 import { buildSettingsSections } from '@/pages/settings/settingsNavigation'
 
 // The status read only needs the sign-in's token to send a request, and none is sent while rendering
@@ -77,7 +77,7 @@ describe('each menu that lists the Migrate entry', () => {
   }
 
   it.each([
-    ['the wide screen group menu', <SettingsDesktopGroupSidebar key="group-menu" {...props} />],
+    ['the wide screen group menu', <SettingsDesktopGroupTabs key="group-menu" {...props} />],
     ["the narrow screen's list of sections", <SettingsSectionIndex key="section-list" {...props} />],
   ])('greys the entry in %s while migrating is paused, and leaves it plain otherwise', (_name, menu) => {
     const paused = renderMenu(menu, true)

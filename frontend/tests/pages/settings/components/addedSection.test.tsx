@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 import { AddedSection } from '@/pages/settings/components/AddedSection'
-import { SettingsDesktopGroupSidebar, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
+import { SettingsDesktopGroupTabs, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
 import {
   ADDED_SETTINGS_SECTION_ID,
   buildSettingsSections,
@@ -71,7 +71,7 @@ describe('the navigation', () => {
   }
 
   it('marks Connections as the shown group in the wide screen group menu', () => {
-    const groupMenu = renderToStaticMarkup(<SettingsDesktopGroupSidebar {...props} />)
+    const groupMenu = renderToStaticMarkup(<SettingsDesktopGroupTabs {...props} />)
 
     expect(groupMenu).toMatch(/aria-current="page">(?:(?!<\/button>).)*Connections/s)
   })

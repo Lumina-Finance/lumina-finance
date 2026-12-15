@@ -43,11 +43,10 @@ function DataButtons({ onMigrateSelect, exporting, onExportSelect }: DataButtons
 }
 
 /**
- * Renders the wide screen's secondary menu, one entry per group, with Migrate and Export all data at the
- * bottom of the screen in one place whichever group is shown. Choosing a group shows its sections from
- * the first one
+ * Renders the wide screen's group tabs across the top of the settings area, one tab per group, with Migrate
+ * and Export all data at the bar's right end. Choosing a group shows its sections from the first one
  */
-export function SettingsDesktopGroupSidebar({
+export function SettingsDesktopGroupTabs({
   sections,
   activeSection,
   onSectionSelect,
@@ -58,8 +57,8 @@ export function SettingsDesktopGroupSidebar({
     groups.find((group) => group.sections.some((section) => section.id === activeSection)) ?? groups[0]
 
   return (
-    <aside className="hidden w-[220px] self-stretch min-[1200px]:flex min-[1200px]:flex-col">
-      <nav className="sticky top-6 space-y-0.5" aria-label="Settings groups">
+    <div className="settings-tabs hidden min-[1200px]:flex">
+      <nav className="flex items-end gap-1" aria-label="Settings groups">
         {groups.map((group) => {
           const Icon = group.icon
           const isActive = group.id === activeGroup.id
@@ -67,7 +66,7 @@ export function SettingsDesktopGroupSidebar({
             <button
               key={group.id}
               type="button"
-              className={`app-nav-link ${isActive ? 'app-nav-link-active' : ''}`}
+              className="settings-tab"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => {
                 if (!isActive) onSectionSelect(group.sections[0].id)
@@ -81,14 +80,10 @@ export function SettingsDesktopGroupSidebar({
           )
         })}
       </nav>
-      {/* Held 24 pixels above the bottom of the screen, whatever the shown group's length or the page's
-          scroll, since the menu's column reaches at least that far down. They sit in the page's own flow
-          rather than fixed to the screen, so they fade in with the rest of the page when it opens. A fixed
-          box would measure against the page's moving layer during that fade and appear only after it */}
-      <div className="sticky bottom-6 mt-auto space-y-0.5 pt-6">
+      <div className="settings-tabs-actions">
         <DataButtons {...dataButtons} />
       </div>
-    </aside>
+    </div>
   )
 }
 

@@ -22,7 +22,7 @@ import SecuritySection from '@/pages/settings/components/security-section/Sectio
 import { ExportAllDataDialogue } from '@/pages/settings/components/ExportAllDataDialogue'
 import {
   SettingsBackLink,
-  SettingsDesktopGroupSidebar,
+  SettingsDesktopGroupTabs,
   SettingsSectionIndex,
 } from '@/pages/settings/components/SectionNavigation'
 import { SettingsPaneActions } from '@/pages/settings/components/PaneActions'
@@ -170,10 +170,7 @@ export default function SettingsPage() {
       : sections.some((section) => section.id === id && section.group === activeGroup))
 
   return (
-    // On a wide screen the page reaches down to 24 pixels above the bottom of the screen at least, below
-    // the page area's 40 pixels of top padding, so the group menu's column reaches that far down and holds
-    // Migrate and Export all data at the same height on every group
-    <div className="min-[1200px]:flex min-[1200px]:min-h-[calc(100dvh-64px)] min-[1200px]:flex-col">
+    <div>
       {showsBackLink ? (
         <SettingsBackLink onBack={sectionNavigation.navigateToSectionList} />
       ) : (
@@ -183,201 +180,197 @@ export default function SettingsPage() {
         </header>
       )}
 
-      <div className="min-[1200px]:grid min-[1200px]:flex-1 min-[1200px]:grid-cols-[220px_minmax(0,1fr)] min-[1200px]:items-start min-[1200px]:gap-10">
-        <SettingsDesktopGroupSidebar
-          sections={sections}
-          activeSection={activeSection}
-          onSectionSelect={sectionNavigation.navigateToSection}
-          onMigrateSelect={sectionNavigation.navigateToMigrate}
-          exporting={dataExport.isExporting}
-          onExportSelect={() => dataExport.openDialogue('page')}
-        />
+      <SettingsDesktopGroupTabs
+        sections={sections}
+        activeSection={activeSection}
+        onSectionSelect={sectionNavigation.navigateToSection}
+        onMigrateSelect={sectionNavigation.navigateToMigrate}
+        exporting={dataExport.isExporting}
+        onExportSelect={() => dataExport.openDialogue('page')}
+      />
 
-        <div className="min-w-0">
-          {/* The sections fill the whole space beside the group menu, one under another, so a wide screen
-              stretches their fields instead of leaving empty space on the right. Opening another group, or
+      <div className="min-w-0">
+        {/* The sections fill the whole width under the group tabs, one under another, so a wide screen
+            stretches their fields instead of leaving empty space on the right. Opening another group, or
               another section or the list on a narrow screen, fades the new content in as it rises a few
               pixels, at once for a reader who asks for less motion. A link to a section of the shown group
               keeps its content in place */}
-          <motion.div
-            key={contentKey}
-            className="settings-sections flex flex-col gap-12"
-            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {showsSectionList && (
-              <SettingsSectionIndex
-                sections={sections}
-                onSectionSelect={sectionNavigation.openSectionFromList}
-                onMigrateSelect={sectionNavigation.navigateToMigrate}
-                exporting={dataExport.isExporting}
-                onExportSelect={() => dataExport.openDialogue('page')}
-              />
-            )}
-            {shows('profile') && (
-              <ProfileSection
-                form={profileForm}
-                onFieldChange={setProfileField}
-                firstNameValid={firstNameValid}
-                baseCurrencyError={baseCurrencyError}
-                userInformationActions={profileActions}
-              />
-            )}
-            {shows('security') && (
-              <SecuritySection
-                email={{
-                  value: email.value,
-                  error: email.error,
-                  onChange: email.setEmail,
-                  onBlur: email.touch,
-                }}
-                form={passwordForm}
-                onFieldChange={setPasswordField}
-                newPasswordValid={newPasswordValid}
-                confirmMatches={confirmMatches}
-                hasPassword={hasPassword}
-                actions={securityActions}
-              />
-            )}
-            <StepUpModal
-              open={isStepUpOpen}
-              title="Confirm it's you"
-              description="Confirm it's you to change your password."
-              allowPasskey
-              onClose={closeStepUp}
-              onVerify={verifyPasswordStepUp}
+        <motion.div
+          key={contentKey}
+          className="settings-sections flex flex-col gap-12"
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {showsSectionList && (
+            <SettingsSectionIndex
+              sections={sections}
+              onSectionSelect={sectionNavigation.openSectionFromList}
+              onMigrateSelect={sectionNavigation.navigateToMigrate}
+              exporting={dataExport.isExporting}
+              onExportSelect={() => dataExport.openDialogue('page')}
             />
-            <StepUpModal
-              open={email.stepUp.isOpen}
-              title="Confirm it's you"
-              description="Please confirm it's you to change your email."
-              requirePassword
-              confirmLabel="Send email"
-              allowPasskey
-              onClose={email.stepUp.close}
-              onVerify={email.stepUp.verify}
+          )}
+          {shows('profile') && (
+            <ProfileSection
+              form={profileForm}
+              onFieldChange={setProfileField}
+              firstNameValid={firstNameValid}
+              baseCurrencyError={baseCurrencyError}
+              userInformationActions={profileActions}
             />
-            <ProviderReauthModal
-              open={email.reauth.chooserOpen}
-              providers={email.reauth.linkedProviders}
-              busySlug={email.reauth.busySlug}
-              onChoose={email.reauth.chooseProvider}
-              onClose={email.reauth.closeChooser}
+          )}
+          {shows('security') && (
+            <SecuritySection
+              email={{
+                value: email.value,
+                error: email.error,
+                onChange: email.setEmail,
+                onBlur: email.touch,
+              }}
+              form={passwordForm}
+              onFieldChange={setPasswordField}
+              newPasswordValid={newPasswordValid}
+              confirmMatches={confirmMatches}
+              hasPassword={hasPassword}
+              actions={securityActions}
             />
-            {shows('runway') && (
-              <RunwaySection
-                loading={runwayLoading}
-                accounts={selectableAccounts}
-                archivedAccounts={archivedRunwayAccounts}
-                selection={runwaySelection}
-                onToggle={toggleRunwayAccount}
-                thresholds={runwayThresholdValues}
-                onThresholdChange={setRunwayThreshold}
-                actions={runwayActions}
-              />
-            )}
-            {shows('import-rules') && <ImportRulesSettingsSection />}
-            {shows('bank-connections') && (
-              <FeatureCover feature="bank_sync" id="bank-connections">
-                <BankConnectionsSection />
-              </FeatureCover>
-            )}
-            {shows('categories') && <CategorySettingsSection />}
-            {shows('merchants') && <MerchantSettingsSection />}
-            {shows('tags') && <TagSettingsSection />}
-            {shows('tax-advantaged-categories') && (
-              <TaxAdvantagedCategoriesSection
-                accounts={accounts ?? []}
-                userBaseCurrency={user?.base_currency}
-                userTimezone={user?.tz}
-              />
-            )}
-            {shows(ADDED_SETTINGS_SECTION_ID) && AddedSettingsSection && (
-              <AddedSection section={AddedSettingsSection} />
-            )}
-            {shows('delete-profile') && (
-              <DeleteProfileCard
-                onDelete={deleteProfile.open}
-                blockedReason={deleteProfile.blockedReason}
-                isWaitingForProviders={deleteProfile.isWaitingForProviders}
-                leaving={deleteProfile.leaving}
-                resuming={deleteProfile.resuming}
-                error={deleteProfile.error}
-              />
-            )}
-          </motion.div>
-          {/* Siblings share one key space, so each key names its dialogue. Two bare counts that matched would make
-              React rebuild one dialogue in place of the other and leave copies of it behind */}
-          <DeleteProfileDialogue
-            key={`delete-${deleteProfile.dialogueKey}`}
-            open={deleteProfile.dialogueOpen}
-            hasBankConnections={(bankConnections?.length ?? 0) > 0}
-            scheduledFor={deleteProfile.scheduledFor}
-            onExport={() => dataExport.openDialogue('stacked', { leaving: true })}
-            onConfirm={deleteProfile.confirmTyped}
-            onCancel={deleteProfile.cancel}
-          />
-          <ExportAllDataDialogue
-            key={`export-${dataExport.dialogueKey}`}
-            open={dataExport.dialogueOpen}
-            level={dataExport.dialogueLevel}
-            progress={dataExport.progress}
-            error={dataExport.error}
-            onExport={dataExport.exportRange}
-            onRangeChange={dataExport.clearError}
-            onClose={dataExport.closeDialogue}
-            onCancelExport={dataExport.cancelExport}
+          )}
+          <StepUpModal
+            open={isStepUpOpen}
+            title="Confirm it's you"
+            description="Confirm it's you to change your password."
+            allowPasskey
+            onClose={closeStepUp}
+            onVerify={verifyPasswordStepUp}
           />
           <StepUpModal
-            open={deleteProfile.exportCopy.stepUpOpen}
-            title="Export all data"
-            description="Please confirm it's you to export your data."
+            open={email.stepUp.isOpen}
+            title="Confirm it's you"
+            description="Please confirm it's you to change your email."
             requirePassword
-            confirmLabel="Export"
+            confirmLabel="Send email"
             allowPasskey
-            level="stacked"
-            onClose={deleteProfile.exportCopy.closeStepUp}
-            onVerify={deleteProfile.exportCopy.verify}
-            replacement={
-              deleteProfile.exportCopy.stepUpProgress && {
-                title: 'Exporting your data',
-                eyebrow: 'Export',
-                RailIcon: Download,
-                body: (
-                  <ExportProgressStep
-                    progress={deleteProfile.exportCopy.stepUpProgress}
-                    onCancel={deleteProfile.exportCopy.cancel}
-                  />
-                ),
-                onClose: deleteProfile.exportCopy.cancel,
-              }
-            }
-          />
-          <StepUpModal
-            open={deleteProfile.stepUpOpen}
-            title="Delete profile"
-            description="Please confirm it's you to delete your profile and all your data."
-            requirePassword
-            confirmLabel="Delete profile"
-            danger
-            allowPasskey
-            onClose={deleteProfile.closeStepUp}
-            onVerify={deleteProfile.verify}
+            onClose={email.stepUp.close}
+            onVerify={email.stepUp.verify}
           />
           <ProviderReauthModal
-            open={deleteProfile.reauth.chooserOpen}
-            providers={deleteProfile.reauth.linkedProviders}
-            busySlug={deleteProfile.reauth.busySlug}
-            onChoose={deleteProfile.reauth.chooseProvider}
-            onClose={deleteProfile.reauth.closeChooser}
+            open={email.reauth.chooserOpen}
+            providers={email.reauth.linkedProviders}
+            busySlug={email.reauth.busySlug}
+            onChoose={email.reauth.chooseProvider}
+            onClose={email.reauth.closeChooser}
           />
-          <ExportProgressModal
-            progress={deleteProfile.exportCopy.resumedProgress}
-            title="Exporting your data"
-            onCancel={deleteProfile.exportCopy.cancel}
-          />
-        </div>
+          {shows('runway') && (
+            <RunwaySection
+              loading={runwayLoading}
+              accounts={selectableAccounts}
+              archivedAccounts={archivedRunwayAccounts}
+              selection={runwaySelection}
+              onToggle={toggleRunwayAccount}
+              thresholds={runwayThresholdValues}
+              onThresholdChange={setRunwayThreshold}
+              actions={runwayActions}
+            />
+          )}
+          {shows('import-rules') && <ImportRulesSettingsSection />}
+          {shows('bank-connections') && (
+            <FeatureCover feature="bank_sync" id="bank-connections">
+              <BankConnectionsSection />
+            </FeatureCover>
+          )}
+          {shows('categories') && <CategorySettingsSection />}
+          {shows('merchants') && <MerchantSettingsSection />}
+          {shows('tags') && <TagSettingsSection />}
+          {shows('tax-advantaged-categories') && (
+            <TaxAdvantagedCategoriesSection
+              accounts={accounts ?? []}
+              userBaseCurrency={user?.base_currency}
+              userTimezone={user?.tz}
+            />
+          )}
+          {shows(ADDED_SETTINGS_SECTION_ID) && AddedSettingsSection && <AddedSection section={AddedSettingsSection} />}
+          {shows('delete-profile') && (
+            <DeleteProfileCard
+              onDelete={deleteProfile.open}
+              blockedReason={deleteProfile.blockedReason}
+              isWaitingForProviders={deleteProfile.isWaitingForProviders}
+              leaving={deleteProfile.leaving}
+              resuming={deleteProfile.resuming}
+              error={deleteProfile.error}
+            />
+          )}
+        </motion.div>
+        {/* Siblings share one key space, so each key names its dialogue. Two bare counts that matched would make
+              React rebuild one dialogue in place of the other and leave copies of it behind */}
+        <DeleteProfileDialogue
+          key={`delete-${deleteProfile.dialogueKey}`}
+          open={deleteProfile.dialogueOpen}
+          hasBankConnections={(bankConnections?.length ?? 0) > 0}
+          scheduledFor={deleteProfile.scheduledFor}
+          onExport={() => dataExport.openDialogue('stacked', { leaving: true })}
+          onConfirm={deleteProfile.confirmTyped}
+          onCancel={deleteProfile.cancel}
+        />
+        <ExportAllDataDialogue
+          key={`export-${dataExport.dialogueKey}`}
+          open={dataExport.dialogueOpen}
+          level={dataExport.dialogueLevel}
+          progress={dataExport.progress}
+          error={dataExport.error}
+          onExport={dataExport.exportRange}
+          onRangeChange={dataExport.clearError}
+          onClose={dataExport.closeDialogue}
+          onCancelExport={dataExport.cancelExport}
+        />
+        <StepUpModal
+          open={deleteProfile.exportCopy.stepUpOpen}
+          title="Export all data"
+          description="Please confirm it's you to export your data."
+          requirePassword
+          confirmLabel="Export"
+          allowPasskey
+          level="stacked"
+          onClose={deleteProfile.exportCopy.closeStepUp}
+          onVerify={deleteProfile.exportCopy.verify}
+          replacement={
+            deleteProfile.exportCopy.stepUpProgress && {
+              title: 'Exporting your data',
+              eyebrow: 'Export',
+              RailIcon: Download,
+              body: (
+                <ExportProgressStep
+                  progress={deleteProfile.exportCopy.stepUpProgress}
+                  onCancel={deleteProfile.exportCopy.cancel}
+                />
+              ),
+              onClose: deleteProfile.exportCopy.cancel,
+            }
+          }
+        />
+        <StepUpModal
+          open={deleteProfile.stepUpOpen}
+          title="Delete profile"
+          description="Please confirm it's you to delete your profile and all your data."
+          requirePassword
+          confirmLabel="Delete profile"
+          danger
+          allowPasskey
+          onClose={deleteProfile.closeStepUp}
+          onVerify={deleteProfile.verify}
+        />
+        <ProviderReauthModal
+          open={deleteProfile.reauth.chooserOpen}
+          providers={deleteProfile.reauth.linkedProviders}
+          busySlug={deleteProfile.reauth.busySlug}
+          onChoose={deleteProfile.reauth.chooseProvider}
+          onClose={deleteProfile.reauth.closeChooser}
+        />
+        <ExportProgressModal
+          progress={deleteProfile.exportCopy.resumedProgress}
+          title="Exporting your data"
+          onCancel={deleteProfile.exportCopy.cancel}
+        />
       </div>
     </div>
   )

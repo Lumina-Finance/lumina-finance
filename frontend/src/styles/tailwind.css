@@ -3418,6 +3418,72 @@
     color: var(--app-text-subtle);
   }
 
+  /* The wide screen's settings groups as tabs across the top of the settings area, over a hairline the
+     width of the area. The chosen group's name darkens over an accent underline that sits on the hairline.
+     Migrate and Export all data sit quietly at the bar's right end, apart from the groups */
+  .settings-tabs {
+    @apply mb-10 items-end justify-between gap-6;
+    box-shadow: inset 0 -1px 0 var(--app-border);
+  }
+
+  .settings-tab {
+    @apply relative flex items-center px-3 pb-3 pt-2 font-medium;
+    font-size: 0.9375rem;
+    color: var(--app-text-muted);
+    border-radius: 0.5rem 0.5rem 0 0;
+    transition: color var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .settings-tab::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.75rem 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: transparent;
+    transition: background-color var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .settings-tab[aria-current="page"] {
+    color: var(--app-text);
+  }
+
+  .settings-tab[aria-current="page"]::after {
+    background: var(--app-accent);
+  }
+
+  /* Keyboard focus shows the same look as the pointer, with the ring drawn inside the tab */
+  .settings-tab:focus-visible {
+    color: var(--app-text);
+  }
+
+  .settings-tab:not([aria-current="page"]):focus-visible::after {
+    background: var(--app-border-strong);
+  }
+
+  .settings-tab:focus-visible {
+    outline-offset: calc(var(--app-focus-offset) * -1);
+  }
+
+  @media (hover: hover) {
+    .settings-tab:hover {
+      color: var(--app-text);
+    }
+
+    .settings-tab:not([aria-current="page"]):hover::after {
+      background: var(--app-border-strong);
+    }
+  }
+
+  .settings-tabs-actions {
+    @apply flex items-center gap-1 pb-1.5;
+  }
+
+  .settings-tabs-actions .app-nav-link {
+    @apply w-auto gap-2 rounded-lg px-2.5 py-1.5;
+    font-size: 0.875rem;
+  }
+
   /* The narrow screen's list of settings sections: one card per group, a full-width row per section */
   .settings-index-list {
     @apply overflow-hidden rounded-2xl border;
@@ -3437,6 +3503,9 @@
 
   .settings-index-row:focus-visible {
     background: var(--app-hover-on-surface-soft);
+  }
+
+  .settings-index-row:focus-visible {
     outline-offset: calc(var(--app-focus-offset) * -1);
   }
 
@@ -3677,19 +3746,32 @@
     box-shadow: inset 0 -1.5px 0 var(--app-input-border);
   }
 
-  .settings-choice[role="checkbox"]:hover {
-    background: var(--app-accent-soft);
-    box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
-  }
-
   .settings-choice[aria-checked="true"] {
     background: var(--app-accent-soft);
     box-shadow: inset 0 -2px 0 var(--app-accent);
   }
 
-  .settings-choice[aria-checked="true"]:hover {
+  /* Keyboard focus shows the same look as the pointer, which touch screens don't keep after a tap */
+  .settings-choice[role="checkbox"]:focus-visible {
+    background: var(--app-accent-soft);
+    box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
+  }
+
+  .settings-choice[aria-checked="true"]:focus-visible {
     background: var(--app-accent-chosen-tile-hover-fill);
     box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  @media (hover: hover) {
+    .settings-choice[role="checkbox"]:hover {
+      background: var(--app-accent-soft);
+      box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
+    }
+
+    .settings-choice[aria-checked="true"]:hover {
+      background: var(--app-accent-chosen-tile-hover-fill);
+      box-shadow: inset 0 -2px 0 var(--app-accent);
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
