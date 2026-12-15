@@ -172,88 +172,84 @@ export default function SignInProviderControls() {
 
   return (
     <>
-      <div ref={sectionRef} className="space-y-4">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold">Sign-in providers</h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            Linked providers are ways to sign in to your account.
-          </p>
-        </div>
+      <div ref={sectionRef} className="settings-line">
+        <h3 className="settings-line-label">Sign-in providers</h3>
+        <div className="settings-line-span space-y-3">
+          {(nothingConfigured || configurationBroken) && (
+            <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+              {configurationBroken
+                ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
+                : 'No sign-in providers are configured on this server. '}
+              <a
+                href={OIDC_SETUP_DOCS_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="app-inline-link font-medium underline underline-offset-2"
+                style={{ color: 'var(--app-accent)' }}
+              >
+                See the setup guide
+              </a>
+              .
+            </p>
+          )}
 
-        {(nothingConfigured || configurationBroken) && (
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            {configurationBroken
-              ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
-              : 'No sign-in providers are configured on this server. '}
-            <a
-              href={OIDC_SETUP_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="app-inline-link font-medium underline underline-offset-2"
-              style={{ color: 'var(--app-accent)' }}
-            >
-              See the setup guide
-            </a>
-            .
-          </p>
-        )}
+          {resumeError && (
+            <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
+              {resumeError}
+            </p>
+          )}
 
-        {resumeError && (
-          <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
-            {resumeError}
-          </p>
-        )}
+          {rows.length > 0 && (
+            <ul className="space-y-4">
+              {rows.map((row) => (
+                <li key={row.slug} className="flex items-center gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
+                    <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
+                  </span>
 
-        {rows.length > 0 && (
-          <ul className="space-y-4">
-            {rows.map((row) => (
-              <li key={row.slug} className="flex items-center gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
-                  <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
-                </span>
-
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium">{row.displayName}</p>
-                    {row.identity && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
-                        }`}
-                        style={LINKED_BADGE_STYLE}
-                      >
-                        Linked
-                      </span>
-                    )}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium">{row.displayName}</p>
+                      {row.identity && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                            row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
+                          }`}
+                          style={LINKED_BADGE_STYLE}
+                        >
+                          Linked
+                        </span>
+                      )}
+                    </div>
+                    <ProviderRowDetail identity={row.identity} offered={row.offered} />
                   </div>
-                  <ProviderRowDetail identity={row.identity} offered={row.offered} />
-                </div>
 
-                {row.identity && (
-                  <button
-                    type="button"
-                    className="app-secondary-button shrink-0"
-                    disabled={reauth.busySlug !== null}
-                    onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
-                  >
-                    Unlink
-                  </button>
-                )}
+                  {row.identity && (
+                    <button
+                      type="button"
+                      className="app-secondary-button shrink-0"
+                      disabled={reauth.busySlug !== null}
+                      onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
+                    >
+                      Unlink
+                    </button>
+                  )}
 
-                {!row.identity && row.offered && (
-                  <button
-                    type="button"
-                    className="app-secondary-button shrink-0"
-                    disabled={reauth.busySlug !== null}
-                    onClick={() => startLink(row)}
-                  >
-                    Link
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                  {!row.identity && row.offered && (
+                    <button
+                      type="button"
+                      className="app-secondary-button shrink-0"
+                      disabled={reauth.busySlug !== null}
+                      onClick={() => startLink(row)}
+                    >
+                      Link
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
 
       <StepUpModal

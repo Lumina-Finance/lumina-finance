@@ -68,14 +68,12 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
 
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold">Other devices</h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            <span className="inline-block text-pretty">Sign out everywhere else your account is signed in.</span>{' '}
-            <span className="inline-block text-pretty">You stay signed in on this browser.</span>
-          </p>
-        </div>
+      <div className="settings-line">
+        <h3 className="settings-line-label">Other devices</h3>
+        <p className="settings-line-detail">
+          <span className="inline-block text-pretty">Sign out everywhere else your account is signed in.</span>{' '}
+          <span className="inline-block text-pretty">You stay signed in on this browser.</span>
+        </p>
         <ActionFeedbackButton
           ref={buttonRef}
           type="button"

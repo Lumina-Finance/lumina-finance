@@ -3588,6 +3588,67 @@
     border-top-width: 0;
   }
 
+  /* A setting written on one line: its name in a column of its own, what it does or its state beside it,
+     and its button at the end. On a narrow block the three stack. Sign-in providers fill the space of the
+     last two with their own list, each provider ending in its own button */
+  .settings-line {
+    @apply grid items-center gap-x-6 gap-y-2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-line-label {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--app-text);
+  }
+
+  .settings-line-detail {
+    @apply text-sm;
+    color: var(--app-text-muted);
+  }
+
+  @container settings-card (min-width: 40rem) {
+    .settings-line {
+      grid-template-columns: 13rem minmax(0, 1fr) auto;
+    }
+
+    .settings-line > .settings-line-span {
+      grid-column: 2 / -1;
+    }
+  }
+
+  @container settings-sections (min-width: 36rem) {
+    .settings-sections #delete-profile .settings-line {
+      grid-template-columns: 13rem minmax(0, 1fr) auto;
+    }
+  }
+
+  /* Delete profile follows Security as the last line of its list, under the same hairline as the lines
+     above it rather than the strong line and wide space between sections */
+  .settings-sections > #security + #delete-profile {
+    @apply -mt-12 pt-5;
+    border-top: 1px solid var(--app-border);
+  }
+
+  @container settings-sections (min-width: 36rem) {
+    .settings-sections > #security + #delete-profile {
+      display: grid;
+      grid-template-columns: clamp(11rem, 22%, 24rem) minmax(0, 1fr);
+      column-gap: clamp(2rem, 3%, 4rem);
+      border-top: 0;
+      @apply pt-0;
+    }
+
+    .settings-sections > #security + #delete-profile > * {
+      grid-column: 2;
+    }
+
+    .settings-sections > #security + #delete-profile > .settings-line {
+      @apply pt-5;
+      border-top: 1px solid var(--app-border);
+    }
+  }
+
   /* A second block of settings in the same section starts a little below the first one's last control */
   .settings-card + .settings-card {
     @apply mt-6;

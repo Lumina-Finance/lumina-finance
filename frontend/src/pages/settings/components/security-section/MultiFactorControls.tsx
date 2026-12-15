@@ -38,9 +38,9 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
 
   if (!hasPassword) {
     return (
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold">Multi-factor authentication</h3>
-        <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+      <div className="settings-line">
+        <h3 className="settings-line-label">Multi-factor authentication</h3>
+        <p className="settings-line-detail settings-line-span">
           Two-factor authentication is only requested when you sign in with a password or passkey. This account signs in
           through a provider, which handles authentication, so there's nothing to set up here. Set a password to enable
           it.
@@ -51,23 +51,19 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
 
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-semibold">Multi-factor authentication</h3>
-            {!isLoading && (
-              <span
-                className={isOn ? BADGE_BASE_CLASS : `${BADGE_BASE_CLASS} border`}
-                style={isOn ? ON_BADGE_STYLE : OFF_BADGE_STYLE}
-              >
-                {isOn ? 'On' : 'Off'}
-              </span>
-            )}
-          </div>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            Protect sign-in with an authenticator app or a passkey, backed by one-time recovery codes.
-          </p>
-        </div>
+      <div className="settings-line">
+        <h3 className="settings-line-label">Multi-factor authentication</h3>
+        <p className="settings-line-detail">
+          {!isLoading && (
+            <span
+              className={`${isOn ? BADGE_BASE_CLASS : `${BADGE_BASE_CLASS} border`} mr-2 inline-block`}
+              style={isOn ? ON_BADGE_STYLE : OFF_BADGE_STYLE}
+            >
+              {isOn ? 'On' : 'Off'}
+            </span>
+          )}
+          Protect sign-in with an authenticator app or a passkey, backed by one-time recovery codes.
+        </p>
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}

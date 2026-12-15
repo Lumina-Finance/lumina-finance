@@ -30,34 +30,27 @@ export function DeleteProfileCard({
   const busy = leaving || resuming
   return (
     <section id="delete-profile">
-      {/* The panel's line says what the section does, so the heading stands alone */}
-      <div className="app-section-header">
-        <h2 className="app-section-title">Delete profile</h2>
+      {/* On a wide screen this reads as the last line of the Security list above it: a label, what it does and
+          its button, with no heading or panel of its own. The red outline of the button alone marks it as the
+          one that deletes */}
+      <div className="settings-line">
+        <h2 className="settings-line-label">Delete profile</h2>
+        <p className="settings-line-detail">This will permanently delete all your data and is irrevocable.</p>
+        <DisabledReasonButton
+          className="app-danger-button app-danger-button-quiet shrink-0"
+          disabledReason={blockedReason}
+          disabled={busy || isWaitingForProviders}
+          aria-busy={busy}
+          onClick={onDelete}
+        >
+          {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
+        </DisabledReasonButton>
       </div>
-      {/* Drawn like the other settings, a line of text beside its button, with no red panel behind it. The
-          red outline of the button alone marks it as the one that deletes, so the section doesn't pull
-          the eye away from the settings above it */}
-      <div className="settings-card">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            This will permanently delete all your data and is irrevocable.
-          </p>
-          <DisabledReasonButton
-            className="app-danger-button app-danger-button-quiet shrink-0 self-start sm:self-auto"
-            disabledReason={blockedReason}
-            disabled={busy || isWaitingForProviders}
-            aria-busy={busy}
-            onClick={onDelete}
-          >
-            {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
-          </DisabledReasonButton>
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>
-            {error}
-          </p>
-        )}
-      </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>
+          {error}
+        </p>
+      )}
     </section>
   )
 }
