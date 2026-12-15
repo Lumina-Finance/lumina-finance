@@ -68,7 +68,7 @@ export function RunwayAccountGroups({ accounts, selection, onToggle }: RunwayAcc
             expanded={openKeys.has(group.key)}
             onToggle={() => toggleGroup(group.key)}
           >
-            <div className="settings-choice-grid pb-4 pt-1">
+            <div className="settings-account-list settings-choice-grid pb-3">
               {group.accounts.map((account) => (
                 <RunwayAccountTile
                   key={account.id}

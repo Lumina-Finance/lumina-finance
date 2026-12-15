@@ -6,6 +6,7 @@ import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { getColorOnAccentTint, getSignedAmountColor } from '@/utils/negativeAmount'
+import { humanizeAccountType } from '@/utils/formatAccountType'
 
 interface ArchivedRunwayAccountTileProps {
   account: AccountsOverview
@@ -54,12 +55,12 @@ export function ArchivedRunwayAccountTile({ account }: ArchivedRunwayAccountTile
 }
 
 /**
- * Renders an eligible runway account as a selectable settings row
+ * Renders an eligible runway account as a selectable row inside its bank's group, so it names the account's type
+ * rather than the bank the group already names
  */
 export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccountTileProps) {
   const { formatCurrency } = useMoneyFormatters()
   const readOnlyReason = useReadOnlyReason()
-  const institutionName = account.institution?.name ?? 'Cash'
   // A chosen tile rests in the soft accent tint and any tile takes it under the pointer, where the plain
   // positive green falls under 4.5:1, as on the Accounts page's rows
   const balanceColor = getSignedAmountColor(account.current_balance)
@@ -92,7 +93,7 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
           {account.name}
         </MarqueeText>
         <span className="block text-xs truncate" style={{ color: 'var(--app-text-muted)' }}>
-          {institutionName}
+          {account.account_type ? humanizeAccountType(account.account_type) : ''}
         </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">

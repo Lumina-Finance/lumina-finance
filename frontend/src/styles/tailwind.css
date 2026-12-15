@@ -3820,6 +3820,37 @@
     }
   }
 
+  /* The accounts inside a bank's row in runway settings, drawn as plain lines under the bank's header
+     rather than as boxes, so the bank and its accounts read as one list. They start level with the bank's
+     name, and a chosen account keeps a faint tint with its ticked box */
+  .settings-account-list {
+    @apply gap-y-0;
+    padding-left: 2.75rem;
+  }
+
+  .settings-account-list .settings-choice {
+    @apply min-h-12 rounded-lg py-2;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .settings-account-list .settings-choice[aria-checked="true"] {
+    background: color-mix(in srgb, var(--app-accent) 7%, transparent);
+    box-shadow: none;
+  }
+
+  .settings-account-list .settings-choice[role="checkbox"]:focus-visible {
+    background: var(--app-accent-soft);
+    box-shadow: none;
+  }
+
+  @media (hover: hover) {
+    .settings-account-list .settings-choice[role="checkbox"]:hover {
+      background: var(--app-accent-soft);
+      box-shadow: none;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .settings-choice {
       transition:
