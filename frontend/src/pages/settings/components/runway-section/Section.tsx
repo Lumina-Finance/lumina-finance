@@ -78,7 +78,7 @@ export default function RunwaySection({
               </p>
             ) : (
               <div className="space-y-4">
-                <div className="grid gap-2 min-[1500px]:grid-cols-2">
+                <div className="settings-choice-grid">
                   {accounts.map((account) => (
                     <RunwayAccountTile
                       key={account.id}
@@ -104,7 +104,7 @@ export default function RunwaySection({
                   cannot be changed here. Unarchive an account to make it eligible again.
                 </p>
               </div>
-              <div className="grid gap-2 min-[1500px]:grid-cols-2">
+              <div className="settings-choice-grid">
                 {archivedAccounts.map((account) => (
                   <ArchivedRunwayAccountTile key={account.id} account={account} />
                 ))}

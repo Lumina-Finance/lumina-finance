@@ -3628,6 +3628,78 @@
     }
   }
 
+  /* A field grid for exactly three short fields, such as the runway bands: three abreast as soon as the
+     card has room for two, so the set never breaks over two lines with one left alone below */
+  @container settings-card (min-width: 34rem) {
+    .settings-field-grid.settings-field-grid-max-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* A value a settings field shows but the user can't type into, set on the field's line without its
+     wash, so it lines up with the fields beside it and still reads as fixed */
+  .settings-field .settings-field-static {
+    @apply flex h-11 items-center px-3;
+    font-size: 1.0625rem;
+    color: var(--app-text-muted);
+    box-shadow: inset 0 -1px 0 var(--app-border);
+  }
+
+  /* Choices the user ticks, such as the accounts runway counts, drawn like the quiet fields: a faint wash
+     over a line. A chosen one takes the accent tint over an accent line, as a field in use does, and
+     they flow into more columns as the card widens */
+  .settings-choice-grid {
+    @apply grid gap-x-4 gap-y-2;
+  }
+
+  @container settings-card (min-width: 40rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 72rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 104rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .settings-choice {
+    @apply flex min-h-14 w-full min-w-0 items-center gap-3 overflow-hidden px-3 py-2.5 text-left;
+    border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+    background: color-mix(in srgb, var(--app-text) 3.5%, transparent);
+    box-shadow: inset 0 -1.5px 0 var(--app-input-border);
+  }
+
+  .settings-choice[role="checkbox"]:hover {
+    background: var(--app-accent-soft);
+    box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
+  }
+
+  .settings-choice[aria-checked="true"] {
+    background: var(--app-accent-soft);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  .settings-choice[aria-checked="true"]:hover {
+    background: var(--app-accent-chosen-tile-hover-fill);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-choice {
+      transition:
+        background-color var(--app-ease-duration) var(--app-ease-curve),
+        box-shadow var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
   /* The key caps of the transaction dialogue, laid over the page while the action key is held. They sit
      out of the layout, so showing them moves nothing, and they exist only where a keyboard can press
      them: a screen wide enough to not be a phone and a precise pointer, since a touch screen has none.

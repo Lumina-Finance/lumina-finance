@@ -25,14 +25,7 @@ export function ArchivedRunwayAccountTile({ account }: ArchivedRunwayAccountTile
   const institutionName = account.institution?.name ?? 'Cash'
 
   return (
-    <div
-      className="app-marquee-trigger flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left"
-      style={{
-        background: 'var(--app-input-bg)',
-        border: '1px solid var(--app-input-border)',
-        opacity: 0.6,
-      }}
-    >
+    <div className="settings-choice app-marquee-trigger" style={{ opacity: 0.6 }}>
       <span
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
         style={{
@@ -82,11 +75,7 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
       aria-checked={selected}
       disabledReason={readOnlyReason}
       onClick={onToggle}
-      className={`group/tile app-marquee-trigger flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[var(--app-hover-border)] ${
-        selected
-          ? 'border-[var(--app-accent-border)] bg-[var(--app-accent-soft)] hover:bg-[var(--app-accent-chosen-tile-hover-fill)]'
-          : 'border-[var(--app-input-border)] bg-[var(--app-input-bg)] hover:bg-[var(--app-accent-soft)]'
-      }`}
+      className="settings-choice group/tile app-marquee-trigger"
     >
       <span
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
