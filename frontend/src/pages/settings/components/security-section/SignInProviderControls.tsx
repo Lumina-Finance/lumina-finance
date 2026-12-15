@@ -205,14 +205,10 @@ export default function SignInProviderControls() {
         )}
 
         {rows.length > 0 && (
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {rows.map((row) => (
-              <li
-                key={row.slug}
-                className="flex items-center gap-3 rounded-xl border px-4 py-3"
-                style={{ borderColor: 'var(--app-border)' }}
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
+              <li key={row.slug} className="flex items-center gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
                   <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
                 </span>
 

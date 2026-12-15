@@ -3581,6 +3581,13 @@
     }
   }
 
+  /* In Security, Discard and Save follow the password fields with no line of their own, since the line
+     under them already sets the sign-in rows apart */
+  #security .settings-pane-actions {
+    @apply pt-0;
+    border-top-width: 0;
+  }
+
   /* A second block of settings in the same section starts a little below the first one's last control */
   .settings-card + .settings-card {
     @apply mt-6;
