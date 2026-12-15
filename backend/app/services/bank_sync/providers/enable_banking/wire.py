@@ -223,11 +223,28 @@ class _TransactionList(_Model):
 
 @dataclass(frozen=True)
 class Balances:
-    """The balances of one account in minor units, with when they last changed"""
+    """The booked and the available balance of one account as sent, with when they last changed"""
 
-    booked: Decimal | None
-    available: Decimal | None
+    booked: _Amount | None
+    available: _Amount | None
     changed_at: dt.datetime | None
+
+    # The currency of every balance the bank listed, chosen or not
+    currencies: frozenset[str]
+
+
+@dataclass(frozen=True)
+class AccountCurrency:
+    """The currency an account's amounts are read in"""
+
+    # As Enable Banking sent it, or as its balances gave it
+    raw: str
+
+    # The ISO 4217 code, or None for a currency that isn't one
+    code: str | None
+
+    # The minor-unit exponent, or None for a currency Lumina Finance doesn't hold
+    exponent: int | None
 
 
 @dataclass(frozen=True)
@@ -331,9 +348,10 @@ def read_balances(body: bytes) -> Balances:
     # the bank gave no date is left for the caller to date by when it was read
     dated = booked or available
     return Balances(
-        booked=booked.balance_amount.amount if booked else None,
-        available=available.balance_amount.amount if available else None,
+        booked=booked.balance_amount if booked else None,
+        available=available.balance_amount if available else None,
         changed_at=dated.dated if dated else None,
+        currencies=frozenset(balance.balance_amount.currency for balance in listed),
     )
 
 
@@ -472,20 +490,18 @@ def external_account(
         balance_at: When the balances were read, used when the bank dates none
         records: The records a fetch brought back for it
     """
-    currency_raw = account.currency or ""
-    currency = currency_raw if is_iso_currency_code(currency_raw) else None
-    exponent = currency_exponents.get(currency) if currency else None
-    booked = _minor_units(balances.booked, currency, exponent) if balances and balances.booked is not None else None
+    currency = account_currency(account, balances, currency_exponents)
+    booked = _balance_minor_units(balances.booked, currency) if balances and balances.booked is not None else None
     available_sent = balances is not None and balances.available is not None
-    available = _minor_units(balances.available, currency, exponent) if balances and balances.available is not None else None
+    available = _balance_minor_units(balances.available, currency) if balances and balances.available is not None else None
     return ExternalAccount(
         external_id=account.identification_hash,
         name=_label(account.details) or _label(account.product) or "Account",
         institution_key=institution_key,
         institution_name=institution_name,
         login_key=None,
-        currency=currency,
-        currency_raw=currency_raw,
+        currency=currency.code,
+        currency_raw=currency.raw,
         balance=booked,
         available_balance=available,
         available_balance_unreadable=available_sent and available is None,
@@ -494,10 +510,31 @@ def external_account(
     )
 
 
-def exponent_of(account: WireAccount, currency_exponents: Mapping[str, int]) -> int | None:
-    """Return the minor-unit exponent of an account's currency, or None for a currency Lumina Finance doesn't hold"""
-    currency = account.currency if account.currency and is_iso_currency_code(account.currency) else None
-    return currency_exponents.get(currency) if currency else None
+def account_currency(account: WireAccount, balances: Balances | None, currency_exponents: Mapping[str, int]) -> AccountCurrency:
+    """Return the currency an account's amounts are read in
+
+    Enable Banking lists XXX for an account whose bank sends no currency, and for one holding several,
+    while each balance still names its own. An account whose currency Lumina Finance doesn't hold, XXX
+    and a missing one included, takes the one currency its balances share. One whose balances name
+    several, or none, keeps what was sent
+
+    Args:
+        account: The account as the session lists it
+        balances: The account's balances, or None when none were read
+        currency_exponents: Minor-unit exponent of every currency Lumina Finance holds, by code
+    """
+    raw = account.currency or ""
+    if raw not in currency_exponents and balances is not None and len(balances.currencies) == 1:
+        (raw,) = balances.currencies
+    code = raw if is_iso_currency_code(raw) else None
+    return AccountCurrency(raw=raw, code=code, exponent=currency_exponents.get(code) if code else None)
+
+
+def _balance_minor_units(balance: _Amount, currency: AccountCurrency) -> int | None:
+    """Return a balance in minor units, or None when it can't be stored exactly in the account's currency"""
+    if balance.currency != currency.raw:
+        return None
+    return _minor_units(balance.amount, currency.code, currency.exponent)
 
 
 def _plain(amount: Decimal) -> str:

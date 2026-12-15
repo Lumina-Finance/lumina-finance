@@ -39,7 +39,6 @@ from app.services.bank_sync.providers.contract import (
     ProviderErrorKind,
     ProviderRecord,
     ProviderUnreachable,
-    is_iso_currency_code,
 )
 from app.services.bank_sync.providers.enable_banking.config import (
     ENABLE_BANKING_DAILY_REQUESTS,
@@ -52,7 +51,7 @@ from app.services.bank_sync.providers.enable_banking.wire import (
     Balances,
     UnreadableResponse,
     WireAccount,
-    exponent_of,
+    account_currency,
     external_account,
     read_aspsps,
     read_auth_url,
@@ -440,9 +439,7 @@ class EnableBankingAdapter(ProviderAdapter):
     ) -> _AccountRead:
         """Read one account's balances and every page of its transactions in the window"""
         balances = await self._balances_of(stored, account)
-        currency_raw = account.currency or ""
-        currency = currency_raw if is_iso_currency_code(currency_raw) else None
-        exponent = exponent_of(account, currency_exponents)
+        currency = account_currency(account, balances, currency_exponents)
         records: list[ProviderRecord] = []
         repeats: Counter[str] = Counter()
         # The longest strategy ignores date_to and reads up to today, so the records after the window are dropped as they are read
@@ -461,9 +458,9 @@ class EnableBankingAdapter(ProviderAdapter):
             try:
                 page = read_transaction_page(
                     body,
-                    currency=currency,
-                    currency_raw=currency_raw,
-                    exponent=exponent,
+                    currency=currency.code,
+                    currency_raw=currency.raw,
+                    exponent=currency.exponent,
                     timezone=window.timezone,
                     first_day=window.first_day,
                     last_day=window.last_day,

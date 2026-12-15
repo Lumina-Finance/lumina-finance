@@ -103,6 +103,66 @@ async def test_discover_keeps_a_balance_with_more_decimals_than_the_currency_hol
     assert (checking.balance, checking.available_balance, checking.available_balance_unreadable) == (None, None, True)
 
 
+def _with_checking_currency(currency: str | None) -> str:
+    """Return the stored credential with the checking account's currency as Enable Banking listed it, None leaving it out"""
+    credential = json.loads(CREDENTIAL)
+    del credential["accounts"][0]["currency"]
+    if currency is not None:
+        credential["accounts"][0]["currency"] = currency
+    return json.dumps(credential)
+
+
+@pytest.mark.parametrize("listed", ["XXX", "", None, "eur"], ids=["placeholder", "empty", "missing", "not a currency the app holds"])
+async def test_discover_takes_the_currency_of_the_balances_when_the_bank_lists_none_the_app_holds(listed):
+    """An account listed in a currency the app doesn't hold, such as XXX for none sent, would never link or show a balance"""
+    result = await enable_banking_adapter(_api().transport).discover(_with_checking_currency(listed), currency_exponents=EXPONENTS)
+
+    checking = result.accounts[0]
+    assert (checking.currency, checking.currency_raw) == ("EUR", "EUR")
+    assert (checking.balance, checking.available_balance) == (150050, 140025)
+
+
+@pytest.mark.parametrize(
+    "balances",
+    [
+        balances_body(balance("CLBD", "1500.50"), balance("ITAV", "90.00", "USD")),
+        balances_body(balance("CLBD", "1500.50"), balance("OTHR", "90.00", "USD")),
+        balances_body(),
+    ],
+    ids=["several currencies", "another currency in a balance not chosen", "no balances"],
+)
+async def test_discover_keeps_the_placeholder_when_the_balances_give_no_single_currency(balances):
+    """A multi-currency account can't be held in one currency, so it stays unlinkable rather than taking a guess"""
+    api = _api(balances=balances)
+
+    result = await enable_banking_adapter(api.transport).discover(_with_checking_currency("XXX"), currency_exponents=EXPONENTS)
+
+    checking = result.accounts[0]
+    assert (checking.currency_raw, checking.balance) == ("XXX", None)
+
+
+async def test_discover_keeps_the_currency_the_bank_lists_over_the_balances():
+    """Only a missing currency is filled in, so a bank's own currency is never replaced"""
+    api = _api(balances=balances_body(balance("CLBD", "1500.50", "USD"), balance("ITAV", "1400.25", "USD")))
+
+    result = await enable_banking_adapter(api.transport).discover(CREDENTIAL, currency_exponents=EXPONENTS)
+
+    checking = result.accounts[0]
+    assert (checking.currency_raw, checking.balance) == ("EUR", None)
+    assert (checking.available_balance, checking.available_balance_unreadable) == (None, True)
+
+
+async def test_fetch_reads_the_records_of_an_account_listed_without_a_currency_at_the_balances_currency():
+    """A record's amount is kept only in its account's currency, so the placeholder would drop every amount"""
+    api = _api(transactions_body(transaction("3.00")))
+
+    result = await fetch(enable_banking_adapter(api.transport), CHECKING, credential=_with_checking_currency("XXX"))
+
+    checking = result.accounts[0]
+    assert (checking.currency, checking.balance) == ("EUR", 150050)
+    assert [record.amount for record in checking.records] == [-300]
+
+
 async def test_fetch_signs_debits_negative_and_credits_positive_and_keeps_every_decimal():
     """Enable Banking sends unsigned amounts with an indicator, and a figure past the currency's decimals is kept as sent"""
     api = _api(
