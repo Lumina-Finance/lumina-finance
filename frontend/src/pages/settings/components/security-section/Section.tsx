@@ -56,11 +56,9 @@ export default function SecuritySection({
 
       <SettingsCard>
         <div className="space-y-6">
-          <h3 className="text-base font-semibold">Email and password</h3>
-
-          {/* The email and the three password fields share one grid, so a wide screen sets them side by
-              side rather than stretching each across the card */}
-          <div className="settings-field-grid">
+          {/* The email sits on its own line, apart from the password, so the two things the card changes read
+              as two. The three password fields share a row of their own on a wide screen */}
+          <div className="settings-email-field">
             <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
               <input
                 id="security-email"
@@ -74,54 +72,55 @@ export default function SecuritySection({
                 onBlur={email.onBlur}
               />
             </SettingsField>
-
-            {hasPassword && (
-              <SettingsField label="Current password" htmlFor="security-current-password">
-                <input
-                  id="security-current-password"
-                  className="app-input"
-                  type="password"
-                  autoComplete="current-password"
-                  value={form.currentPassword}
-                  onChange={(e) => onFieldChange('currentPassword', e.target.value)}
-                />
-              </SettingsField>
-            )}
-
-            {hasPassword && (
-              <SettingsField label="New password" htmlFor="security-new-password">
-                <input
-                  id="security-new-password"
-                  className="app-input"
-                  type="password"
-                  autoComplete="new-password"
-                  aria-invalid={form.newPassword.length > 0 && !newPasswordValid}
-                  value={form.newPassword}
-                  onChange={(e) => onFieldChange('newPassword', e.target.value)}
-                />
-                <PasswordRequirements password={form.newPassword} visible={showRules} />
-              </SettingsField>
-            )}
-
-            {hasPassword && (
-              <SettingsField label="Confirm new password" htmlFor="security-confirm-password">
-                <input
-                  id="security-confirm-password"
-                  className="app-input"
-                  type="password"
-                  autoComplete="new-password"
-                  aria-invalid={showMismatch}
-                  value={form.confirmPassword}
-                  onChange={(e) => onFieldChange('confirmPassword', e.target.value)}
-                />
-                {showMismatch && (
-                  <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
-                    Passwords do not match
-                  </span>
-                )}
-              </SettingsField>
-            )}
           </div>
+
+          {hasPassword && (
+            <div className="space-y-3">
+              <p className="settings-subheading">Change password</p>
+              <div className="settings-field-grid settings-field-grid-max-3">
+                <SettingsField label="Current password" htmlFor="security-current-password">
+                  <input
+                    id="security-current-password"
+                    className="app-input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={form.currentPassword}
+                    onChange={(e) => onFieldChange('currentPassword', e.target.value)}
+                  />
+                </SettingsField>
+
+                <SettingsField label="New password" htmlFor="security-new-password">
+                  <input
+                    id="security-new-password"
+                    className="app-input"
+                    type="password"
+                    autoComplete="new-password"
+                    aria-invalid={form.newPassword.length > 0 && !newPasswordValid}
+                    value={form.newPassword}
+                    onChange={(e) => onFieldChange('newPassword', e.target.value)}
+                  />
+                  <PasswordRequirements password={form.newPassword} visible={showRules} />
+                </SettingsField>
+
+                <SettingsField label="Confirm new password" htmlFor="security-confirm-password">
+                  <input
+                    id="security-confirm-password"
+                    className="app-input"
+                    type="password"
+                    autoComplete="new-password"
+                    aria-invalid={showMismatch}
+                    value={form.confirmPassword}
+                    onChange={(e) => onFieldChange('confirmPassword', e.target.value)}
+                  />
+                  {showMismatch && (
+                    <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
+                      Passwords do not match
+                    </span>
+                  )}
+                </SettingsField>
+              </div>
+            </div>
+          )}
 
           {!hasPassword && <SetPasswordControls />}
 
@@ -129,17 +128,20 @@ export default function SecuritySection({
         </div>
       </SettingsCard>
 
-      <div className="mt-4 space-y-4">
-        <SettingsCard>
+      {/* How the account is signed in to, as one block of rows under a single line, rather than a block
+          and a line of its own for each, so the section reads as two parts: what you type, then how you
+          sign in */}
+      <SettingsCard>
+        <div className="settings-security-row">
           <MultiFactorControls hasPassword={hasPassword} />
-        </SettingsCard>
-        <SettingsCard>
+        </div>
+        <div className="settings-security-row">
           <SignInProviderControls />
-        </SettingsCard>
-        <SettingsCard>
+        </div>
+        <div className="settings-security-row">
           <EndOtherSessionsControls hasPassword={hasPassword} />
-        </SettingsCard>
-      </div>
+        </div>
+      </SettingsCard>
     </section>
   )
 }

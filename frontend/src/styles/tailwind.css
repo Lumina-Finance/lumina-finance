@@ -3558,6 +3558,52 @@
     border-top: 1px solid var(--app-border);
   }
 
+  /* A small heading over a group of fields inside a settings block, such as the password fields */
+  .settings-subheading {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--app-text);
+  }
+
+  /* The email field takes one column of the grid's width, so it lines up with the fields under it rather
+     than stretching across the block */
+  .settings-email-field {
+    @apply grid gap-x-8;
+  }
+
+  @container settings-card (min-width: 34rem) {
+    .settings-email-field {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .settings-email-field > * {
+      grid-column: span 2;
+    }
+  }
+
+  /* A second block of settings in the same section starts a little below the first one's last control */
+  .settings-card + .settings-card {
+    @apply mt-6;
+  }
+
+  /* One way the account is signed in to, such as multi-factor authentication, in a block of such rows.
+     Rows share one hairline between them and none above the first */
+  .settings-security-row {
+    @apply py-5;
+  }
+
+  .settings-security-row:first-child {
+    @apply pt-0;
+  }
+
+  .settings-security-row:last-child {
+    @apply pb-0;
+  }
+
+  .settings-security-row + .settings-security-row {
+    border-top: 1px solid var(--app-border);
+  }
+
   /* The fields of a settings card, one a line on a phone, then two, three and four abreast as the card
      widens, so an ultrawide screen fills with fields instead of stretching each one */
   .settings-field-grid {
