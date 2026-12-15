@@ -34,10 +34,10 @@ export function DeleteProfileCard({
       <div className="app-section-header">
         <h2 className="app-section-title">Delete profile</h2>
       </div>
-      <div
-        className="min-w-0 rounded-2xl border p-4"
-        style={{ background: 'var(--app-negative-soft)', borderColor: 'var(--app-negative-border)' }}
-      >
+      {/* Drawn like the other settings, a line of text beside its button, with no red panel behind it. The
+          red outline of the button alone marks it as the one that deletes, so the section doesn't pull
+          the eye away from the settings above it */}
+      <div className="settings-card">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
             This will permanently delete all your data and is irrevocable.
