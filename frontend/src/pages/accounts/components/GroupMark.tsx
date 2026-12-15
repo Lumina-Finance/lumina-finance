@@ -13,7 +13,7 @@ import {
   PiggyBank,
   Wallet,
 } from 'lucide-react'
-import { InstitutionMark } from '@/pages/accounts/components/InstitutionMark'
+import { InstitutionMark } from '@/components/display/InstitutionMark'
 import { NO_INSTITUTION_ID, type AccountGroup, type AccountGrouping } from '@/pages/accounts/utils/accountGroups'
 
 type IconProps = { size?: number }

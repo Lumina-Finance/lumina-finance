@@ -5,7 +5,9 @@ import { AppSlotMachineText } from '@/components/display/SlotMachineText'
 import { COLLAPSIBLE_SECTION_EASE, COLLAPSIBLE_SECTION_TRANSITION_SECONDS } from './motion'
 
 type CollapsibleSectionProps = {
-  icon: LucideIcon
+  // The header's leading icon, or a richer mark in its place, such as a bank's logo
+  icon?: LucideIcon
+  mark?: ReactNode
   label: string
 
   // Shown after the label in the header, such as how many items the section holds
@@ -63,6 +65,7 @@ export function CollapsibleSectionCount({ count }: { count: number }) {
  */
 export function CollapsibleSection({
   icon: Icon,
+  mark,
   label,
   summary,
   expanded,
@@ -122,7 +125,7 @@ export function CollapsibleSection({
         onClick={handleToggle}
       >
         <span className="flex h-6 shrink-0 items-center" style={{ width: iconSlotWidth }}>
-          <Icon size={16} aria-hidden />
+          {mark ?? (Icon && <Icon size={16} aria-hidden />)}
         </span>
         <span className="font-medium leading-6 text-pretty">{label}</span>
         <span className="flex min-h-6 min-w-0 flex-1 items-center gap-3">{summary}</span>

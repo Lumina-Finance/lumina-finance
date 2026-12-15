@@ -3,7 +3,8 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { RunwayThresholds } from '@/api/user'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
-import { ArchivedRunwayAccountTile, RunwayAccountTile } from './AccountTiles'
+import { RunwayAccountGroups } from './AccountGroups'
+import { ArchivedRunwayAccountTile } from './AccountTiles'
 import { RunwayThresholdSlider } from './ThresholdSlider'
 
 interface RunwaySectionProps {
@@ -78,16 +79,7 @@ export default function RunwaySection({
               </p>
             ) : (
               <div className="space-y-4">
-                <div className="settings-choice-grid">
-                  {accounts.map((account) => (
-                    <RunwayAccountTile
-                      key={account.id}
-                      account={account}
-                      selected={selection.has(account.id)}
-                      onToggle={() => onToggle(account.id)}
-                    />
-                  ))}
-                </div>
+                <RunwayAccountGroups accounts={accounts} selection={selection} onToggle={onToggle} />
                 <p className="text-xs" style={{ color: 'var(--app-text-subtle)' }}>
                   {selection.size} of {accounts.length} selected
                 </p>
