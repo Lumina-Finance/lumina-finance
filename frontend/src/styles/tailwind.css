@@ -3431,7 +3431,9 @@
     font-size: 0.9375rem;
     color: var(--app-text-muted);
     border-radius: 0.5rem 0.5rem 0 0;
-    transition: color var(--app-ease-duration) var(--app-ease-curve);
+    transition:
+      color var(--app-ease-duration) var(--app-ease-curve),
+      var(--app-focus-fade);
   }
 
   .settings-tab::after {
