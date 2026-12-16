@@ -8,7 +8,7 @@
  * the daily cap refused on the field, a spent link's invalid view, a browser holding another account staying
  * signed in, and a passwordless account sending the request on its return
  */
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 
 import { asUser, signUpUser } from '../support/api'
 import { expectSignedIn, logIn, logInViaApi, nextFrame, openPage } from '../support/app'
@@ -16,6 +16,15 @@ import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
 import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL, BASE_URL } from '../support/target'
+
+/**
+ * Opens the Security list's Email field, and the password fields unless the account has no password. Each
+ * row shows only its state until its button is pressed
+ */
+async function openSecurityFields(card: Locator, { password = true }: { password?: boolean } = {}) {
+  await card.getByRole('button', { name: 'Edit', exact: true }).click()
+  if (password) await card.getByRole('button', { name: 'Change', exact: true }).click()
+}
 
 // Runs on desktop only: the card, its dialogue and the confirm page behave the same at every size. The sent
 // notice's place is the exception, and its test sets each width it checks
@@ -30,6 +39,7 @@ test('changes the email through the Security card and the emailed link', async (
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -41,7 +51,7 @@ test('changes the email through the Security card and the emailed link', async (
     `We've sent a confirmation email to ${newEmail}. Please confirm your email using the link included in the email.`,
   )
   // The address on the account stays as it was until the link is used
-  await expect(card.getByLabel('Email', { exact: true })).toHaveValue(user.email)
+  await expect(card.getByText(user.email, { exact: true })).toBeVisible()
 
   // The requester usually opens the link in the browser they asked from, so it is opened signed in. The
   // page only asks, since a mail scanner opening the link must not spend it
@@ -64,7 +74,7 @@ test('changes the email through the Security card and the emailed link', async (
   await expectSignedIn(page)
 })
 
-test('sends an email change with Current password filled in beside it, then empties Current password', async ({
+test('sends an email change with Current password filled in beside it, then closes the emptied password fields', async ({
   page,
   request,
 }) => {
@@ -74,6 +84,7 @@ test('sends an email change with Current password filled in beside it, then empt
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   const currentPassword = card.getByLabel('Current password')
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await currentPassword.fill(user.password)
@@ -93,7 +104,7 @@ test('sends an email change with Current password filled in beside it, then empt
   await dialog.getByRole('button', { name: 'Send email' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: 'sent a confirmation email' })).toBeVisible()
-  await expect(currentPassword).toHaveValue('')
+  await expect(currentPassword).toHaveCount(0)
   await waitForEmailChangeLink(newEmail)
 })
 
@@ -107,6 +118,7 @@ test('holds an email change off while a new password is typed beside it, and sen
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   const save = card.getByRole('button', { name: 'Save', exact: true })
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByLabel('Current password').fill(user.password)
@@ -141,6 +153,7 @@ for (const size of [COMPUTER_SIZE, PHONE_SIZE]) {
     await openPage(page, '/settings#security')
 
     const card = page.locator('#security')
+    await openSecurityFields(card)
     await card.getByLabel('Email', { exact: true }).fill(newEmail)
     await card.getByRole('button', { name: 'Save', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -168,6 +181,7 @@ test('keeps the dialogue open with its error after a wrong password, then sends 
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   const field = card.getByLabel('Email', { exact: true })
   await field.fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
@@ -196,6 +210,7 @@ test('refuses the own address typed with its domain in capitals, on the field, a
   const mailBefore = await countEmailsTo(user.email)
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   const field = card.getByLabel('Email', { exact: true })
   await field.fill(`${local}@${domain.toUpperCase()}`)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
@@ -230,6 +245,7 @@ test('refuses a request past the daily cap on the field, and sends no email', as
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   const field = card.getByLabel('Email', { exact: true })
   await field.fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
@@ -258,6 +274,7 @@ test('greys out Save past the daily cap with the cap sentence, and sends no emai
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   const save = card.getByRole('button', { name: 'Save', exact: true })
   await expect(save).toHaveAttribute('aria-disabled', 'true')
@@ -277,6 +294,7 @@ test('shows the invalid view for a link that is no longer valid', async ({ page,
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -310,6 +328,7 @@ test('keeps the app usable after a spent link is opened again in a browser signe
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card)
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -331,7 +350,7 @@ test('keeps the app usable after a spent link is opened again in a browser signe
 
   // The session still works, so the app opens instead of staying on its loading screen
   await openPage(page, '/settings#security')
-  await expect(page.locator('#security').getByLabel('Email', { exact: true })).toHaveValue(newEmail)
+  await expect(page.locator('#security').getByText(newEmail, { exact: true })).toBeVisible()
 })
 
 test('leaves a browser signed in as another account signed in after it confirms someone else’s link', async ({
@@ -354,7 +373,7 @@ test('leaves a browser signed in as another account signed in after it confirms 
 
   // The link was for another account, so this browser's own session still works
   await openPage(page, '/settings#security')
-  await expect(page.locator('#security').getByLabel('Email', { exact: true })).toHaveValue(bystander.email)
+  await expect(page.locator('#security').getByText(bystander.email, { exact: true })).toBeVisible()
 })
 
 test('sends the request once a passwordless account returns from its provider', async ({ page, request }) => {
@@ -376,6 +395,7 @@ test('sends the request once a passwordless account returns from its provider', 
   await logInViaApi(page, user)
   await openPage(page, '/settings#security')
   const card = page.locator('#security')
+  await openSecurityFields(card, { password: false })
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
 

@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -14,6 +15,7 @@ import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/Ste
 import { ProviderLinkDates } from '@/pages/settings/components/security-section/ProviderLinkDates'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
 import { ProviderRowDetail } from '@/pages/settings/components/security-section/ProviderRowDetail'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { markOidcIntent } from '@/utils/oidcIntent'
 import { withMinDelay } from '@/utils/timing'
@@ -173,88 +175,94 @@ export default function SignInProviderControls() {
 
   return (
     <>
-      <div ref={sectionRef} className="settings-line">
-        <div className="settings-line-head">
-          <h3 className="settings-line-label">Sign-in providers</h3>
-          <p className="settings-line-detail">Linked providers are ways to sign in to your account.</p>
-        </div>
-        <div className="settings-line-span space-y-3">
-          {(nothingConfigured || configurationBroken) && (
-            <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-              {configurationBroken
-                ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
-                : 'No sign-in providers are configured on this server. '}
-              <a
-                href={OIDC_SETUP_DOCS_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="app-inline-link font-medium underline underline-offset-2"
-                style={{ color: 'var(--app-accent)' }}
-              >
-                See the setup guide
-              </a>
-              .
-            </p>
-          )}
+      {/* One row of the Security list for single sign-on, so it reads as a way to sign in. The providers sit
+          inside it as a short list, each with its logo, what it's linked to and its button */}
+      <div ref={sectionRef} className="settings-summary-group">
+        <SettingsSummaryRow
+          icon={<KeyRound size={16} />}
+          title="Sign-in providers"
+          detail="Sign in with an account you already have elsewhere, in place of your password."
+        >
+          {(nothingConfigured || configurationBroken || resumeError || rows.length > 0) && (
+            <div className="space-y-3">
+              {(nothingConfigured || configurationBroken) && (
+                <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                  {configurationBroken
+                    ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
+                    : 'No sign-in providers are configured on this server. '}
+                  <a
+                    href={OIDC_SETUP_DOCS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="app-inline-link font-medium underline underline-offset-2"
+                    style={{ color: 'var(--app-accent)' }}
+                  >
+                    See the setup guide
+                  </a>
+                  .
+                </p>
+              )}
 
-          {resumeError && (
-            <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
-              {resumeError}
-            </p>
-          )}
+              {resumeError && (
+                <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
+                  {resumeError}
+                </p>
+              )}
 
-          {rows.length > 0 && (
-            <ul className="space-y-4">
-              {rows.map((row) => (
-                <li key={row.slug} className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
-                    <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
-                  </span>
+              {rows.length > 0 && (
+                <ul className="settings-provider-list">
+                  {rows.map((row) => (
+                    <li key={row.slug} className="settings-provider-item">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
+                        <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
+                      </span>
 
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium">{row.displayName}</p>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium">{row.displayName}</p>
+                          {row.identity && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
+                              }`}
+                              style={LINKED_BADGE_STYLE}
+                            >
+                              Linked
+                            </span>
+                          )}
+                        </div>
+                        <ProviderRowDetail identity={row.identity} offered={row.offered} />
+                        {row.identity && <ProviderLinkDates identity={row.identity} />}
+                      </div>
+
                       {row.identity && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                            row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
-                          }`}
-                          style={LINKED_BADGE_STYLE}
+                        <button
+                          type="button"
+                          className="app-secondary-button shrink-0"
+                          disabled={reauth.busySlug !== null}
+                          onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
                         >
-                          Linked
-                        </span>
+                          Unlink
+                        </button>
                       )}
-                    </div>
-                    <ProviderRowDetail identity={row.identity} offered={row.offered} />
-                    {row.identity && <ProviderLinkDates identity={row.identity} />}
-                  </div>
 
-                  {row.identity && (
-                    <button
-                      type="button"
-                      className="app-secondary-button shrink-0"
-                      disabled={reauth.busySlug !== null}
-                      onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
-                    >
-                      Unlink
-                    </button>
-                  )}
-
-                  {!row.identity && row.offered && (
-                    <button
-                      type="button"
-                      className="app-secondary-button shrink-0"
-                      disabled={reauth.busySlug !== null}
-                      onClick={() => startLink(row)}
-                    >
-                      Link
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                      {!row.identity && row.offered && (
+                        <button
+                          type="button"
+                          className="app-secondary-button shrink-0"
+                          disabled={reauth.busySlug !== null}
+                          onClick={() => startLink(row)}
+                        >
+                          Link
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
-        </div>
+        </SettingsSummaryRow>
       </div>
 
       <StepUpModal

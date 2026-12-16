@@ -233,6 +233,7 @@ export default function SettingsPage() {
               newPasswordValid={newPasswordValid}
               confirmMatches={confirmMatches}
               hasPassword={hasPassword}
+              dirty={isSecurityDirty}
               actions={securityActions}
             />
           )}

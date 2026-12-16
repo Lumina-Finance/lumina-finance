@@ -1,8 +1,10 @@
+import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { usePasskeys } from '@/api/passkeys'
 import { useTotpStatus } from '@/api/two-factor'
 import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { MultiFactorModal } from '@/pages/settings/components/security-section/MultiFactorModal'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 
 const BADGE_BASE_CLASS = 'rounded-full px-2 py-0.5 text-xs font-medium'
 
@@ -41,37 +43,37 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
   const isOn = totpOn || passkeyList.length > 0
   const lastPasskeyUse = passkeyList.reduce<string | null>(
     (latest, passkey) =>
-      passkey.last_used_at !== null && (latest === null || passkey.last_used_at > latest) ? passkey.last_used_at : latest,
+      passkey.last_used_at !== null && (latest === null || passkey.last_used_at > latest)
+        ? passkey.last_used_at
+        : latest,
     null,
   )
   const lastPasskeyUseLabel = useRelativeTime(lastPasskeyUse)
 
   if (!hasPassword) {
     return (
-      <div className="settings-line">
-        <div className="settings-line-head">
-          <h3 className="settings-line-label">Multi-factor authentication</h3>
-        </div>
-        <p className="settings-line-detail settings-line-span">
-          Two-factor authentication is only requested when you sign in with a password or passkey. This account signs in
-          through a provider, which handles authentication, so there's nothing to set up here. Set a password to enable
-          it.
-        </p>
-      </div>
+      <SettingsSummaryRow
+        icon={<ShieldCheck size={16} />}
+        title="Multi-factor authentication"
+        detail="Your sign-in provider confirms it's you. Set a password to add a second step here."
+      />
     )
   }
 
   const passkeySummary =
     passkeyList.length === 0
-      ? 'None added'
-      : `${passkeyList.length} added · ${lastPasskeyUseLabel ? `last used ${lastPasskeyUseLabel}` : 'not used yet'}`
+      ? 'no passkeys'
+      : `${passkeyList.length} ${passkeyList.length === 1 ? 'passkey' : 'passkeys'}, ${
+          lastPasskeyUseLabel ? `last used ${lastPasskeyUseLabel}` : 'not used yet'
+        }`
 
   return (
     <>
-      <div className="settings-line">
-        <div className="settings-line-head">
-          <div className="flex items-center gap-2">
-            <h3 className="settings-line-label">Multi-factor authentication</h3>
+      <SettingsSummaryRow
+        icon={<ShieldCheck size={16} />}
+        title={
+          <span className="flex items-center gap-2">
+            Multi-factor authentication
             {!isLoading && (
               <span
                 className={isOn ? BADGE_BASE_CLASS : `${BADGE_BASE_CLASS} border`}
@@ -80,34 +82,20 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
                 {isOn ? 'On' : 'Off'}
               </span>
             )}
-          </div>
-          <p className="settings-line-detail">
-            Protect sign-in with an authenticator app or a passkey, backed by one-time recovery codes.
-          </p>
-        </div>
-        {isLoading ? (
-          <span />
-        ) : (
-          <dl className="settings-facts">
-            <div>
-              <dt>Authenticator app</dt>
-              <dd>{totpOn ? 'On' : 'Off'}</dd>
-            </div>
-            <div>
-              <dt>Passkeys</dt>
-              <dd>{passkeySummary}</dd>
-            </div>
-          </dl>
-        )}
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          disabled={isLoading}
-          className="app-secondary-button shrink-0"
-        >
-          Manage
-        </button>
-      </div>
+          </span>
+        }
+        detail={isLoading ? 'Checking…' : `Authenticator app ${totpOn ? 'on' : 'off'} · ${passkeySummary}`}
+        action={
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            disabled={isLoading}
+            className="app-secondary-button shrink-0"
+          >
+            Manage
+          </button>
+        }
+      />
 
       <MultiFactorModal open={isModalOpen} onClose={() => setIsModalOpen(false)} />
     </>

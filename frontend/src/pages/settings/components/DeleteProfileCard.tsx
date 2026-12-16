@@ -1,4 +1,6 @@
+import { Trash2 } from 'lucide-react'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 
 type DeleteProfileCardProps = {
   onDelete: () => void
@@ -30,24 +32,25 @@ export function DeleteProfileCard({
   const busy = leaving || resuming
   return (
     <section id="delete-profile">
-      {/* On a wide screen this reads as the last line of the Security list above it: a label, what it does and
-          its button, with no heading or panel of its own. The red outline of the button alone marks it as the
-          one that deletes */}
-      <div className="settings-line">
-        <div className="settings-line-head">
-          <h2 className="settings-line-label">Delete profile</h2>
-          <p className="settings-line-detail">This will permanently delete all your data and is irrevocable.</p>
-        </div>
-        <span aria-hidden />
-        <DisabledReasonButton
-          className="app-danger-button app-danger-button-quiet shrink-0"
-          disabledReason={blockedReason}
-          disabled={busy || isWaitingForProviders}
-          aria-busy={busy}
-          onClick={onDelete}
-        >
-          {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
-        </DisabledReasonButton>
+      {/* The last row of the Security list, drawn like the rows above it so it belongs to them. Its red outline
+          button alone marks it as the one that deletes */}
+      <div className="settings-summary">
+        <SettingsSummaryRow
+          icon={<Trash2 size={16} />}
+          title="Delete profile"
+          detail="Permanently deletes your profile and all your data. This can't be undone."
+          action={
+            <DisabledReasonButton
+              className="app-danger-button app-danger-button-quiet shrink-0"
+              disabledReason={blockedReason}
+              disabled={busy || isWaitingForProviders}
+              aria-busy={busy}
+              onClick={onDelete}
+            >
+              {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
+            </DisabledReasonButton>
+          }
+        />
       </div>
       {error && (
         <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>

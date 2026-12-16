@@ -1,3 +1,4 @@
+import { MonitorSmartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { endOtherSessions } from '@/api/user'
@@ -6,6 +7,7 @@ import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/Ste
 import { useActionFeedback } from '@/hooks/useActionFeedback'
 import { useFittedButtonWidth } from '@/hooks/useFittedButtonWidth'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { getEndOtherSessionsBlockedReason } from '@/pages/settings/utils/endOtherSessions'
 
@@ -68,33 +70,28 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
 
   return (
     <>
-      <div className="settings-line">
-        <div className="settings-line-head">
-          <h3 className="settings-line-label">Other devices</h3>
-          <p className="settings-line-detail">Sign out everywhere else your account is signed in.</p>
-        </div>
-        <dl className="settings-facts">
-          <div>
-            <dt>This browser</dt>
-            <dd>You stay signed in here</dd>
-          </div>
-        </dl>
-        <ActionFeedbackButton
-          ref={buttonRef}
-          type="button"
-          status={isLeaving ? 'loading' : status}
-          loadingLabel={isLeaving ? 'Re-confirming your identity' : 'Signing out'}
-          successLabel="Signed out of all other devices"
-          className="app-secondary-button relative shrink-0 justify-center whitespace-nowrap sm:w-(--fit-width)"
-          style={style}
-          measure={measure}
-          disabled={isLeaving || (!hasPassword && !reauth.isReady)}
-          disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount)}
-          onClick={start}
-        >
-          {END_OTHER_SESSIONS_LABEL}
-        </ActionFeedbackButton>
-      </div>
+      <SettingsSummaryRow
+        icon={<MonitorSmartphone size={16} />}
+        title="Other devices"
+        detail="Sign out everywhere else your account is signed in. You stay signed in on this browser."
+        action={
+          <ActionFeedbackButton
+            ref={buttonRef}
+            type="button"
+            status={isLeaving ? 'loading' : status}
+            loadingLabel={isLeaving ? 'Re-confirming your identity' : 'Signing out'}
+            successLabel="Signed out of all other devices"
+            className="app-secondary-button relative shrink-0 justify-center whitespace-nowrap sm:w-(--fit-width)"
+            style={style}
+            measure={measure}
+            disabled={isLeaving || (!hasPassword && !reauth.isReady)}
+            disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount)}
+            onClick={start}
+          >
+            {END_OTHER_SESSIONS_LABEL}
+          </ActionFeedbackButton>
+        }
+      />
 
       {error && (
         <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>

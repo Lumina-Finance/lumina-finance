@@ -3558,87 +3558,116 @@
     border-top: 1px solid var(--app-border);
   }
 
-  /* In Security, Discard and Save follow the password fields with no line of their own, since the line
-     under them already sets the next row apart */
+  /* The Security list: one short row per setting, each an icon, a name with its state under it, and a
+     button, with a hairline between rows. The card's own hairline sits above the first row */
+  .settings-summary-row {
+    @apply grid items-center gap-x-4 gap-y-4 py-4;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .settings-summary > .settings-summary-row:first-child {
+    @apply pt-0;
+  }
+
+  .settings-summary .settings-summary-row + .settings-summary-row,
+  .settings-summary > .settings-summary-row + .settings-summary-group > .settings-summary-row:first-child,
+  .settings-summary .settings-summary-group + .settings-summary-row,
+  .settings-summary-group > .settings-summary-note {
+    border-top: 1px solid var(--app-border);
+  }
+
+  .settings-summary-icon {
+    @apply flex h-8 w-8 items-center justify-center self-start rounded-lg;
+    background: color-mix(in srgb, var(--app-text) 5%, transparent);
+    color: var(--app-text-muted);
+  }
+
+  .settings-summary-title {
+    @apply text-sm font-semibold;
+    color: var(--app-text);
+  }
+
+  .settings-summary-detail {
+    @apply text-sm;
+    color: var(--app-text-muted);
+  }
+
+  /* What a row opens, such as the password fields, sits under its name and button */
+  .settings-summary-body {
+    grid-column: 2 / -1;
+    @apply pt-1;
+  }
+
+  .settings-summary-note {
+    @apply py-3 pl-12;
+  }
+
+  /* On a phone a row's button drops under its name, so a long name or email keeps its width */
+  @container settings-card (max-width: 30rem) {
+    .settings-summary-row {
+      grid-template-columns: 2rem minmax(0, 1fr);
+    }
+
+    .settings-summary-row > :nth-child(3) {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+
+  /* In Security, Discard and Save follow the fields of the row they belong to, with no line of their own
+     since the hairline under the row already sets it apart */
   #security .settings-pane-actions {
     @apply pt-0;
     border-top-width: 0;
   }
 
-  /* A setting laid out as one row: its name and a line on what it's for in a column on the left, its
-     fields or details in the middle, and its button on the right, each starting level with the name.
-     On a narrow block the three stack. Fields and sign-in providers fill the middle and right together */
-  .settings-line {
-    @apply grid items-start gap-x-10 gap-y-3;
-    grid-template-columns: minmax(0, 1fr);
+  /* The email field takes two of the password grid's three columns, so it lines up with the fields of the
+     row under it rather than stretching across the list */
+  .settings-email-field {
+    @apply grid gap-x-8;
   }
 
-  .settings-line-head {
-    @apply min-w-0 space-y-1;
-  }
-
-  .settings-line-label {
-    @apply block;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--app-text);
-  }
-
-  .settings-line-detail {
-    @apply text-sm;
-    color: var(--app-text-muted);
-  }
-
-  .settings-line > span:empty {
-    @apply hidden;
-  }
-
-  /* The state of a setting as short name and value pairs, such as the authenticator app and passkeys */
-  .settings-facts {
-    @apply grid gap-y-2 text-sm;
-  }
-
-  .settings-facts > div {
-    @apply flex flex-wrap gap-x-3;
-  }
-
-  .settings-facts dt {
-    @apply min-w-36;
-    color: var(--app-text-subtle);
-  }
-
-  .settings-facts dd {
-    color: var(--app-text);
-  }
-
-  @container settings-card (min-width: 40rem) {
-    .settings-line {
-      grid-template-columns: 16rem minmax(0, 1fr) auto;
+  @container settings-card (min-width: 34rem) {
+    .settings-email-field {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .settings-line > span:empty {
-      @apply block;
-    }
-
-    .settings-line > .settings-line-span {
-      grid-column: 2 / -1;
+    .settings-email-field > * {
+      grid-column: span 2;
     }
   }
 
-  @container settings-sections (min-width: 36rem) {
-    .settings-sections #delete-profile .settings-line {
-      grid-template-columns: 16rem minmax(0, 1fr) auto;
-    }
-
-    .settings-sections #delete-profile .settings-line > span:empty {
-      @apply block;
-    }
+  /* The providers listed inside the Sign-in providers row, each a logo, its name and state, and its button,
+     with a hairline between them */
+  .settings-provider-item {
+    @apply flex items-center gap-3 py-3;
   }
 
-  /* Delete profile follows Security as the last row of its list, under the same hairline and space as the
-     rows above it rather than the strong line and wide space between sections */
+  .settings-provider-item:first-child {
+    @apply pt-0;
+  }
+
+  .settings-provider-item:last-child {
+    @apply pb-0;
+  }
+
+  .settings-provider-item + .settings-provider-item {
+    border-top: 1px solid var(--app-border);
+  }
+
+  /* Delete profile is the last row of the Security list, under the same hairline and spacing as the rows
+     above it rather than the strong line and wide space between sections */
   .settings-sections > #security + #delete-profile {
-    @apply -mt-12 pt-7;
+    @apply -mt-12 pt-0;
+    border-top: 0;
+  }
+
+  #delete-profile .settings-summary {
+    container: settings-card / inline-size;
+  }
+
+  #delete-profile .settings-summary > .settings-summary-row:first-child {
+    @apply pt-4;
     border-top: 1px solid var(--app-border);
   }
 
@@ -3647,36 +3676,11 @@
       display: grid;
       grid-template-columns: clamp(11rem, 22%, 24rem) minmax(0, 1fr);
       column-gap: clamp(2rem, 3%, 4rem);
-      border-top: 0;
-      @apply pt-0;
     }
 
     .settings-sections > #security + #delete-profile > * {
       grid-column: 2;
     }
-
-    .settings-sections > #security + #delete-profile > .settings-line {
-      @apply pt-7;
-      border-top: 1px solid var(--app-border);
-    }
-  }
-
-  /* One row of the Security list, such as the email or multi-factor authentication. Rows share one hairline
-     between them, with the same space above and below each line, and none above the first */
-  .settings-security-row {
-    @apply py-7;
-  }
-
-  .settings-security-row:first-child {
-    @apply pt-0;
-  }
-
-  .settings-security-row:last-child {
-    @apply pb-0;
-  }
-
-  .settings-security-row + .settings-security-row {
-    border-top: 1px solid var(--app-border);
   }
 
   /* The fields of a settings card, one a line on a phone, then two, three and four abreast as the card
