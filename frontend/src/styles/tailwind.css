@@ -3781,6 +3781,36 @@
     box-shadow: inset 0 -1.5px 0 var(--settings-field-line);
   }
 
+  /* A field inside a list row, such as a tag's name while it's renamed, keeps the row's height and text size */
+  .settings-field-compact {
+    --app-dropdown-font-size: 0.9375rem;
+    --app-dropdown-padding-x-compact: 0.625rem;
+    --app-dropdown-radius: 0.5rem 0.5rem 0.25rem 0.25rem;
+  }
+
+  .settings-field-compact .app-dropdown-head {
+    font-weight: 500;
+  }
+
+  .settings-field-compact .app-input {
+    @apply h-9 px-2.5;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  /* A tag, merchant or category row fades into its rename form instead of snapping to it */
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-row-editor {
+      animation: settings-row-editor-in var(--app-ease-duration) var(--app-ease-curve) both;
+    }
+  }
+
+  @keyframes settings-row-editor-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating) {
     border-color: transparent;
     background: var(--settings-field-wash);

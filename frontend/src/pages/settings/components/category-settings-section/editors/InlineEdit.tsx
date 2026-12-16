@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { HintButton } from '@/components/tooltips/HintButton'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
+import InlineNameInput from '@/pages/settings/components/shared/InlineNameInput'
 import { useUpdateCategory, type Category } from '@/api/categories'
 import CategoryIconSelector from '@/components/category-icon-selector/Selector'
 import { getCategoryNameLengthProblem } from '@/components/reference-modals/categoryForm'
@@ -76,7 +77,7 @@ export default function InlineCategoryEdit({
   return (
     <form
       ref={formRef}
-      className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-2"
+      className="settings-row-editor grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-2"
       style={{ borderBottom: isLast ? 'none' : '1px solid var(--app-border)' }}
       onSubmit={handleSubmit}
       noValidate
@@ -90,30 +91,14 @@ export default function InlineCategoryEdit({
           pickerAnchorRef={formRef}
         />
         <div className="min-w-0 flex-1">
-          <div
-            className="group flex h-9 min-w-0 items-center gap-1.5 rounded-md border px-2 transition-field hover:border-[var(--app-border-strong)] app-field-focus"
-            style={{
-              background: 'var(--app-input-bg)',
-              borderColor: 'var(--app-input-border)',
-            }}
-          >
-            <input
-              className="block h-8 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-8 outline-none"
-              value={form.name}
-              onChange={(event) => setField('name', event.target.value)}
-              aria-label={`${category.name} name`}
-              aria-invalid={formError ? true : undefined}
-              aria-describedby={formError ? errorId : undefined}
-              required
-              style={{ color: 'var(--app-text)' }}
-            />
-            <Pencil
-              size={13}
-              className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
-              style={{ color: 'var(--app-text-subtle)' }}
-              aria-hidden
-            />
-          </div>
+          <InlineNameInput
+            value={form.name}
+            onChange={(event) => setField('name', event.target.value)}
+            aria-label={`${category.name} name`}
+            aria-invalid={formError ? true : undefined}
+            aria-describedby={formError ? errorId : undefined}
+            required
+          />
           {formError && (
             <p id={errorId} role="alert" className="mt-1 text-sm" style={{ color: 'var(--app-negative)' }}>
               {formError}
