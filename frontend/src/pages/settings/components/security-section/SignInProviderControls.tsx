@@ -208,7 +208,7 @@ export default function SignInProviderControls() {
                 <ul className="settings-provider-list">
                   {rows.map((row) => (
                     <li key={row.slug} className="settings-provider-item">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden>
+                      <span className="settings-summary-icon" aria-hidden>
                         <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
                       </span>
 

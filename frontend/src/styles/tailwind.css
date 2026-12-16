@@ -3590,11 +3590,13 @@
 
   /* On a phone a row's button drops under its name, so a long name or email keeps its width */
   @container settings-card (max-width: 30rem) {
-    .settings-summary-row {
+    .settings-summary-row,
+    .settings-provider-item {
       grid-template-columns: 2rem minmax(0, 1fr);
     }
 
-    .settings-summary-action {
+    .settings-summary-action,
+    .settings-provider-item > :nth-child(3) {
       grid-column: 2;
       justify-self: start;
     }
@@ -3629,8 +3631,15 @@
 
   /* The providers listed inside the Sign-in providers row, each a logo, its name and state, and its button,
      with a hairline between them */
+  /* A provider is drawn like the Security rows: its logo in the same tile at the top, its text beside it and
+     its button centred */
   .settings-provider-item {
-    @apply flex items-center gap-3 py-3;
+    @apply grid items-start gap-x-4 gap-y-3 py-3;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .settings-provider-item > :nth-child(3) {
+    align-self: center;
   }
 
   .settings-provider-item:first-child {
