@@ -14,7 +14,7 @@ import { ProviderMark } from '@/components/ProviderMark'
 import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
 import { ProviderLinkDates } from '@/pages/settings/components/security-section/ProviderLinkDates'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
-import { ProviderRowDetail } from '@/pages/settings/components/security-section/ProviderRowDetail'
+import { ProviderStatusBadge } from '@/pages/settings/components/security-section/ProviderStatusBadge'
 import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { markOidcIntent } from '@/utils/oidcIntent'
@@ -22,11 +22,6 @@ import { withMinDelay } from '@/utils/timing'
 
 // Operator documentation for configuring providers, shown when none are available
 const OIDC_SETUP_DOCS_URL = 'https://docs.luminafinance.co/self-hosting/single-sign-on'
-
-const LINKED_BADGE_STYLE = {
-  backgroundColor: 'var(--app-positive-soft)',
-  color: 'var(--app-positive)',
-}
 
 // One row per provider the server offers or the account has linked, so a link that
 // outlived its provider configuration still shows instead of silently disappearing
@@ -221,17 +216,16 @@ export default function SignInProviderControls() {
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-medium">{row.displayName}</p>
                           {row.identity && (
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                                row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
-                              }`}
-                              style={LINKED_BADGE_STYLE}
-                            >
-                              Linked
-                            </span>
+                            <ProviderStatusBadge
+                              displayName={row.displayName}
+                              offered={row.offered}
+                              blinks={row.slug === justLinkedSlug}
+                            />
                           )}
                         </div>
-                        <ProviderRowDetail identity={row.identity} offered={row.offered} />
+                        <p className="truncate text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                          {row.identity ? row.identity.email : 'Not linked'}
+                        </p>
                         {row.identity && <ProviderLinkDates identity={row.identity} />}
                       </div>
 
