@@ -16,24 +16,6 @@ const HOLD_LINKED_SECTION_LIMIT_MS = 15000
 const READER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
 /**
- * The section a return from a sign-in provider finishes its action in, since the callback page sends
- * the reader back to Settings with no section named
- */
-function pickReturnSection(state: unknown): SettingsSectionId | null {
-  if (state === null || typeof state !== 'object') return null
-  if ('resumeDeleteProfile' in state || 'resumeExportBeforeDeleting' in state) return 'delete-profile'
-  const securityKeys = [
-    'linkedProvider',
-    'setPassword',
-    'resumeLink',
-    'resumeUnlink',
-    'resumeEndOtherSessions',
-    'resumeChangeEmail',
-  ]
-  return securityKeys.some((key) => key in state) ? 'security' : null
-}
-
-/**
  * How far down the page an element starts, leaving out the few pixels its group still has to rise as it fades in
  */
 function measureDepthInPage(element: HTMLElement): number {
@@ -63,9 +45,7 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
   const location = useLocation()
   const isCompact = useMediaQuery(COMPACT_SETTINGS_QUERY)
   const hashId = location.hash ? decodeURIComponent(location.hash.slice(1)) : null
-  const namedSection =
-    shownSections.find(({ id }) => id === hashId) ??
-    shownSections.find(({ id }) => id === pickReturnSection(location.state))
+  const namedSection = shownSections.find(({ id }) => id === hashId)
   // A link to a section that has yet to join opens its group meanwhile, so the page doesn't change group under it
   const awaitedGroup = SETTINGS_SECTIONS.find(({ id }) => id === hashId)?.group
   const activeSettingsSection =
@@ -83,10 +63,17 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
   // Changes when the page moves to other content, so the page can draw that content anew. Widening from one
   // section to its group is no move, and keeps what is on screen in place
   const view = showsSectionList ? 'list' : showsWholeGroup ? activeSettingsSection.group : activeSettingsSection.id
-  const [shown, setShown] = useState({ view, isCompact, contentKey: view as string })
+  const [shown, setShown] = useState({ view, isCompact, contentKey: view as string, cameFrom: null as string | null })
   if (shown.view !== view || shown.isCompact !== isCompact) {
     const isWidened = shown.isCompact && !isCompact && shown.view !== 'list'
-    setShown({ view, isCompact, contentKey: isWidened || shown.view === view ? shown.contentKey : view })
+    setShown({
+      view,
+      isCompact,
+      contentKey: isWidened || shown.view === view ? shown.contentKey : view,
+      // Set only by a move between the narrow screen's list and its sections, whose pressed button leaves the page,
+      // so the focus can go to the button that takes its place
+      cameFrom: shown.isCompact && isCompact ? shown.view : null,
+    })
   }
 
   /**
@@ -182,6 +169,7 @@ export function useSettingsSectionNavigation(shownSections: readonly SettingsSec
     showsSectionList,
     showsWholeGroup,
     contentKey: shown.contentKey,
+    cameFrom: shown.cameFrom,
     isCompact,
     navigateToSection,
     navigateToSectionList,

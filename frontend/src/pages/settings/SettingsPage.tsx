@@ -156,7 +156,7 @@ export default function SettingsPage() {
       status={runwaySaveStatus}
     />
   )
-  const { activeSection, showsSectionList, showsWholeGroup, contentKey, isCompact } = sectionNavigation
+  const { activeSection, showsSectionList, showsWholeGroup, contentKey, cameFrom, isCompact } = sectionNavigation
   // On a narrow screen a section opens on its own, under a way back to the list of sections in place of the
   // page's heading
   const showsBackLink = isCompact && !showsSectionList
@@ -172,7 +172,7 @@ export default function SettingsPage() {
   return (
     <div>
       {showsBackLink ? (
-        <SettingsBackLink onBack={sectionNavigation.navigateToSectionList} />
+        <SettingsBackLink takesFocus={cameFrom === 'list'} onBack={sectionNavigation.navigateToSectionList} />
       ) : (
         <header className="app-page-header mb-4 min-[1200px]:mb-6">
           <h1 className="app-page-title">Settings</h1>
@@ -205,6 +205,7 @@ export default function SettingsPage() {
           {showsSectionList && (
             <SettingsSectionIndex
               sections={sections}
+              cameFrom={cameFrom}
               onSectionSelect={sectionNavigation.openSectionFromList}
               onMigrateSelect={sectionNavigation.navigateToMigrate}
               exporting={dataExport.isExporting}

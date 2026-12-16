@@ -78,7 +78,7 @@ describe('each menu that lists the Migrate entry', () => {
 
   it.each([
     ['the wide screen group menu', <SettingsDesktopGroupTabs key="group-menu" {...props} />],
-    ["the narrow screen's list of sections", <SettingsSectionIndex key="section-list" {...props} />],
+    ["the narrow screen's list of sections", <SettingsSectionIndex key="section-list" {...props} cameFrom={null} />],
   ])('greys the entry in %s while migrating is paused, and leaves it plain otherwise', (_name, menu) => {
     const paused = renderMenu(menu, true)
     expect(paused.tag).toContain('aria-disabled="true"')

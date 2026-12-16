@@ -77,7 +77,7 @@ describe('the navigation', () => {
   })
 
   it("lists the section last under Connections in the narrow screen's list", () => {
-    const list = renderToStaticMarkup(<SettingsSectionIndex {...props} />)
+    const list = renderToStaticMarkup(<SettingsSectionIndex {...props} cameFrom={null} />)
     const connections = /aria-labelledby="settings-index-group-connections">(.*?)<\/div><\/div>/s.exec(list)?.[1] ?? ''
 
     expect(connections).toContain('Bank connections')

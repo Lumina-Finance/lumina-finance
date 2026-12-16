@@ -269,7 +269,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 
   test(`shows a hover on a settings card row in the ${colorScheme} theme`, async ({ page, request }) => {
-    await openAs(page, request, colorScheme, '/settings')
+    await openAs(page, request, colorScheme, '/settings#categories')
 
     const expenseGroup = page.getByRole('button', { name: /^Expense/ }).first()
     expect(await hoverStep(page, expenseGroup)).toBeGreaterThanOrEqual(MINIMUM_HOVER_STEP)

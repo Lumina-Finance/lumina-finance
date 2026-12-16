@@ -267,7 +267,7 @@ describe('tinted state contrast', () => {
       fill: (tokens) => solid(tokens, '--app-accent-soft', solid(tokens, '--app-bg')),
     },
     {
-      // The same item in the phone's settings menu, which sits on the shaded surface
+      // The same item on the shaded surface
       name: 'a menu item on the shaded surface',
       text: ['--app-accent-nav-text'],
       fill: (tokens) => solid(tokens, '--app-accent-soft', solid(tokens, '--app-surface-soft')),

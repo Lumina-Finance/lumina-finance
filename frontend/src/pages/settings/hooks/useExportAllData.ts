@@ -12,8 +12,8 @@ import { LOADING_ANIMATION_MIN_MS } from '@/utils/timing'
  * Downloads what the user owns in a date range as one ZIP of CSV files, named for the range, with the
  * progress the dialogue shows in place of its fields while the parts arrive
  *
- * The settings page owns the dialogue and the download, so the download finishes after the compact menu
- * holding its button closes. The dialogue goes back to its fields on a failure, with the server's reason
+ * The settings page owns the dialogue and the download, so the download finishes after a phone's list of
+ * sections holding its button gives way to a section. The dialogue goes back to its fields on a failure, with the server's reason
  * shown in it, and closes once the file is saved or the export is cancelled. A cancelled export shows no
  * reason. A range too large for the copy offered before deleting the profile brings the dialogue back the same way.
  * `dialogueKey` changes on each opening, so the dialogue starts from all time every time. Opened

@@ -28,6 +28,7 @@ import {
   clearOidcIntent,
   getIntentForUser,
   getReauthResumeState,
+  getReauthReturnSection,
   readOidcIntent,
   type OidcSignedInIntent,
 } from '@/utils/oidcIntent'
@@ -120,7 +121,10 @@ const OidcCallbackPage = () => {
       withMinDelay(() => completeOidcReauthCallback({ code, state }))
         .then(() => {
           // The reauth armed the step-up proof, so settings resumes the action it was started for
-          navigate('/settings', { replace: true, state: getReauthResumeState(action) })
+          navigate(
+            { pathname: '/settings', hash: getReauthReturnSection(action) },
+            { replace: true, state: getReauthResumeState(action) },
+          )
         })
         .catch((reauthError: Error) => {
           const isGenericAuthFailure = reauthError instanceof ApiError && reauthError.status === 401
@@ -138,8 +142,11 @@ const OidcCallbackPage = () => {
         .then(async (identity) => {
           await refreshOidcIdentities()
 
-          // The linked slug rides along so the settings page can scroll to and highlight it
-          navigate('/settings', { replace: true, state: { linkedProvider: identity.provider_slug } })
+          // The linked slug rides along so the settings page can highlight it
+          navigate(
+            { pathname: '/settings', hash: 'security' },
+            { replace: true, state: { linkedProvider: identity.provider_slug } },
+          )
         })
         .catch((linkError: Error) => {
           const isGenericAuthFailure = linkError instanceof ApiError && linkError.status === 401

@@ -183,8 +183,10 @@ test('warns about the bank sync provider charges for a user with a connection wh
   // Answered here in place of a connection kept from when a provider was offered
   await page.route(`${API_BASE_URL}/bank-sync/connections`, (route) => route.fulfill({ json: [{ id: 'connection-1' }] }))
   await logInViaApi(page, user)
-  await openPage(page, '/settings')
+  await openPage(page, '/settings#import-rules')
+  await expect(page.locator('#import-rules')).toBeVisible()
   await expect(page.locator('#bank-connections')).toHaveCount(0)
+  await openPage(page, '/settings')
 
   await page.locator('#delete-profile').getByRole('button', { name: 'Delete profile', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete your profile and all your data?' })

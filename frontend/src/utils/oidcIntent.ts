@@ -36,6 +36,11 @@ export function getReauthResumeState(action: OidcReauthAction) {
   }
 }
 
+/** The part of Settings an action finishes in after its reauth, as the address names it */
+export function getReauthReturnSection(action: OidcReauthAction) {
+  return action.kind === 'delete-profile' || action.kind === 'export-before-deleting' ? 'delete-profile' : 'security'
+}
+
 /**
  * Why a signed-in provider roundtrip was started, so the callback page knows how to finish it. A link
  * roundtrip completes a link directly, while a reauth roundtrip arms the step-up proof and then

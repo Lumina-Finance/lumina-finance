@@ -102,8 +102,8 @@ export default function SignInProviderControls() {
   useEffect(() => {
     if (!justLinkedSlug || !identitiesReady) return
     sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    navigate(location.pathname, { replace: true, state: null })
-  }, [justLinkedSlug, identitiesReady, navigate, location.pathname])
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
+  }, [justLinkedSlug, identitiesReady, navigate, location.pathname, location.hash])
 
   // A passwordless reauth returns here to resume the action it stepped up for, then clears the state
   // so a reload does not replay it. Linking a new provider begins its own roundtrip, unlinking commits
@@ -113,7 +113,7 @@ export default function SignInProviderControls() {
     const navState = location.state as { resumeLink?: string; resumeUnlink?: string } | null
     if (!navState?.resumeLink && !navState?.resumeUnlink) return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     if (navState.resumeLink) {
       const slug = navState.resumeLink
@@ -129,7 +129,7 @@ export default function SignInProviderControls() {
         .then(() => refreshOidcIdentities())
         .catch((error: Error) => setResumeError(error.message || 'Could not remove the provider.'))
     }
-  }, [location.state, location.pathname, navigate, refreshOidcIdentities])
+  }, [location.state, location.pathname, location.hash, navigate, refreshOidcIdentities])
 
   // The section stays visible without providers so operators discover the feature, with the guidance
   // split between a server that offers none and one that failed to answer

@@ -1058,8 +1058,10 @@ test('lists the outline colour in the transition of every control that draws the
   await sweep()
   await openPage(page, '/dashboard')
   await sweep()
-  await openPage(page, '/settings')
-  await sweep()
+  for (const group of ['', '#runway', '#categories', '#import-rules']) {
+    await openPage(page, `/settings${group}`)
+    await sweep()
+  }
   await openPage(page, '/imports')
   await sweep()
   await openPage(page, '/insights')

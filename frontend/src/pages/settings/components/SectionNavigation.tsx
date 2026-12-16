@@ -22,7 +22,14 @@ type SettingsDesktopNavigationProps = DataButtonsProps & {
 
 type SettingsSectionIndexProps = DataButtonsProps & {
   sections: SettingsSection[]
+  // The section the reader just came back from. Its row takes the focus
+  cameFrom: string | null
   onSectionSelect: (id: SettingsSectionId) => void
+}
+
+/** Moves the focus to a button as it is drawn, leaving the page where it is */
+function focusInPlace(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true })
 }
 
 /**
@@ -91,7 +98,12 @@ export function SettingsDesktopGroupTabs({
  * Renders the narrow screen's list of sections, one full-width row each under its group heading, each
  * opening its section on its own, then Migrate and Export all data
  */
-export function SettingsSectionIndex({ sections, onSectionSelect, ...dataButtons }: SettingsSectionIndexProps) {
+export function SettingsSectionIndex({
+  sections,
+  cameFrom,
+  onSectionSelect,
+  ...dataButtons
+}: SettingsSectionIndexProps) {
   return (
     <nav className="space-y-6" aria-label="Settings sections">
       {groupSettingsSections(sections).map((group) => (
@@ -105,6 +117,7 @@ export function SettingsSectionIndex({ sections, onSectionSelect, ...dataButtons
               return (
                 <button
                   key={section.id}
+                  ref={section.id === cameFrom ? focusInPlace : undefined}
                   type="button"
                   className="settings-index-row"
                   onClick={() => onSectionSelect(section.id)}
@@ -133,11 +146,12 @@ export function SettingsSectionIndex({ sections, onSectionSelect, ...dataButtons
 }
 
 /**
- * The narrow screen's way back from a section to the list of sections
+ * The narrow screen's way back from a section to the list of sections. It takes the focus when the reader opened
+ * the section from the list, since the row they pressed has left the page
  */
-export function SettingsBackLink({ onBack }: { onBack: () => void }) {
+export function SettingsBackLink({ takesFocus, onBack }: { takesFocus: boolean; onBack: () => void }) {
   return (
-    <button type="button" className="settings-back-link" onClick={onBack}>
+    <button ref={takesFocus ? focusInPlace : undefined} type="button" className="settings-back-link" onClick={onBack}>
       <IconLabel>
         <ChevronLeft size={18} className="shrink-0" aria-hidden />
         Settings

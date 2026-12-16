@@ -44,12 +44,12 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
     const navState = location.state as { resumeEndOtherSessions?: boolean } | null
     if (!navState?.resumeEndOtherSessions) return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     runWithFeedback(() => endOtherSessions()).catch((resumeError: Error) =>
       setError(resumeError.message || 'Oops, something went wrong. Please try again.'),
     )
-  }, [location.state, location.pathname, navigate, runWithFeedback])
+  }, [location.state, location.pathname, location.hash, navigate, runWithFeedback])
 
   const start = () => {
     setError(null)

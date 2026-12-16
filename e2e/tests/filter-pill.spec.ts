@@ -117,6 +117,8 @@ for (const list of LISTS) {
 // No control on the six pages of the sidebar reads a 0.4s transition, and every pill reads the shared durations. The pills used to read 0.4s. The pages are
 // sampled as they open for a user with one account, so controls that only data brings in are not in it
 const SIX_PAGES = ['/', '/accounts', '/transactions', '/budgets', '/insights', '/settings']
+// Settings shows one group of its sections at a time, so its other groups are opened too
+const OTHER_SETTINGS_GROUPS = ['/settings#runway', '/settings#categories', '/settings#import-rules']
 
 test('no control on the six pages has a transition of 0.4s and every pill reads the shared durations', async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -124,7 +126,7 @@ test('no control on the six pages has a transition of 0.4s and every pill reads 
   await createAccount(request, user, { name: 'Everyday' })
   await logInViaApi(page, user)
 
-  for (const path of SIX_PAGES) {
+  for (const path of [...SIX_PAGES, ...OTHER_SETTINGS_GROUPS]) {
     await openPage(page, path)
     const slow = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('*')]
       .filter((node) => getComputedStyle(node).transitionDuration.split(', ').includes('0.4s'))
