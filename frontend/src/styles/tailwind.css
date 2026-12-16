@@ -3540,15 +3540,6 @@
     }
   }
 
-  /* A settings row: its label and any hint on the left, its value or action on the right, stacked on a phone */
-  .settings-row {
-    @apply flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6;
-  }
-
-  .settings-row + .settings-row {
-    border-top: 1px solid var(--app-border);
-  }
-
   /* A block of settings, drawn straight on the page with no panel behind it and set off from what comes
      before it by a hairline. It is a size container, so the fields inside can flow into more columns as
      it grows */
@@ -3561,7 +3552,7 @@
   /* The Security list: one short row per setting, each an icon, a name with its state under it, and a
      button, with a hairline between rows. The card's own hairline sits above the first row */
   .settings-summary-row {
-    @apply grid items-center gap-x-4 gap-y-4 py-4;
+    @apply grid items-center gap-x-4 py-4;
     grid-template-columns: 2rem minmax(0, 1fr) auto;
   }
 
@@ -3571,8 +3562,7 @@
 
   .settings-summary .settings-summary-row + .settings-summary-row,
   .settings-summary > .settings-summary-row + .settings-summary-group > .settings-summary-row:first-child,
-  .settings-summary .settings-summary-group + .settings-summary-row,
-  .settings-summary-group > .settings-summary-note {
+  .settings-summary .settings-summary-group + .settings-summary-row {
     border-top: 1px solid var(--app-border);
   }
 
@@ -3592,14 +3582,10 @@
     color: var(--app-text-muted);
   }
 
-  /* What a row opens, such as the password fields, sits under its name and button */
+  /* What a row opens, such as the password fields, sits under its name and button. It holds the room above it,
+     so that room opens and closes with it */
   .settings-summary-body {
     grid-column: 2 / -1;
-    @apply pt-1;
-  }
-
-  .settings-summary-note {
-    @apply py-3 pl-12;
   }
 
   /* On a phone a row's button drops under its name, so a long name or email keeps its width */
@@ -3608,9 +3594,13 @@
       grid-template-columns: 2rem minmax(0, 1fr);
     }
 
-    .settings-summary-row > :nth-child(3) {
+    .settings-summary-action {
       grid-column: 2;
       justify-self: start;
+    }
+
+    .settings-summary-action {
+      margin-top: 1rem;
     }
   }
 

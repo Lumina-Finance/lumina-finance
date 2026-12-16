@@ -50,6 +50,7 @@ test('opens the step-up modal for the message when a code is refused', ACROSS_OR
   // Changing the password asks for the second factor in the step-up modal, which has only the code step
   await openPage(page, '/settings#security')
   const newPassword = `${user.password}-new1`
+  await page.locator('#security').getByRole('button', { name: 'Change', exact: true }).click()
   await page.getByLabel('Current password').fill(user.password)
   await page.getByLabel('New password', { exact: true }).fill(newPassword)
   await page.getByLabel('Confirm new password').fill(newPassword)

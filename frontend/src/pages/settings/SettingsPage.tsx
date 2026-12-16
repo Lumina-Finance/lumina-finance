@@ -93,6 +93,8 @@ export default function SettingsPage() {
     newPasswordValid,
     confirmMatches,
     email,
+    openRows,
+    toggleRow,
     isSecurityDirty,
     isSecurityPending,
     canSaveSecurity,
@@ -225,6 +227,7 @@ export default function SettingsPage() {
             <SecuritySection
               email={{
                 value: email.value,
+                saved: user?.email ?? '',
                 error: email.error,
                 onChange: email.setEmail,
                 onBlur: email.touch,
@@ -234,7 +237,9 @@ export default function SettingsPage() {
               newPasswordValid={newPasswordValid}
               confirmMatches={confirmMatches}
               hasPassword={hasPassword}
-              dirty={isSecurityDirty}
+              openRows={openRows}
+              onToggleRow={toggleRow}
+              editing={isSecurityDirty || isSecurityPending}
               actions={securityActions}
             />
           )}

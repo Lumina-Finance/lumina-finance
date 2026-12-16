@@ -1,6 +1,6 @@
 import { Lock, Mail } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { PasswordRequirements } from '@/components/PasswordRequirements'
 import SettingsCard from '@/pages/settings/components/Card'
 import SettingsField from '@/pages/settings/components/Field'
@@ -10,13 +10,15 @@ import MultiFactorControls from '@/pages/settings/components/security-section/Mu
 import { SetPasswordControls } from '@/pages/settings/components/security-section/SetPasswordControls'
 import SignInProviderControls from '@/pages/settings/components/security-section/SignInProviderControls'
 import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
+import { Reveal } from '@/pages/settings/components/security-section/Reveal'
 import type { PasswordFormState } from '@/pages/settings/hooks/useSecuritySettingsForm'
 
 const EMAIL_ERROR_ID = 'security-email-error'
 
-/** What the Email field needs from the page: its text, why it is refused, and where its events go */
+/** What the Email field needs from the page: its text, the address on the account, why it is refused, and where its events go */
 export type SecurityEmailField = {
   value: string
+  saved: string
   error: string | null
   onChange: (value: string) => void
   onBlur: () => void
@@ -30,8 +32,12 @@ interface SecuritySectionProps {
   confirmMatches: boolean
   // False for an account created through a provider, which sets a first password instead of changing one
   hasPassword: boolean
-  // True while the email or password differs from what is saved
-  dirty: boolean
+  // Which rows show their fields, and the way to open or close one
+  openRows: { email: boolean; password: boolean }
+  onToggleRow: (row: 'email' | 'password') => void
+  // True while the email or password differs from what is saved, or is being saved, so Discard and Save stand in
+  // for a row's Close button
+  editing: boolean
   // Discard and Save for the card's drafts, left out while a passwordless account has none changed
   actions: React.ReactNode
 }
@@ -49,28 +55,18 @@ export default function SecuritySection({
   newPasswordValid,
   confirmMatches,
   hasPassword,
-  dirty,
+  openRows,
+  onToggleRow,
+  editing,
   actions,
 }: SecuritySectionProps) {
   const showRules = form.newPassword.length > 0
   const showMismatch = form.confirmPassword.length > 0 && !confirmMatches
-  const [emailOpen, setEmailOpen] = useState(false)
-  const [passwordOpen, setPasswordOpen] = useState(false)
   const emailInputRef = useRef<HTMLInputElement>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
+  const emailButtonRef = useRef<HTMLButtonElement>(null)
+  const passwordButtonRef = useRef<HTMLButtonElement>(null)
 
-  // Saving or discarding leaves nothing to edit, so the rows close again
-  const wasDirtyRef = useRef(dirty)
-  useEffect(() => {
-    if (wasDirtyRef.current && !dirty) {
-      setEmailOpen(false)
-      setPasswordOpen(false)
-    }
-    wasDirtyRef.current = dirty
-  }, [dirty])
-
-  // A refused email keeps its field in view, so the reason is never hidden
-  const showsEmail = emailOpen || email.error !== null
   // The field a row's button just opened takes the focus as soon as it is drawn, before anything else runs, so
   // a later frame can never pull the focus away from a field the user has moved on to
   const focusNextRef = useRef<React.RefObject<HTMLInputElement | null> | null>(null)
@@ -79,9 +75,26 @@ export default function SecuritySection({
     focusNextRef.current = null
   })
 
-  const toggle = (open: boolean, setOpen: (open: boolean) => void, input: React.RefObject<HTMLInputElement | null>) => {
-    setOpen(!open)
-    if (!open) focusNextRef.current = input
+  // Discard and Save leave with the fields they close, so the focus goes to the button that opens the row again
+  const lastOpenRowsRef = useRef(openRows)
+  useLayoutEffect(() => {
+    const last = lastOpenRowsRef.current
+    lastOpenRowsRef.current = openRows
+    const closedButton =
+      last.password && !openRows.password
+        ? passwordButtonRef.current
+        : last.email && !openRows.email
+          ? emailButtonRef.current
+          : null
+    const focused = document.activeElement
+    if (focused === document.body || focused?.closest('#security-email-fields, #security-password-fields')) {
+      closedButton?.focus({ preventScroll: true })
+    }
+  }, [openRows])
+
+  const toggle = (row: 'email' | 'password', input: React.RefObject<HTMLInputElement | null>) => {
+    onToggleRow(row)
+    if (!openRows[row]) focusNextRef.current = input
   }
 
   return (
@@ -98,23 +111,24 @@ export default function SecuritySection({
           <SettingsSummaryRow
             icon={<Mail size={16} />}
             title="Email"
-            detail={<span className="block truncate">{email.value}</span>}
+            detail={<span className="block truncate">{email.saved}</span>}
             action={
-              !(showsEmail && dirty) && (
+              !(openRows.email && editing) && (
                 <button
+                  ref={emailButtonRef}
                   type="button"
                   className="app-secondary-button shrink-0"
-                  aria-expanded={showsEmail}
+                  aria-expanded={openRows.email}
                   aria-controls="security-email-fields"
-                  onClick={() => toggle(showsEmail, setEmailOpen, emailInputRef)}
+                  onClick={() => toggle('email', emailInputRef)}
                 >
-                  {showsEmail ? 'Close' : 'Edit'}
+                  {openRows.email ? 'Close' : 'Edit'}
                 </button>
               )
             }
           >
-            {showsEmail && (
-              <div id="security-email-fields" className="space-y-6">
+            {openRows.email && (
+              <div id="security-email-fields">
                 <div className="settings-email-field">
                   <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
                     <input
@@ -131,7 +145,7 @@ export default function SecuritySection({
                     />
                   </SettingsField>
                 </div>
-                {!passwordOpen && actions}
+                <Reveal innerClassName="pt-6">{!openRows.password && actions}</Reveal>
               </div>
             )}
           </SettingsSummaryRow>
@@ -140,23 +154,24 @@ export default function SecuritySection({
             <SettingsSummaryRow
               icon={<Lock size={16} />}
               title="Password"
-              detail="Set, and used with your email to sign in"
+              detail="Used with your email to sign in"
               action={
-                !(passwordOpen && dirty) && (
+                !(openRows.password && editing) && (
                   <button
+                    ref={passwordButtonRef}
                     type="button"
                     className="app-secondary-button shrink-0"
-                    aria-expanded={passwordOpen}
+                    aria-expanded={openRows.password}
                     aria-controls="security-password-fields"
-                    onClick={() => toggle(passwordOpen, setPasswordOpen, passwordInputRef)}
+                    onClick={() => toggle('password', passwordInputRef)}
                   >
-                    {passwordOpen ? 'Close' : 'Change'}
+                    {openRows.password ? 'Close' : 'Change'}
                   </button>
                 )
               }
             >
-              {passwordOpen && (
-                <div id="security-password-fields" className="space-y-6">
+              {openRows.password && (
+                <div id="security-password-fields">
                   <div className="settings-field-grid settings-field-grid-max-3">
                     <SettingsField label="Current password" htmlFor="security-current-password">
                       <input
@@ -193,14 +208,16 @@ export default function SecuritySection({
                         value={form.confirmPassword}
                         onChange={(e) => onFieldChange('confirmPassword', e.target.value)}
                       />
-                      {showMismatch && (
-                        <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
-                          Passwords do not match
-                        </span>
-                      )}
+                      <Reveal>
+                        {showMismatch && (
+                          <span className="block text-xs" style={{ color: 'var(--app-negative)' }}>
+                            Passwords do not match
+                          </span>
+                        )}
+                      </Reveal>
                     </SettingsField>
                   </div>
-                  {actions}
+                  <Reveal innerClassName="pt-6">{actions}</Reveal>
                 </div>
               )}
             </SettingsSummaryRow>

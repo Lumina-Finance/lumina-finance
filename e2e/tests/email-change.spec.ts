@@ -8,7 +8,7 @@
  * the daily cap refused on the field, a spent link's invalid view, a browser holding another account staying
  * signed in, and a passwordless account sending the request on its return
  */
-import { expect, type Locator, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 import { asUser, signUpUser } from '../support/api'
 import { expectSignedIn, logIn, logInViaApi, nextFrame, openPage } from '../support/app'
@@ -16,15 +16,6 @@ import { stubLinkedProviders } from '../support/linkedProviders'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
 import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL, BASE_URL } from '../support/target'
-
-/**
- * Opens the Security list's Email field, and the password fields unless the account has no password. Each
- * row shows only its state until its button is pressed
- */
-async function openSecurityFields(card: Locator, { password = true }: { password?: boolean } = {}) {
-  await card.getByRole('button', { name: 'Edit', exact: true }).click()
-  if (password) await card.getByRole('button', { name: 'Change', exact: true }).click()
-}
 
 // Runs on desktop only: the card, its dialogue and the confirm page behave the same at every size. The sent
 // notice's place is the exception, and its test sets each width it checks

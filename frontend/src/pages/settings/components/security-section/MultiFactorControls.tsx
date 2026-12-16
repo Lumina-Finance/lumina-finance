@@ -38,6 +38,8 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
   const [isModalOpen, setIsModalOpen] = useState(false)
 
   const isLoading = status.isLoading || passkeys.isLoading
+  // Without both answers the row can't say whether it is on
+  const isUnknown = !isLoading && (status.data === undefined || passkeys.data === undefined)
   const totpOn = status.data?.totp_enabled ?? false
   const passkeyList = passkeys.data ?? []
   const isOn = totpOn || passkeyList.length > 0
@@ -55,7 +57,7 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
       <SettingsSummaryRow
         icon={<ShieldCheck size={16} />}
         title="Multi-factor authentication"
-        detail="Your sign-in provider confirms it's you. Set a password to add a second step here."
+        detail="Your sign-in provider confirms it's you. Please set a password to add a second step here."
       />
     )
   }
@@ -74,7 +76,7 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
         title={
           <span className="flex items-center gap-2">
             Multi-factor authentication
-            {!isLoading && (
+            {!isLoading && !isUnknown && (
               <span
                 className={isOn ? BADGE_BASE_CLASS : `${BADGE_BASE_CLASS} border`}
                 style={isOn ? ON_BADGE_STYLE : OFF_BADGE_STYLE}
@@ -84,7 +86,13 @@ export default function MultiFactorControls({ hasPassword }: MultiFactorControls
             )}
           </span>
         }
-        detail={isLoading ? 'Checking…' : `Authenticator app ${totpOn ? 'on' : 'off'} · ${passkeySummary}`}
+        detail={
+          isLoading
+            ? 'Checking…'
+            : isUnknown
+              ? 'Could not load your sign-in methods. Please reload the page.'
+              : `Authenticator app ${totpOn ? 'on' : 'off'} · ${passkeySummary}`
+        }
         action={
           <button
             type="button"
