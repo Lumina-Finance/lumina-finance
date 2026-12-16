@@ -12,6 +12,8 @@ export type AccountType =
   | 'term_deposit'
   | 'cash'
   | 'investment'
+  | 'property'
+  | 'vehicle'
   | 'credit_card'
   | 'line_of_credit'
   | 'heloc'
@@ -69,6 +71,8 @@ export const ACCOUNT_KIND_BY_TYPE: Record<AccountType, AccountKind> = {
   term_deposit: 'asset',
   cash: 'asset',
   investment: 'asset',
+  property: 'asset',
+  vehicle: 'asset',
   credit_card: 'revolving',
   line_of_credit: 'revolving',
   heloc: 'revolving',

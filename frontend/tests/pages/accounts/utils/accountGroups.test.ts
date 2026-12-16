@@ -81,11 +81,28 @@ describe('account groups', () => {
       createTypedAccount('mortgage', 'mortgage', { current_balance: -9_000 }),
       createTypedAccount('chq', 'checking'),
       createTypedAccount('card', 'credit_card'),
+      createTypedAccount('car', 'vehicle'),
+      createTypedAccount('home', 'property'),
+      createTypedAccount('brokerage', 'investment'),
     ]
     const groups = groupsOf({ rows, filteredRows: rows, grouping: 'type' })
 
-    expect(groups.map((group) => group.title)).toEqual(['Checking', 'Credit card', 'Mortgage'])
-    expect(groups.map((group) => group.accent)).toEqual(['positive', 'negative', 'negative'])
+    expect(groups.map((group) => group.title)).toEqual([
+      'Checking',
+      'Investment',
+      'Property',
+      'Vehicle',
+      'Credit card',
+      'Mortgage',
+    ])
+    expect(groups.map((group) => group.accent)).toEqual([
+      'positive',
+      'positive',
+      'positive',
+      'positive',
+      'negative',
+      'negative',
+    ])
   })
 
   it('keeps a group and its subtotal when the filters leave it no rows', () => {

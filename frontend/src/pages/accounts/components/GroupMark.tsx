@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
 import {
   Banknote,
+  Building2,
   Car,
+  CarFront,
   ChartLine,
   CreditCard,
   DollarSign,
@@ -33,6 +35,8 @@ const GROUP_ICONS: Record<string, ComponentType<IconProps>> = {
   term_deposit: Lock,
   cash: Banknote,
   investment: ChartLine,
+  property: Building2,
+  vehicle: CarFront,
   credit_card: CreditCard,
   line_of_credit: CreditCard,
   heloc: HouseDollarIcon,

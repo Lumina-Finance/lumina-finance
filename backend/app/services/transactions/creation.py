@@ -21,6 +21,7 @@ from app.services.transactions.splits import write_split
 from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
+    refuse_unless_balance_adjustment,
     validate_transaction_category_access,
     validate_transaction_counterparty_account,
     validate_transaction_currency_exists,
@@ -111,6 +112,7 @@ async def insert_transaction(
 
     # Confirm related records belong to the same accessible group as the account
     category = await validate_transaction_category_access(db, data.category_id, user.id, account.group_id)
+    refuse_unless_balance_adjustment(account, category)
 
     # A transfer records its counterparty account as it is entered, since the receiving side is
     # added days later and the two cannot be matched up afterwards

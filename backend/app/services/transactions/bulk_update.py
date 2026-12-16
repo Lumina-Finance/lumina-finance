@@ -49,6 +49,7 @@ from app.services.transactions.splits import mirror_first_parts, refuse_bulk_spl
 from app.services.transactions.tags import add_transaction_tag_assignments, clear_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
+    refuse_unless_balance_adjustment,
     validate_transaction_category_access,
     validate_transaction_merchant_access,
 )
@@ -152,6 +153,8 @@ async def bulk_update_transactions(
     accounts_by_id = {**source_accounts_by_id, **own_end_accounts}
     if target_account is not None:
         accounts_by_id[target_account.id] = target_account
+    for resolution in resolutions.values():
+        refuse_unless_balance_adjustment(accounts_by_id[resolution.account_id], resolution.category)
     await _refuse_rows_breaking_single_edit_rules(db, user, data, transactions, resolutions, accounts_by_id)
     await _refuse_moves_into_held_bank_transactions(db, transactions, resolutions, accounts_by_id)
     edits = [
