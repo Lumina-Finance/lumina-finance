@@ -26,7 +26,14 @@ interface AcknowledgementGroupProps {
  * A heading over tick boxes the person must all tick, with what is missing opposite the heading and each
  * unticked box marked while it shows
  */
-export function AcknowledgementGroup({ groupId, heading, items, error, errorId, disabled = false }: AcknowledgementGroupProps) {
+export function AcknowledgementGroup({
+  groupId,
+  heading,
+  items,
+  error,
+  errorId,
+  disabled = false,
+}: AcknowledgementGroupProps) {
   const headingId = `${groupId}-heading`
 
   return (

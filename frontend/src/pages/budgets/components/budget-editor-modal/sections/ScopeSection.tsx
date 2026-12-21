@@ -2,17 +2,19 @@ import Dropdown from '@/components/dropdown/Dropdown'
 import IconTooltip from '@/components/tooltips/IconTooltip'
 import { CurrencyUnavailableTooltip } from '@/components/currency/CurrencyUnavailableTooltip'
 import { useMoneyInput } from '@/hooks/useMoneyInput'
-import type { BudgetEditorModalErrorGetter, BudgetEditorModalFieldIds, BudgetEditorModalHandlers, BudgetEditorModalOptions, BudgetEditorModalViewState } from '@/pages/budgets/components/budget-editor-modal/types'
+import type {
+  BudgetEditorModalErrorGetter,
+  BudgetEditorModalFieldIds,
+  BudgetEditorModalHandlers,
+  BudgetEditorModalOptions,
+  BudgetEditorModalViewState,
+} from '@/pages/budgets/components/budget-editor-modal/types'
 import BudgetEditorFieldLabelRow from '@/pages/budgets/components/shared/EditorFieldLabelRow'
 import { budgetFieldErrorId } from '@/pages/budgets/utils/form'
 import { buildBudgetCurrencyOptions } from '@/pages/budgets/utils/money'
 import { getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getCurrencyExponent, getMoneyPlaceholder } from '@/utils/moneyInput'
-import {
-  CURRENCY_LIST_LOADING,
-  CURRENCY_LIST_NOTICE,
-  type CurrencyListState,
-} from '@/utils/currencyStatus'
+import { CURRENCY_LIST_LOADING, CURRENCY_LIST_NOTICE, type CurrencyListState } from '@/utils/currencyStatus'
 
 interface BudgetEditorModalScopeSectionProps {
   state: BudgetEditorModalViewState
@@ -69,18 +71,20 @@ export default function BudgetEditorModalScopeSection({
   return (
     <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 min-[1050px]:gap-x-3">
       <div className="flex min-h-0 flex-col items-center">
-        <span className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none" style={{ color: 'var(--app-accent)' }} aria-hidden>
+        <span
+          className="flex h-4 shrink-0 items-center text-xs font-semibold leading-none"
+          style={{ color: 'var(--app-accent)' }}
+          aria-hidden
+        >
           01
         </span>
-        <span
-          className="mt-1 w-px flex-1"
-          style={{ backgroundColor: 'var(--app-border-strong)' }}
-          aria-hidden
-        />
+        <span className="mt-1 w-px flex-1" style={{ backgroundColor: 'var(--app-border-strong)' }} aria-hidden />
       </div>
 
       <div className="min-w-0 space-y-3">
-        <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>Scope</p>
+        <p className="flex h-4 items-center text-base font-bold leading-none" style={{ color: 'var(--app-accent)' }}>
+          Scope
+        </p>
 
         <div>
           <BudgetEditorFieldLabelRow htmlFor={ids.name} label="Name" error={showError('name')} />
@@ -101,7 +105,7 @@ export default function BudgetEditorModalScopeSection({
         <div>
           <BudgetEditorFieldLabelRow
             htmlFor={ids.currency}
-            label={(
+            label={
               <span className="inline-flex items-center gap-2">
                 Currency
                 <IconTooltip label="Budget display currency" modalFieldTabStop>
@@ -118,7 +122,7 @@ export default function BudgetEditorModalScopeSection({
                   </IconTooltip>
                 )}
               </span>
-            )}
+            }
             error={showError('currency')}
           />
           {currencyReadOnly ? (
@@ -148,12 +152,16 @@ export default function BudgetEditorModalScopeSection({
         <div>
           <BudgetEditorFieldLabelRow
             htmlFor={ids.limit}
-            label={(
+            label={
               <span className="inline-flex items-center gap-2">
                 Limit
-                <CurrencyUnavailableTooltip unavailable={isLimitLocked} currencyState={currencyState} label="Limit unavailable" />
+                <CurrencyUnavailableTooltip
+                  unavailable={isLimitLocked}
+                  currencyState={currencyState}
+                  label="Limit unavailable"
+                />
               </span>
-            )}
+            }
             error={showError('limit')}
           />
           <div className="relative">
@@ -169,7 +177,7 @@ export default function BudgetEditorModalScopeSection({
               id={ids.limit}
               className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${showError('limit') ? 'app-input-error' : ''}`}
               style={getSymbolInputStyle(selectedCurrencySymbol)}
-              placeholder={isLimitLocked ? undefined : limitPlaceholder ?? getMoneyPlaceholder(limitExponent)}
+              placeholder={isLimitLocked ? undefined : (limitPlaceholder ?? getMoneyPlaceholder(limitExponent))}
               disabled={limitDisabled || fieldsLocked || isLimitLocked}
               aria-invalid={showError('limit') ? true : undefined}
               aria-describedby={showError('limit') ? budgetFieldErrorId(ids.limit) : undefined}
