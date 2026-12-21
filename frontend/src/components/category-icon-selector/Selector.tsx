@@ -25,6 +25,7 @@ import {
   type EmojiMartData,
 } from '@/components/category-icon-selector/emojiMartData'
 import { LoadFailureNote } from '@/components/category-icon-selector/LoadFailureNote'
+import { useAppDarkMode } from '@/hooks/useAppDarkMode'
 import { useMinimumVisibleFlag } from '@/hooks/useMinimumVisibleFlag'
 import { LOADING_ANIMATION_MIN_MS } from '@/utils/timing'
 
@@ -59,24 +60,6 @@ const EMOJI_MART_THEME = {
 } as const
 
 let cachedEmojiMartPickerModule: typeof import('emoji-mart') | null = null
-
-/**
- * Tracks theme class changes so the external emoji picker follows Lumina's active theme
- */
-function useAppDarkMode() {
-  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'))
-
-  useEffect(() => {
-    const root = document.documentElement
-    const observer = new MutationObserver(() => {
-      setIsDark(root.classList.contains('dark'))
-    })
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
-  }, [])
-
-  return isDark
-}
 
 /**
  * Renders the shared category icon picker button and positions the emoji picker against the active row or button
