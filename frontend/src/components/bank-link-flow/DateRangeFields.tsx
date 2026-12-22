@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { RANGE_CROSSED_MESSAGE } from '@/components/bank-link-flow/constants'
 import type { BankDateRangeState } from '@/components/bank-link-flow/dateRange'
 import DateField from '@/components/date-field/DateField'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import { useDisabledReason } from '@/hooks/useDisabledReason'
 
 type BankDateRangeFieldsProps = {
@@ -30,8 +30,8 @@ type BankDateRangeFieldsProps = {
 
 /**
  * The From and To dates of a range the user types, such as a bank import's or a data export's, side by
- * side from sm up and one above the other on a phone. Each date's problem is said on its own label row,
- * and a From after To is said on From's as soon as both are whole, since no import or export can cover it
+ * side from sm up and one above the other on a phone. Each date's problem is said under
+ * it, and a From after To is said under From as soon as both are whole, since no import or export can cover it
  */
 export function BankDateRangeFields({
   dateRange,
@@ -78,35 +78,41 @@ export function BankDateRangeFields({
         const errorId = `${id}-error`
         return (
           <div key={field.end} className="flex min-w-0 flex-col gap-1">
-            {/* The label takes the line height of a message beside it, so both labels and dates stay level whether or not either end shows one */}
-            <div className="flex items-baseline justify-between gap-3">
-              <label
-                htmlFor={id}
-                data-lock-swap={lockSwap ?? undefined}
-                className={`app-date-range-label shrink-0 text-xs leading-5 ${disabled && disabledReason ? 'opacity-60' : ''}`}
-                style={{ color: 'var(--app-text-muted)' }}
-              >
-                {field.label}
-              </label>
-              <FieldError message={field.error} id={errorId} sequential />
-            </div>
-            <DateField
-              id={id}
-              value={field.value}
-              ariaLabel={field.label}
-              disabled={disabled}
-              disabledReason={reason}
-              lockSwap={lockSwap}
-              error={Boolean(field.error)}
-              describedById={field.error ? errorId : undefined}
-              isDateDisabled={field.isDateDisabled}
-              getDateDisabledReason={field.getDateDisabledReason}
-              onChange={(value, isPartlyTyped) => {
-                field.onChange(value)
-                onPartlyTyped?.(field.end, isPartlyTyped)
-              }}
-              onBlur={() => onBlur(field.end)}
-            />
+            <FieldErrorLayout
+              label={
+                <label
+                  htmlFor={id}
+                  data-lock-swap={lockSwap ?? undefined}
+                  className={`app-date-range-label shrink-0 text-xs leading-5 ${disabled && disabledReason ? 'opacity-60' : ''}`}
+                  style={{ color: 'var(--app-text-muted)' }}
+                >
+                  {field.label}
+                </label>
+              }
+              error={field.error}
+              errorId={errorId}
+              errorUnderField
+              sequential
+              rowClassName="items-baseline"
+            >
+              <DateField
+                id={id}
+                value={field.value}
+                ariaLabel={field.label}
+                disabled={disabled}
+                disabledReason={reason}
+                lockSwap={lockSwap}
+                error={Boolean(field.error)}
+                describedById={field.error ? errorId : undefined}
+                isDateDisabled={field.isDateDisabled}
+                getDateDisabledReason={field.getDateDisabledReason}
+                onChange={(value, isPartlyTyped) => {
+                  field.onChange(value)
+                  onPartlyTyped?.(field.end, isPartlyTyped)
+                }}
+                onBlur={() => onBlur(field.end)}
+              />
+            </FieldErrorLayout>
           </div>
         )
       })}

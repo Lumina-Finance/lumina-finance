@@ -118,18 +118,19 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
             htmlFor={NEW_PASSWORD_ID}
             error={refusal.errors.newPassword}
             errorId="set_new_password-error"
-          />
-          <input
-            id={NEW_PASSWORD_ID}
-            className={`app-input ${refusal.errors.newPassword ? 'app-input-error' : ''}`}
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            aria-invalid={refusal.errors.newPassword ? true : undefined}
-            aria-describedby={refusal.errors.newPassword ? 'set_new_password-error' : undefined}
-            autoFocus
-          />
+          >
+            <input
+              id={NEW_PASSWORD_ID}
+              className={`app-input ${refusal.errors.newPassword ? 'app-input-error' : ''}`}
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              aria-invalid={refusal.errors.newPassword ? true : undefined}
+              aria-describedby={refusal.errors.newPassword ? 'set_new_password-error' : undefined}
+              autoFocus
+            />
+          </FieldLabelRow>
           <PasswordRequirements
             password={newPassword}
             visible={newPassword.length > 0}
@@ -145,20 +146,21 @@ export function SetPasswordModal({ open, onClose, onDone, onExitComplete }: SetP
             htmlFor={CONFIRM_PASSWORD_ID}
             error={refusal.errors.confirmPassword}
             errorId="set_confirm_password-error"
-          />
-          <input
-            id={CONFIRM_PASSWORD_ID}
-            className={`app-input ${refusal.errors.confirmPassword ? 'app-input-error' : ''}`}
-            type="password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            onBlur={() => {
-              if (confirmPassword.length > 0) refusal.touch('confirmPassword')
-            }}
-            aria-invalid={refusal.errors.confirmPassword ? true : undefined}
-            aria-describedby={refusal.errors.confirmPassword ? 'set_confirm_password-error' : undefined}
-          />
+          >
+            <input
+              id={CONFIRM_PASSWORD_ID}
+              className={`app-input ${refusal.errors.confirmPassword ? 'app-input-error' : ''}`}
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              onBlur={() => {
+                if (confirmPassword.length > 0) refusal.touch('confirmPassword')
+              }}
+              aria-invalid={refusal.errors.confirmPassword ? true : undefined}
+              aria-describedby={refusal.errors.confirmPassword ? 'set_confirm_password-error' : undefined}
+            />
+          </FieldLabelRow>
         </div>
 
         {/* Laid out as a form dialogue's footer: halves on a phone, Cancel then the primary at the end above that.

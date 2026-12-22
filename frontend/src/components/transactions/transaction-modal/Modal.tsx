@@ -877,7 +877,6 @@ export default function CreateTransactionModal({
                 accountPlaceholder={accounts.length === 0 ? 'No accounts yet' : 'Select account…'}
                 isAccountLocked={Boolean(reviewItem) || isPart}
                 accountLockedReason={isPart ? PART_LOCKED_REASON : undefined}
-                isAccountErrorLong={Boolean(bankMoveRefusal)}
                 runningBalance={topAccountField.runningBalance}
                 kind={form.kind}
 

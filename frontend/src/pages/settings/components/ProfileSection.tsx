@@ -1,7 +1,6 @@
 import type React from 'react'
 import { useCurrencies } from '@/api/currency'
 import Dropdown from '@/components/dropdown/Dropdown'
-import { FieldError } from '@/components/forms/FieldError'
 import SettingsField from '@/pages/settings/components/Field'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
@@ -121,13 +120,8 @@ export default function ProfileSection({
               <SettingsField
                 label="Base currency"
                 htmlFor={PROFILE_BASE_CURRENCY_FIELD_ID}
-                labelAccessory={
-                  <FieldError
-                    message={baseCurrencyError}
-                    id={PROFILE_BASE_CURRENCY_ERROR_ID}
-                    className="ml-auto min-w-0 shrink"
-                  />
-                }
+                error={baseCurrencyError}
+                errorId={PROFILE_BASE_CURRENCY_ERROR_ID}
                 hint="Totals and insights are shown in this currency."
               >
                 <Dropdown

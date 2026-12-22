@@ -16,6 +16,10 @@ export interface BudgetEditorFieldLabelRowProps {
   label: React.ReactNode
   htmlFor?: string
   error?: string | false
+  /** Keeps the error under the field even when it fits beside the label, as every date field does */
+  errorUnderField?: boolean
+  /** The field. An error too long for the label row goes under it */
+  children?: React.ReactNode
 }
 
 /**

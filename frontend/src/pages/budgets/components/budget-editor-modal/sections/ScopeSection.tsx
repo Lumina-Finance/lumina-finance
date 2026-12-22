@@ -87,18 +87,19 @@ export default function BudgetEditorModalScopeSection({
         </p>
 
         <div>
-          <BudgetEditorFieldLabelRow htmlFor={ids.name} label="Name" error={showError('name')} />
-          <input
-            id={ids.name}
-            className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${showError('name') ? 'app-input-error' : ''}`}
-            placeholder={namePlaceholder}
-            value={form.name}
-            onChange={(event) => setField('name', event.target.value)}
-            onBlur={() => onBlur('name')}
-            disabled={fieldsLocked}
-            aria-invalid={showError('name') ? true : undefined}
-            aria-describedby={showError('name') ? budgetFieldErrorId(ids.name) : undefined}
-          />
+          <BudgetEditorFieldLabelRow htmlFor={ids.name} label="Name" error={showError('name')}>
+            <input
+              id={ids.name}
+              className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${showError('name') ? 'app-input-error' : ''}`}
+              placeholder={namePlaceholder}
+              value={form.name}
+              onChange={(event) => setField('name', event.target.value)}
+              onBlur={() => onBlur('name')}
+              disabled={fieldsLocked}
+              aria-invalid={showError('name') ? true : undefined}
+              aria-describedby={showError('name') ? budgetFieldErrorId(ids.name) : undefined}
+            />
+          </BudgetEditorFieldLabelRow>
         </div>
 
         {/* Currency and Limit stack at every width, since the currency label names the currency and is too long for half a row */}
@@ -124,29 +125,30 @@ export default function BudgetEditorModalScopeSection({
               </span>
             }
             error={showError('currency')}
-          />
-          {currencyReadOnly ? (
-            <input
-              id={ids.currency}
-              className="app-input disabled:cursor-not-allowed disabled:opacity-60"
-              value={form.currency}
-              placeholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : undefined}
-              disabled
-              readOnly
-            />
-          ) : (
-            <Dropdown
-              id={ids.currency}
-              options={buildBudgetCurrencyOptions(currencies)}
-              value={form.currency}
-              onChange={(value) => setField('currency', value)}
-              hasError={!!showError('currency')}
-              describedBy={showError('currency') ? budgetFieldErrorId(ids.currency) : undefined}
-              placeholder={currencies.length === 0 ? 'Loading currencies...' : 'Select currency...'}
-              searchable
-              searchPlaceholder="Search currencies..."
-            />
-          )}
+          >
+            {currencyReadOnly ? (
+              <input
+                id={ids.currency}
+                className="app-input disabled:cursor-not-allowed disabled:opacity-60"
+                value={form.currency}
+                placeholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : undefined}
+                disabled
+                readOnly
+              />
+            ) : (
+              <Dropdown
+                id={ids.currency}
+                options={buildBudgetCurrencyOptions(currencies)}
+                value={form.currency}
+                onChange={(value) => setField('currency', value)}
+                hasError={!!showError('currency')}
+                describedBy={showError('currency') ? budgetFieldErrorId(ids.currency) : undefined}
+                placeholder={currencies.length === 0 ? 'Loading currencies...' : 'Select currency...'}
+                searchable
+                searchPlaceholder="Search currencies..."
+              />
+            )}
+          </BudgetEditorFieldLabelRow>
         </div>
 
         <div>
@@ -163,27 +165,28 @@ export default function BudgetEditorModalScopeSection({
               </span>
             }
             error={showError('limit')}
-          />
-          <div className="relative">
-            {selectedCurrencySymbol && (
-              <span
-                className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-                aria-hidden
-              >
-                {selectedCurrencySymbol}
-              </span>
-            )}
-            <input
-              id={ids.limit}
-              className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${showError('limit') ? 'app-input-error' : ''}`}
-              style={getSymbolInputStyle(selectedCurrencySymbol)}
-              placeholder={isLimitLocked ? undefined : (limitPlaceholder ?? getMoneyPlaceholder(limitExponent))}
-              disabled={limitDisabled || fieldsLocked || isLimitLocked}
-              aria-invalid={showError('limit') ? true : undefined}
-              aria-describedby={showError('limit') ? budgetFieldErrorId(ids.limit) : undefined}
-              {...limitInput}
-            />
-          </div>
+          >
+            <div className="relative">
+              {selectedCurrencySymbol && (
+                <span
+                  className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                  aria-hidden
+                >
+                  {selectedCurrencySymbol}
+                </span>
+              )}
+              <input
+                id={ids.limit}
+                className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${showError('limit') ? 'app-input-error' : ''}`}
+                style={getSymbolInputStyle(selectedCurrencySymbol)}
+                placeholder={isLimitLocked ? undefined : (limitPlaceholder ?? getMoneyPlaceholder(limitExponent))}
+                disabled={limitDisabled || fieldsLocked || isLimitLocked}
+                aria-invalid={showError('limit') ? true : undefined}
+                aria-describedby={showError('limit') ? budgetFieldErrorId(ids.limit) : undefined}
+                {...limitInput}
+              />
+            </div>
+          </BudgetEditorFieldLabelRow>
         </div>
       </div>
     </div>

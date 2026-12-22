@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import DateField, { type DateFieldHandle } from '@/components/date-field/DateField'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import {
   IMPORT_DATE_RANGE_CLEAR_LABEL,
   IMPORT_DATE_RANGE_CROSSED_FIELD_ERROR,
@@ -88,34 +89,16 @@ function DateClear({ isShown, label, onClear }: { isShown: boolean; label: strin
 }
 
 /**
- * What stands at the right of the start date's label row, which fades out and in as the error and the
- * shortcut swap places
- */
-function DateLabelNote({ shouldReduceMotion, children }: { shouldReduceMotion: boolean; children: ReactNode }) {
-  return (
-    <motion.div
-      className="flex min-w-0 justify-end text-right"
-      initial={shouldReduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: shouldReduceMotion ? 0 : 0.15, ease: DATE_CLEAR_EASE }}
-    >
-      {children}
-    </motion.div>
-  )
-}
-
-/**
  * The dates a CSV import is limited to, both ends optional and both included, as the last row of the
  * file step's settings list: the setting's name in body text, then the start date and the end date
  * under it, one above the other at full width, each with a small label in secondary text so the
  * row's name stays the heading
  *
  * The row grows in and collapses out as a whole with its hairline, since it belongs only to a file
- * with a date column. A date's error is said on its own label row, and the field takes the error tint
- * and points at it: a partly typed date on its row, and a start date after the end date on the start
- * date's. On the start date's row it takes the place of the offer of the latest recorded transaction
- * for as long as the error holds, focused or not, and the offer comes back once it is resolved
+ * with a date column. A date's error is said under it, and the field takes the error tint and points at
+ * it. A start date after the end date is said under the start date. The offer of the latest recorded
+ * transaction, on the start date's label row, goes for as long as the start date has an error, focused
+ * or not, and comes back once it is resolved
  *
  * Each date has a clear button to the right of its field while it holds a whole or a partly typed
  * date. The field narrows to make room as the button grows in and widens back as it goes, on that
@@ -138,7 +121,7 @@ export function ImportDateRangeFields({
   dateRange: ImportDateRange
   isCrossed: boolean
 
-  /** Why each date is outside the window every date must sit in, said on its own label row */
+  /** Why each date is outside the window every date must sit in, said under it */
   windowErrors: Record<keyof ImportDateRange, string | null>
   disabled: boolean
 
@@ -187,7 +170,6 @@ export function ImportDateRangeFields({
               // A date only begun is held as null, so it counts as holding a value too
               const hasValue = dateRange[end] !== ''
 
-              // The field's own error, which holds the label row's right side while it lasts
               const errorId = `${fieldId}-error`
               const errorText =
                 dateRange[end] === null
@@ -197,59 +179,64 @@ export function ImportDateRangeFields({
               const shortcut = end === 'from' && startSuggestion && !disabled ? startSuggestion : null
               return (
                 <div key={end} className="flex min-w-0 flex-col gap-1">
-                  <div className="flex items-baseline justify-between gap-3">
-                    {/* Kept whole, so the error or suggestion beside it wraps rather than squeezing the
-                        label onto two lines */}
-                    <label htmlFor={fieldId} className="shrink-0 text-xs" style={{ color: 'var(--app-text-muted)' }}>
-                      {label}
-                    </label>
-                    {/* Always mounted, so a note fades out as well as in when it is the last one */}
-                    <AnimatePresence initial={false} mode="wait">
-                      {errorText ? (
-                        <DateLabelNote key="error" shouldReduceMotion={shouldReduceMotion}>
-                          <p
-                            id={errorId}
-                            role="alert"
-                            className="text-xs font-medium text-balance"
-                            style={{ color: 'var(--app-negative)' }}
+                  <FieldErrorLayout
+                    // Kept whole, so a narrow row wraps the suggestion beside it rather than the label
+                    label={
+                      <label htmlFor={fieldId} className="shrink-0 text-xs" style={{ color: 'var(--app-text-muted)' }}>
+                        {label}
+                      </label>
+                    }
+                    error={errorText}
+                    errorId={errorId}
+                    errorUnderField
+                    sequential
+                    rowClassName="items-baseline"
+                    trailing={
+                      // Always mounted, so the suggestion fades out as well as in
+                      <AnimatePresence initial={false}>
+                        {shortcut && !errorText && (
+                          <motion.div
+                            key="shortcut"
+                            className="flex min-w-0 justify-end text-right"
+                            initial={shouldReduceMotion ? false : { opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: shouldReduceMotion ? 0 : 0.15, ease: DATE_CLEAR_EASE }}
                           >
-                            {errorText}
-                          </p>
-                        </DateLabelNote>
-                      ) : shortcut ? (
-                        <DateLabelNote key="shortcut" shouldReduceMotion={shouldReduceMotion}>
-                          <button
-                            type="button"
-                            onClick={() => onChange('from', shortcut!, false)}
-                            className="whitespace-nowrap text-right text-xs font-medium underline underline-offset-2 text-[var(--app-text-muted)] transition-control hover:text-[var(--app-accent)]"
-                          >
-                            {IMPORT_LATEST_START_LABEL}
-                          </button>
-                        </DateLabelNote>
-                      ) : null}
-                    </AnimatePresence>
-                  </div>
-                  <div className="flex min-w-0 items-center">
-                    <div className="min-w-0 flex-1">
-                      <DateField
-                        ref={(handle) => {
-                          fieldRefs.current[end] = handle
-                        }}
-                        id={fieldId}
-                        ariaLabel={label}
-                        value={dateRange[end] ?? ''}
-                        error={errorText !== null}
-                        describedById={errorId}
-                        disabled={disabled}
-                        onChange={(value, isPartlyTyped) => onChange(end, value, isPartlyTyped)}
+                            <button
+                              type="button"
+                              onClick={() => onChange('from', shortcut, false)}
+                              className="whitespace-nowrap text-right text-xs font-medium underline underline-offset-2 text-[var(--app-text-muted)] transition-control hover:text-[var(--app-accent)]"
+                            >
+                              {IMPORT_LATEST_START_LABEL}
+                            </button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    }
+                  >
+                    <div className="flex min-w-0 items-center">
+                      <div className="min-w-0 flex-1">
+                        <DateField
+                          ref={(handle) => {
+                            fieldRefs.current[end] = handle
+                          }}
+                          id={fieldId}
+                          ariaLabel={label}
+                          value={dateRange[end] ?? ''}
+                          error={errorText !== null}
+                          describedById={errorId}
+                          disabled={disabled}
+                          onChange={(value, isPartlyTyped) => onChange(end, value, isPartlyTyped)}
+                        />
+                      </div>
+                      <DateClear
+                        isShown={!disabled && hasValue}
+                        label={label}
+                        onClear={() => fieldRefs.current[end]?.clear()}
                       />
                     </div>
-                    <DateClear
-                      isShown={!disabled && hasValue}
-                      label={label}
-                      onClear={() => fieldRefs.current[end]?.clear()}
-                    />
-                  </div>
+                  </FieldErrorLayout>
                 </div>
               )
             })}
