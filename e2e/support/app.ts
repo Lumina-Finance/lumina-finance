@@ -12,7 +12,7 @@ import {
   type Response,
 } from '@playwright/test'
 
-import { asUser, TEST_PASSWORD, type TestUser } from './api'
+import { asUser, TEST_PASSWORD, todayInTestTimezone, type TestUser } from './api'
 import { waitForConfirmationLink } from './mail'
 import { API_BASE_URL, BASE_URL } from './target'
 import { nextTotp } from './totp'
@@ -335,6 +335,20 @@ export async function waitForScrollToRest(page: Page): Promise<void> {
     }
     requestAnimationFrame(tick)
   }))
+}
+
+/**
+ * Stops the browser's clock at this moment, so the day the app reads stays the day the test expects when a run
+ * crosses midnight in the test timezone. Timers keep running. Motion is reduced as well, since a held clock can
+ * keep an element that fades out on the page. Call it before the page opens
+ *
+ * @param now - The moment to stop at, for a test that counts on from it
+ * @returns The day the browser is held to, as YYYY-MM-DD
+ */
+export async function pinToday(page: Page, now = new Date()): Promise<string> {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(now)
+  return todayInTestTimezone(now)
 }
 
 /** Navigate to an authenticated page and wait for its actual route readiness signal */
