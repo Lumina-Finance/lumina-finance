@@ -2,8 +2,8 @@
  * Tests what the bank connections section says about a connection, so a rewrite catches a bank named
  * twice for its sign-in, a search that misses a linked account's name, a confirmation that counts
  * wrongly or reads "1 accounts", a connection read partway through its claim taken as added, an
- * institution limit applied where linking stays allowed, and a bank account shown both linked and
- * under Mismatch detected
+ * institution limit applied where linking stays allowed, a bank account shown both linked and
+ * under Mismatch detected, and Set up accounts offered with nothing left to set up
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BankConnection, BankProvider, ConnectionBankAccount, CredentialField } from '@/api/bank-sync'
@@ -22,6 +22,7 @@ import {
   getNicknameProblem,
   describeSignInDetail,
   groupInstitutions,
+  hasBankAccountsToSetUp,
   isClaimSettled,
   markServerRefusal,
   matchesConnectionSearch,
@@ -37,12 +38,35 @@ function bankAccount(overrides: Partial<ConnectionBankAccount>): ConnectionBankA
     currency: 'CAD',
     custom_currency: false,
     linked_account_id: null,
+    set_up_account_id: null,
     eligible_account_ids: [],
     signin_needed: false,
     signin_needed_message: null,
     ...overrides,
   }
 }
+
+describe('hasBankAccountsToSetUp', () => {
+  const holding = (...accounts: ConnectionBankAccount[]) =>
+    ({ accounts, discovery_pending: false }) as unknown as BankConnection
+
+  it('counts a bank account with no account yet, and one still being listed', () => {
+    expect(hasBankAccountsToSetUp(holding(bankAccount({})))).toBe(true)
+    expect(hasBankAccountsToSetUp({ ...holding(), discovery_pending: true })).toBe(true)
+  })
+
+  it('leaves out bank accounts linked, made into a manual account or in a currency of their own', () => {
+    expect(
+      hasBankAccountsToSetUp(
+        holding(
+          bankAccount({ linked_account_id: 'account-1' }),
+          bankAccount({ set_up_account_id: 'account-2' }),
+          bankAccount({ custom_currency: true }),
+        ),
+      ),
+    ).toBe(false)
+  })
+})
 
 function connection(overrides: Partial<BankConnection> = {}): BankConnection {
   return {

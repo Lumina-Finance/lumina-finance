@@ -1,5 +1,10 @@
+export { MAX_SET_UP_ACCOUNTS } from '@/api/bank-sync/types'
+
 export type {
   AccountBankStatus,
+  AccountSetup,
+  SetUpAccountRow,
+  SetUpBankAccount,
   AddReviewItemPayload,
   ApplyRulesResult,
   ApproveAllResult,
@@ -55,6 +60,8 @@ export { isBankSyncNotSetUp, offersBankSync, readsBankItems } from '@/api/bank-s
 
 export {
   useAccountBankStatus,
+  useAccountSetup,
+  useSetUpAccounts,
   useAddReviewItem,
   useApplyRulesToReviewItems,
   useApproveAllReviewItems,

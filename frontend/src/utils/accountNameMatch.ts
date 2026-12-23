@@ -34,11 +34,12 @@ export function matchAccountName<A extends Pick<AccountsOverview, 'name'>>(
 }
 
 /**
- * Returns the one account whose name best matches an import source, or null where nothing scores or
- * two accounts tie
+ * Returns the one account whose name best matches an import source, often a file's name, or null where
+ * nothing scores or two accounts tie. Only here is a file extension dropped, since a bank ends an
+ * account's name in its last digits, as in "Chequing ...1234"
  */
 export function findBestAccountNameMatch(source: string, accounts: AccountsOverview[]) {
-  const match = matchAccountName(source, accounts)
+  const match = matchAccountName(source.replace(/\.[a-z0-9]+$/i, ''), accounts)
   return match.kind === 'one' ? match.account : null
 }
 
@@ -75,11 +76,10 @@ function scoreAccountNameMatch(source: string, accountName: string) {
 }
 
 /**
- * Lowercases a name, drops its file extension and punctuation, and spells chequing as checking
+ * Lowercases a name, drops its punctuation, and spells chequing as checking
  */
 export function normalizeAccountName(value: string) {
   return value
-    .replace(/\.[a-z0-9]+$/i, '')
     .toLowerCase()
     .replace(/\bchequing\b/g, 'checking')
     .replace(/&/g, ' and ')

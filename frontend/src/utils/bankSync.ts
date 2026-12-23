@@ -95,10 +95,10 @@ export function countNoun(count: number, singular: string, plural = `${singular}
  * Groups a connection's listed bank accounts under their institution, the institutions in alphabetical
  * order and each one's bank accounts in the order the provider listed them
  */
-export function groupByInstitution(
-  accounts: DiscoveredBankAccount[],
-): { institution: string; accounts: DiscoveredBankAccount[] }[] {
-  const groups = new Map<string, DiscoveredBankAccount[]>()
+export function groupByInstitution<BankAccount extends Pick<DiscoveredBankAccount, 'institution_name'>>(
+  accounts: BankAccount[],
+): { institution: string; accounts: BankAccount[] }[] {
+  const groups = new Map<string, BankAccount[]>()
   for (const entry of accounts) {
     const group = groups.get(entry.institution_name)
     if (group) group.push(entry)
@@ -131,17 +131,14 @@ export function describeDisconnected(connection: BankConnection, unlinkedCount: 
 /**
  * The confirmation once a connection is added. A claim whose listing of bank accounts failed keeps
  * the connection and lists them in the background, so it says they are on the way rather than none.
- * Going back to an account's link flow, it leaves out where to link them and where they appear
+ * What to do with them opens beside it, the table that sets up accounts or the account's link flow
  */
-export function describeConnected(connection: BankConnection, backToLinkFlow = false): string {
+export function describeConnected(connection: BankConnection): string {
   const name = connectionName(connection)
   if (connection.discovery_pending && connection.accounts.length === 0) {
-    return backToLinkFlow
-      ? `Connected to ${name}. Its bank accounts will appear shortly.`
-      : `Connected to ${name}. Its bank accounts will appear here shortly.`
+    return `Connected to ${name}. Its bank accounts will appear shortly.`
   }
-  const connected = `Connected to ${name} with ${countNoun(connection.accounts.length, 'bank account')}.`
-  return backToLinkFlow ? connected : `${connected} Please link each bank account from the matching account's page.`
+  return `Connected to ${name} with ${countNoun(connection.accounts.length, 'bank account')}.`
 }
 
 /**
@@ -174,7 +171,7 @@ export function describeAuthorizationReturn(
   result: FinishBankAuthorizationResult,
 ): { toast: string } | { failure: string } {
   if (result.outcome === 'connected' && result.connection) {
-    return { toast: describeConnected(result.connection, result.return_account_id !== null) }
+    return { toast: describeConnected(result.connection) }
   }
   if (result.outcome === 'reconnected' && result.reconnection) {
     return { toast: describeReconnected(result.reconnection) }
@@ -218,12 +215,20 @@ export function describeAuthorizationFailure(cause: unknown): string {
 
 /**
  * Where the user goes once the bank's return is finished: back to the account's link flow that started
- * the sign-in, on the connection just made, or to Bank connections in Settings
+ * the sign-in, on the connection just made, or to Bank connections in Settings, where a connection just
+ * added opens the table that sets up its accounts
  */
 export function authorizationReturnTarget(
   result: FinishBankAuthorizationResult,
-): { to: 'link-flow'; accountId: string; connectionId: string | null } | { to: 'settings' } {
-  if (!result.return_account_id) return { to: 'settings' }
+):
+  | { to: 'link-flow'; accountId: string; connectionId: string | null }
+  | { to: 'settings'; addedConnectionId: string | null } {
+  if (!result.return_account_id) {
+    return {
+      to: 'settings',
+      addedConnectionId: result.outcome === 'connected' ? (result.connection?.id ?? null) : null,
+    }
+  }
 
   // A bank that did not approve access added no connection, and the user starts the link flow's first step again
   const connectionId = result.connection?.id ?? result.reconnection?.connection.id ?? null

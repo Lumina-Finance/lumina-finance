@@ -45,6 +45,7 @@ function render(twoFactorRequired: boolean): string {
               connection={createConnection({ status: 'credential_rejected' })}
               accountNameFor={() => undefined}
               onReconnect={() => {}}
+              onSetUpAccounts={() => {}}
               onClose={() => {}}
               onExitComplete={() => {}}
               onDisconnected={() => {}}

@@ -19,5 +19,11 @@ export const CONNECTION_COLUMNS_CLASS =
 // A connection with more institutions than this gets a search field over them
 export const INSTITUTION_SEARCH_AFTER = 5
 
+// Stands in for an account's name until the account list has it
+export const ACCOUNT_FALLBACK_NAME = 'Account'
+
+// Why Set up accounts is unavailable, and what its table says, once nothing on the connection is left to choose for
+export const NOTHING_LEFT_TO_SET_UP = 'There are no bank accounts left to set up.'
+
 // How long a just-linked bank account shows as linking before its account settles in
 export const LINKING_HOLD_MS = 700

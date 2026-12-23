@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 describe('data changed elsewhere', () => {
-  it('reads bank sync again: the review inbox and its backlogs, the pending rows, the links and the connections', () => {
+  it('reads bank sync again: the review inbox and its backlogs, the pending rows, the links, the connections and what is left to set up and match on them', () => {
     const keys: QueryKey[] = [
       bankSyncKeys.reviewItems(undefined),
       bankSyncKeys.reviewItems(['account-1']),
@@ -29,6 +29,7 @@ describe('data changed elsewhere', () => {
       bankSyncKeys.pending(['account-1']),
       bankSyncKeys.links(),
       bankSyncKeys.connections(),
+      bankSyncKeys.accountSetup('connection-1'),
     ]
     for (const key of keys) queryClient.setQueryData(key, {})
 

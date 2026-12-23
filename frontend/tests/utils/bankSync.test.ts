@@ -37,6 +37,7 @@ function bankAccount(external_id: string): ConnectionBankAccount {
     currency: 'CAD',
     custom_currency: false,
     linked_account_id: null,
+    set_up_account_id: null,
     eligible_account_ids: [],
     signin_needed: false,
     signin_needed_message: null,
@@ -146,24 +147,15 @@ describe('describeConnected', () => {
 
   it('counts the bank accounts a new connection reaches, in the singular for one', () => {
     expect(describeConnected(connection({ nickname: 'Joint banks', accounts: four }))).toBe(
-      "Connected to Joint banks with 4 bank accounts. Please link each bank account from the matching account's page.",
+      'Connected to Joint banks with 4 bank accounts.',
     )
-    expect(describeConnected(connection({ accounts: [bankAccount('a')] }))).toContain(
+    expect(describeConnected(connection({ accounts: [bankAccount('a')] }))).toBe(
       'Connected to SimpleFIN with 1 bank account.',
     )
   })
 
   it('says the bank accounts are on the way when the claim could not list them yet', () => {
     expect(describeConnected(connection({ discovery_pending: true }))).toBe(
-      'Connected to SimpleFIN. Its bank accounts will appear here shortly.',
-    )
-  })
-
-  it('leaves out where to link the bank accounts when going back to the link flow', () => {
-    expect(describeConnected(connection({ nickname: 'Joint banks', accounts: four }), true)).toBe(
-      'Connected to Joint banks with 4 bank accounts.',
-    )
-    expect(describeConnected(connection({ discovery_pending: true }), true)).toBe(
       'Connected to SimpleFIN. Its bank accounts will appear shortly.',
     )
   })
@@ -209,12 +201,8 @@ describe('describeAuthorizationReturn', () => {
     reconnection: null,
   }
 
-  it('confirms a connection added, leaving out where to link when returning to the link flow', () => {
+  it('confirms a connection added', () => {
     expect(describeAuthorizationReturn({ ...returned, outcome: 'connected' })).toEqual({
-      toast:
-        "Connected to SimpleFIN with 1 bank account. Please link each bank account from the matching account's page.",
-    })
-    expect(describeAuthorizationReturn({ ...returned, outcome: 'connected', return_account_id: 'account-1' })).toEqual({
       toast: 'Connected to SimpleFIN with 1 bank account.',
     })
   })
@@ -310,10 +298,15 @@ describe('authorizationReturnTarget', () => {
     ).toEqual({ to: 'link-flow', accountId: 'account-1', connectionId: 'connection-2' })
   })
 
-  it('goes to Settings when the sign-in started there', () => {
-    expect(authorizationReturnTarget(connected)).toEqual({ to: 'settings' })
+  it('goes to Settings when the sign-in started there, naming only a connection just added', () => {
+    expect(authorizationReturnTarget(connected)).toEqual({ to: 'settings', addedConnectionId: 'connection-1' })
     expect(authorizationReturnTarget({ ...connected, outcome: 'cancelled', connection: null })).toEqual({
       to: 'settings',
+      addedConnectionId: null,
+    })
+    expect(authorizationReturnTarget({ ...connected, outcome: 'reconnected' })).toEqual({
+      to: 'settings',
+      addedConnectionId: null,
     })
   })
 

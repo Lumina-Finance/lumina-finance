@@ -185,6 +185,9 @@ export type ConnectionBankAccount = {
   custom_currency: boolean
   linked_account_id: string | null
 
+  /** The account made from it without a link, for a type bank sync doesn't take, while that account exists */
+  set_up_account_id: string | null
+
   /**
    * The accounts this bank account may be linked to: personally owned, not archived, writable,
    * in the same currency and not already linked. Empty for a custom currency
@@ -248,6 +251,71 @@ export type DiscoveredBankAccounts = {
    */
   discovery_pending: boolean
   accounts: DiscoveredBankAccount[]
+}
+
+/** How many bank accounts one save may set up, the most the server takes */
+export const MAX_SET_UP_ACCOUNTS = 200
+
+/** A bank account no account follows yet, as the table that sets up accounts lists it */
+export type SetUpBankAccount = {
+  external_id: string
+  name: string
+  institution_name: string
+
+  /** ISO 4217 code, or the provider's own currency exactly as sent */
+  currency: string
+
+  /** True for a provider-specific currency. No account can take it */
+  custom_currency: boolean
+
+  /** In minor units, signed as the bank sent it, null when it gave no usable balance */
+  balance: number | null
+
+  /** Why no new account can be made for it, since its currency is one the user can't add, or null */
+  create_refusal: string | null
+
+  /** The accounts that could take it */
+  eligible_account_ids: string[]
+}
+
+/** The bank accounts on a connection that no account follows yet, and the days their import may start on */
+export type AccountSetup = {
+  bank_accounts: SetUpBankAccount[]
+
+  /** The first and last day the import may start on, as YYYY-MM-DD in the user's profile timezone */
+  earliest_start_date: string
+  latest_start_date: string
+
+  /**
+   * The date of the latest transaction dated today or earlier, by account, for the accounts that could
+   * be linked and have one. When it is on or after the start chosen, the account's import starts the day
+   * after it instead, or today when it is from today
+   */
+  latest_transaction_dates: Record<string, string>
+
+  /** The accounts that could be linked and hold the user's own transactions dated after today, days the bank supplies once linked */
+  accounts_with_later_transactions: string[]
+
+  /** True while a listing runs, after which the list can change */
+  discovery_pending: boolean
+
+  /** False until the provider has listed the connection's bank accounts once */
+  discovered: boolean
+}
+
+/** What to do with one bank account: link it to an account the user has, or create one for it */
+export type SetUpAccountRow = { external_account_id: string } & (
+  { account_id: string } | { create: { name: string; account_type: AccountType } }
+)
+
+/**
+ * The bank accounts to set up in one save, and the day the imports start on. An account with transactions
+ * on or after that day starts after its latest one instead
+ */
+export type SetUpAccountsPayload = {
+  connectionId: string
+  start_date: string
+  accounts: SetUpAccountRow[]
 }
 
 export type ClaimCredentialPayload = {

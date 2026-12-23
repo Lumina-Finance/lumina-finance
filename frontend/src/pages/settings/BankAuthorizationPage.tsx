@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence } from 'motion/react'
 import { useFinishBankAuthorization } from '@/api/bank-sync'
-import { returnToBankLink } from '@/components/bank-link-flow/bankConnectionsRequest'
+import { openBankConnections, returnToBankLink } from '@/components/bank-link-flow/bankConnectionsRequest'
 import { BANK_CONNECTIONS_SETTINGS_PATH } from '@/components/bank-link-flow/constants'
 import LoadingScreen from '@/components/loading/Screen'
 import { useToast } from '@/hooks/useToast'
@@ -18,7 +18,7 @@ import {
 /**
  * Where the user lands after signing in at their bank. It hands the bank's answer to the server, and the
  * server saves the connection. The page then returns to the account's link flow that started the sign-in,
- * or to Bank connections in Settings
+ * or to Bank connections in Settings, with the table that sets up accounts open over a connection just added
  *
  * The sign-in is single use on the server, so the answer is sent once however many times the page mounts.
  * Only a return the server cannot finish, a sign-in it no longer knows or a lost answer, stays on this
@@ -53,7 +53,12 @@ const BankAuthorizationPage = () => {
         else showToast({ status: 'success', text: outcome.toast })
         if (target.to === 'link-flow')
           returnToBankLink(navigate, target.accountId, target.connectionId, { replace: true })
-        else navigate(BANK_CONNECTIONS_SETTINGS_PATH, { replace: true })
+        else
+          openBankConnections(
+            navigate,
+            target.addedConnectionId ? { open: 'setup', connectionId: target.addedConnectionId } : undefined,
+            { replace: true },
+          )
       },
       onError: (cause) => setFailure(describeAuthorizationFailure(cause)),
     })

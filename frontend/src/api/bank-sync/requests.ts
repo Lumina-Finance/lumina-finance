@@ -2,6 +2,7 @@ import { authenticatedFetch } from '@/api/client'
 import { REVIEW_PAGE_SIZE } from '@/api/bank-sync/constants'
 import type {
   AccountBankStatus,
+  AccountSetup,
   AddReviewItemPayload,
   ApplyRulesResult,
   ApproveAllResult,
@@ -28,6 +29,7 @@ import type {
   BankHold,
   PendingBankTransaction,
   ReconnectConnectionResult,
+  SetUpAccountsPayload,
   StartBankAuthorizationPayload,
   StartBankAuthorizationResult,
   UnlinkResult,
@@ -251,6 +253,22 @@ export function recordBalanceMatch({ accountId, offeredAmount }: { accountId: st
   return post<AccountBankStatus>(`/accounts/${accountId}/bank-link/balance-match`, {
     offered_amount: offeredAmount,
   })
+}
+
+/**
+ * Fetches the bank accounts on a connection that no account follows yet
+ *
+ * @param signal - Aborts the request when the load that asked for it is abandoned
+ */
+export function fetchAccountSetup(connectionId: string, signal?: AbortSignal) {
+  return authenticatedFetch<AccountSetup>(`/bank-sync/connections/${connectionId}/setup`, { signal })
+}
+
+/**
+ * Links and creates accounts for a connection's bank accounts in one save, all or none of them
+ */
+export function setUpAccounts({ connectionId, ...payload }: SetUpAccountsPayload) {
+  return post<BankConnection>(`/bank-sync/connections/${connectionId}/setup`, payload)
 }
 
 /**

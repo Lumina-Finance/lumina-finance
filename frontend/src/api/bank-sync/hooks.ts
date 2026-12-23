@@ -32,6 +32,7 @@ import {
   dismissHistoryReminder,
   setBankReportsOwedAsPositive,
   fetchAccountBankStatus,
+  fetchAccountSetup,
   fetchBankHolds,
   fetchBankConnections,
   fetchBankLinks,
@@ -45,6 +46,7 @@ import {
   finishBankAuthorization,
   reconnectBankConnection,
   recordBalanceMatch,
+  setUpAccounts,
   startBankAuthorization,
   resolveReviewItem,
   restoreBankValue,
@@ -73,6 +75,7 @@ import {
   applyReviewDecision,
   applyRulesOutcome,
   putCachedBankLink,
+  refreshAfterAccountSetup,
   refreshBankLinkState,
   replaceCachedBankConnection,
 } from '@/api/cache/updates/bankSync'
@@ -141,6 +144,47 @@ export function useDiscoveredBankAccounts(connectionId: string | null, accountId
     staleTime: BANK_DATA_STALE_TIME_MS,
     refetchInterval: (query) => (query.state.data?.discovery_pending ? BANK_DISCOVERY_POLL_MS : false),
   })
+}
+
+/**
+ * Reads the bank accounts on a connection that no account follows yet, checking back while a listing
+ * runs so the table fills in without being reopened
+ *
+ * @param connectionId - Null to make no read, while the table is closed
+ */
+export function useAccountSetup(connectionId: string | null) {
+  const { accessToken } = useAuth()
+  return useQuery({
+    queryKey: bankSyncKeys.accountSetup(connectionId ?? ''),
+    queryFn: ({ signal }) => fetchAccountSetup(connectionId ?? '', signal),
+    enabled: !!accessToken && connectionId !== null,
+    staleTime: BANK_DATA_STALE_TIME_MS,
+    refetchInterval: (query) => (query.state.data?.discovery_pending ? BANK_DISCOVERY_POLL_MS : false),
+  })
+}
+
+/**
+ * How Set up accounts runs. Any outcome reads the connection and what is left again: a refusal can mean
+ * the list moved on, and a save whose answer was lost may still have gone through. Only a success waits
+ * for those reads, so its toast lands with them, while a failure shows its message at once
+ */
+export function setUpAccountsMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: (payload: Parameters<typeof setUpAccounts>[0]) =>
+      runWithMinimumPendingTime(ACTION_LOADING_MIN_MS, () => setUpAccounts(payload)),
+    onSuccess: (connection) => {
+      replaceCachedBankConnection(queryClient, connection)
+      return refreshAfterAccountSetup(queryClient, connection.id)
+    },
+    onError: (_error, { connectionId }) => {
+      void refreshAfterAccountSetup(queryClient, connectionId)
+    },
+  })
+}
+
+export function useSetUpAccounts() {
+  const queryClient = useQueryClient()
+  return useMutation(setUpAccountsMutationOptions(queryClient))
 }
 
 /**

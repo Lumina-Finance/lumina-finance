@@ -22,6 +22,15 @@ export function DropdownBadge({ label }: { label: string }) {
   )
 }
 
+/** Renders an option's detail as small muted text at the far end of its line */
+export function DropdownDetail({ text }: { text: string }) {
+  return (
+    <span className="ml-auto shrink-0 text-xs font-normal" style={{ color: 'var(--app-text-muted)' }}>
+      {text}
+    </span>
+  )
+}
+
 /**
  * Renders an option's count as a round accent pill, for a list whose options each stand for a number
  * of things rather than for one value

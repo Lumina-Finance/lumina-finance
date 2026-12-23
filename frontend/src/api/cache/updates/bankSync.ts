@@ -8,6 +8,7 @@ import {
 } from '@/api/cache/invalidation'
 import { invalidateTargets } from '@/api/cache/invalidation/types'
 import { bankSyncKeys, transactionKeys } from '@/api/cache/queryKeys'
+import { refreshAfterCreatingAccounts } from '@/api/cache/updates/accounts'
 import {
   invalidateFinancialTransactionData,
   invalidatePatchedTransactionData,
@@ -395,6 +396,19 @@ export function applyRecordedBalanceMatch(queryClient: QueryClient, status: Acco
   applyAccountBankStatus(queryClient, status)
   invalidateTransactions(queryClient)
   invalidateFinancialTransactionData(queryClient, [status.account_id])
+}
+
+/**
+ * Refreshes everything setting up a connection's accounts can change, settling once the links and the
+ * connections are read again. Run after a refused or unanswered save too, since what is left to set up
+ * may have changed, or the save may have gone through
+ */
+export async function refreshAfterAccountSetup(queryClient: QueryClient, connectionId: string): Promise<void> {
+  refreshAfterCreatingAccounts(queryClient)
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: bankSyncKeys.accountSetup(connectionId), refetchType: 'active' }),
+    refreshBankLinkState(queryClient),
+  ])
 }
 
 /**

@@ -9,6 +9,7 @@ import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import IconTooltip from '@/components/tooltips/IconTooltip'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { CONTENT_EASE_CURVE } from '@/utils/widthEase'
+import { ACCOUNT_FALLBACK_NAME } from '@/pages/settings/components/bank-connections-section/constants'
 import {
   describeLinkingHeld,
   describeMismatch,
@@ -27,9 +28,6 @@ const MAPPING_ROW_CLASS =
 const MAPPING_SOURCE_CLASS = 'col-span-2 min-w-0 text-sm min-[750px]:col-span-1'
 const TILE_CLASS = 'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-sm'
 
-// Shown in place of an account whose name hasn't loaded yet
-const ACCOUNT_FALLBACK_NAME = 'Account'
-
 /**
  * Points from the bank account to its account: turning in from under the bank account on phones, and
  * across between the two from tablets up
@@ -45,9 +43,17 @@ function MappingArrow() {
 }
 
 /**
- * The account a bank account keeps up to date, as a tile that opens it
+ * The account a bank account keeps up to date, or the manual one made from it, as a tile that opens it
  */
-function LinkedAccountTile({ accountId, name }: { accountId: string; name: string }) {
+function LinkedAccountTile({
+  accountId,
+  name,
+  isManual = false,
+}: {
+  accountId: string
+  name: string
+  isManual?: boolean
+}) {
   return (
     <Link
       to={`/accounts/${accountId}`}
@@ -55,6 +61,11 @@ function LinkedAccountTile({ accountId, name }: { accountId: string; name: strin
       style={{ background: 'var(--app-input-bg)', borderColor: 'var(--app-input-border)', color: 'var(--app-text)' }}
     >
       <span className="min-w-0 flex-1 truncate">{name}</span>
+      {isManual && (
+        <span className="shrink-0 text-xs font-normal" style={{ color: 'var(--app-text-muted)' }}>
+          Manual
+        </span>
+      )}
       <ChevronRight size={15} aria-hidden className="shrink-0" style={{ color: 'var(--app-text-subtle)' }} />
     </Link>
   )
@@ -144,6 +155,12 @@ function BankAccountRow({ bankAccount, overLimit, heldReason, linking, accountNa
                     <span className="app-spinner h-4 w-4 shrink-0" aria-hidden />
                     Linking…
                   </span>
+                ) : bankAccount.set_up_account_id ? (
+                  <LinkedAccountTile
+                    accountId={bankAccount.set_up_account_id}
+                    name={accountNameFor(bankAccount.set_up_account_id) ?? ACCOUNT_FALLBACK_NAME}
+                    isManual
+                  />
                 ) : targets.length === 0 && !overLimit ? (
                   // Plain text rather than an empty, disabled dropdown. Its faded text would be unreadable
                   <span

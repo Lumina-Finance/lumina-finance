@@ -33,6 +33,7 @@ import {
   applyRulesOutcome,
   clearDeletedAccountBankData,
   forgetDeletedAccountBankData,
+  refreshAfterAccountSetup,
   refreshBankLinkState,
   removeReviewItemsFromPages,
 } from '@/api/cache/updates/bankSync'
@@ -650,6 +651,23 @@ describe('a link made or removed', () => {
       expect(settled).toBe(true)
     },
   )
+})
+
+describe("a connection's accounts set up together", () => {
+  it('reads the list of what is left, the balances to match, the links, the connections and the accounts again', async () => {
+    const keys = [
+      bankSyncKeys.accountSetup('connection-1'),
+      bankSyncKeys.links(),
+      bankSyncKeys.connections(),
+      accountKeys.list(),
+      transactionKeys.list({}),
+    ]
+    for (const key of keys) queryClient.setQueryData(key, [])
+
+    await refreshAfterAccountSetup(queryClient, 'connection-1')
+
+    expectInvalidated(keys, true)
+  })
 })
 
 describe('a deleted account', () => {

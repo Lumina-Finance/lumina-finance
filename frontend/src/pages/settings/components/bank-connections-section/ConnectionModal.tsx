@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { AlertTriangle, Check, PencilLine, RefreshCw, Unplug } from 'lucide-react'
+import { AlertTriangle, Check, ListChecks, PencilLine, RefreshCw, Unplug } from 'lucide-react'
 import { useAccounts } from '@/api/accounts'
 import { getSaveFailureMessage } from '@/utils/createFailure'
 import {
@@ -29,6 +29,7 @@ import { CONTENT_EASE_CURVE, QUICK_EASE_S } from '@/utils/widthEase'
 import {
   INSTITUTION_SEARCH_AFTER,
   LINKING_HOLD_MS,
+  NOTHING_LEFT_TO_SET_UP,
 } from '@/pages/settings/components/bank-connections-section/constants'
 import { InstitutionList, InstitutionRow } from '@/pages/settings/components/bank-connections-section/InstitutionList'
 import { NicknameTitle } from '@/pages/settings/components/bank-connections-section/NicknameTitle'
@@ -39,6 +40,7 @@ import {
   describeInstitutionAllowance,
   describeRequestBudget,
   describeSignInDetail,
+  hasBankAccountsToSetUp,
   type AccountNameLookup,
 } from '@/pages/settings/components/bank-connections-section/utils'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
@@ -52,6 +54,9 @@ import { DATE_FORMATS, formatDate } from '@/utils/date'
 
 // The note under Disconnect that describes what it does to the linked accounts
 const DISCONNECT_EFFECT_ID = 'bank-connection-disconnect-effect'
+
+// Set up accounts, filling the line on a phone
+const PARTS_ACTION_CLASS = 'app-secondary-button h-9 flex-1 justify-center whitespace-nowrap px-3 text-sm sm:flex-none'
 
 /**
  * One fact about the connection, labelled like the facts in an account's Bank link section, with an
@@ -120,6 +125,9 @@ type ConnectionModalProps = {
   connection: BankConnection
   accountNameFor: AccountNameLookup
   onReconnect: () => void
+
+  /** Opens the table that sets up the bank accounts no account follows yet */
+  onSetUpAccounts: () => void
   onClose: () => void
   onExitComplete: () => void
 
@@ -143,6 +151,7 @@ export function ConnectionModal({
   connection,
   accountNameFor,
   onReconnect,
+  onSetUpAccounts,
   onClose,
   onExitComplete,
   onDisconnected,
@@ -422,6 +431,24 @@ export function ConnectionModal({
       }
       partsLabel={`Institutions · ${linkedCount} of ${countNoun(bankAccountCount, 'bank account')} linked`}
       partsTools={search || undefined}
+      partsActions={
+        !isStopped && (
+          <>
+            <DisabledReasonButton
+              type="button"
+              className={PARTS_ACTION_CLASS}
+              disabled={disconnect.isPending}
+              disabledReason={
+                readOnlyReason ?? holdReason ?? (hasBankAccountsToSetUp(connection) ? null : NOTHING_LEFT_TO_SET_UP)
+              }
+              onClick={onSetUpAccounts}
+            >
+              <ListChecks size={15} aria-hidden />
+              Set up accounts
+            </DisabledReasonButton>
+          </>
+        )
+      }
     >
       <AnimatePresence initial={false} mode="wait">
         {isStopped ? (

@@ -119,6 +119,12 @@ test('connects a bank after signing in at it, links an account and shows an impo
   await expect(page.getByRole('status').filter({ hasText: 'Connected to Enable Banking with 2 bank accounts.' })).toBeVisible()
   await expect(page).toHaveURL(/\/settings#bank-connections$/)
 
+  // The return opens the table of accounts to set up, as adding any other connection does
+  const setup = page.getByRole('dialog', { name: 'Set up accounts' })
+  await expect(setup.getByRole('listitem').filter({ hasText: SAMPLE_CHECKING })).toBeVisible()
+  await setup.getByRole('button', { name: 'Skip for now' }).click()
+  await expect(setup).toHaveCount(0)
+
   const listed = await request.get(`${API_BASE_URL}/bank-sync/connections`, { headers: asUser(user) })
   expect(listed.status()).toBe(200)
   const [connection] = (await listed.json()) as SeededConnection[]

@@ -11,8 +11,10 @@ import LoadFailure from '@/components/errors/LoadFailure'
 import { INFO_CALLOUT_ACTION_CLASS, InfoCallout } from '@/components/InfoCallout'
 import { GlassSearchField } from '@/components/list-controls/GlassSearchField'
 import LoadingRegion from '@/components/loading/Region'
+import type { ModalLevel } from '@/components/modal/Shell'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
+import { AccountSetupModal } from '@/pages/settings/components/bank-connections-section/account-setup/Modal'
 import { ConnectionModal } from '@/pages/settings/components/bank-connections-section/ConnectionModal'
 import { ConnectionRow } from '@/pages/settings/components/bank-connections-section/ConnectionRow'
 import { ConnectModal } from '@/pages/settings/components/bank-connections-section/ConnectModal'
@@ -30,7 +32,8 @@ import { useMeasuredHeight } from '@/pages/settings/components/shared/hooks/useM
 /**
  * Settings section listing the user's bank connections, laid out like the tag, merchant and category
  * lists. Connections are added, renamed, reconnected and disconnected there, and their bank accounts
- * linked
+ * linked. A connection just added opens the table that sets up an account for each of its bank accounts,
+ * unless an account's link flow asked for it and takes the user back to that account
  *
  * Only providers the server offers for new connections can be added, and only those connected here
  * rather than from an account's own link flow. A provider no longer offered stays listed for users who
@@ -94,6 +97,24 @@ export function BankConnectionsSection() {
   const [connectionModalOpen, setConnectionModalOpen] = useState(false)
   const shownConnection = connections?.find((connection) => connection.id === openConnection?.id) ?? openConnection
 
+  // The table that sets up a connection's accounts, opened over the page once a connection is added and
+  // over the connection's own modal from its button. Held past its close, so it keeps its rows as it leaves
+  const [setup, setSetup] = useState<{ connectionId: string; level: ModalLevel; key: number } | null>(null)
+  const [setupOpen, setSetupOpen] = useState(false)
+  const setupConnection = connections?.find((connection) => connection.id === setup?.connectionId)
+  const openSetup = (connectionId: string, level: ModalLevel) => {
+    setSetup((current) => ({ connectionId, level, key: (current?.key ?? 0) + 1 }))
+    setSetupOpen(true)
+  }
+
+  // The connection just added, held until the Connect dialogue is fully gone. A table opened while that
+  // dialogue still closes leaves it on the page for good, unseen and over every control
+  const addedConnectionId = useRef<string | null>(null)
+  const setUpAddedConnection = () => {
+    if (addedConnectionId.current) openSetup(addedConnectionId.current, 'page')
+    addedConnectionId.current = null
+  }
+
   // The opened row's place in the list, and whether its connection was disconnected. A disconnected
   // row is gone once the modal closes, so focus goes to the row that took its place, the one before it
   // when it was last, or the search when none is left
@@ -116,7 +137,7 @@ export function BankConnectionsSection() {
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const handledRequestKey = useRef<string | null>(null)
   const request = readBankConnectionsRequest(location.state)
-  const requestReady = request?.open === 'connection' ? Boolean(connections) || Boolean(connectionsError) : true
+  const requestReady = request && request.open !== 'connect' ? Boolean(connections) || Boolean(connectionsError) : true
   // What the request opens, kept current for the effect below, which runs once per request
   const applyRequest = useRef<() => void>(() => undefined)
   useEffect(() => {
@@ -125,6 +146,9 @@ export function BankConnectionsSection() {
         if (offeredProviders.length === 0 || addReason) return
         addButtonRef.current?.focus()
         openConnect(null, request.returnToAccountId ?? null)
+      } else if (request?.open === 'setup') {
+        sectionRef.current?.querySelector<HTMLElement>(`[data-connection-id="${request.connectionId}"] button`)?.focus()
+        openSetup(request.connectionId, 'page')
       } else if (request?.open === 'connection') {
         const index = connections?.findIndex((connection) => connection.id === request.connectionId) ?? -1
         const requested = connections?.[index]
@@ -150,7 +174,7 @@ export function BankConnectionsSection() {
     <section ref={sectionRef} id="bank-connections" className="scroll-mt-18">
       <SettingsSectionHeader
         title="Bank connections"
-        description="Connect a bank provider once to reach every bank account you hold with it. Each account then chooses one of them under Bank link."
+        description="Connect a bank provider once to reach every bank account you hold with it, then set up an account for each of them."
       />
 
       <SettingsCard>
@@ -271,6 +295,7 @@ export function BankConnectionsSection() {
           connection={shownConnection}
           accountNameFor={accountNameFor}
           onReconnect={() => openConnect(shownConnection)}
+          onSetUpAccounts={() => openSetup(shownConnection.id, 'stacked')}
           onClose={() => setConnectionModalOpen(false)}
           onDisconnected={() => {
             disconnected.current = true
@@ -294,9 +319,23 @@ export function BankConnectionsSection() {
         onConnected={
           returnToAccountId ? (connectionId) => returnToBankLink(navigate, returnToAccountId, connectionId) : undefined
         }
+        onAdded={(connectionId) => {
+          addedConnectionId.current = connectionId
+        }}
+        onExitComplete={setUpAddedConnection}
         returnToAccountId={returnToAccountId}
         onClaimUnanswered={() => setClaimUnansweredAt(Date.now())}
       />
+
+      {setup && setupConnection && (
+        <AccountSetupModal
+          key={setup.key}
+          open={setupOpen}
+          connection={setupConnection}
+          level={setup.level}
+          onClose={() => setSetupOpen(false)}
+        />
+      )}
     </section>
   )
 }
