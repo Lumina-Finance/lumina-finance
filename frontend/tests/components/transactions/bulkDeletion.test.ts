@@ -10,9 +10,15 @@ import {
 } from '@/components/transactions/bulk-edit/deletion'
 import type { TransactionListAccount } from '@/components/transactions/types/transactionList'
 
-const personal: TransactionListAccount = { id: 'personal', name: 'Everyday', can_write: true, group_id: null }
-const savings: TransactionListAccount = { id: 'savings', name: 'Savings', can_write: true, group_id: null }
-const shared: TransactionListAccount = { id: 'shared', name: 'Shared', can_write: true, group_id: 'household' }
+const personal: TransactionListAccount = {
+  id: 'personal',
+  name: 'Everyday',
+  account_type: 'checking',
+  can_write: true,
+  group_id: null,
+}
+const savings: TransactionListAccount = { ...personal, id: 'savings', name: 'Savings' }
+const shared: TransactionListAccount = { ...personal, id: 'shared', name: 'Shared', group_id: 'household' }
 const accountMap = new Map([
   [personal.id, personal],
   [savings.id, savings],

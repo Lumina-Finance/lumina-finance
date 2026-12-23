@@ -167,11 +167,13 @@ describe('refund room', () => {
 })
 
 describe('getRefundAccounts', () => {
-  it('keeps only individually owned accounts in the currency of the expense', () => {
+  it('keeps only individually owned accounts holding money in the currency of the expense', () => {
     const accounts = [
-      { id: 'cad', currency: 'CAD', group_id: null },
-      { id: 'usd', currency: 'USD', group_id: null },
-      { id: 'group', currency: 'CAD', group_id: 'g' },
+      createAccount({ id: 'cad', currency: 'CAD' }),
+      createAccount({ id: 'usd', currency: 'USD' }),
+      createAccount({ id: 'group', currency: 'CAD', group_id: 'g' }),
+      createAccount({ id: 'house', currency: 'CAD', account_type: 'property' }),
+      createAccount({ id: 'car', currency: 'CAD', account_type: 'vehicle' }),
     ]
     expect(getRefundAccounts(accounts, 'CAD').map(({ id }) => id)).toEqual(['cad'])
     expect(getRefundAccounts(accounts, 'EUR')).toEqual([])
@@ -200,8 +202,12 @@ describe('getSelectableAccounts', () => {
     ])
   })
 
-  it("keeps a refund to the writable accounts in its expense's currency", () => {
-    expect(getSelectableAccounts(accounts, undefined, 'USD').map(({ id }) => id)).toEqual(['us-chequing'])
+  it("keeps a refund to the writable accounts in its expense's currency, a property among them", () => {
+    const house = createAccount({ id: 'us-house', currency: 'USD', account_type: 'property' })
+    expect(getSelectableAccounts([...accounts, house], undefined, 'USD').map(({ id }) => id)).toEqual([
+      'us-chequing',
+      'us-house',
+    ])
   })
 })
 

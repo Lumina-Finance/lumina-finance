@@ -26,7 +26,7 @@ import {
   getBulkEditBlockers,
   getBulkEditChangeProblem,
   getBulkEditSelectionBlockReason,
-  getBulkMoveTargets,
+  getBulkMoveOptions,
   getTransferEndTargets,
   impliedDirection,
   isMixedSelection,
@@ -239,8 +239,7 @@ export function BulkEditModal({
     setDirection(nextDirection)
   }
 
-  const moveTargets = useMemo(() => getBulkMoveTargets(accounts, selectedCurrencies), [accounts, selectedCurrencies])
-  const accountOptions = moveTargets.map((account) => ({ value: account.id, label: account.name ?? 'Account' }))
+  const accountOptions = useMemo(() => getBulkMoveOptions(accounts, selectedCurrencies), [accounts, selectedCurrencies])
 
   // Leading blank entry lets a pick be undone without closing the modal, matching From and To, but
   // only when there is an account to move to. Adding it unconditionally would give an empty

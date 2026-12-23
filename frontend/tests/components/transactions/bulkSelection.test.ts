@@ -9,7 +9,7 @@ import {
   buildBulkEditFields,
   doesAnyResultingCategoryRecordTransferTarget,
   doesChosenCategoryRecordTransferTarget,
-  getBulkMoveTargets,
+  getBulkMoveOptions,
   getTransferEndTargets,
   bulkSelectionReducer,
   countTransferEndEffects,
@@ -1325,18 +1325,18 @@ describe('the accounts a selection can move to', () => {
     { id: 'acc_4', currency: 'USD', can_write: true },
     { id: 'acc_5', currency: 'CAD', can_write: false },
     { id: 'acc_6', currency: 'CAD' },
-  ]
+  ].map((account) => ({ ...account, account_type: 'checking' as const }))
 
   it('offers the unarchived accounts the user can write to in the currency the selection uses', () => {
-    expect(getBulkMoveTargets(accounts, ['CAD']).map((account) => account.id)).toEqual(['acc_1'])
+    expect(getBulkMoveOptions(accounts, ['CAD']).map((option) => option.value)).toEqual(['acc_1'])
   })
 
   it('offers nothing when the selection spans currencies', () => {
-    expect(getBulkMoveTargets(accounts, ['CAD', 'USD'])).toEqual([])
+    expect(getBulkMoveOptions(accounts, ['CAD', 'USD'])).toEqual([])
   })
 
   it('offers nothing before anything is selected', () => {
-    expect(getBulkMoveTargets(accounts, [])).toEqual([])
+    expect(getBulkMoveOptions(accounts, [])).toEqual([])
   })
 })
 

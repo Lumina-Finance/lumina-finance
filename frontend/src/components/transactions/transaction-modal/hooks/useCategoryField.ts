@@ -13,6 +13,9 @@ import type { TransactionFormValues, TransactionModalKind } from '@/components/t
 
 interface UseCategoryFieldOptions {
   categories: Category[]
+
+  /** Whether the form's account is a property or vehicle */
+  accountHoldsValue: boolean
   readOnly: boolean
   form: TransactionFormValues
   applyKindChange: (nextKind: TransactionModalKind, fields?: Partial<TransactionFormValues>) => void
@@ -23,6 +26,9 @@ interface UseCategoryFieldOptions {
 interface CategoryFieldState {
   categoryById: Map<string, Category>
   categoryOptions: ReturnType<typeof buildCategoryOptions>
+
+  /** The categories the transaction itself can take, fewer than all of them in a property or vehicle account */
+  offeredCategoryOptions: ReturnType<typeof buildCategoryOptions>
   selectedCategory: Category | undefined
   isBalanceAdjustmentCategory: boolean
   creditRepaymentSteer: CreditRepaymentSteer
@@ -35,6 +41,7 @@ interface CategoryFieldState {
  */
 export function useCategoryField({
   categories,
+  accountHoldsValue,
   readOnly,
   form,
   applyKindChange,
@@ -53,6 +60,18 @@ export function useCategoryField({
 
   // A balance adjustment never counts toward cash flow, so warn when it is picked
   const isBalanceAdjustmentCategory = isModalBalanceAdjustmentCategory(selectedCategory)
+
+  // A property or vehicle changes only by balance adjustments, so its transactions are offered no other
+  // category than the one they already have
+  const offeredCategoryOptions = useMemo(
+    () =>
+      accountHoldsValue
+        ? categoryOptions.filter(
+            ({ value }) => value === form.category_id || isModalBalanceAdjustmentCategory(categoryById.get(value)),
+          )
+        : categoryOptions,
+    [accountHoldsValue, categoryById, categoryOptions, form.category_id],
+  )
 
   const creditRepaymentSteer = getCreditRepaymentSteer(selectedCategory, categories, readOnly)
 
@@ -75,6 +94,7 @@ export function useCategoryField({
   return {
     categoryById,
     categoryOptions,
+    offeredCategoryOptions,
     selectedCategory,
     isBalanceAdjustmentCategory,
     creditRepaymentSteer,

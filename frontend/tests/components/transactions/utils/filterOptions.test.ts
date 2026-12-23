@@ -29,6 +29,7 @@ function createAccount(overrides: Partial<TransactionListAccount>): TransactionL
   return {
     id: overrides.id ?? 'account',
     name: 'name' in overrides ? overrides.name : 'Account',
+    account_type: 'checking',
     currency: 'USD',
     institution: null,
     can_write: true,

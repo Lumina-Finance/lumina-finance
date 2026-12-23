@@ -27,6 +27,9 @@ export interface TransactionListAccount {
   can_write: boolean
   is_archived?: boolean
 
+  // A property or vehicle account takes no transactions moved or imported into it
+  account_type: AccountsOverview['account_type']
+
   // Why the account's currency keeps its transactions read-only, when it does
   read_only_reason?: string | null
 
@@ -49,6 +52,7 @@ export function toTransactionListAccount(account: AccountsOverview): Transaction
     institution: account.institution,
     can_write: account.can_write,
     is_archived: account.is_archived,
+    account_type: account.account_type,
     read_only_reason: account.read_only_reason,
     group_id: account.group_id,
   }

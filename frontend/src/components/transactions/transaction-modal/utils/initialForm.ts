@@ -13,6 +13,7 @@ import { buildRefundNote } from '@/components/transactions/transaction-modal/uti
 import { applyRuleFill } from '@/components/transactions/transaction-modal/utils/ruleFill'
 import { buildPartForms } from '@/components/transactions/transaction-modal/utils/split'
 import { formatRawAmount } from '@/components/transactions/utils/bankReview'
+import { isValueAccount } from '@/utils/accountValue'
 import { findCurrencyExponent } from '@/utils/moneyInput'
 import type { TransactionFormValues, TransactionModalKind } from '@/components/transactions/transaction-modal/types'
 import { getTodayYmd } from '@/utils/date'
@@ -55,13 +56,14 @@ export function buildInitialTransactionForm({
     // what is left to refund, worked out in whole minor units so no cent is lost
     const copy = buildFormFromTransaction(refundOf, categories, currencies)
     const exponent = findCurrencyExponent(currencies, refundOf.currency)
+    const refundAccounts = selectableAccounts.filter((account) => !isValueAccount(account))
     return {
       ...copy,
 
-      // An expense whose own account is in another currency can't take the refund, so it starts on one that can
-      account_id: selectableAccounts.some((account) => account.id === copy.account_id)
+      // An expense whose own account can't take the refund starts it on one that can
+      account_id: refundAccounts.some((account) => account.id === copy.account_id)
         ? copy.account_id
-        : (selectableAccounts[0]?.id ?? ''),
+        : (refundAccounts[0]?.id ?? ''),
       amount:
         refundRoom === undefined || exponent === null
           ? copy.amount
@@ -74,7 +76,7 @@ export function buildInitialTransactionForm({
 
   if (!transaction) {
     const defaultAccount = defaultAccountId
-      ? selectableAccounts.find((account) => account.id === defaultAccountId)
+      ? selectableAccounts.find((account) => account.id === defaultAccountId && !isValueAccount(account))
       : undefined
     return {
       ...INITIAL_TRANSACTION_FORM,

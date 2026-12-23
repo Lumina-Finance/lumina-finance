@@ -75,6 +75,7 @@ describe('transaction category and merchant selection', () => {
       form = getFormAfterKindChange(form, kind, fields)
     }
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories,
       form,
       readOnly: false,
@@ -96,6 +97,7 @@ describe('transaction category and merchant selection', () => {
       account_id: initial.account_id,
     })
     const updatedField = useCategoryField({
+      accountHoldsValue: false,
       categories,
       form,
       readOnly: false,
@@ -114,6 +116,7 @@ describe('transaction category and merchant selection', () => {
       timeZone: 'UTC',
     })
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [personal, system],
       form,
       readOnly: false,
@@ -143,6 +146,32 @@ describe('transaction category and merchant selection', () => {
     ])
   })
 
+  it("offers a property's transaction only Balance Adjustment beside the category it already has", () => {
+    const adjustment = createCategory({ id: 'adjustment', kind: 'transfer', name: 'Balance Adjustment' })
+    const transfer = createCategory({ id: 'transfer', kind: 'transfer', name: 'Transfer' })
+    const categories = [personal, system, adjustment, transfer]
+    const form = buildInitialTransactionForm({
+      categories,
+      currencies,
+      selectableAccounts: [createAccount({ id: 'house', account_type: 'property' })],
+      timeZone: 'UTC',
+    })
+    const useOfferedIds = (categoryId: string, accountHoldsValue: boolean) =>
+      useCategoryField({
+        categories,
+        accountHoldsValue,
+        form: { ...form, category_id: categoryId },
+        readOnly: false,
+        applyKindChange: vi.fn(),
+        clearSubmitError: vi.fn(),
+        closeModal: vi.fn(),
+      }).offeredCategoryOptions.map((option) => option.value)
+
+    expect(useOfferedIds(adjustment.id, true)).toEqual([adjustment.id])
+    expect(useOfferedIds(personal.id, true)).toEqual([personal.id, adjustment.id])
+    expect(useOfferedIds(personal.id, false)).toHaveLength(categories.length)
+  })
+
   it('clears transfer references when directly selecting a personal Balance Adjustment', () => {
     const personalAdjustment = createCategory({
       id: 'personal-adjustment',
@@ -164,6 +193,7 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [personalAdjustment],
       form,
       readOnly: false,
@@ -202,6 +232,7 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [personalAdjustment],
       form,
       readOnly: false,
@@ -254,6 +285,7 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [personalAdjustment],
       form,
       readOnly: false,
@@ -310,6 +342,7 @@ describe('transaction category and merchant selection', () => {
     const setForm = vi.fn()
     const applyKindChange = vi.fn()
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [personal],
       form,
       readOnly: false,
@@ -354,6 +387,7 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
+      accountHoldsValue: false,
       categories: [],
       form,
       readOnly: false,

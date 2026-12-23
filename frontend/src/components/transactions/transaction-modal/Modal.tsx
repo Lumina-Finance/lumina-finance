@@ -12,6 +12,7 @@ import { useCategories } from '@/api/categories'
 import { useCurrencies } from '@/api/currency'
 import { useCurrencyListState } from '@/hooks/useCurrencyListState'
 import { CURRENCY_LIST_LOADING } from '@/utils/currencyStatus'
+import { isValueAccount } from '@/utils/accountValue'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'
 import { DEFAULT_MINOR_UNIT_EXPONENT, findCurrencyExponent } from '@/utils/moneyInput'
 import { useAuth } from '@/hooks/useAuth'
@@ -35,6 +36,7 @@ import { getRuleFillLines } from '@/components/transactions/transaction-modal/ut
 import {
   getTransactionProblems,
   isSymmetricTransferForm,
+  VALUE_DATE_AFTER_TODAY_MESSAGE,
 } from '@/components/transactions/transaction-modal/utils/validation'
 import {
   getTransactionFieldLayout,
@@ -267,8 +269,10 @@ export default function CreateTransactionModal({
 
   const { merchantModal, categoryModal, tagModal } = useTransactionReferenceCreationModals()
 
+  const accountHoldsValue = isValueAccount(selectedAccount)
   const categoryField = useCategoryField({
     categories,
+    accountHoldsValue,
     readOnly,
     form,
     applyKindChange,
@@ -321,6 +325,7 @@ export default function CreateTransactionModal({
     counterpartyAccounts,
     selectableAccounts,
     editing,
+    storedAccountId: storedTransaction?.account_id,
     selectedAccount,
     form,
     setForm,
@@ -361,13 +366,16 @@ export default function CreateTransactionModal({
         }
       : undefined
   const formatFormAmount = (minorUnits: number) => formatCurrency(minorUnits, form.currency)
+  const today = getTodayYmd(user?.tz)
+  const isAfterValueDates = (iso: string) => accountHoldsValue && iso > today
   const problems = getTransactionProblems(form, {
     editing,
+    stored: storedTransaction,
     refundLimit,
     isAmountLocked,
     partsMoney: { exponent: knownCurrencyExponent, formatAmount: formatFormAmount },
     savedNotes: storedTransaction ? (storedTransaction.notes ?? null) : undefined,
-    today: getTodayYmd(user?.tz),
+    today,
     isBalanceAdjustmentCategory: categoryField.isBalanceAdjustmentCategory,
     selectedAccount,
     selectedCounterpartyAccount,
@@ -900,10 +908,11 @@ export default function CreateTransactionModal({
                 merchantLoadingText={merchantField.loadingText}
                 merchantHideOptionsWhileLoading={merchantField.showInitialLoading}
                 merchantHasMore={merchantField.hasMore}
-                categoryOptions={categoryField.categoryOptions}
+                categoryOptions={categoryField.offeredCategoryOptions}
                 categoryValue={form.category_id}
                 categoryError={showError('category_id')}
                 isBalanceAdjustmentCategory={categoryField.isBalanceAdjustmentCategory}
+                accountHoldsValue={accountHoldsValue}
                 creditRepaymentSteer={categoryField.creditRepaymentSteer}
                 showMerchantDefaultCategoryAction={merchantField.showMerchantDefaultCategoryAction}
                 merchantDefaultCategoryActionLabel={merchantField.merchantDefaultCategoryActionLabel}
@@ -946,8 +955,12 @@ export default function CreateTransactionModal({
                   date={form.date}
                   dateError={suppliedDaysError ? undefined : showError('date')}
                   suppliedDaysError={suppliedDaysError}
-                  isDateDisabled={suppliedDays.isDateDisabled}
-                  getDateDisabledReason={suppliedDays.getDateDisabledReason}
+                  isDateDisabled={(iso) => isAfterValueDates(iso) || (suppliedDays.isDateDisabled?.(iso) ?? false)}
+                  getDateDisabledReason={(iso) =>
+                    isAfterValueDates(iso)
+                      ? VALUE_DATE_AFTER_TODAY_MESSAGE
+                      : (suppliedDays.getDateDisabledReason?.(iso) ?? null)
+                  }
                   currencyOptions={currencyOptions}
                   currencyValue={form.currency}
                   currencyPlaceholder={currencyState === 'loading' ? CURRENCY_LIST_LOADING : 'Select…'}

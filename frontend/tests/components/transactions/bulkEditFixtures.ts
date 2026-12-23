@@ -26,12 +26,14 @@ export function whyApplyIsBlocked(
 
 export const WARNINGS_FIRST = 'Fix the warnings under What changes first'
 
+const writableAccount = { account_type: 'checking', can_write: true, group_id: null } as const
+
 export const writableAccounts: TransactionListAccount[] = [
-  { id: 'chequing', name: 'Chequing', currency: 'CAD', can_write: true, group_id: null },
-  { id: 'savings', name: 'Savings', currency: 'CAD', can_write: true, group_id: null },
-  { id: 'cash', name: 'Cash', currency: 'CAD', can_write: true, group_id: null },
-  { id: 'us_savings', name: 'US Savings', currency: 'USD', can_write: true, group_id: null },
-  { id: 'eur_account', name: 'Euro account', currency: 'EUR', can_write: true, group_id: null },
+  { ...writableAccount, id: 'chequing', name: 'Chequing', currency: 'CAD' },
+  { ...writableAccount, id: 'savings', name: 'Savings', currency: 'CAD' },
+  { ...writableAccount, id: 'cash', name: 'Cash', currency: 'CAD' },
+  { ...writableAccount, id: 'us_savings', name: 'US Savings', currency: 'USD' },
+  { ...writableAccount, id: 'eur_account', name: 'Euro account', currency: 'EUR' },
 ]
 
 export const transferCategory = {

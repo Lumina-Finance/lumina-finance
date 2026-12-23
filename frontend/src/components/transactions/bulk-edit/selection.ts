@@ -5,11 +5,15 @@
  * Every transition is a pure function of the state and the rows on screen, so the range, the anchor,
  * the pointer preview and the request body can all be checked without rendering anything.
  */
+import type { AccountType } from '@/api/accounts/types'
 import type { Category } from '@/api/categories'
 import type { BulkDirectionChange, BulkTransferEnd, TransactionDirection } from '@/api/transactions'
+import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import type { TransactionListAccount } from '@/components/transactions/types/transactionList'
 import { MAX_BULK_EDIT_TRANSACTIONS, MAX_BULK_TAGS } from '@/components/transactions/bulk-edit/constants'
+import { toWrittenAccountOption, type NamedAccount } from '@/components/transactions/transaction-modal/utils/options'
 import { getAccountWriteBlockReason } from '@/components/transactions/utils/createBlockReason'
+import { isValueAccount } from '@/utils/accountValue'
 import { BALANCE_ADJUSTMENT_CATEGORY_NAME, doesTransferRecordCounterpartyAccount } from '@/utils/transfers'
 
 /** What an empty selection says on a list that offers no items waiting for review */
@@ -30,27 +34,36 @@ export function doesChosenCategoryRecordTransferTarget(category: Category | unde
 }
 
 /**
- * Returns the accounts a selection can move to.
+ * Returns the options of the Move to account dropdown.
  *
  * A move keeps each transaction's stored exchange rate, and almost no imported transaction has one,
  * so an account in another currency would refuse the whole batch. A selection spanning currencies
  * can move nowhere at all, which the panel says rather than leaving a refusal to be discovered.
+ * A property or vehicle is listed too, greyed out with its reason.
  *
  * @param accounts Every account the list knows about
  * @param selectedCurrencies Currencies of the selected transactions, deduplicated
  */
-export function getBulkMoveTargets<
-  T extends { can_write?: boolean; is_archived?: boolean; read_only_reason?: string | null; currency?: string },
->(accounts: T[], selectedCurrencies: string[]): T[] {
+export function getBulkMoveOptions(
+  accounts: (WritableAccountFacts & NamedAccount & { currency?: string })[],
+  selectedCurrencies: string[],
+): DropdownOption[] {
   if (selectedCurrencies.length !== 1) return []
-  return accounts.filter((account) => takesWrites(account) && account.currency === selectedCurrencies[0])
+  return accounts
+    .filter((account) => takesWrites(account) && account.currency === selectedCurrencies[0])
+    .map(toWrittenAccountOption)
 }
 
-/** Whether a row can be moved onto the account: one the user may write to, neither archived nor kept read-only by the server */
-function takesWrites(
-  account: { can_write?: boolean; is_archived?: boolean; read_only_reason?: string | null } | undefined,
-) {
+type WritableAccountFacts = { can_write?: boolean; is_archived?: boolean; read_only_reason?: string | null }
+
+/** Whether rows in the account can be changed: one the user may write to, neither archived nor kept read-only by the server */
+function takesWrites(account: WritableAccountFacts | undefined) {
   return account?.can_write === true && getAccountWriteBlockReason(account) === undefined
+}
+
+/** Whether a row can be moved onto the account: one that takes writes and isn't a property or vehicle */
+function takesMoves(account: (WritableAccountFacts & { account_type: AccountType }) | undefined) {
+  return takesWrites(account) && !isValueAccount(account)
 }
 
 /**
@@ -605,7 +618,7 @@ export function getBulkEditBlockers(
 
     if (!sendsAnEnd && choice.accountId && accountMap) {
       const destination = accountMap.get(choice.accountId)
-      if (!takesWrites(destination)) {
+      if (!takesMoves(destination)) {
         if (!unavailableOwnAccount.includes(row.id)) unavailableOwnAccount.push(row.id)
       }
     }
@@ -633,7 +646,7 @@ export function getBulkEditBlockers(
 
     if (ownEnd?.scope === 'tracked' && accountMap) {
       const ownAccount = accountMap.get(ownEnd.accountId)
-      if (!takesWrites(ownAccount)) {
+      if (ownEndStaysPut ? !takesWrites(ownAccount) : !takesMoves(ownAccount)) {
         if (!unavailableOwnAccount.includes(row.id)) unavailableOwnAccount.push(row.id)
       }
     }

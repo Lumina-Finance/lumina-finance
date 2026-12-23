@@ -55,6 +55,7 @@ function transaction(id: string, amount: number): Transaction {
 const account: TransactionListAccount = {
   id: 'account',
   name: 'Chequing',
+  account_type: 'checking',
   currency: 'USD',
   can_write: true,
   group_id: null,

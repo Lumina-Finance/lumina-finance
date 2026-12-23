@@ -15,7 +15,8 @@ const READ_ONLY = 'Records in USD are read-only. They can be archived or deleted
 const CHEQUING = createAccount({ id: 'chequing', name: 'Chequing' })
 const SAVINGS = createAccount({ id: 'savings', name: 'Savings' })
 const US_CARD = createAccount({ id: 'us-card', name: 'US card', currency: 'USD', read_only_reason: READ_ONLY })
-const ACCOUNTS: AccountsOverview[] = [CHEQUING, SAVINGS, US_CARD]
+const HOUSE = createAccount({ id: 'house', name: 'House', account_type: 'property' })
+const ACCOUNTS: AccountsOverview[] = [CHEQUING, SAVINGS, US_CARD, HOUSE]
 
 type FieldState = ReturnType<typeof useAccountField>
 
@@ -68,8 +69,9 @@ describe('the account fields of a transaction on a read-only account', () => {
     expect(runHook('us-card', '', { editing: false }).state.selectedArchivedAccountOption).toBeUndefined()
   })
 
-  it('clears a read-only counterparty once the paired transfer is ticked, and keeps one that takes writes', () => {
+  it('clears a read-only or property counterparty once the paired transfer is ticked, and keeps one that takes writes', () => {
     expect(runHook('chequing', 'us-card', { tick: true }).form.counterparty_account_id).toBe('')
+    expect(runHook('chequing', 'house', { tick: true }).form.counterparty_account_id).toBe('')
     expect(runHook('chequing', 'savings', { tick: true }).form.counterparty_account_id).toBe('savings')
   })
 })
