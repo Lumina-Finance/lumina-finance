@@ -32,7 +32,7 @@ async def test_create_on_adjustment_only_account_refuses_other_categories_and_ta
     balance_adjustment_id = await _get_system_category_id(client, headers, "Balance Adjustment")
 
     refused = await _create_transaction(client, headers, account_id, expense_category_id)
-    accepted = await _create_transaction(client, headers, account_id, balance_adjustment_id)
+    accepted = await _create_transaction(client, headers, account_id, balance_adjustment_id, amount=5000)
 
     assert refused.status_code == 422
     assert refused.json()["detail"] == ADJUSTMENT_ONLY_DETAIL
@@ -69,7 +69,7 @@ async def test_update_refuses_changing_an_adjustment_category_on_a_property_acco
     headers, _, expense_category_id = await _setup_user_with_deps(client)
     property_id = await _create_asset_account(client, headers, "property")
     balance_adjustment_id = await _get_system_category_id(client, headers, "Balance Adjustment")
-    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id)).json()["id"]
+    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id, amount=5000)).json()["id"]
 
     refused = await client.patch(f"/transactions/{txn_id}", json={"category_id": expense_category_id}, headers=headers)
     accepted = await client.patch(f"/transactions/{txn_id}", json={"notes": "Appraisal"}, headers=headers)
@@ -85,7 +85,7 @@ async def test_update_moves_an_adjustment_off_a_property_account(client):
     headers, checking_id, _ = await _setup_user_with_deps(client)
     property_id = await _create_asset_account(client, headers, "property")
     balance_adjustment_id = await _get_system_category_id(client, headers, "Balance Adjustment")
-    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id)).json()["id"]
+    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id, amount=5000)).json()["id"]
 
     resp = await client.patch(f"/transactions/{txn_id}", json={"account_id": checking_id}, headers=headers)
 
@@ -115,7 +115,7 @@ async def test_bulk_update_refuses_recategorising_adjustments_on_a_property_acco
     headers, _, expense_category_id = await _setup_user_with_deps(client)
     property_id = await _create_asset_account(client, headers, "property")
     balance_adjustment_id = await _get_system_category_id(client, headers, "Balance Adjustment")
-    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id)).json()["id"]
+    txn_id = (await _create_transaction(client, headers, property_id, balance_adjustment_id, amount=5000)).json()["id"]
 
     resp = await client.patch(
         "/transactions/bulk",

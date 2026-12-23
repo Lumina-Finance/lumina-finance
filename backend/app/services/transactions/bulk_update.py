@@ -46,10 +46,12 @@ from app.services.transactions.bank_transaction_ids import BankTransactionKey, f
 from app.services.transactions.bulk_access import load_locked_transactions, load_writable_accounts
 from app.services.transactions.links import refuse_broken_links
 from app.services.transactions.splits import mirror_first_parts, refuse_bulk_split_edit
+from app.services.transactions.stated_values import keep_stated_values, lock_stated_values, read_stated_values
 from app.services.transactions.tags import add_transaction_tag_assignments, clear_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
     refuse_unless_balance_adjustment,
+    refuse_value_change_after_today,
     validate_transaction_category_access,
     validate_transaction_merchant_access,
 )
@@ -99,6 +101,12 @@ async def bulk_update_transactions(
     """
     sent = data.model_fields_set
     requested_ids = list(dict.fromkeys(data.transaction_ids))
+
+    await lock_stated_values(
+        db,
+        transaction_ids=requested_ids,
+        account_ids=[data.account_id] if data.account_id is not None else [],
+    )
 
     # A move takes each bank-imported transaction's bank transaction with it. The bank transaction is locked first
     if "account_id" in sent:
@@ -167,6 +175,9 @@ async def bulk_update_transactions(
         )
         for transaction in transactions
     ]
+    for edit in edits:
+        if (edit.new_account_id, edit.new_dt) != (edit.account_id, edit.dt):
+            refuse_value_change_after_today(accounts_by_id[edit.new_account_id], edit.new_dt, user)
     await refuse_edits_a_bank_supplies(db, edits, name_accounts=True)
     await detach_moved_bank_imports(db, edits)
 
@@ -174,6 +185,7 @@ async def bulk_update_transactions(
     # rows and a date or a counterparty read afterwards is the new one
     snapshot_starts = _collect_snapshot_starts(data, sent, transactions, resolutions)
     far_side_account_ids = _collect_far_side_account_ids(transactions, resolutions)
+    stated_values = await read_stated_values(db, accounts_by_id.values())
 
     # The index holding each bank transaction once per account refuses a move another change made
     # clash after the check above
@@ -191,6 +203,9 @@ async def bulk_update_transactions(
     await mirror_first_parts(db, transactions)
 
     if snapshot_starts:
+        # A row already pointing the chosen way keeps its amount like the rest, rather than taking up a neighbour's change
+        amount_set_ids = set(transaction_ids) if "direction" in sent else set()
+        await keep_stated_values(db, stated_values, amount_set_ids=amount_set_ids)
         await recompute_account_snapshots(db, snapshot_starts)
 
     affected_accounts = [*source_accounts]
