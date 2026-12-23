@@ -17,6 +17,8 @@ ACCOUNT_TYPES = {
     "term_deposit": "Term deposit",
     "cash": "Cash",
     "investment": "Investment",
+    "property": "Property",
+    "vehicle": "Vehicle",
     "credit_card": "Credit card",
     "line_of_credit": "Line of credit",
     "heloc": "HELOC",

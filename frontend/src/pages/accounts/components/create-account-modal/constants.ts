@@ -22,6 +22,8 @@ export const CREATE_ACCOUNT_TYPE_OPTIONS: DropdownOption[] = [
   { value: 'term_deposit', label: 'Term deposit', group: 'Assets' },
   { value: 'cash', label: 'Cash', group: 'Assets' },
   { value: 'investment', label: 'Investment', group: 'Assets' },
+  { value: 'property', label: 'Property', group: 'Assets' },
+  { value: 'vehicle', label: 'Vehicle', group: 'Assets' },
   { value: 'credit_card', label: 'Credit card', group: 'Revolving credit' },
   { value: 'line_of_credit', label: 'Line of credit', group: 'Revolving credit' },
   { value: 'heloc', label: 'HELOC', group: 'Revolving credit' },

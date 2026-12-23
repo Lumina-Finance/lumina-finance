@@ -6,17 +6,46 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.base import PermissionLevel, TransferCounterpartyScope
+from app.models.account import Account
+from app.models.base import AccountType, PermissionLevel, TransferCounterpartyScope
 from app.models.category import Category
 from app.models.currency import Currency
 from app.models.merchant import Merchant
 from app.models.tag import Tag
 from app.permissions import check_account_access
-from app.services.categories.transfer_rules import does_category_record_counterparty_account
+from app.services.categories.transfer_rules import (
+    BALANCE_ADJUSTMENT_CATEGORY_NAME,
+    does_category_record_counterparty_account,
+)
 
 _FX_RATE_REQUIRED_DETAIL = "fx_rate is required when transaction currency differs from account currency"
 
 COUNTERPARTY_NOT_ALLOWED_DETAIL = "This category does not record a counterparty account"
+
+ADJUSTMENT_ONLY_ACCOUNT_TYPES = frozenset({AccountType.PROPERTY, AccountType.VEHICLE})
+
+ADJUSTMENT_ONLY_DETAIL = "Property and vehicle accounts only take balance adjustments"
+
+
+def refuse_unless_balance_adjustment(account: Account, category: Category) -> None:
+    """Refuse a transaction on a property or vehicle account unless it is a balance adjustment
+
+    These accounts hold an asset's value rather than money that moves, so their balance changes only
+    through the system Balance Adjustment category
+
+    Args:
+        account: Account the transaction ends up in
+        category: Category the transaction ends up with
+
+    Raises:
+        HTTPException: The account is a property or vehicle and the category is not Balance Adjustment
+    """
+    if account.account_type not in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        return
+    if category.is_system and category.name == BALANCE_ADJUSTMENT_CATEGORY_NAME:
+        return
+
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=ADJUSTMENT_ONLY_DETAIL)
 
 
 async def validate_transaction_currency_exists(db: AsyncSession, currency: str) -> None:

@@ -69,6 +69,8 @@ class AccountType(enum.StrEnum):
     TERM_DEPOSIT = "term_deposit"
     CASH = "cash"
     INVESTMENT = "investment"
+    PROPERTY = "property"
+    VEHICLE = "vehicle"
     # Revolving-credit subtypes
     CREDIT_CARD = "credit_card"
     LINE_OF_CREDIT = "line_of_credit"
@@ -86,6 +88,8 @@ ACCOUNT_KIND_BY_TYPE: dict[AccountType, AccountKind] = {
     AccountType.TERM_DEPOSIT: AccountKind.ASSET,
     AccountType.CASH: AccountKind.ASSET,
     AccountType.INVESTMENT: AccountKind.ASSET,
+    AccountType.PROPERTY: AccountKind.ASSET,
+    AccountType.VEHICLE: AccountKind.ASSET,
     AccountType.CREDIT_CARD: AccountKind.REVOLVING,
     AccountType.LINE_OF_CREDIT: AccountKind.REVOLVING,
     AccountType.HELOC: AccountKind.REVOLVING,

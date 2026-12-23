@@ -42,6 +42,7 @@ from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     COUNTERPARTY_NOT_ALLOWED_DETAIL,
     get_valid_transaction_tag_ids,
+    refuse_unless_balance_adjustment,
     validate_transaction_category_access,
     validate_transaction_counterparty_account,
     validate_transaction_merchant_access,
@@ -183,6 +184,7 @@ async def apply_transaction_update(
         # The answer is judged against the category the transaction ends up with, so an unchanged
         # category is still loaded
         category = await db.get(Category, txn.category_id)
+    refuse_unless_balance_adjustment(new_account or current_account, category)
     if txn.split_parent_id is not None and category.kind == CategoryKind.TRANSFER:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TRANSFER_PART_DETAIL)
     # Editing brings the transaction onto the current rule, so one recorded before a merchant was
