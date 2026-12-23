@@ -1,10 +1,8 @@
 import { ShieldCheck } from 'lucide-react'
 import type { OidcLinkedIdentity } from '@/api/oidc'
-import { IconLabel } from '@/components/IconLabel'
-import { PendingLabel } from '@/components/loading/PendingLabel'
-import { ProviderMark } from '@/components/ProviderMark'
 import { ModalContentFooter, ModalContentPanel } from '@/components/modal/ContentPanel'
 import { MODAL_TITLE_CLASS_NAME } from '@/components/modal/Rail'
+import { ReauthProviderButtons } from '@/pages/settings/components/security-section/ReauthProviderButtons'
 
 interface ProviderReauthModalProps {
   open: boolean
@@ -50,33 +48,7 @@ export function ProviderReauthModal({ open, providers, busySlug, onChoose, onClo
             Choose a provider to re-confirm your identity before continuing.
           </p>
         </div>
-        <div className="flex flex-col gap-2">
-          {providers.map((identity) => (
-            <button
-              key={identity.id}
-              type="button"
-              className={`app-secondary-button flex items-center ${
-                busySlug === identity.provider_slug ? 'app-primary-button-loading' : ''
-              }`}
-              disabled={busySlug !== null}
-              onClick={() => onChoose(identity.provider_slug)}
-            >
-              <PendingLabel
-                pending={busySlug === identity.provider_slug}
-                name={identity.provider_display_name}
-                className="min-w-0"
-              >
-                <IconLabel className="min-w-0">
-                  <ProviderMark name={identity.provider_display_name} logoUrl={identity.provider_logo_url} />
-                  {/* A long provider name ends in an ellipsis rather than pushing the mark out of the button */}
-                  <span className="min-w-0 truncate" title={identity.provider_display_name}>
-                    {identity.provider_display_name}
-                  </span>
-                </IconLabel>
-              </PendingLabel>
-            </button>
-          ))}
-        </div>
+        <ReauthProviderButtons providers={providers} busySlug={busySlug} onChoose={onChoose} />
       </div>
       {/* The provider buttons are this dialogue's actions, so its footer holds only the way out */}
       <ModalContentFooter>
