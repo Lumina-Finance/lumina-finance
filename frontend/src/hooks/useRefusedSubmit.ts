@@ -63,7 +63,7 @@ export function useRefusedSubmit<F extends string>(
       const focused = document.activeElement
       if (focused !== focusedAtPress && focused !== document.body) return
       control.focus({ preventScroll: true, focusVisible: true })
-      // Room above for the label row that carries the message, and below so the field never rests on the footer's edge.
+      // Room above for the label row, and below for a line of message under the field, clear of the footer's edge.
       // A footer that sticks to the bottom of the scrolling body is cleared by the body's own scroll padding, so the
       // room below does not count its height again
       control.style.scrollMarginBlock = `${REVEAL_ROOM_ABOVE} ${REVEAL_ROOM_BELOW}`

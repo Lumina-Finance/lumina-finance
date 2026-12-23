@@ -353,17 +353,18 @@ test('puts the dates in the File section after Skip last rows and blocks the imp
   await expect(fileSection.getByRole('group', { name: 'Start date', exact: true })).toBeVisible()
   await expect(fileSection.getByRole('group', { name: 'End date', exact: true })).toBeVisible()
 
-  // On the start date's label row, which alone is marked invalid and points at it
+  // Under the start date, the one date marked invalid and pointing at it
   const crossed = page.getByText('Must be on or before the end date', { exact: true })
   await expect(crossed).toBeVisible()
   const crossedBox = (await crossed.boundingBox())!
-  expect(crossedBox.y).toBeLessThan((await start.boundingBox())!.y)
+  const crossedStartBox = (await start.boundingBox())!
+  expect(crossedBox.y).toBeGreaterThanOrEqual(crossedStartBox.y + crossedStartBox.height - 1)
   await expect(start.getByRole('textbox', { name: 'Day', exact: true })).toHaveAttribute('aria-invalid', 'true')
   await expect(end.getByRole('textbox', { name: 'Day', exact: true })).toHaveAttribute('aria-invalid', 'false')
   await expect(start.getByRole('textbox', { name: 'Day', exact: true })).toHaveAccessibleDescription('Must be on or before the end date')
 
-  // The message takes the suggestion's place on that row for as long as it holds, focused or not,
-  // and the suggestion comes back once the range is fixed
+  // The suggestion on the start date's label row goes for as long as the message holds, focused or not,
+  // and comes back once the range is fixed
   const suggestion = fileSection.getByRole('button', { name: 'Latest recorded transaction', exact: true })
   await expect(suggestion).toHaveCount(0)
   const startLabelBox = (await fileSection.getByText('Start date', { exact: true }).boundingBox())!
@@ -379,7 +380,7 @@ test('puts the dates in the File section after Skip last rows and blocks the imp
   await expect(page.getByRole('button', { name: 'Commit import', exact: true })).toBeDisabled()
   await expect(page.getByText('No rows in this import fall within the chosen dates.', { exact: true })).toHaveCount(0)
 
-  // Fixing the range brings the suggestion back in the message's place
+  // Fixing the range brings the suggestion back
   await typeDate(page, 'Start date', '2025-02-01')
   await expect(page.getByText('Must be on or before the end date', { exact: true })).toHaveCount(0)
   await expect(suggestion).toBeVisible()

@@ -389,13 +389,13 @@ export const IMPORT_LATEST_START_LABEL = 'Latest recorded transaction'
 /** The name of the icon button that empties a date, read to assistive technology as "Clear start date" */
 export const IMPORT_DATE_RANGE_CLEAR_LABEL = 'Clear'
 
-/** Said on the start date's label row while it falls after the end date */
+/** Said under the start date while it falls after the end date */
 export const IMPORT_DATE_RANGE_CROSSED_FIELD_ERROR = 'Must be on or before the end date'
 
 /** Said beside Commit import while the start date falls after the end date */
 export const IMPORT_DATE_RANGE_CROSSED_ERROR = 'Choose a start date on or before the end date.'
 
-/** Said on the label row of a date only partly typed, which limits nothing until it is whole */
+/** Said under a date only partly typed, since it limits nothing until it is whole */
 export const IMPORT_DATE_RANGE_INCOMPLETE_FIELD_ERROR = 'Enter the whole date, or clear it'
 
 /** Said beside Commit import while either date is only partly typed */

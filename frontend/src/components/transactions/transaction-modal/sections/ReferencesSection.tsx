@@ -42,9 +42,6 @@ interface TransactionReferencesSectionProps {
 
   // Why the account is held, when the reason isn't a bank item's
   accountLockedReason?: string
-
-  // Set while the account's problem is the long refusal to move a bank item. That refusal wraps beside the whole label
-  isAccountErrorLong: boolean
   runningBalance?: { amount: number; currency: string }
 
   // Set instead of the one above when a paired transfer puts the recorded account in the second slot
@@ -174,7 +171,6 @@ export default function TransactionReferencesSection({
   accountPlaceholder,
   isAccountLocked,
   accountLockedReason = LOCKED_ACCOUNT_REASON,
-  isAccountErrorLong,
   runningBalance,
   counterpartyAccountRunningBalance,
   kind,
@@ -272,25 +268,25 @@ export default function TransactionReferencesSection({
           }
           error={accountError}
           errorId={TRANSACTION_MODAL_ERROR_IDS.account_id}
-          keepsLabelWhole={isAccountErrorLong}
-        />
-        <Dropdown
-          id={TRANSACTION_MODAL_FIELD_IDS.account}
-          testId="transaction-account"
-          options={accountOptions}
-          selectedOption={selectedArchivedAccountOption}
-          value={accountValue}
-          onChange={onAccountChange}
-          hasError={!!accountError}
-          describedBy={accountError ? TRANSACTION_MODAL_ERROR_IDS.account_id : undefined}
-          labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.account)}
-          keyShortcuts={getAriaFieldShortcut('account')}
-          placeholder={accountPlaceholder}
-          searchable
-          searchPlaceholder="Search accounts…"
-          disabled={readOnly || isAccountLocked}
-          disabledReason={isAccountLocked ? accountLockedReason : undefined}
-        />
+        >
+          <Dropdown
+            id={TRANSACTION_MODAL_FIELD_IDS.account}
+            testId="transaction-account"
+            options={accountOptions}
+            selectedOption={selectedArchivedAccountOption}
+            value={accountValue}
+            onChange={onAccountChange}
+            hasError={!!accountError}
+            describedBy={accountError ? TRANSACTION_MODAL_ERROR_IDS.account_id : undefined}
+            labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.account)}
+            keyShortcuts={getAriaFieldShortcut('account')}
+            placeholder={accountPlaceholder}
+            searchable
+            searchPlaceholder="Search accounts…"
+            disabled={readOnly || isAccountLocked}
+            disabledReason={isAccountLocked ? accountLockedReason : undefined}
+          />
+        </CreateModalFieldLabelRow>
         <RunningBalanceRow runningBalance={runningBalance} />
 
         <AnimatePresence initial={false}>
@@ -326,25 +322,26 @@ export default function TransactionReferencesSection({
                   }
                   error={counterpartyAccountError}
                   errorId={TRANSACTION_MODAL_ERROR_IDS.counterparty_account_id}
-                />
-                <Dropdown
-                  id={TRANSACTION_MODAL_FIELD_IDS.counterpartyAccount}
-                  testId="transaction-counterparty-account"
-                  options={counterpartyAccountOptions}
-                  selectedOption={selectedArchivedCounterpartyAccountOption}
-                  value={counterpartyAccountValue}
-                  onChange={onCounterpartyAccountChange}
-                  hasError={!!counterpartyAccountError}
-                  describedBy={
-                    counterpartyAccountError ? TRANSACTION_MODAL_ERROR_IDS.counterparty_account_id : undefined
-                  }
-                  labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.counterpartyAccount)}
-                  keyShortcuts={getAriaFieldShortcut('counterpartyAccount')}
-                  placeholder="Select account…"
-                  searchable
-                  searchPlaceholder="Search accounts…"
-                  disabled={counterpartyAccountLocked}
-                />
+                >
+                  <Dropdown
+                    id={TRANSACTION_MODAL_FIELD_IDS.counterpartyAccount}
+                    testId="transaction-counterparty-account"
+                    options={counterpartyAccountOptions}
+                    selectedOption={selectedArchivedCounterpartyAccountOption}
+                    value={counterpartyAccountValue}
+                    onChange={onCounterpartyAccountChange}
+                    hasError={!!counterpartyAccountError}
+                    describedBy={
+                      counterpartyAccountError ? TRANSACTION_MODAL_ERROR_IDS.counterparty_account_id : undefined
+                    }
+                    labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.counterpartyAccount)}
+                    keyShortcuts={getAriaFieldShortcut('counterpartyAccount')}
+                    placeholder="Select account…"
+                    searchable
+                    searchPlaceholder="Search accounts…"
+                    disabled={counterpartyAccountLocked}
+                  />
+                </CreateModalFieldLabelRow>
                 <RunningBalanceRow runningBalance={counterpartyAccountRunningBalance} />
                 <AnimatePresence initial={false}>
                   {/* Ticking the checkbox below does create one there, and its own description says
@@ -413,38 +410,39 @@ export default function TransactionReferencesSection({
             }
             error={merchantError}
             errorId={TRANSACTION_MODAL_ERROR_IDS.merchant_id}
-          />
-          <Dropdown
-            id={TRANSACTION_MODAL_FIELD_IDS.merchant}
-            options={merchantOptions}
-            selectedOption={selectedMerchantOption}
-            value={merchantValue}
-            onChange={onMerchantChange}
-            hasError={!!merchantError}
-            describedBy={merchantError ? TRANSACTION_MODAL_ERROR_IDS.merchant_id : undefined}
-            labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.merchant)}
-            keyShortcuts={getAriaFieldShortcut('merchant')}
-            placeholder="Select or type to create…"
-            searchable
-            searchPlaceholder="Search merchants…"
-            searchValue={merchantSearch}
-            onSearchChange={onMerchantSearchChange}
-            onSearchCommit={onMerchantSearchCommit}
-            filterOptions={false}
-            isLoading={merchantLoading}
-            loadingText={merchantLoadingText}
-            loadingMinMs={0}
-            hideOptionsWhileLoading={merchantHideOptionsWhileLoading}
-            autoHighlightFirstOption
-            selectHighlightedOnSearchEnter={merchantSearchSettled}
-            hasMore={merchantHasMore}
-            onLoadMore={onMerchantLoadMore}
-            onCreateNew={readOnly ? undefined : onCreateMerchant}
-            createNewLabel={
-              readOnly ? undefined : (query) => (query ? `Create merchant "${query}"` : 'Create merchant')
-            }
-            disabled={readOnly}
-          />
+          >
+            <Dropdown
+              id={TRANSACTION_MODAL_FIELD_IDS.merchant}
+              options={merchantOptions}
+              selectedOption={selectedMerchantOption}
+              value={merchantValue}
+              onChange={onMerchantChange}
+              hasError={!!merchantError}
+              describedBy={merchantError ? TRANSACTION_MODAL_ERROR_IDS.merchant_id : undefined}
+              labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.merchant)}
+              keyShortcuts={getAriaFieldShortcut('merchant')}
+              placeholder="Select or type to create…"
+              searchable
+              searchPlaceholder="Search merchants…"
+              searchValue={merchantSearch}
+              onSearchChange={onMerchantSearchChange}
+              onSearchCommit={onMerchantSearchCommit}
+              filterOptions={false}
+              isLoading={merchantLoading}
+              loadingText={merchantLoadingText}
+              loadingMinMs={0}
+              hideOptionsWhileLoading={merchantHideOptionsWhileLoading}
+              autoHighlightFirstOption
+              selectHighlightedOnSearchEnter={merchantSearchSettled}
+              hasMore={merchantHasMore}
+              onLoadMore={onMerchantLoadMore}
+              onCreateNew={readOnly ? undefined : onCreateMerchant}
+              createNewLabel={
+                readOnly ? undefined : (query) => (query ? `Create merchant "${query}"` : 'Create merchant')
+              }
+              disabled={readOnly}
+            />
+          </CreateModalFieldLabelRow>
           <RuleFillLine line={ruleLines?.merchant ?? null} />
         </div>
 
@@ -477,25 +475,26 @@ export default function TransactionReferencesSection({
                       </HintButton>
                     )
                   }
-                />
-                <Dropdown
-                  id={TRANSACTION_MODAL_FIELD_IDS.category}
-                  options={categoryOptions}
-                  value={categoryValue}
-                  onChange={onCategoryChange}
-                  hasError={!!categoryError}
-                  describedBy={categoryError ? TRANSACTION_MODAL_ERROR_IDS.category_id : undefined}
-                  labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.category)}
-                  keyShortcuts={getAriaFieldShortcut('category')}
-                  placeholder="Select category…"
-                  searchable
-                  searchPlaceholder="Search categories…"
-                  onCreateNew={readOnly ? undefined : onCreateCategory}
-                  createNewLabel={
-                    readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')
-                  }
-                  disabled={readOnly}
-                />
+                >
+                  <Dropdown
+                    id={TRANSACTION_MODAL_FIELD_IDS.category}
+                    options={categoryOptions}
+                    value={categoryValue}
+                    onChange={onCategoryChange}
+                    hasError={!!categoryError}
+                    describedBy={categoryError ? TRANSACTION_MODAL_ERROR_IDS.category_id : undefined}
+                    labelledBy={getFieldLabelId(TRANSACTION_MODAL_FIELD_IDS.category)}
+                    keyShortcuts={getAriaFieldShortcut('category')}
+                    placeholder="Select category…"
+                    searchable
+                    searchPlaceholder="Search categories…"
+                    onCreateNew={readOnly ? undefined : onCreateCategory}
+                    createNewLabel={
+                      readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')
+                    }
+                    disabled={readOnly}
+                  />
+                </CreateModalFieldLabelRow>
                 <RuleFillLine line={ruleLines?.category ?? null} />
                 <TransferCashFlowNotice show={isBalanceAdjustmentCategory} />
                 <CreditRepaymentNotice show={creditRepaymentSteer.show} onUseCreditCardPayment={useCreditCardPayment} />

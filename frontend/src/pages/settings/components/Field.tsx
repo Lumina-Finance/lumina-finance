@@ -1,19 +1,25 @@
 import type React from 'react'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 
 /**
- * Labelled wrapper for one settings control, with room for an accessory beside the label and
- * a hint line beneath the control
+ * Labelled wrapper for one settings control, with room for an accessory beside the label, the
+ * control's error opposite it and a hint line beneath the control
  */
 export default function SettingsField({
   label,
   htmlFor,
   labelAccessory,
+  error,
+  errorId,
   hint,
   children,
 }: {
   label: string
   htmlFor?: string
   labelAccessory?: React.ReactNode
+  error?: string | null
+  /** Id for the error, so the control can point to it as its description */
+  errorId?: string
   hint?: string
   children: React.ReactNode
 }) {
@@ -23,19 +29,25 @@ export default function SettingsField({
   // visual label directly through htmlFor instead
   return (
     <div className="space-y-1.5 block">
-      {/* The label keeps its one line at the top of the row, level with the first line of a message beside it,
-          such as a field's error, and the message wraps instead */}
-      <div className="flex items-center gap-2">
-        {htmlFor ? (
-          <label htmlFor={htmlFor} className="app-label block shrink-0 self-start">
-            {label}
-          </label>
-        ) : (
-          <span className="app-label block shrink-0 self-start">{label}</span>
-        )}
-        {labelAccessory}
-      </div>
-      {children}
+      <FieldErrorLayout
+        label={
+          <div className="flex min-w-0 items-center gap-2">
+            {htmlFor ? (
+              <label htmlFor={htmlFor} className="app-label block self-start">
+                {label}
+              </label>
+            ) : (
+              <span className="app-label block self-start">{label}</span>
+            )}
+            {labelAccessory}
+          </div>
+        }
+        error={error}
+        errorId={errorId}
+        rowClassName="items-center"
+      >
+        <div className="space-y-1.5">{children}</div>
+      </FieldErrorLayout>
       {hint && (
         <span className="block text-xs" style={{ color: 'var(--app-text-subtle)' }}>
           {hint}

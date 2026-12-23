@@ -170,19 +170,20 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
                   label="Account type"
                   error={errors.account_type}
                   errorId={CREATE_ACCOUNT_ERROR_IDS.account_type}
-                />
-                <Dropdown
-                  id={CREATE_ACCOUNT_MODAL_FIELD_IDS.accountType}
-                  options={CREATE_ACCOUNT_TYPE_OPTIONS}
-                  value={form.account_type}
-                  onChange={(v) => handleChange('account_type', v)}
-                  hasError={!!errors.account_type}
-                  describedBy={errors.account_type ? CREATE_ACCOUNT_ERROR_IDS.account_type : undefined}
-                  labelledBy={getFieldLabelId(CREATE_ACCOUNT_MODAL_FIELD_IDS.accountType)}
-                  placeholder="Select type..."
-                  searchable
-                  searchPlaceholder="Search types..."
-                />
+                >
+                  <Dropdown
+                    id={CREATE_ACCOUNT_MODAL_FIELD_IDS.accountType}
+                    options={CREATE_ACCOUNT_TYPE_OPTIONS}
+                    value={form.account_type}
+                    onChange={(v) => handleChange('account_type', v)}
+                    hasError={!!errors.account_type}
+                    describedBy={errors.account_type ? CREATE_ACCOUNT_ERROR_IDS.account_type : undefined}
+                    labelledBy={getFieldLabelId(CREATE_ACCOUNT_MODAL_FIELD_IDS.accountType)}
+                    placeholder="Select type..."
+                    searchable
+                    searchPlaceholder="Search types..."
+                  />
+                </CreateModalFieldLabelRow>
                 <p className="mt-1.5 text-xs italic" style={{ color: 'var(--app-text-subtle)' }}>
                   Cannot be changed after creation.
                 </p>
@@ -194,19 +195,20 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
                   label="Account name"
                   error={errors.name}
                   errorId={CREATE_ACCOUNT_ERROR_IDS.name}
-                />
-                <input
-                  id={CREATE_ACCOUNT_MODAL_FIELD_IDS.name}
-                  type="text"
-                  className={`app-input ${errors.name ? 'app-input-error' : ''}`}
-                  aria-invalid={errors.name ? true : undefined}
-                  aria-describedby={errors.name ? CREATE_ACCOUNT_ERROR_IDS.name : undefined}
-                  placeholder="e.g. Main Checking"
-                  value={form.name}
-                  onChange={(e) => handleChange('name', e.target.value)}
-                  onBlur={() => refusal.touch('name')}
-                  maxLength={256}
-                />
+                >
+                  <input
+                    id={CREATE_ACCOUNT_MODAL_FIELD_IDS.name}
+                    type="text"
+                    className={`app-input ${errors.name ? 'app-input-error' : ''}`}
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={errors.name ? CREATE_ACCOUNT_ERROR_IDS.name : undefined}
+                    placeholder="e.g. Main Checking"
+                    value={form.name}
+                    onChange={(e) => handleChange('name', e.target.value)}
+                    onBlur={() => refusal.touch('name')}
+                    maxLength={256}
+                  />
+                </CreateModalFieldLabelRow>
               </div>
 
               <div>
@@ -215,19 +217,20 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
                   label="Currency"
                   error={errors.currency}
                   errorId={CREATE_ACCOUNT_ERROR_IDS.currency}
-                />
-                <Dropdown
-                  id={CREATE_ACCOUNT_MODAL_FIELD_IDS.currency}
-                  options={currencyOptions}
-                  value={form.currency}
-                  onChange={(v) => handleChange('currency', v)}
-                  hasError={!!errors.currency}
-                  describedBy={errors.currency ? CREATE_ACCOUNT_ERROR_IDS.currency : undefined}
-                  labelledBy={getFieldLabelId(CREATE_ACCOUNT_MODAL_FIELD_IDS.currency)}
-                  placeholder={currencies.length === 0 ? 'Loading currencies...' : 'Select currency...'}
-                  searchable
-                  searchPlaceholder="Search currencies..."
-                />
+                >
+                  <Dropdown
+                    id={CREATE_ACCOUNT_MODAL_FIELD_IDS.currency}
+                    options={currencyOptions}
+                    value={form.currency}
+                    onChange={(v) => handleChange('currency', v)}
+                    hasError={!!errors.currency}
+                    describedBy={errors.currency ? CREATE_ACCOUNT_ERROR_IDS.currency : undefined}
+                    labelledBy={getFieldLabelId(CREATE_ACCOUNT_MODAL_FIELD_IDS.currency)}
+                    placeholder={currencies.length === 0 ? 'Loading currencies...' : 'Select currency...'}
+                    searchable
+                    searchPlaceholder="Search currencies..."
+                  />
+                </CreateModalFieldLabelRow>
                 <p className="mt-1.5 text-xs italic" style={{ color: 'var(--app-text-subtle)' }}>
                   Cannot be changed after creation.
                 </p>
@@ -301,26 +304,27 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
                           label="Credit limit"
                           error={errors.credit_limit}
                           errorId={CREATE_ACCOUNT_ERROR_IDS.credit_limit}
-                        />
-                        <div className="relative">
-                          {selectedCurrencySymbol && (
-                            <span
-                              className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-                              aria-hidden
-                            >
-                              {selectedCurrencySymbol}
-                            </span>
-                          )}
-                          <input
-                            id={CREATE_ACCOUNT_MODAL_FIELD_IDS.creditLimit}
-                            className={`app-input ${selectedCurrencySymbol ? 'pl-8' : ''} ${errors.credit_limit ? 'app-input-error' : ''}`}
-                            style={getSymbolInputStyle(selectedCurrencySymbol)}
-                            aria-invalid={errors.credit_limit ? true : undefined}
-                            aria-describedby={errors.credit_limit ? CREATE_ACCOUNT_ERROR_IDS.credit_limit : undefined}
-                            placeholder="Optional"
-                            {...creditLimitInput}
-                          />
-                        </div>
+                        >
+                          <div className="relative">
+                            {selectedCurrencySymbol && (
+                              <span
+                                className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                                aria-hidden
+                              >
+                                {selectedCurrencySymbol}
+                              </span>
+                            )}
+                            <input
+                              id={CREATE_ACCOUNT_MODAL_FIELD_IDS.creditLimit}
+                              className={`app-input ${selectedCurrencySymbol ? 'pl-8' : ''} ${errors.credit_limit ? 'app-input-error' : ''}`}
+                              style={getSymbolInputStyle(selectedCurrencySymbol)}
+                              aria-invalid={errors.credit_limit ? true : undefined}
+                              aria-describedby={errors.credit_limit ? CREATE_ACCOUNT_ERROR_IDS.credit_limit : undefined}
+                              placeholder="Optional"
+                              {...creditLimitInput}
+                            />
+                          </div>
+                        </CreateModalFieldLabelRow>
                       </div>
                     )}
                   </motion.div>
@@ -333,18 +337,19 @@ export default function CreateAccountModal({ open, onClose, onCreated, onExitCom
                   label="Notes"
                   error={errors.notes}
                   errorId={CREATE_ACCOUNT_ERROR_IDS.notes}
-                />
-                <textarea
-                  id={CREATE_ACCOUNT_MODAL_FIELD_IDS.notes}
-                  className={`app-input h-auto resize-none py-2 ${errors.notes ? 'app-input-error' : ''}`}
-                  aria-invalid={errors.notes ? true : undefined}
-                  aria-describedby={errors.notes ? CREATE_ACCOUNT_ERROR_IDS.notes : undefined}
-                  placeholder="Optional"
-                  rows={3}
-                  value={form.notes}
-                  onChange={(event) => handleChange('notes', event.target.value)}
-                  onBlur={() => refusal.touch('notes')}
-                />
+                >
+                  <textarea
+                    id={CREATE_ACCOUNT_MODAL_FIELD_IDS.notes}
+                    className={`app-input h-auto resize-none py-2 ${errors.notes ? 'app-input-error' : ''}`}
+                    aria-invalid={errors.notes ? true : undefined}
+                    aria-describedby={errors.notes ? CREATE_ACCOUNT_ERROR_IDS.notes : undefined}
+                    placeholder="Optional"
+                    rows={3}
+                    value={form.notes}
+                    onChange={(event) => handleChange('notes', event.target.value)}
+                    onBlur={() => refusal.touch('notes')}
+                  />
+                </CreateModalFieldLabelRow>
               </div>
             </div>
           </CreateModalSectionFrame>

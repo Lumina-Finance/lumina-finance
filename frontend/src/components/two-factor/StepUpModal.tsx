@@ -478,18 +478,19 @@ export function StepUpModal({
                 htmlFor={passwordId}
                 error={refusal.errors.password}
                 errorId={`${passwordId}-error`}
-              />
-              <input
-                id={passwordId}
-                className={`app-input w-full ${refusal.errors.password ? 'app-input-error' : ''}`}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={refusal.errors.password ? true : undefined}
-                aria-describedby={refusal.errors.password ? `${passwordId}-error` : undefined}
-                autoFocus
-              />
+              >
+                <input
+                  id={passwordId}
+                  className={`app-input w-full ${refusal.errors.password ? 'app-input-error' : ''}`}
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  aria-invalid={refusal.errors.password ? true : undefined}
+                  aria-describedby={refusal.errors.password ? `${passwordId}-error` : undefined}
+                  autoFocus
+                />
+              </FieldLabelRow>
             </div>
             {feedback}
             <ModalContentFooter>
@@ -552,17 +553,18 @@ export function StepUpModal({
                     htmlFor={codeId}
                     error={refusal.errors.code}
                     errorId={`${codeId}-error`}
-                  />
-                  <OtpInput
-                    key={refusedCodes}
-                    id={codeId}
-                    value={otp}
-                    onChange={setOtp}
-                    disabled={verifying}
-                    autoFocus={!canUsePasskey || refusedCodes > 0}
-                    hasError={!!refusal.errors.code}
-                    errorId={`${codeId}-error`}
-                  />
+                  >
+                    <OtpInput
+                      key={refusedCodes}
+                      id={codeId}
+                      value={otp}
+                      onChange={setOtp}
+                      disabled={verifying}
+                      autoFocus={!canUsePasskey || refusedCodes > 0}
+                      hasError={!!refusal.errors.code}
+                      errorId={`${codeId}-error`}
+                    />
+                  </FieldLabelRow>
                 </div>
               )}
 

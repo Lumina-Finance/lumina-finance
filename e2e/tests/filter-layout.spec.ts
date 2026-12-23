@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { createAccount, createInstitution, signUpUser, TEST_CURRENCY } from '../support/api'
-import { openPage, logInViaApi } from '../support/app'
+import { openPage, logInViaApi, readSettledBox } from '../support/app'
 import { openFilters, selectFacet } from '../support/filters'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
@@ -243,18 +243,19 @@ test('retains Tags explanations and invalid amount and date blocking', AT_EVERY_
   const dateMessage = panel.locator(`[id="${dateMessageId}"]`)
   await expect(dateMessage).toBeVisible()
   await expect(dateMessage).toHaveText(crossedDates)
-  // As in the importer, only From takes the error and the message sits on its label row
+  // As in the importer, only From takes the error and the message sits under it
   await expect(fromYear).toHaveAttribute('aria-invalid', 'true')
   await expect(panel.getByRole('group', { name: 'To', exact: true }).getByRole('textbox', { name: 'Year', exact: true })).not.toHaveAttribute('aria-invalid', 'true')
-  await expect(dateMessage.locator('..')).toContainText('From')
+  const fromGroup = panel.getByRole('group', { name: 'From', exact: true })
+  const fromBox = (await fromGroup.boundingBox())!
+  expect((await dateMessage.boundingBox())!.y).toBeGreaterThanOrEqual(fromBox.y + fromBox.height - 1)
 
-  // Side by side, the message on From's label row leaves the labels and the fields level, and fits one line
+  // Side by side, the message under From leaves the labels and the fields level, and fits one line
   if (page.viewportSize()!.width >= 750) {
     const top = async (locator: Locator) => (await locator.boundingBox())!.y
-    const fromGroup = panel.getByRole('group', { name: 'From', exact: true })
     const toGroup = panel.getByRole('group', { name: 'To', exact: true })
     expect(await top(fromGroup)).toBe(await top(toGroup))
-    expect((await dateMessage.boundingBox())!.height).toBeLessThan(24)
+    expect((await readSettledBox(dateMessage)).height).toBeLessThan(24)
     const labelTop = async (label: string) => (await panel.getByText(label, { exact: true }).first().boundingBox())!.y
     expect(await labelTop('From')).toBe(await labelTop('To'))
   }

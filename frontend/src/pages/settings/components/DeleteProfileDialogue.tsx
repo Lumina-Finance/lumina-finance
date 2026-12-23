@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { UserX } from 'lucide-react'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { WarningCallout } from '@/components/WarningCallout'
@@ -95,26 +95,35 @@ export function DeleteProfileDialogue({
           </button>
         </p>
         <div>
-          <div className="mb-1.5 flex flex-wrap items-start justify-between gap-x-3">
-            <label htmlFor={inputId} className="block text-sm leading-5" style={{ color: 'var(--app-text-muted)' }}>
-              Type <strong className="font-semibold">"delete"</strong> to confirm.
-            </label>
-            <FieldError message={error} id={errorId} className="ml-auto min-w-0" />
-          </div>
-          <input
-            id={inputId}
-            className={`app-input ${error ? 'app-input-error' : ''}`}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              confirm()
-            }}
-            autoComplete="off"
-          />
+          <FieldErrorLayout
+            label={
+              <label
+                htmlFor={inputId}
+                className="block min-w-0 text-sm leading-5"
+                style={{ color: 'var(--app-text-muted)' }}
+              >
+                Type <strong className="font-semibold">"delete"</strong> to confirm.
+              </label>
+            }
+            error={error}
+            errorId={errorId}
+            rowClassName="mb-1.5 items-start"
+          >
+            <input
+              id={inputId}
+              className={`app-input ${error ? 'app-input-error' : ''}`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                confirm()
+              }}
+              autoComplete="off"
+            />
+          </FieldErrorLayout>
         </div>
       </div>
     </ModalTitledPanel>

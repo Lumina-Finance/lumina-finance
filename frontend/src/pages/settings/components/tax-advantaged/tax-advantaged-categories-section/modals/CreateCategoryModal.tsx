@@ -97,18 +97,19 @@ export default function CreateTaxAdvantagedCategoryModal({
                   label="Category name"
                   error={errors.name}
                   errorId={CREATE_CATEGORY_ERROR_IDS.name}
-                />
-                <input
-                  id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.name}
-                  className={`app-input ${errors.name ? 'app-input-error' : ''}`}
-                  aria-invalid={errors.name ? true : undefined}
-                  aria-describedby={errors.name ? CREATE_CATEGORY_ERROR_IDS.name : undefined}
-                  value={form.name}
-                  onChange={(event) => setField('name', event.target.value)}
-                  placeholder="TFSA"
-                  maxLength={256}
-                  required
-                />
+                >
+                  <input
+                    id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.name}
+                    className={`app-input ${errors.name ? 'app-input-error' : ''}`}
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={errors.name ? CREATE_CATEGORY_ERROR_IDS.name : undefined}
+                    value={form.name}
+                    onChange={(event) => setField('name', event.target.value)}
+                    placeholder="TFSA"
+                    maxLength={256}
+                    required
+                  />
+                </CreateModalFieldLabelRow>
               </div>
               <div>
                 <label
@@ -155,19 +156,20 @@ export default function CreateTaxAdvantagedCategoryModal({
                   accessory={<TaxAdvantagedCurrencyWarning />}
                   error={errors.currency}
                   errorId={CREATE_CATEGORY_ERROR_IDS.currency}
-                />
-                <Dropdown
-                  id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.currency}
-                  options={options}
-                  value={selectedCurrency}
-                  onChange={(value) => setField('currency', value)}
-                  hasError={!!errors.currency}
-                  describedBy={errors.currency ? CREATE_CATEGORY_ERROR_IDS.currency : undefined}
-                  labelledBy={getFieldLabelId(CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.currency)}
-                  placeholder="Select currency"
-                  searchable
-                  searchPlaceholder="Search currencies..."
-                />
+                >
+                  <Dropdown
+                    id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.currency}
+                    options={options}
+                    value={selectedCurrency}
+                    onChange={(value) => setField('currency', value)}
+                    hasError={!!errors.currency}
+                    describedBy={errors.currency ? CREATE_CATEGORY_ERROR_IDS.currency : undefined}
+                    labelledBy={getFieldLabelId(CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.currency)}
+                    placeholder="Select currency"
+                    searchable
+                    searchPlaceholder="Search currencies..."
+                  />
+                </CreateModalFieldLabelRow>
               </div>
               <div>
                 <CreateModalFieldLabelRow
@@ -175,17 +177,18 @@ export default function CreateTaxAdvantagedCategoryModal({
                   label="Lifetime contribution limit"
                   error={errors.lifetimeContributionLimit}
                   errorId={CREATE_CATEGORY_ERROR_IDS.lifetimeContributionLimit}
-                />
-                <CurrencyInput
-                  id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.lifetimeContributionLimit}
-                  hasError={!!errors.lifetimeContributionLimit}
-                  errorId={CREATE_CATEGORY_ERROR_IDS.lifetimeContributionLimit}
-                  currencies={currencies}
-                  currency={selectedCurrency}
-                  value={form.lifetime_contribution_limit}
-                  onChange={(value) => setField('lifetime_contribution_limit', value)}
-                  placeholder="Optional"
-                />
+                >
+                  <CurrencyInput
+                    id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.lifetimeContributionLimit}
+                    hasError={!!errors.lifetimeContributionLimit}
+                    errorId={CREATE_CATEGORY_ERROR_IDS.lifetimeContributionLimit}
+                    currencies={currencies}
+                    currency={selectedCurrency}
+                    value={form.lifetime_contribution_limit}
+                    onChange={(value) => setField('lifetime_contribution_limit', value)}
+                    placeholder="Optional"
+                  />
+                </CreateModalFieldLabelRow>
               </div>
               <div>
                 <CreateModalFieldLabelRow
@@ -193,16 +196,17 @@ export default function CreateTaxAdvantagedCategoryModal({
                   label="Accrued contributions"
                   error={errors.accruedContributions}
                   errorId={CREATE_CATEGORY_ERROR_IDS.accruedContributions}
-                />
-                <CurrencyInput
-                  id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.accruedContributions}
-                  hasError={!!errors.accruedContributions}
-                  errorId={CREATE_CATEGORY_ERROR_IDS.accruedContributions}
-                  currencies={currencies}
-                  currency={selectedCurrency}
-                  value={form.accrued_contributions}
-                  onChange={(value) => setField('accrued_contributions', value)}
-                />
+                >
+                  <CurrencyInput
+                    id={CREATE_TAX_ADVANTAGED_CATEGORY_FIELD_IDS.accruedContributions}
+                    hasError={!!errors.accruedContributions}
+                    errorId={CREATE_CATEGORY_ERROR_IDS.accruedContributions}
+                    currencies={currencies}
+                    currency={selectedCurrency}
+                    value={form.accrued_contributions}
+                    onChange={(value) => setField('accrued_contributions', value)}
+                  />
+                </CreateModalFieldLabelRow>
               </div>
             </div>
           </div>

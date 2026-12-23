@@ -136,47 +136,44 @@ export default function BudgetEditorModalCadenceSection({
           </div>
         </div>
 
-        {/* Each field sits at the foot of its cell, so a long error wrapping beside one label keeps the two
-            fields side by side on one line */}
+        {/* Both label rows stay one line, since a date's error and one too long for its row go under the field, so
+            the two fields start level */}
         <div className="grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)]">
-          <div
-            className={`flex min-w-0 flex-col justify-between ${recurrenceControlsLocked || !form.recurs ? 'opacity-60' : ''}`}
-          >
-            <BudgetEditorFieldLabelRow
-              htmlFor={ids.interval}
-              label="Period length"
-              error={showError('instanceLength')}
-            />
-            <input
-              id={ids.interval}
-              className={`app-input disabled:cursor-not-allowed ${showError('instanceLength') ? 'app-input-error' : ''}`}
-              inputMode="numeric"
-              value={form.instanceLength}
-              onChange={(event) => setField('instanceLength', event.target.value.replace(/\D/g, ''))}
-              onBlur={() => onBlur('instanceLength')}
-              disabled={recurrenceControlsLocked || !form.recurs}
-              readOnly={recurrenceControlsLocked}
-              aria-invalid={showError('instanceLength') ? true : undefined}
-              aria-describedby={showError('instanceLength') ? budgetFieldErrorId(ids.interval) : undefined}
-            />
+          <div className={`min-w-0 ${recurrenceControlsLocked || !form.recurs ? 'opacity-60' : ''}`}>
+            <BudgetEditorFieldLabelRow htmlFor={ids.interval} label="Period length" error={showError('instanceLength')}>
+              <input
+                id={ids.interval}
+                className={`app-input disabled:cursor-not-allowed ${showError('instanceLength') ? 'app-input-error' : ''}`}
+                inputMode="numeric"
+                value={form.instanceLength}
+                onChange={(event) => setField('instanceLength', event.target.value.replace(/\D/g, ''))}
+                onBlur={() => onBlur('instanceLength')}
+                disabled={recurrenceControlsLocked || !form.recurs}
+                readOnly={recurrenceControlsLocked}
+                aria-invalid={showError('instanceLength') ? true : undefined}
+                aria-describedby={showError('instanceLength') ? budgetFieldErrorId(ids.interval) : undefined}
+              />
+            </BudgetEditorFieldLabelRow>
           </div>
 
-          <div className={`flex min-w-0 flex-col justify-between ${recurrenceControlsLocked ? 'opacity-60' : ''}`}>
+          <div className={`min-w-0 ${recurrenceControlsLocked ? 'opacity-60' : ''}`}>
             <BudgetEditorFieldLabelRow
               htmlFor={ids.periodStart}
               label={periodStartLabel}
               error={showError('periodStart')}
-            />
-            <DateField
-              id={ids.periodStart}
-              ariaLabel={periodStartLabel}
-              value={form.periodStart}
-              error={!!showError('periodStart')}
-              describedById={budgetFieldErrorId(ids.periodStart)}
-              disabled={recurrenceControlsLocked}
-              onChange={(nextValue) => setField('periodStart', nextValue)}
-              onBlur={() => onBlur('periodStart')}
-            />
+              errorUnderField
+            >
+              <DateField
+                id={ids.periodStart}
+                ariaLabel={periodStartLabel}
+                value={form.periodStart}
+                error={!!showError('periodStart')}
+                describedById={budgetFieldErrorId(ids.periodStart)}
+                disabled={recurrenceControlsLocked}
+                onChange={(nextValue) => setField('periodStart', nextValue)}
+                onBlur={() => onBlur('periodStart')}
+              />
+            </BudgetEditorFieldLabelRow>
           </div>
         </div>
 
