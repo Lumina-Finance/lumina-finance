@@ -35,6 +35,7 @@ from app.schemas.bank_sync import (
     BankLinkResponse,
     BankPendingTransactionResponse,
     BankProvidersResponse,
+    ConnectionBalanceMatchResponse,
     CreateBankConnectionRequest,
     DiscoveredBankAccountsResponse,
     DismissCutOffDayRequest,
@@ -46,6 +47,7 @@ from app.schemas.bank_sync import (
     ReconnectBankConnectionRequest,
     ReconnectBankConnectionResponse,
     RecordBalanceMatchRequest,
+    RecordConnectionBalanceMatchesRequest,
     SetUpAccountsRequest,
     StartBankAuthorizationRequest,
     StartBankAuthorizationResponse,
@@ -63,6 +65,7 @@ from app.services.bank_sync.balance_match import record_balance_match
 from app.services.bank_sync.balance_sign import set_bank_reports_owed_as_positive
 from app.services.bank_sync.bulk_review import bulk_add_review_items, bulk_dismiss_review_items
 from app.services.bank_sync.claim import claim_connection, reconnect_connection
+from app.services.bank_sync.connection_balance_matches import list_connection_balance_matches, record_connection_balance_matches
 from app.services.bank_sync.connections import list_connections, rename_connection
 from app.services.bank_sync.history_reminder import dismiss_cut_off_day, dismiss_history_reminder
 from app.services.bank_sync.holds import list_holds
@@ -315,6 +318,46 @@ async def set_up_connection_accounts(
         The connection, with the bank accounts now linked or set up
     """
     return await set_up_accounts(db, user, connection_id, request)
+
+
+@router.get("/connections/{connection_id}/balance-matches", response_model=list[ConnectionBalanceMatchResponse])
+async def get_connection_balance_matches(
+    connection_id: uuid.UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Return the accounts linked through a connection whose balances differ from their bank's
+
+    Args:
+        connection_id: The connection the accounts are linked through
+        user: Authenticated owner of the connection
+        db: Active database session
+
+    Returns:
+        Each account with its balances and the adjustment offered, or why none is
+    """
+    return await list_connection_balance_matches(db, user, connection_id)
+
+
+@router.post("/connections/{connection_id}/balance-matches", response_model=list[ConnectionBalanceMatchResponse])
+async def record_balance_matches(
+    connection_id: uuid.UUID,
+    request: RecordConnectionBalanceMatchesRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Record the balance matches the user confirmed in one save, all of them or none
+
+    Args:
+        connection_id: The connection the accounts are linked through
+        request: Each account with the offer the user was shown
+        user: Authenticated owner of the connection
+        db: Active database session
+
+    Returns:
+        What is left to match
+    """
+    return await record_connection_balance_matches(db, user, connection_id, request)
 
 
 @router.get("/links", response_model=list[BankLinkResponse])

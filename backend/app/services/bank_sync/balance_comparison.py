@@ -10,6 +10,8 @@ bank once they are approved
 """
 
 import uuid
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
@@ -20,6 +22,7 @@ from app.models.bank_transaction import BankTransaction, ReviewItemSource
 from app.models.transaction import Transaction
 from app.schemas.bank_sync import BalanceMatchResponse, BankBalanceResponse
 from app.services.accounts.snapshots import get_current_balances
+from app.services.bank_sync.availability import LINK_LISTING
 from app.services.bank_sync.review_state import IS_REVIEW_ITEM, LedgerEntry, approved_entry
 from app.utils.dates import resolve_timezone
 
@@ -47,31 +50,47 @@ async def compare_bank_balance(db: AsyncSession, link: BankAccountLink, *, tz: s
     Raises:
         HTTPException 422: The profile's timezone no longer resolves
     """
-    if link.state != BankLinkState.ACTIVE or link.last_success_at is None:
-        return None
-    bank_account = await db.scalar(
-        select(BankExternalAccount).where(
-            BankExternalAccount.connection_id == link.connection_id,
-            BankExternalAccount.external_id == link.external_account_id,
-        )
-    )
-    if bank_account is None or bank_account.balance_at is None:
-        return None
+    return (await compare_bank_balances(db, [link], tz=tz)).get(link.id)
 
-    balance_day = read_balance_day(bank_account.balance_at, tz=tz)
-    ledger_balances = await get_current_balances(db, [link.account_id], balance_day)
-    ledger_balance = ledger_balances.get(link.account_id, 0)
-    amount = bank_account.balance
-    if amount is not None and link.bank_reports_owed_as_positive:
-        amount = -amount
-    return BankBalanceResponse(
-        amount=amount,
-        available=bank_account.available_balance,
-        available_unreadable=bank_account.available_balance_unreadable,
-        balance_date=bank_account.balance_at,
-        ledger_balance=ledger_balance,
-        difference=None if amount is None else ledger_balance - amount,
+
+async def compare_bank_balances(db: AsyncSession, links: Sequence[BankAccountLink], *, tz: str) -> dict[uuid.UUID, BankBalanceResponse]:
+    """Return what compare_bank_balance does for each link, by link id, leaving out the links it returns None for
+
+    One query reads the bank accounts, and one the ledger balances for each day they are as of,
+    usually the same day for a whole connection
+    """
+    synced = {link.id: link for link in links if link.state == BankLinkState.ACTIVE and link.last_success_at is not None}
+    if not synced:
+        return {}
+    listed = await db.execute(
+        select(BankAccountLink.id, BankExternalAccount)
+        .join(BankExternalAccount, LINK_LISTING)
+        .where(BankAccountLink.id.in_(synced), BankExternalAccount.balance_at.is_not(None))
     )
+    bank_accounts = dict(listed.tuples().all())
+    accounts_by_day: dict[date, list[uuid.UUID]] = defaultdict(list)
+    for link_id, bank_account in bank_accounts.items():
+        accounts_by_day[read_balance_day(bank_account.balance_at, tz=tz)].append(synced[link_id].account_id)
+    ledger_balances: dict[uuid.UUID, int] = {}
+    for balance_day, account_ids in accounts_by_day.items():
+        ledger_balances |= await get_current_balances(db, account_ids, balance_day)
+
+    balances = {}
+    for link_id, bank_account in bank_accounts.items():
+        link = synced[link_id]
+        ledger_balance = ledger_balances.get(link.account_id, 0)
+        amount = bank_account.balance
+        if amount is not None and link.bank_reports_owed_as_positive:
+            amount = -amount
+        balances[link_id] = BankBalanceResponse(
+            amount=amount,
+            available=bank_account.available_balance,
+            available_unreadable=bank_account.available_balance_unreadable,
+            balance_date=bank_account.balance_at,
+            ledger_balance=ledger_balance,
+            difference=None if amount is None else ledger_balance - amount,
+        )
+    return balances
 
 
 def read_balance_day(balance_at: datetime, *, tz: str) -> date:
@@ -114,17 +133,20 @@ async def describe_balance_match(
     """
     if link.importing or balance is None or balance.difference is None:
         return None
-    waiting = await sum_waiting_changes(db, link.account_id, through=read_balance_day(balance.balance_date, tz=tz))
-    if waiting is None:
-        return None
-    amount = -balance.difference - waiting
+    waiting = (await sum_waiting_changes(db, {link.account_id: read_balance_day(balance.balance_date, tz=tz)}))[link.account_id]
+    return None if waiting is None else offer_balance_match(link, balance, waiting)
+
+
+def offer_balance_match(link: BankAccountLink, balance: BankBalanceResponse, waiting_amount: int) -> BalanceMatchResponse | None:
+    """Return the adjustment closing a known difference once the items waiting are approved, or None when nothing is left to record"""
+    amount = -balance.difference - waiting_amount
     if amount == 0:
         return None
-    return BalanceMatchResponse(amount=amount, waiting_amount=waiting, adjustment_date=match_adjustment_date(link))
+    return BalanceMatchResponse(amount=amount, waiting_amount=waiting_amount, adjustment_date=match_adjustment_date(link))
 
 
-async def sum_waiting_changes(db: AsyncSession, account_id: uuid.UUID, *, through: date) -> int | None:
-    """Return how much approving the account's items waiting for review as the bank sent them would move its balance at the end of a day
+async def sum_waiting_changes(db: AsyncSession, through: Mapping[uuid.UUID, date]) -> dict[uuid.UUID, int | None]:
+    """Return how much approving each account's items waiting for review as the bank sent them would move its balance at the end of a day
 
     Each item counts as the ledger row approving it leaves less the row it has now, each only when
     dated by the end of the day, so an item dated later moves nothing and one moved past the day
@@ -132,26 +154,33 @@ async def sum_waiting_changes(db: AsyncSession, account_id: uuid.UUID, *, throug
 
     Args:
         db: The owner's session
-        account_id: The account
-        through: The last day the balance takes in
+        through: The last day each account's balance takes in, by account
 
     Returns:
-        Signed minor units, or None when an item dated by the end of the day has a bank amount the
-        account's currency can't hold, since the amount the user gives it isn't known yet
+        Signed minor units by account, zero for one with nothing waiting, or None when an item dated by
+        the end of the day has a bank amount the account's currency can't hold, since the amount
+        the user gives it isn't known yet
     """
+    totals: dict[uuid.UUID, int | None] = dict.fromkeys(through, 0)
+    if not through:
+        return totals
     rows = await db.execute(
         select(BankTransaction, Transaction.dt, Transaction.amount)
         .outerjoin(Transaction, Transaction.id == BankTransaction.transaction_id)
-        .where(BankTransaction.account_id == account_id, IS_REVIEW_ITEM, BankTransaction.source == ReviewItemSource.BANK)
+        .where(BankTransaction.account_id.in_(through), IS_REVIEW_ITEM, BankTransaction.source == ReviewItemSource.BANK)
     )
-    total = 0
     for record, ledger_date, ledger_amount in rows:
+        last_day = through[record.account_id]
+        total = totals[record.account_id]
+        if total is None:
+            continue
         ledger = None if record.transaction_id is None else LedgerEntry(ledger_date, ledger_amount)
         approved = approved_entry(record, ledger)
-        if approved is not None and approved.amount is None and approved.dt <= through:
-            return None
-        total += _amount_through(approved, through) - _amount_through(ledger, through)
-    return total
+        if approved is not None and approved.amount is None and approved.dt <= last_day:
+            totals[record.account_id] = None
+            continue
+        totals[record.account_id] = total + _amount_through(approved, last_day) - _amount_through(ledger, last_day)
+    return totals
 
 
 def _amount_through(entry: LedgerEntry | None, through: date) -> int:

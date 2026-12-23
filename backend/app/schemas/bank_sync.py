@@ -752,6 +752,59 @@ class RecordBalanceMatchRequest(RequestModel):
     offered_amount: SignedMinorUnits
 
 
+class ConnectionBalanceMatchResponse(BaseModel):
+    """One account linked through a connection whose balance differs from its bank's, or can't be compared yet
+
+    Every amount is in minor units, signed as the ledger keeps it
+    """
+
+    account_id: uuid.UUID
+
+    # The bank's balance and when it is as of, null when the bank gave no usable one
+    bank_balance: int | None
+    balance_date: datetime | None
+
+    # The account's balance at the end of the bank's balance date
+    ledger_balance: int | None
+
+    # How much approving the items waiting would move it, null when one has an amount that can't be read
+    waiting_amount: int | None
+
+    # The adjustment offered, never zero, and the day it is recorded on. Null while blocked_reason says why none is
+    amount: int | None
+    adjustment_date: date
+    blocked_reason: Literal["read_only", "importing", "no_bank_balance", "unreadable_amount"] | None
+
+    # True for a credit card whose bank balance is positive, until the user says whether that is what
+    # they owe or a credit. The amounts read it as a credit
+    owed_sign_unanswered: bool
+
+
+class ConnectionBalanceMatchRequest(RequestModel):
+    """One account's balance match to record, named by the amount the user was shown"""
+
+    account_id: uuid.UUID
+
+    # Signed minor units, as the ledger keeps them. Zero when a card's answer alone closes the difference
+    offered_amount: SignedMinorUnits
+
+    # For a credit card, whether its bank gives what is owed as a positive balance. Kept as it is when null
+    bank_reports_owed_as_positive: bool | None = None
+
+
+class RecordConnectionBalanceMatchesRequest(RequestModel):
+    """The balance matches to record in one save"""
+
+    matches: list[ConnectionBalanceMatchRequest] = Field(min_length=1, max_length=MAX_SET_UP_ACCOUNTS)
+
+    @model_validator(mode="after")
+    def _refuse_repeats(self) -> Self:
+        """Refuse an account named twice, since each takes one adjustment"""
+        if len({match.account_id for match in self.matches}) < len(self.matches):
+            raise ValueError("Each account can be matched once")
+        return self
+
+
 class AccountBankStatusResponse(BaseModel):
     """An account's live link to a bank account, or what it was last linked to when it has none"""
 

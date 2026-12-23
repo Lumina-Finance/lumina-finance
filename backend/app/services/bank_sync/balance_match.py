@@ -71,7 +71,12 @@ async def record_balance_match(db: AsyncSession, user: User, account_id: uuid.UU
         user=user,
         amount=offer.amount,
         adjustment_date=match_adjustment_date(link),
-        note=f"Matched to {provider_name}'s balance",
+        note=match_note(provider_name),
     )
     await mark_user_cache_changed(db, user.id)
     return await commit_with_account_bank_status(db, user, account.id)
+
+
+def match_note(provider_name: str) -> str:
+    """Return the note a balance match's adjustment shows"""
+    return f"Matched to {provider_name}'s balance"
