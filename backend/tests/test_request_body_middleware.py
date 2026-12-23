@@ -45,15 +45,12 @@ def _delivery(body: bytes, *, chunked: bool):
     """
     if chunked:
         headers = [(b"transfer-encoding", b"chunked")]
-        pieces = [body[index:index + 16] for index in range(0, len(body), 16)] or [b""]
+        pieces = [body[index : index + 16] for index in range(0, len(body), 16)] or [b""]
     else:
         headers = [(b"content-length", str(len(body)).encode())]
         pieces = [body]
 
-    messages = [
-        {"type": "http.request", "body": piece, "more_body": index < len(pieces) - 1}
-        for index, piece in enumerate(pieces)
-    ]
+    messages = [{"type": "http.request", "body": piece, "more_body": index < len(pieces) - 1} for index, piece in enumerate(pieces)]
     return headers, messages
 
 
@@ -163,6 +160,7 @@ async def test_a_route_that_ignores_its_body_is_never_counted():
     An unread body is bounded by the server pausing the socket once nothing consumes it, so
     counting here would cost memory rather than save it
     """
+
     async def app(scope, receive, send):
         """Answer without ever reading the body, as a cookie-only route does"""
         await send({"type": "http.response.start", "status": 204, "headers": []})
