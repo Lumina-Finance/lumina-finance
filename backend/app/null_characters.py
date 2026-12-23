@@ -21,31 +21,47 @@ NULL_CHARACTER_REFUSAL = "Must not contain a null character"
 _JSON_NULL_ESCAPE = b"\\u0000"
 _JSON_NULL_BYTE = b"\x00"
 
-# Characters of a key the refusal repeats, since the key is the request's own and may be any length
-_MAX_SHOWN_KEY_LENGTH = 64
+
+def _entries(value: dict | list) -> Iterator[tuple[str | int, Any]]:
+    """Return what an object or a list holds, each value after its key or position"""
+    return iter(value.items()) if isinstance(value, dict) else enumerate(value)
 
 
-def _find_in_json(value: Any, location: tuple[str | int, ...]) -> Iterator[tuple[str | int, ...]]:
-    """Yield where a parsed JSON value holds a NUL, in an object's key or in a text
+def _find_in_json(parsed: Any) -> tuple[str | int, ...] | None:
+    """Return where a parsed JSON body first holds a NUL, in an object's key or in a text
+
+    This runs before authentication, so its work grows with the size of the body and never with how
+    deep the body nests: one location is kept for the whole search, and the search never calls itself
 
     Args:
-        value: The parsed JSON value to search
-        location: Where the value sits, as the keys and positions leading to it
+        parsed: The parsed JSON body to search
 
-    Yields:
-        The location of each text holding a NUL. A key holding one gives the location of its object
+    Returns:
+        The keys and positions leading to the text with a NUL, or to the object with one in a key.
+        None when the body holds none
     """
-    if isinstance(value, str):
-        if NULL_CHARACTER in value:
-            yield location
-    elif isinstance(value, list):
-        for position, item in enumerate(value):
-            yield from _find_in_json(item, (*location, position))
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            if NULL_CHARACTER in key:
-                yield location
-            yield from _find_in_json(item, (*location, key))
+    # The body is searched as the only item of a list, so a body that is itself a text needs no case
+    # of its own. That list's position is left out of the answer
+    location: list[str | int] = []
+    levels = [_entries([parsed])]
+    while levels:
+        entry = next(levels[-1], None)
+        if entry is None:
+            levels.pop()
+            if location:
+                location.pop()
+            continue
+
+        key, item = entry
+        if isinstance(key, str) and NULL_CHARACTER in key:
+            return tuple(location[1:])
+        if isinstance(item, str):
+            if NULL_CHARACTER in item:
+                return (*location, key)[1:]
+        elif isinstance(item, dict | list):
+            location.append(key)
+            levels.append(_entries(item))
+    return None
 
 
 async def _find_in_body(request: Request) -> tuple[str | int, ...] | None:
@@ -73,7 +89,7 @@ async def _find_in_body(request: Request) -> tuple[str | int, ...] | None:
     except ValueError, RecursionError:
         # Text that is not JSON, or nested past what the parser can follow, is left to the route
         return None
-    return next(_find_in_json(parsed, ()), None)
+    return _find_in_json(parsed)
 
 
 async def refuse_null_characters(request: Request) -> None:
@@ -102,14 +118,11 @@ async def refuse_null_characters(request: Request) -> None:
 def _refusal(location: tuple[str | int, ...]) -> RequestValidationError:
     """Build the 422 for a NUL at a location, without the value that held it
 
-    A key the request chose names part of the location, so each is cut short. The answer then never
-    repeats a key as long as the body
-
     Args:
         location: Where the NUL sits, as the keys and positions leading to it
 
     Returns:
         The validation failure to raise
     """
-    shown = tuple(part[:_MAX_SHOWN_KEY_LENGTH].replace(NULL_CHARACTER, "") if isinstance(part, str) else part for part in location)
+    shown = tuple(part.replace(NULL_CHARACTER, "") if isinstance(part, str) else part for part in location)
     return RequestValidationError([{"type": "value_error", "loc": shown, "msg": NULL_CHARACTER_REFUSAL}])
