@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { getImportBlockReason, isImportableAccount } from '@/utils/importableAccount'
 
-const WRITABLE_ACCOUNT = { can_write: true, is_archived: false }
+const WRITABLE_ACCOUNT = { can_write: true, is_archived: false, account_type: 'checking' as const }
 
 // Read both by the control offering the import and by the page carrying it out, so a state one of
 // them accepts and the other refuses cannot exist
@@ -33,8 +33,15 @@ describe('which accounts an import may be written to', () => {
   // has to answer for one without an archived flag, the way the Add transaction button
   // beside it already reads a missing archived flag
   it('takes a summary without an archived flag as not archived', () => {
-    expect(isImportableAccount({ can_write: true })).toBe(true)
-    expect(isImportableAccount({ can_write: false })).toBe(false)
+    expect(isImportableAccount({ can_write: true, account_type: 'checking' })).toBe(true)
+    expect(isImportableAccount({ can_write: false, account_type: 'checking' })).toBe(false)
+  })
+
+  it.each(['property', 'vehicle'] as const)('refuses a %s account and says it only takes its value', (accountType) => {
+    const account = { ...WRITABLE_ACCOUNT, account_type: accountType }
+
+    expect(isImportableAccount(account)).toBe(false)
+    expect(getImportBlockReason(account)).toBe('Only takes updates to its value')
   })
 })
 
@@ -64,6 +71,8 @@ describe('why an import cannot be written to an account', () => {
   })
 
   it('names archiving first on an archived account the user can only read', () => {
-    expect(getImportBlockReason({ can_write: false, is_archived: true })).toBe('Archived accounts are read-only')
+    expect(getImportBlockReason({ ...WRITABLE_ACCOUNT, can_write: false, is_archived: true })).toBe(
+      'Archived accounts are read-only',
+    )
   })
 })

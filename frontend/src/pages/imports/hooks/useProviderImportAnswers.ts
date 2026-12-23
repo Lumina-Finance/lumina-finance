@@ -7,7 +7,7 @@ import { CREATE_CATEGORY_VALUE } from '@/pages/imports/constants'
 import type { ImportAccountSource, ImportCategoryKind } from '@/pages/imports/types'
 import {
   alignNameAnswersWithValues,
-  buildImportAccountOptions,
+  buildImportRowAccountOptions,
   dropVanishedAccountMappings,
   dropVanishedCategoryMappings,
   getImportCategoryRenames,
@@ -43,11 +43,11 @@ export function useProviderImportReferenceData({
   institutionIds: string[]
 }) {
   const reference = useImportReferenceData({ isImportFinished, institutionIds, wording: MIGRATE_WORDING })
-  const { categories, selectableAccounts, categoryMatchOptions: allCategoryMatchOptions, categoryById } = reference
+  const { categories, allAccounts, categoryMatchOptions: allCategoryMatchOptions, categoryById } = reference
 
   const accountOptions = useMemo(
-    () => buildImportAccountOptions(getPersonalAccounts(selectableAccounts), MIGRATE_WORDING),
-    [selectableAccounts],
+    () => buildImportRowAccountOptions(getPersonalAccounts(allAccounts), MIGRATE_WORDING),
+    [allAccounts],
   )
   const categoryMatchOptions = useMemo(
     () => getPersonalCategoryOptions(allCategoryMatchOptions, categoryById),

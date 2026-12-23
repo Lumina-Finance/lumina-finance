@@ -13,6 +13,7 @@ from app.models.institution import Institution
 from app.models.user import User
 from app.schemas.import_run import TransactionImportCreateAccount
 from app.services.importers.shared.validation_helpers import strip_import_text_or_raise
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 from app.utils.dates import resolve_timezone
 
 
@@ -183,9 +184,13 @@ def parse_import_account_type(value: str) -> AccountType:
         Parsed account type enum
 
     Raises:
-        HTTPException: Raised with 422 when the account type is unsupported
+        HTTPException: Raised with 422 when the account type is unsupported, or is one an import can't
+            add transactions to
     """
     try:
-        return AccountType(value)
+        account_type = AccountType(value)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid account type") from exc
+    if account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Imports can't create property or vehicle accounts")
+    return account_type

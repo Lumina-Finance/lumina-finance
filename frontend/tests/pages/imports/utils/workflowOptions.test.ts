@@ -26,6 +26,7 @@ import {
   buildImportAccountOptions,
   buildImportCategoryMatchOptions,
   buildImportCurrencyOptions,
+  buildImportRowAccountOptions,
   buildImportTagOptions,
   getAmountArrangementClashError,
   getArchivedAccountMatches,
@@ -219,6 +220,21 @@ describe('import workflow option helpers', () => {
 
     expect(options.find((option) => option.value === 'savings')?.badge).toBe('Archived')
     expect(options.find((option) => option.value === 'checking')?.badge).toBeUndefined()
+  })
+
+  it('greys out a property for the rows of a file, and leaves out the accounts no row can be written to', () => {
+    const options = buildImportRowAccountOptions([
+      createAccount({ id: 'house', name: 'House', account_type: 'property' }),
+      createAccount({ id: 'checking', name: 'Chequing' }),
+      createAccount({ id: 'savings', name: 'Old Savings', is_archived: true }),
+      createAccount({ id: 'shared-car', name: 'Shared car', account_type: 'vehicle', can_write: false }),
+    ])
+
+    expect(options.map(({ value, disabled, description }) => ({ value, disabled, description }))).toEqual([
+      { value: CREATE_ACCOUNT_VALUE },
+      { value: 'checking' },
+      { value: 'house', disabled: true, description: 'Only takes updates to its value' },
+    ])
   })
 
   it('gathers accounts by kind, so no heading is reached twice', () => {

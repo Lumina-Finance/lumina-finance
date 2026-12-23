@@ -5,9 +5,9 @@ import { useCurrencies, type Currency } from '@/api/currency'
 import { useInstitutionsById, type Institution } from '@/api/institutions'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import {
-  buildImportAccountOptions,
   buildImportCategoryMatchOptions,
   buildImportCurrencyOptions,
+  buildImportRowAccountOptions,
 } from '@/pages/imports/utils'
 import { IMPORT_WORDING, type FlowWording } from '@/pages/imports/utils/flowWording'
 import { isImportableAccount } from '@/utils/importableAccount'
@@ -123,16 +123,13 @@ export function useImportReferenceData({
     refetch: refetchCategoriesQuery,
   } = useCategories()
 
-  // Neither an archived account nor one shared with the user at read level takes rows from an
-  // import, so both are left out of every source rows are written to. A transfer's counterparty is
+  // Neither an archived account, one shared with the user at read level nor a property or vehicle takes
+  // rows from an import, so none is matched to a source rows are written to. A transfer's counterparty is
   // the one place they stay offerable, since recording it writes nothing to the account and the
   // transfer usually predates the archiving
   const selectableAccounts = useMemo(() => accounts.filter((account) => isImportableAccount(account)), [accounts])
 
-  const accountOptions = useMemo(
-    () => buildImportAccountOptions(selectableAccounts, wording),
-    [selectableAccounts, wording],
-  )
+  const accountOptions = useMemo(() => buildImportRowAccountOptions(accounts, wording), [accounts, wording])
 
   const currencyOptions = useMemo(() => buildImportCurrencyOptions(currencies), [currencies])
 
