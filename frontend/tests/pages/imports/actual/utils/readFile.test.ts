@@ -5,7 +5,7 @@
 import { zipSync } from 'fflate'
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
-import { MAX_ACTUAL_DATABASE_BYTES } from '@/pages/imports/actual/constants'
+import { MAX_ACTUAL_DATABASE_BYTES, MAX_ACTUAL_UNPACKED_BYTES } from '@/pages/imports/actual/constants'
 import type { ActualBudgetFile } from '@/pages/imports/actual/types'
 import { readActualBudgetFile } from '@/pages/imports/actual/utils/readFile'
 import { readActualFixture, readActualManifest, unzipActualDatabase } from './fixtures'
@@ -160,11 +160,18 @@ describe('reading Actual Budget files', () => {
   })
 
   it('refuses a zip whose listing unpacks past the cap before inflating it', async () => {
-    const zip = zipSync({ 'db.sqlite': new Uint8Array(16) })
+    // A zip's data unpacks to at most 1,032 times its packed size, so the entry holds enough data that can't shrink
+    // for a claim just past the cap to be possible
+    let state = 1
+    const noise = Uint8Array.from({ length: 256 * 1024 }, () => {
+      state = (Math.imul(state, 1664525) + 1013904223) | 0
+      return state >>> 24
+    })
+    const zip = zipSync({ 'db.sqlite': noise })
 
     // The central directory's uncompressed size, which the listing reports, sits 24 bytes into its entry
     const directory = zip.findLastIndex((_, index) => zip[index] === 0x50 && zip[index + 1] === 0x4b && zip[index + 2] === 0x01 && zip[index + 3] === 0x02)
-    new DataView(zip.buffer).setUint32(directory + 24, 0xfffffff0, true)
+    new DataView(zip.buffer).setUint32(directory + 24, MAX_ACTUAL_UNPACKED_BYTES + 1, true)
 
     expect(await readRefusal(new File([zip], 'export.zip'))).toMatch(/unpacks to over 250 MB/)
   })
