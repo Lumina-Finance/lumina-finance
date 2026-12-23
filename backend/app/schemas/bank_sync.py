@@ -61,11 +61,11 @@ class CredentialRequest(BaseModel):
     def _mask_credentials(cls, value: object) -> object:
         """Mask every credential before the fields are checked
 
-        A refusal repeats what it refused in the 422 response, such as the whole body for a missing
-        field. Anything but an object, such as a body sent as text, is replaced, since a credential
-        could be anywhere in it. Only the model's own fields are kept, since a credential could be
-        sent under another name. Credentials that aren't an object of text are replaced with null,
-        so they are still refused
+        A refusal holds what it refused, such as the whole body for a missing field, so anything that
+        printed the refusal would show it. Anything but an object, such as a body sent as text, is
+        replaced, since a credential could be anywhere in it. Only the model's own fields are kept,
+        since a credential could be sent under another name. Credentials that aren't an object of
+        text are replaced with null, so they are still refused
 
         Args:
             value: The request body as sent
