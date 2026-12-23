@@ -9,9 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Currency } from '@/api/currency'
 import { formatCurrency, formatMovedCurrency } from '@/utils/formatCurrency'
 
-const currencies: Currency[] = [
-  { id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 },
-]
+const currencies: Currency[] = [{ id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 }]
 
 vi.mock('@/hooks/useMoneyFormatters', () => ({
   useMoneyFormatters: () => ({

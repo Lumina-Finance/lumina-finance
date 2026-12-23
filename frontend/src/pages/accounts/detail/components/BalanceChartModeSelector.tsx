@@ -1,8 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
-import {
-  TIME_SELECTOR_SPRING,
-  type BalanceChartMode,
-} from '@/pages/accounts/detail/constants/accountDetail'
+import { TIME_SELECTOR_SPRING, type BalanceChartMode } from '@/pages/accounts/detail/constants/accountDetail'
 import { joinClassNames } from '@/utils/classNames'
 
 const BALANCE_CHART_MODE_OPTIONS: Array<{ value: BalanceChartMode; label: string }> = [

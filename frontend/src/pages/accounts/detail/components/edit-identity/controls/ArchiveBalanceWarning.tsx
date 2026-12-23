@@ -9,10 +9,7 @@ type ArchiveBalanceWarningProps = {
 /**
  * Explains the generated balance adjustment before an active account is archived
  */
-export function ArchiveBalanceWarning({
-  balance,
-  currency,
-}: ArchiveBalanceWarningProps) {
+export function ArchiveBalanceWarning({ balance, currency }: ArchiveBalanceWarningProps) {
   const { formatMovedCurrency } = useMoneyFormatters()
   const adjustmentAmount = -balance
   const hasBalance = balance !== 0

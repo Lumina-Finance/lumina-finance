@@ -10,16 +10,22 @@ import {
 
 describe('account FX status messages', () => {
   it('explains incomplete account totals when some conversion rates are missing', () => {
-    expect(getAccountSummaryFxStatusMessage({
-      state: 'incomplete',
-      missing_pairs: [{ base: 'USD', quote: 'CAD' }],
-    })).toBe('Some foreign currency accounts could not be converted. Account totals are incomplete and only include accounts with available conversion rates')
+    expect(
+      getAccountSummaryFxStatusMessage({
+        state: 'incomplete',
+        missing_pairs: [{ base: 'USD', quote: 'CAD' }],
+      }),
+    ).toBe(
+      'Some foreign currency accounts could not be converted. Account totals are incomplete and only include accounts with available conversion rates',
+    )
   })
 
   it('explains unavailable row-level account balance conversion', () => {
-    expect(getAccountBalanceFxStatusMessage({
-      state: 'unavailable',
-      missing_pairs: [{ base: 'USD', quote: 'CAD' }],
-    })).toBe('This account balance could not be converted into your base currency')
+    expect(
+      getAccountBalanceFxStatusMessage({
+        state: 'unavailable',
+        missing_pairs: [{ base: 'USD', quote: 'CAD' }],
+      }),
+    ).toBe('This account balance could not be converted into your base currency')
   })
 })

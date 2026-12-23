@@ -12,10 +12,7 @@ const PLACEHOLDER_TRANSACTION_ROWS = 6
  */
 function SkeletonBlock({ className, reducedMotion }: { className: string; reducedMotion: boolean }) {
   return (
-    <div
-      className={`relative overflow-hidden rounded-md ${className}`}
-      style={{ background: 'var(--app-border)' }}
-    >
+    <div className={`relative overflow-hidden rounded-md ${className}`} style={{ background: 'var(--app-border)' }}>
       {!reducedMotion && (
         <motion.span
           className="absolute inset-y-0 left-0 w-2/3"
@@ -23,8 +20,7 @@ function SkeletonBlock({ className, reducedMotion }: { className: string; reduce
           animate={{ x: '190%' }}
           transition={{ duration: 1.15, ease: 'easeInOut', repeat: Infinity }}
           style={{
-            background:
-              'linear-gradient(90deg, transparent, var(--app-hover-soft), transparent)',
+            background: 'linear-gradient(90deg, transparent, var(--app-hover-soft), transparent)',
           }}
         />
       )}
@@ -68,7 +64,9 @@ export default function AccountDetailLoadingSkeleton() {
 
   return (
     <div>
-      <span role="status" className="sr-only">Loading account</span>
+      <span role="status" className="sr-only">
+        Loading account
+      </span>
 
       <div aria-hidden>
         <div className="grid grid-cols-1 gap-5 min-[750px]:grid-cols-[320px_minmax(0,1fr)]">

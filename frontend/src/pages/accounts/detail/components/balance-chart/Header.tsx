@@ -1,9 +1,6 @@
 import { TimeRangeSelector, type TimeRangeSelectorOption } from '@/components/time-range/Selector'
 import { BalanceChartModeSelector } from '@/pages/accounts/detail/components/BalanceChartModeSelector'
-import type {
-  BalanceChartMode,
-  BalanceRange,
-} from '@/pages/accounts/detail/constants/accountDetail'
+import type { BalanceChartMode, BalanceRange } from '@/pages/accounts/detail/constants/accountDetail'
 
 const BALANCE_RANGE_OPTIONS: TimeRangeSelectorOption<BalanceRange>[] = [
   { value: '7D', label: '7D', description: 'Last 7 days' },
@@ -22,12 +19,7 @@ type BalanceChartHeaderProps = {
 /**
  * Renders balance chart title, mode selector, and range controls
  */
-export function BalanceChartHeader({
-  range,
-  chartMode,
-  onRangeChange,
-  onChartModeChange,
-}: BalanceChartHeaderProps) {
+export function BalanceChartHeader({ range, chartMode, onRangeChange, onChartModeChange }: BalanceChartHeaderProps) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       {/* Takes the free space beside the controls, so they sit at their natural width on the right.

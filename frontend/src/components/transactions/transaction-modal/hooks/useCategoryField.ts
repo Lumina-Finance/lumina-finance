@@ -9,10 +9,7 @@ import {
   getCreditRepaymentSteer,
   type CreditRepaymentSteer,
 } from '@/components/transactions/transaction-modal/utils/creditRepayment'
-import type {
-  TransactionFormValues,
-  TransactionModalKind,
-} from '@/components/transactions/transaction-modal/types'
+import type { TransactionFormValues, TransactionModalKind } from '@/components/transactions/transaction-modal/types'
 
 interface UseCategoryFieldOptions {
   categories: Category[]
@@ -50,10 +47,7 @@ export function useCategoryField({
     return map
   }, [categories])
 
-  const categoryOptions = useMemo(
-    () => buildCategoryOptions(categories, form.kind),
-    [categories, form.kind],
-  )
+  const categoryOptions = useMemo(() => buildCategoryOptions(categories, form.kind), [categories, form.kind])
 
   const selectedCategory = form.category_id ? categoryById.get(form.category_id) : undefined
 
