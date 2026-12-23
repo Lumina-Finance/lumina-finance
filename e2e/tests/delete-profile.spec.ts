@@ -7,7 +7,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { daysFromTodayInTestTimezone, formatDateLabel, signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage, waitForPageReady } from '../support/app'
+import { logInViaApi, openPage, pinToday, waitForPageReady } from '../support/app'
 import { checkSubmitTransition } from '../support/buttonPending'
 import { stubLinkedProviders } from '../support/linkedProviders'
 import { API_BASE_URL, BASE_URL } from '../support/target'
@@ -115,6 +115,7 @@ test('keeps the export dialogue over the deletion until the export has finished'
 })
 
 test('exports the data from the delete dialogue only after the password is confirmed', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
@@ -137,7 +138,7 @@ test('exports the data from the delete dialogue only after the password is confi
   const downloaded = page.waitForEvent('download')
   await exportCheck.getByRole('button', { name: 'Export', exact: true }).click()
   const file = await downloaded
-  expect(file.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect(file.suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
   await expect(exportCheck).toBeHidden()
 
   // The deletion is offered again once the copy is saved
@@ -260,9 +261,12 @@ async function stubScheduledDeletion(page: Page, days: number) {
 }
 
 test('names the date a waiting deletion runs in the dialogue and on the sign-in screen', async ({ page, request }) => {
+  const now = new Date()
+  await pinToday(page, now)
   const user = await signUpUser(request)
   await stubDeletionWait(page, STUBBED_WAIT_SECONDS)
-  const day = daysFromTodayInTestTimezone(STUBBED_WAIT_DAYS)
+  // The app counts the wait as elapsed time, so a daylight saving change inside it can end it on a different day
+  const day = todayInTestTimezone(new Date(now.getTime() + STUBBED_WAIT_SECONDS * 1000))
   const date = formatDateLabel(day)
   // The sign-in screen names the time the server scheduled. The suite's own server has no wait set, so it is answered here
   await page.route(DELETE_URL, (route) => route.fulfill({ json: { deletion_due_at: `${day}T17:00:00Z` } }))

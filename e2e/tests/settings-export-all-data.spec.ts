@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 import { createAccount, createTransaction, signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage, typeDate, waitPastExit } from '../support/app'
+import { logInViaApi, openPage, pinToday, typeDate, waitPastExit } from '../support/app'
 
 // Runs on desktop only: it sets the 1280px and 390px widths it checks itself
 
@@ -38,6 +38,7 @@ async function openExportDialogue(page: Page) {
 }
 
 test('saves the archive of everything the user owns, named for the day', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
@@ -56,7 +57,7 @@ test('saves the archive of everything the user owns, named for the day', async (
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const download = await downloadStarted
 
-  expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect(download.suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
 
   // Every ZIP file opens with these two letters, so a saved error page or an empty file fails here
   const saved = await readFile((await download.path())!)
@@ -347,14 +348,19 @@ test('holds the export while a start date is begun and not finished, and when th
 })
 
 test('forgets a date begun and not finished when Export all is ticked again', async ({ page, request }) => {
+  const signUpDay = todayInTestTimezone()
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
+  const daysRead = page.waitForResponse('**/me/export/days')
   const dialogue = await openExportDialogue(page)
 
-  // A profile with no dated data yet shows the days since it began. On sign-up day both ends are today
-  const [year, month, day] = todayInTestTimezone().split('-')
-  for (const label of ['From', 'To'] as const) {
+  // A profile with no dated data yet shows the days since it began. On sign-up day both ends are today, though the
+  // day may turn over while the test runs, so the fields are held to the days the server gave
+  const { first, last } = (await (await daysRead).json()) as { first: string; last: string }
+  for (const given of [first, last]) expect([signUpDay, todayInTestTimezone()]).toContain(given)
+  for (const [label, given] of [['From', first], ['To', last]] as const) {
+    const [year, month, day] = given.split('-')
     const field = page.getByRole('group', { name: label, exact: true })
     await expect(field.getByRole('textbox', { name: 'Year', exact: true })).toHaveValue(year)
     await expect(field.getByRole('textbox', { name: 'Month', exact: true })).toHaveValue(month)
@@ -368,14 +374,14 @@ test('forgets a date begun and not finished when Export all is ticked again', as
   await dialogue.getByRole('checkbox', EXPORT_ALL).uncheck()
   await expect(page.getByRole('group', { name: 'From', exact: true }).getByRole('textbox', { name: 'Year', exact: true })).toHaveValue('')
 
-  // The date begun was forgotten, so nothing is left unfinished and Export runs with no start, ending today
+  // The date begun was forgotten, so nothing is left unfinished and Export runs with no start, ending on the last day shown
   const requested = page.waitForRequest((sent) => isExportRequest(sent.url()))
   const downloadStarted = page.waitForEvent('download')
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
-  expect(url.searchParams.get('to_date')).toBe(todayInTestTimezone())
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-until-${todayInTestTimezone()}.zip`)
+  expect(url.searchParams.get('to_date')).toBe(last)
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-until-${last}.zip`)
 })
 
 /** The Year box of one of the dialogue's two date fields */
@@ -420,6 +426,7 @@ test('shows nothing from an earlier opening while the new days are on their way,
 })
 
 test('shows nothing from an earlier opening when reading the new days fails', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })
   await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: '2023-05-02' })
@@ -449,10 +456,11 @@ test('shows nothing from an earlier opening when reading the new days fails', as
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
   expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
 })
 
 test('exports everything while the days its dates are locked to are still being read', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })
   await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: '2023-05-02' })
@@ -473,11 +481,12 @@ test('exports everything while the days its dates are locked to are still being 
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
   expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
   release()
 })
 
 test('opens ticked and locked every time, with no range left over from an earlier opening', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })
   await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: '2023-05-02' })
@@ -505,10 +514,11 @@ test('opens ticked and locked every time, with no range left over from an earlie
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
   expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
 })
 
 test('exports all time when Export all is ticked again after a whole range was typed', async ({ page, request }) => {
+  const today = await pinToday(page)
   const user = await signUpUser(request)
   await logInViaApi(page, user)
   await openPage(page, '/settings')
@@ -525,7 +535,7 @@ test('exports all time when Export all is ticked again after a whole range was t
   const url = new URL((await requested).url())
   expect(url.searchParams.has('from_date')).toBe(false)
   expect(url.searchParams.has('to_date')).toBe(false)
-  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect((await downloadStarted).suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
 })
 
 test('keeps the dialogue open with the server\'s reason when the range is too large, and lets the range change', async ({ page, request }) => {
@@ -630,6 +640,7 @@ test('sits under Migrate in the settings sidebar, at its width', async ({ page, 
 
 // The compact menu unmounts its items when it closes, so the page has to own the dialogue and the download
 test('opens the dialogue from the compact settings menu and finishes the download', async ({ page, request }) => {
+  const today = await pinToday(page)
   await page.setViewportSize({ width: 390, height: 844 })
   const user = await signUpUser(request)
   await logInViaApi(page, user)
@@ -663,7 +674,7 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
   const downloadStarted = page.waitForEvent('download')
   releaseExport()
   const download = await downloadStarted
-  expect(download.suggestedFilename()).toBe(`lumina-finance-export-${todayInTestTimezone()}.zip`)
+  expect(download.suggestedFilename()).toBe(`lumina-finance-export-${today}.zip`)
   await expect(progress).toBeHidden()
 })
 
