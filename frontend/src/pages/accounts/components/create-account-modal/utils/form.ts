@@ -6,10 +6,8 @@ import {
   type CreateAccountPayload,
 } from '@/api/accounts'
 import type { Currency } from '@/api/currency'
-import {
-  CREATE_ACCOUNT_TYPE_OPTIONS,
-  INITIAL_CREATE_ACCOUNT_FORM,
-} from '@/pages/accounts/components/create-account-modal/constants'
+import { INITIAL_CREATE_ACCOUNT_FORM } from '@/pages/accounts/components/create-account-modal/constants'
+import { CREATE_ACCOUNT_TYPE_OPTIONS } from '@/utils/accountTypeOptions'
 import { optionalAccountMoneyInputToMinorUnits } from '@/pages/accounts/components/create-account-modal/utils/money'
 import { isValueAccount } from '@/utils/accountValue'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'

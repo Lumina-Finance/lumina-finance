@@ -23,13 +23,13 @@ import { getCreateFailureMessage } from '@/utils/createFailure'
 import { buildCurrencyOptions } from '@/utils/currencyOptions'
 import { getSymbolInputStyle } from '@/utils/formatCurrency'
 import { getCurrencyExponent } from '@/utils/moneyInput'
+import { CREATE_ACCOUNT_TYPE_OPTIONS } from '@/utils/accountTypeOptions'
 import { getFieldLabelId } from '@/utils/fieldLabel'
 import {
   CREATE_ACCOUNT_CONTROL_IDS,
   CREATE_ACCOUNT_EASE,
   CREATE_ACCOUNT_ERROR_IDS,
   CREATE_ACCOUNT_MODAL_FIELD_IDS,
-  CREATE_ACCOUNT_TYPE_OPTIONS,
   CREATE_ACCOUNT_VALIDATED_FIELDS,
 } from '@/pages/accounts/components/create-account-modal/constants'
 import {
