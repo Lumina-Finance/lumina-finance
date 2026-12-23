@@ -25,13 +25,7 @@ interface MobileNavigationProps {
 /**
  * Renders the mobile navigation toggle and full-screen navigation surface
  */
-export function MobileNavigation({
-  displayName,
-  initials,
-  logout,
-  setTheme,
-  theme,
-}: MobileNavigationProps) {
+export function MobileNavigation({ displayName, initials, logout, setTheme, theme }: MobileNavigationProps) {
   const [isOpen, setIsOpen] = useState(false)
   const shouldReduceMotion = useReducedMotion()
   const closeMobileNavigation = useCallback(() => setIsOpen(false), [])
@@ -93,11 +87,7 @@ export function MobileNavigation({
               </div>
 
               <div className="mt-auto pt-8">
-                <NavigationThemeToggle
-                  theme={theme}
-                  setTheme={setTheme}
-                  onThemeChange={closeMobileNavigation}
-                />
+                <NavigationThemeToggle theme={theme} setTheme={setTheme} onThemeChange={closeMobileNavigation} />
               </div>
 
               <div className="pt-3">

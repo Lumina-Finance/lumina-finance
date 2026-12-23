@@ -33,13 +33,7 @@ interface DesktopNavigationProps {
  * drives the page offset, while hover or keyboard focus expands the rail as a frosted-glass overlay
  * without reflowing the page
  */
-export function DesktopNavigation({
-  displayName,
-  initials,
-  logout,
-  setTheme,
-  theme,
-}: DesktopNavigationProps) {
+export function DesktopNavigation({ displayName, initials, logout, setTheme, theme }: DesktopNavigationProps) {
   const { navExpanded, toggleNavExpanded } = useNavCollapse()
   const [previewing, setPreviewing] = useState(false)
   const shouldReduceMotion = useReducedMotion()
