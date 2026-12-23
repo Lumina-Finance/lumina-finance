@@ -1,4 +1,5 @@
 """Transaction balance snapshot recalculation services"""
+
 import uuid
 from collections.abc import Mapping
 from datetime import date
@@ -39,10 +40,13 @@ async def recompute_snapshots_after_transaction_update(
         return
 
     if txn.account_id != previous_account_id:
-        await recompute_account_snapshots(db, {
-            previous_account_id: previous_date,
-            txn.account_id: txn.dt,
-        })
+        await recompute_account_snapshots(
+            db,
+            {
+                previous_account_id: previous_date,
+                txn.account_id: txn.dt,
+            },
+        )
         return
 
     await recompute_account_snapshots(
