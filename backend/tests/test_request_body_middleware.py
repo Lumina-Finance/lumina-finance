@@ -1,16 +1,62 @@
 """Request body size guard tests driving the middleware as a plain ASGI app
 
 The route-level tests cover the wiring inside the application. These drive the middleware
-directly with a small cap, which is what makes the boundary and the counting cheap enough
+directly with small limits, which is what makes the boundaries and the counting cheap enough
 to assert exactly
 """
 
+import base64
+from uuid import uuid4
+
+import jwt
 import pytest
 from fastapi import HTTPException
 
+from app import request_security
+from app.config.jwt import JWT_ACCESS_PRIVATE_KEY, JWT_ALGORITHM
 from app.request_security import RequestBodySizeLimitMiddleware
+from app.services.auth.tokens import create_access_token, create_refresh_token
 
 _CAP_BYTES = 64
+_SIGNED_OUT_CAP_BYTES = 32
+
+
+def _signed_in(scheme: str = "Bearer") -> tuple[bytes, bytes]:
+    """Return the header of a request with a valid access token"""
+    return (b"authorization", f"{scheme} {create_access_token(uuid4(), uuid4())[0]}".encode())
+
+
+def _expired_token() -> str:
+    """Return a token this app signed whose time has run out"""
+    claims = jwt.decode(create_access_token(uuid4(), uuid4())[0], options={"verify_signature": False})
+    return jwt.encode(claims | {"exp": claims["iat"] - 1}, JWT_ACCESS_PRIVATE_KEY, algorithm=JWT_ALGORITHM)
+
+
+def _token_with_a_deep_header() -> str:
+    """Return a made-up token whose header nests past what the JSON parser can follow"""
+    header = base64.urlsafe_b64encode(b"[" * 600_000).decode()
+    return f"{header}.e30.c2ln"
+
+
+def _bearer(token: str) -> tuple[bytes, bytes]:
+    """Return the header presenting a token"""
+    return (b"authorization", f"Bearer {token}".encode())
+
+
+# Each makes its headers when its test runs, so a token is never old enough to have expired on its own
+_NOT_SIGNED_IN = {
+    "no token": lambda: [],
+    "a made-up token": lambda: [_bearer("made.up.token")],
+    "a made-up token with a deep header": lambda: [_bearer(_token_with_a_deep_header())],
+    "an expired token": lambda: [_bearer(_expired_token())],
+    "a refresh token": lambda: [_bearer(create_refresh_token(uuid4(), uuid4())[0])],
+    "a valid token under another scheme": lambda: [_signed_in("Basic")],
+}
+
+
+def _guard(app) -> RequestBodySizeLimitMiddleware:
+    """Return the app behind a guard with small limits"""
+    return RequestBodySizeLimitMiddleware(app, max_body_bytes=_CAP_BYTES, max_signed_out_body_bytes=_SIGNED_OUT_CAP_BYTES)
 
 
 async def _reading_app(scope, receive, send) -> None:
@@ -54,12 +100,13 @@ def _delivery(body: bytes, *, chunked: bool):
     return headers, messages
 
 
-async def _send_body(body: bytes, *, chunked: bool = False) -> tuple[int, bytes]:
+async def _send_body(body: bytes, *, chunked: bool, sender: list[tuple[bytes, bytes]]) -> tuple[int, bytes]:
     """Run the guarded app over a request body and return its answer
 
     Args:
         body: Request body to deliver
         chunked: Deliver in pieces with no declared length
+        sender: The headers saying who sent the request
 
     Returns:
         The response status paired with the body the app answered with
@@ -75,24 +122,56 @@ async def _send_body(body: bytes, *, chunked: bool = False) -> tuple[int, bytes]
         """Record one response message"""
         answered.append(message)
 
-    middleware = RequestBodySizeLimitMiddleware(_reading_app, max_body_bytes=_CAP_BYTES)
-    await middleware(_scope(headers), receive, send)
+    await _guard(_reading_app)(_scope([*headers, *sender]), receive, send)
 
     return answered[0]["status"], answered[1]["body"]
 
 
-async def test_body_at_the_cap_reaches_the_app_unchanged():
-    """A body the size of the cap is accepted and arrives byte for byte"""
-    payload = bytes(range(64))
+@pytest.mark.parametrize("chunked", [False, True])
+@pytest.mark.parametrize("scheme", ["Bearer", "bearer"])
+async def test_a_signed_in_body_at_the_cap_reaches_the_app_unchanged(chunked, scheme):
+    """A body the size of the cap is accepted and arrives byte for byte, however the header writes its scheme"""
+    payload = bytes(range(_CAP_BYTES))
 
-    status, echoed = await _send_body(payload)
+    status, echoed = await _send_body(payload, chunked=chunked, sender=[_signed_in(scheme)])
 
     assert status == 200
     assert echoed == payload
 
 
-async def test_declared_body_over_the_cap_is_refused_before_the_app_runs():
-    """A declared length past the cap is answered directly, with the app never reached"""
+@pytest.mark.parametrize("chunked", [False, True])
+async def test_a_token_is_checked_once_however_many_pieces_the_body_arrives_in(monkeypatch, chunked):
+    """The sender chooses how small the pieces are, and a check for each would keep the server busy"""
+    checked: list[str] = []
+    monkeypatch.setattr(request_security, "decode_access_token", checked.append)
+
+    await _send_body(bytes(_CAP_BYTES), chunked=chunked, sender=[_signed_in()])
+
+    assert len(checked) == 1
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+async def test_a_body_at_the_signed_out_cap_needs_no_sign_in(chunked):
+    """Signing in, or renewing an expired token, takes a small body and no access token"""
+    payload = bytes(range(_SIGNED_OUT_CAP_BYTES))
+
+    status, echoed = await _send_body(payload, chunked=chunked, sender=[])
+
+    assert status == 200
+    assert echoed == payload
+
+
+@pytest.mark.parametrize(
+    ("body_bytes", "make_sender", "status"),
+    [
+        *[(_SIGNED_OUT_CAP_BYTES + 1, make_sender, 401) for make_sender in _NOT_SIGNED_IN.values()],
+        (_CAP_BYTES + 1, lambda: [], 413),
+        (_CAP_BYTES + 1, lambda: [_signed_in()], 413),
+    ],
+    ids=[*_NOT_SIGNED_IN, "past the cap with no token", "past the cap with a valid token"],
+)
+async def test_a_declared_body_over_its_limit_is_refused_before_the_app_runs(body_bytes, make_sender, status):
+    """A declared length past the limit is answered directly, with the app never reached"""
     reached: list[str] = []
 
     async def app(scope, receive, send):
@@ -109,27 +188,25 @@ async def test_declared_body_over_the_cap_is_refused_before_the_app_runs():
         """Record one response message"""
         answered.append(message)
 
-    middleware = RequestBodySizeLimitMiddleware(app, max_body_bytes=_CAP_BYTES)
-    await middleware(_scope([(b"content-length", str(_CAP_BYTES + 1).encode())]), receive, send)
+    await _guard(app)(_scope([(b"content-length", str(body_bytes).encode()), *make_sender()]), receive, send)
 
-    assert answered[0]["status"] == 413
+    assert answered[0]["status"] == status
     assert reached == []
 
 
-async def test_chunked_body_at_the_cap_reaches_the_app_unchanged():
-    """A chunked body within the cap is reassembled in order and passed on whole"""
-    payload = bytes(range(64))
+@pytest.mark.parametrize("make_sender", _NOT_SIGNED_IN.values(), ids=_NOT_SIGNED_IN.keys())
+async def test_a_chunked_body_over_the_signed_out_cap_is_refused_as_it_arrives(make_sender):
+    """A body with no declared length is counted while the route reads it, and needs a sign-in once past the cap"""
+    with pytest.raises(HTTPException) as refusal:
+        await _send_body(b"x" * (_SIGNED_OUT_CAP_BYTES + 1), chunked=True, sender=make_sender())
 
-    status, echoed = await _send_body(payload, chunked=True)
-
-    assert status == 200
-    assert echoed == payload
+    assert refusal.value.status_code == 401
 
 
-async def test_chunked_body_over_the_cap_is_refused_as_it_arrives():
+async def test_a_signed_in_chunked_body_over_the_cap_is_refused_as_it_arrives():
     """A body with no declared length is counted while the route reads it and cut off at the cap"""
     with pytest.raises(HTTPException) as refusal:
-        await _send_body(b"x" * (_CAP_BYTES + 1), chunked=True)
+        await _send_body(b"x" * (_CAP_BYTES + 1), chunked=True, sender=[_signed_in()])
 
     assert refusal.value.status_code == 413
 
@@ -146,10 +223,8 @@ async def test_a_lying_declared_length_is_still_caught():
     async def send(message):
         """Ignore the response"""
 
-    middleware = RequestBodySizeLimitMiddleware(_reading_app, max_body_bytes=_CAP_BYTES)
-
     with pytest.raises(HTTPException) as refusal:
-        await middleware(_scope(headers), receive, send)
+        await _guard(_reading_app)(_scope(headers), receive, send)
 
     assert refusal.value.status_code == 413
 
@@ -176,8 +251,7 @@ async def test_a_route_that_ignores_its_body_is_never_counted():
         """Record one response message"""
         answered.append(message)
 
-    middleware = RequestBodySizeLimitMiddleware(app, max_body_bytes=_CAP_BYTES)
-    await middleware(_scope([(b"transfer-encoding", b"chunked")]), receive, send)
+    await _guard(app)(_scope([(b"transfer-encoding", b"chunked")]), receive, send)
 
     assert answered[0]["status"] == 204
 
@@ -198,7 +272,6 @@ async def test_non_http_traffic_is_untouched(scope_type):
     async def send(message):
         """Never called"""
 
-    middleware = RequestBodySizeLimitMiddleware(app, max_body_bytes=_CAP_BYTES)
-    await middleware({"type": scope_type}, receive, send)
+    await _guard(app)({"type": scope_type}, receive, send)
 
     assert seen == [scope_type]
