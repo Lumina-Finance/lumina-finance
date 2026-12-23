@@ -20,7 +20,8 @@ async def create_import_account(
     db: AsyncSession,
     user: User,
     create: TransactionImportCreateAccount,
-    *, existing_currencies: set[str] | None = None,
+    *,
+    existing_currencies: set[str] | None = None,
     existing_institutions: set[uuid.UUID] | None = None,
 ) -> Account:
     """Create a personal account for an import source mapping
@@ -84,7 +85,9 @@ def _add_import_account_opening_snapshot(db: AsyncSession, account: Account, use
 
 
 async def load_import_account_references(
-    db: AsyncSession, currencies: set[str], institution_ids: set[uuid.UUID],
+    db: AsyncSession,
+    currencies: set[str],
+    institution_ids: set[uuid.UUID],
 ) -> tuple[set[str], set[uuid.UUID]]:
     """Load valid create-account reference values once for an import request
 
@@ -99,18 +102,19 @@ async def load_import_account_references(
     existing_currencies = set()
     existing_institutions = set()
     if currencies:
-
         # Resolve all currency declarations without repeating reads for shared codes
         existing_currencies = set((await db.execute(select(Currency.id).where(Currency.id.in_(currencies)))).scalars())
     if institution_ids:
-
         # Resolve optional institution references without creating or revealing absent entries
         existing_institutions = set((await db.execute(select(Institution.id).where(Institution.id.in_(institution_ids)))).scalars())
     return existing_currencies, existing_institutions
 
 
 async def validate_import_account_currency(
-    db: AsyncSession, currency: str, *, existing_currencies: set[str] | None = None,
+    db: AsyncSession,
+    currency: str,
+    *,
+    existing_currencies: set[str] | None = None,
 ) -> None:
     """Validate that an import-created account currency exists
 
@@ -137,7 +141,10 @@ async def validate_import_account_currency(
 
 
 async def validate_import_account_institution(
-    db: AsyncSession, institution_id: uuid.UUID | None, *, existing_institutions: set[uuid.UUID] | None = None,
+    db: AsyncSession,
+    institution_id: uuid.UUID | None,
+    *,
+    existing_institutions: set[uuid.UUID] | None = None,
 ) -> None:
     """Validate that an optional import-created account institution exists
 
