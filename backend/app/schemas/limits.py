@@ -82,6 +82,9 @@ SignedMinorUnits = Annotated[int, Field(ge=MIN_MINOR_UNITS, le=MAX_MINOR_UNITS)]
 MAX_ENTERED_AMOUNT = 10**30
 EnteredAmount = Annotated[int, Field(ge=-MAX_ENTERED_AMOUNT, le=MAX_ENTERED_AMOUNT)]
 
+# An amount a person types that cannot be negative, held to the same far ceiling
+NonNegativeEnteredAmount = Annotated[int, Field(ge=0, le=MAX_ENTERED_AMOUNT)]
+
 # Minor units that cannot be negative, such as a limit or a contribution
 NonNegativeMinorUnits = Annotated[int, Field(ge=0, le=MAX_MINOR_UNITS)]
 

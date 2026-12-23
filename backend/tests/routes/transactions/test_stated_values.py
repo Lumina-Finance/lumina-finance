@@ -315,7 +315,7 @@ async def test_spending_an_import_once_saved_keeps_its_amount(client):
     ]
 
 
-@pytest.mark.parametrize("write", ["add", "edit", "move in", "delete", "bulk edit", "bulk move in", "bulk delete"])
+@pytest.mark.parametrize("write", ["value update", "add", "edit", "move in", "delete", "bulk edit", "bulk move in", "bulk delete"])
 async def test_a_change_to_the_history_waits_for_the_one_before_it(client, write):
     """Each change can rewrite the ones after it, so a second one waits instead of working from old amounts."""
     headers, checking_id, _ = await _setup_user_with_deps(client)
@@ -323,6 +323,7 @@ async def test_a_change_to_the_history_waits_for_the_one_before_it(client, write
     misfiled = (await _create_transaction(client, headers, checking_id, category_id, dt="2026-02-10", amount=1_00)).json()["id"]
     move = {"transaction_ids": [misfiled], "account_id": house_id}
     requests = {
+        "value update": lambda: client.post(f"/accounts/{house_id}/value", json={"value": 710_000_00}, headers=headers),
         "move in": lambda: _patch(client, headers, misfiled, account_id=house_id),
         "bulk move in": lambda: client.patch("/transactions/bulk", json=move, headers=headers),
         "add": lambda: _create_transaction(client, headers, house_id, category_id, dt="2026-02-10", amount=1_00),
@@ -340,7 +341,7 @@ async def test_a_change_to_the_history_waits_for_the_one_before_it(client, write
         await holding.commit()
 
     assert (await request).is_success
-    assert await _value(client, headers, house_id) == 700_000_00
+    assert await _value(client, headers, house_id) == (710_000_00 if write == "value update" else 700_000_00)
 
 
 async def test_an_account_that_holds_money_still_follows_its_older_transactions(client):

@@ -9,7 +9,7 @@ from app.schemas.dashboard import RangeKind
 from app.schemas.fx import FxStatus
 from app.schemas.group import UnavailableGroupId
 from app.schemas.institution import InstitutionResponse
-from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, EnteredAmount, NonNegativeMinorUnits
+from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, EnteredAmount, NonNegativeEnteredAmount, NonNegativeMinorUnits
 from app.schemas.names import AccountName
 from app.schemas.request_model import RequestModel
 
@@ -103,6 +103,13 @@ class RecordStartingBalanceRequest(RequestModel):
     # saved negated. Zero is accepted, and so is a negative for an overdrawn asset or a liability's
     # credit balance. A zero balance needs no adjustment, so none is written
     amount: EnteredAmount
+
+
+class UpdateAccountValueRequest(RequestModel):
+    """Set what a property or vehicle account is worth today"""
+
+    # Minor units in the account's currency
+    value: NonNegativeEnteredAmount
 
 
 class UpdateAccountRequest(RequestModel):
