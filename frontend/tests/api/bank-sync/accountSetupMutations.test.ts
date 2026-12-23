@@ -17,12 +17,13 @@ vi.mock('@/api/client', () => ({
 }))
 
 import { ApiError } from '@/api/auth'
-import { setUpAccountsMutationOptions } from '@/api/bank-sync/hooks'
+import { recordConnectionBalanceMatchesMutationOptions, setUpAccountsMutationOptions } from '@/api/bank-sync/hooks'
 import { bankSyncKeys } from '@/api/cache/queryKeys'
 
 let queryClient: QueryClient
 
 const setupKey = bankSyncKeys.accountSetup('connection-1')
+const matchesKey = bankSyncKeys.balanceMatches('connection-1')
 
 function invalidated(key: QueryKey) {
   return queryClient.getQueryState(key)?.isInvalidated
@@ -32,7 +33,7 @@ beforeEach(() => {
   authenticatedFetchMock.mockReset()
   vi.useFakeTimers()
   queryClient = new QueryClient()
-  for (const key of [setupKey, bankSyncKeys.connections()]) queryClient.setQueryData(key, [])
+  for (const key of [setupKey, matchesKey, bankSyncKeys.connections()]) queryClient.setQueryData(key, [])
 })
 
 afterEach(() => {
@@ -58,5 +59,18 @@ describe('a failed save of a whole connection', () => {
 
     expect(await sent).toBe(failure)
     expect([invalidated(setupKey), invalidated(bankSyncKeys.connections())]).toEqual([true, true])
+  })
+
+  it('reads the balances left to match again', async () => {
+    const failure = new ApiError('The difference for Everyday has changed', 409)
+    authenticatedFetchMock.mockRejectedValue(failure)
+
+    const sent = new MutationObserver(queryClient, recordConnectionBalanceMatchesMutationOptions(queryClient))
+      .mutate({ connectionId: 'connection-1', matches: [{ account_id: 'account-1', offered_amount: 100 }] })
+      .catch((error: unknown) => error)
+    await vi.runAllTimersAsync()
+
+    expect(await sent).toBe(failure)
+    expect(invalidated(matchesKey)).toBe(true)
   })
 })

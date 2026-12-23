@@ -50,6 +50,7 @@ describe('a bank connection dialogue', () => {
     expectHeldBack(markup, 'Rename')
     expectHeldBack(markup, 'Disconnect')
     expectHeldBack(markup, 'Set up accounts')
+    expectHeldBack(markup, 'Match balances')
   })
 
   it('holds Reconnect back with the reason on a rejected connection while the user may only read', () => {

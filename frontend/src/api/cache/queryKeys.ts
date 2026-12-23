@@ -235,6 +235,8 @@ export const bankSyncKeys = {
     ['bank-sync', 'connections', connectionId, 'accounts', accountId] as const,
   accountSetupAll: ['bank-sync', 'account-setup'] as const,
   accountSetup: (connectionId: string) => ['bank-sync', 'account-setup', connectionId] as const,
+  balanceMatchesAll: ['bank-sync', 'balance-matches'] as const,
+  balanceMatches: (connectionId: string) => ['bank-sync', 'balance-matches', connectionId] as const,
   links: () => ['bank-sync', 'links'] as const,
   accountAll: ['bank-sync', 'account'] as const,
   accountStatus: (accountId: string) => ['bank-sync', 'account', accountId] as const,

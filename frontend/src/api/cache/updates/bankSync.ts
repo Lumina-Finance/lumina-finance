@@ -22,6 +22,7 @@ import type {
   BankReviewCounts,
   BankReviewItem,
   BankReviewPage,
+  ConnectionBalanceMatch,
   EditableBankField,
 } from '@/api/bank-sync/types'
 import type { Transaction } from '@/api/transactions/types'
@@ -84,6 +85,7 @@ export async function refreshBankLinkState(queryClient: QueryClient): Promise<vo
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.accountAll, refetchType: 'active' }),
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.connections(), exact: true, refetchType: 'active' }),
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.providers(), exact: true, refetchType: 'active' }),
+    queryClient.invalidateQueries({ queryKey: bankSyncKeys.balanceMatchesAll, refetchType: 'active' }),
   ])
 }
 
@@ -409,6 +411,26 @@ export async function refreshAfterAccountSetup(queryClient: QueryClient, connect
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.accountSetup(connectionId), refetchType: 'active' }),
     refreshBankLinkState(queryClient),
   ])
+}
+
+/**
+ * Updates the views several recorded balance matches change. The list shows what is left to match, and
+ * each account's bank link, figures and transactions are read again
+ */
+export function applyConnectionBalanceMatches(
+  queryClient: QueryClient,
+  connectionId: string,
+  accountIds: string[],
+  left: ConnectionBalanceMatch[],
+): void {
+  queryClient.setQueryData(bankSyncKeys.balanceMatches(connectionId), left)
+  invalidateTargets(
+    queryClient,
+    accountIds.map((accountId) => ({ queryKey: bankSyncKeys.accountStatus(accountId), exact: true })),
+  )
+  invalidateBankLinks(queryClient)
+  invalidateTransactions(queryClient)
+  invalidateFinancialTransactionData(queryClient, accountIds)
 }
 
 /**

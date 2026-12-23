@@ -318,6 +318,49 @@ export type SetUpAccountsPayload = {
   accounts: SetUpAccountRow[]
 }
 
+/**
+ * One account linked through a connection whose balance differs from its bank's, or can't be compared
+ * yet. Every amount is in minor units, signed as the ledger keeps it
+ */
+export type ConnectionBalanceMatch = {
+  account_id: string
+
+  /** The bank's balance and when it is as of, null when the bank gave no usable one */
+  bank_balance: number | null
+  balance_date: string | null
+
+  /** The account's balance at the end of the bank's balance date */
+  ledger_balance: number | null
+
+  /** How much approving the items waiting would move it, null when one has an amount that can't be read */
+  waiting_amount: number | null
+
+  /** The adjustment offered, never zero, null while blocked_reason says why none is */
+  amount: number | null
+
+  /** The day before the import start, the day the adjustment is recorded on, as YYYY-MM-DD */
+  adjustment_date: string
+  blocked_reason: 'read_only' | 'importing' | 'no_bank_balance' | 'unreadable_amount' | null
+
+  /**
+   * True for a credit card whose bank balance is positive, either what is owed or a credit, until the
+   * user says which. The amounts read it as a credit
+   */
+  owed_sign_unanswered: boolean
+}
+
+/** The balance matches to record in one save, each named by the amount the user was shown */
+export type RecordConnectionBalanceMatchesPayload = {
+  connectionId: string
+  matches: {
+    account_id: string
+    offered_amount: number
+
+    /** For a credit card, whether its bank gives what is owed as a positive balance. Left out, the setting stays */
+    bank_reports_owed_as_positive?: boolean
+  }[]
+}
+
 export type ClaimCredentialPayload = {
   provider: BankProviderId
 

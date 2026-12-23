@@ -22,6 +22,7 @@ const connectionsTarget: InvalidationTarget = { queryKey: bankSyncKeys.connectio
 // What is left to set up or to match on a connection, both worked out from its links and the accounts
 const connectionWorkTargets: InvalidationTarget[] = [
   { queryKey: bankSyncKeys.accountSetupAll },
+  { queryKey: bankSyncKeys.balanceMatchesAll },
 ]
 
 /**
@@ -81,6 +82,7 @@ export function invalidateAccountBankLink(queryClient: QueryClient, accountId: s
   invalidateTargets(queryClient, [
     { queryKey: bankSyncKeys.accountStatus(accountId), exact: true },
     linkListTarget,
+    { queryKey: bankSyncKeys.balanceMatchesAll },
   ])
 }
 

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { AlertTriangle, Check, ListChecks, PencilLine, RefreshCw, Unplug } from 'lucide-react'
+import { AlertTriangle, Check, ListChecks, PencilLine, RefreshCw, Scale, Unplug } from 'lucide-react'
 import { useAccounts } from '@/api/accounts'
 import { getSaveFailureMessage } from '@/utils/createFailure'
 import {
   useBankProviders,
+  useConnectionBalanceMatches,
   useDisconnectBankConnection,
   useRenameBankConnection,
   type BankConnection,
@@ -26,6 +27,8 @@ import { useConfirmingClick } from '@/hooks/useConfirmingClick'
 import { useRelativeTimeRefresh } from '@/hooks/useRelativeTimeRefresh'
 import { useToast } from '@/hooks/useToast'
 import { CONTENT_EASE_CURVE, QUICK_EASE_S } from '@/utils/widthEase'
+import { BalanceMatchesModal } from '@/pages/settings/components/bank-connections-section/balance-matches/Modal'
+import { describeMatchHold } from '@/pages/settings/components/bank-connections-section/balance-matches/utils'
 import {
   INSTITUTION_SEARCH_AFTER,
   LINKING_HOLD_MS,
@@ -55,7 +58,7 @@ import { DATE_FORMATS, formatDate } from '@/utils/date'
 // The note under Disconnect that describes what it does to the linked accounts
 const DISCONNECT_EFFECT_ID = 'bank-connection-disconnect-effect'
 
-// Set up accounts, filling the line on a phone
+// Set up accounts and Match balances, sharing the line equally on a phone
 const PARTS_ACTION_CLASS = 'app-secondary-button h-9 flex-1 justify-center whitespace-nowrap px-3 text-sm sm:flex-none'
 
 /**
@@ -232,6 +235,12 @@ export function ConnectionModal({
   const allowance = describeInstitutionAllowance(provider, connection.provider_name)
   const disconnectEffect = describeDisconnectEffect(linkedCount)
   useRelativeTimeRefresh(() => describeRequestBudget(connection))
+
+  const [matchesOpen, setMatchesOpen] = useState(false)
+  const [matchesKey, setMatchesKey] = useState(0)
+  const { data: balanceMatches } = useConnectionBalanceMatches(
+    open && !isStopped && linkedCount > 0 ? connection.id : null,
+  )
 
   // Linking waits for the worker that imports the history and for the account's two-factor sign-in,
   // while renaming and disconnecting carry on without either. Reconnecting gives the server a new
@@ -446,6 +455,19 @@ export function ConnectionModal({
               <ListChecks size={15} aria-hidden />
               Set up accounts
             </DisabledReasonButton>
+            <DisabledReasonButton
+              type="button"
+              className={PARTS_ACTION_CLASS}
+              disabled={disconnect.isPending}
+              disabledReason={readOnlyReason ?? describeMatchHold(linkedCount, balanceMatches)}
+              onClick={() => {
+                setMatchesKey((key) => key + 1)
+                setMatchesOpen(true)
+              }}
+            >
+              <Scale size={15} aria-hidden />
+              Match balances
+            </DisabledReasonButton>
           </>
         )
       }
@@ -523,6 +545,15 @@ export function ConnectionModal({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {matchesKey > 0 && (
+        <BalanceMatchesModal
+          key={`matches-${matchesKey}`}
+          open={matchesOpen}
+          connection={connection}
+          onClose={() => setMatchesOpen(false)}
+        />
+      )}
 
       {linkTarget && (
         <BankLinkFlowModal

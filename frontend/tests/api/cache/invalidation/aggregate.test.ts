@@ -30,6 +30,7 @@ describe('data changed elsewhere', () => {
       bankSyncKeys.links(),
       bankSyncKeys.connections(),
       bankSyncKeys.accountSetup('connection-1'),
+      bankSyncKeys.balanceMatches('connection-1'),
     ]
     for (const key of keys) queryClient.setQueryData(key, {})
 

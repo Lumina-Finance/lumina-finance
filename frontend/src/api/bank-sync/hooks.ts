@@ -35,6 +35,7 @@ import {
   fetchAccountSetup,
   fetchBankHolds,
   fetchBankConnections,
+  fetchConnectionBalanceMatches,
   fetchBankLinks,
   fetchBankProviders,
   fetchDiscoveredBankAccounts,
@@ -46,6 +47,7 @@ import {
   finishBankAuthorization,
   reconnectBankConnection,
   recordBalanceMatch,
+  recordConnectionBalanceMatches,
   setUpAccounts,
   startBankAuthorization,
   resolveReviewItem,
@@ -68,6 +70,7 @@ import {
   applyApproveAllOutcome,
   applyBankLinkChanges,
   applyBulkReviewOutcome,
+  applyConnectionBalanceMatches,
   applyLedgerReviewOutcome,
   applyRecordedBalanceMatch,
   applyRefusedReviewDecision,
@@ -185,6 +188,50 @@ export function setUpAccountsMutationOptions(queryClient: QueryClient) {
 export function useSetUpAccounts() {
   const queryClient = useQueryClient()
   return useMutation(setUpAccountsMutationOptions(queryClient))
+}
+
+/**
+ * Reads the accounts linked through a connection whose balance differs from their bank's, checking back
+ * while one is still importing so it can be matched without reopening the list
+ *
+ * @param connectionId - Null to make no read
+ */
+export function useConnectionBalanceMatches(connectionId: string | null) {
+  const { accessToken } = useAuth()
+  return useQuery({
+    queryKey: bankSyncKeys.balanceMatches(connectionId ?? ''),
+    queryFn: ({ signal }) => fetchConnectionBalanceMatches(connectionId ?? '', signal),
+    enabled: !!accessToken && connectionId !== null,
+    staleTime: BANK_DATA_STALE_TIME_MS,
+    refetchInterval: (query) =>
+      query.state.data?.some((match) => match.blocked_reason === 'importing') ? BANK_DISCOVERY_POLL_MS : false,
+  })
+}
+
+/**
+ * How Match balances runs. The answer is what is left to match. A refusal means an amount shown is out
+ * of date, so the list is read again
+ */
+export function recordConnectionBalanceMatchesMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: (payload: Parameters<typeof recordConnectionBalanceMatches>[0]) =>
+      runWithMinimumPendingTime(ACTION_LOADING_MIN_MS, () => recordConnectionBalanceMatches(payload)),
+    onSuccess: (left, { connectionId, matches }) =>
+      applyConnectionBalanceMatches(
+        queryClient,
+        connectionId,
+        matches.map((match) => match.account_id),
+        left,
+      ),
+    onError: (_error, { connectionId }) => {
+      void queryClient.invalidateQueries({ queryKey: bankSyncKeys.balanceMatches(connectionId) })
+    },
+  })
+}
+
+export function useRecordConnectionBalanceMatches() {
+  const queryClient = useQueryClient()
+  return useMutation(recordConnectionBalanceMatchesMutationOptions(queryClient))
 }
 
 /**
