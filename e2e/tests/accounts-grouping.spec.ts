@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { asUser, createAccount, createTaxAdvantagedCategory, signUpUser, type TestUser } from '../support/api'
 import { logInViaApi, openPage, readSettled } from '../support/app'
-import { getAccountRow } from '../support/selectors'
+import { getAccountRow, readBoxes } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only: the grouping logic and its saved choices are the same at every size. The tests
@@ -368,13 +368,14 @@ test('on a phone, Group by sits beside Filters and Add and opens a full-screen s
   for (const height of [667, 844]) {
     await page.setViewportSize({ width: 390, height })
     await openPage(page, '/accounts')
-    const [groupingBox, filtersBox, addBox] = await Promise.all([grouping, filters, add].map((l) => l.boundingBox()))
-    expect(Math.abs(groupingBox!.y - filtersBox!.y)).toBeLessThan(1)
-    expect(Math.abs(groupingBox!.y - addBox!.y)).toBeLessThan(6)
-    expect(filtersBox!.x).toBeLessThan(groupingBox!.x)
-    expect(groupingBox!.x).toBeLessThan(addBox!.x)
-    expect(Math.abs(groupingBox!.width - filtersBox!.width)).toBeLessThan(1)
-    expect(addBox!.width).toBeCloseTo(addBox!.height, 0)
+    // Read at one instant, since what sits above the row can still grow just after the page opens
+    const [groupingBox, filtersBox, addBox] = await readBoxes(page, [grouping, filters, add])
+    expect(Math.abs(groupingBox.y - filtersBox.y)).toBeLessThan(1)
+    expect(Math.abs(groupingBox.y - addBox.y)).toBeLessThan(6)
+    expect(filtersBox.x).toBeLessThan(groupingBox.x)
+    expect(groupingBox.x).toBeLessThan(addBox.x)
+    expect(Math.abs(groupingBox.width - filtersBox.width)).toBeLessThan(1)
+    expect(addBox.width).toBeCloseTo(addBox.height, 0)
   }
 
   await grouping.click()
@@ -620,15 +621,17 @@ test('on a phone, a bank’s full name keeps its line, and a long account name w
       const block = getComputedStyle(element).display === 'inline' ? element.parentElement! : element
       return block.scrollWidth > block.clientWidth
     })
-  const box = async (locator: Locator) => (await locator.boundingBox())!
 
   const header = groupHeading(page, bank)
   const title = header.locator('span.font-serif')
   const total = header.getByText('$48,210.55')
+  await expect(title).toBeVisible()
   await expect(title).toHaveText(bank)
   await expect(header).toContainText('3 accounts')
   expect(await isCut(title)).toBe(false)
-  expect((await box(total)).y).toBeGreaterThanOrEqual((await box(title)).y + (await box(title)).height)
+  // Boxes compared with each other are read at one instant, since the page can still shift just after it opens
+  const [titleBox, titleTotalBox] = await readBoxes(page, [title, total])
+  expect(titleTotalBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height)
 
   const row = getAccountRow(page, 'Tax-Free First Home Savings Account')
   const name = row.getByText('Tax-Free First Home Savings Account', { exact: true })
@@ -641,30 +644,37 @@ test('on a phone, a bank’s full name keeps its line, and a long account name w
   expect(await isCut(name)).toBe(false)
   // Too long to share the line with its balance, the name wraps onto a second line, and the balance
   // stays beside its first
-  const nameBox = await box(name)
+  const [nameBox, balanceBox, tagBox, totalBox] = await readBoxes(page, [
+    name,
+    balance,
+    row.getByText('TFSA', { exact: true }),
+    total,
+  ])
   const lineHeight = await name.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight))
   expect(nameBox.height).toBeGreaterThan(lineHeight * 1.5)
-  expect(Math.abs((await box(balance)).y - nameBox.y)).toBeLessThan(lineHeight / 2)
+  expect(Math.abs(balanceBox.y - nameBox.y)).toBeLessThan(lineHeight / 2)
   // The plan tag follows the name's last word, on its last line
-  const tagBox = await box(row.getByText('TFSA', { exact: true }))
   expect(tagBox.y).toBeGreaterThan(nameBox.y + nameBox.height - lineHeight - 2)
   // The bank's total ends where its accounts' balances do
-  const totalBox = await box(total)
-  const balanceBox = await box(balance)
   expect(Math.abs(totalBox.x + totalBox.width - (balanceBox.x + balanceBox.width))).toBeLessThan(2)
 
   // A guide line runs from under the bank's logo, centred on it, down past its last account
   const section = page.locator('section').filter({ has: header }).first()
   const guides = section.locator('[data-group-guide]')
   await expect(guides).toHaveCount(2)
-  const logoBox = await box(header.getByRole('img', { name: `${bank} logo` }))
-  const [upper, lower] = [await box(guides.first()), await box(guides.last())]
+  const lastRow = section.getByTestId(/^account-row-/).last()
+  await expect(lastRow).toBeVisible()
+  const [logoBox, upper, lower, lastRowBox] = await readBoxes(page, [
+    header.getByRole('img', { name: `${bank} logo` }),
+    guides.first(),
+    guides.last(),
+    lastRow,
+  ])
   const logoMiddle = logoBox.x + logoBox.width / 2
   expect(Math.abs(upper.y - (logoBox.y + logoBox.height))).toBeLessThan(2)
   expect(Math.abs(upper.x + upper.width / 2 - logoMiddle)).toBeLessThan(1)
   expect(Math.abs(lower.x + lower.width / 2 - logoMiddle)).toBeLessThan(1)
   expect(Math.abs(lower.y - (upper.y + upper.height))).toBeLessThan(1)
-  const lastRowBox = await box(section.getByTestId(/^account-row-/).last())
   expect(lower.y + lower.height).toBeGreaterThanOrEqual(lastRowBox.y + lastRowBox.height)
   // On a phone the space between accounts separates them, with no line, and the header shows no dots
   const dividers = await section
@@ -692,8 +702,7 @@ test('on a phone, a bank’s full name keeps its line, and a long account name w
   const typeName = typeRow.getByText('Tax-Free First Home Savings Account', { exact: true })
   expect(await isCut(typeName)).toBe(false)
   // Every line of the wrapped name starts right of the logo, none running back under it
-  const typeNameBox = await box(typeName)
-  const typeLogoBox = await box(typeLogo)
+  const [typeNameBox, typeLogoBox] = await readBoxes(page, [typeName, typeLogo])
   expect(typeNameBox.height).toBeGreaterThan(lineHeight * 1.5)
   expect(typeNameBox.x).toBeGreaterThanOrEqual(typeLogoBox.x + typeLogoBox.width)
   // The bank's name on the second line has the width the balance above it leaves
@@ -761,8 +770,7 @@ test('on a phone, a credit card’s available amount follows its type, shortenin
   // Wider screens keep it under the balance, ending where the balance does
   await page.setViewportSize({ width: 1280, height: 800 })
   const available = row.getByText('$700.00 avail.', { exact: true }).filter({ visible: true })
-  const wideAvailable = await box(available)
-  const wideBalance = await box(balance)
+  const [wideAvailable, wideBalance] = await readBoxes(page, [available, balance])
   expect(Math.abs(wideAvailable.x + wideAvailable.width - (wideBalance.x + wideBalance.width))).toBeLessThan(1)
   expect(wideAvailable.y).toBeGreaterThan(wideBalance.y)
   const travelAvailable = await box(travel.getByText('$7,829.66 avail.', { exact: true }).filter({ visible: true }))
