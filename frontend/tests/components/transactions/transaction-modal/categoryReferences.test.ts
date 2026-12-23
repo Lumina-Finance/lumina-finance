@@ -20,7 +20,7 @@ const merchantState = vi.hoisted(() => ({
 
 // Only hook mechanics/reference loading are replaced; category and merchant action policies are real
 vi.mock('react', async (importOriginal) => ({
-  ...await importOriginal<typeof import('react')>(),
+  ...(await importOriginal<typeof import('react')>()),
   useMemo: <T>(compute: () => T) => compute(),
   useState: <T>(initial: T) => [initial, vi.fn()],
 }))
@@ -30,7 +30,12 @@ vi.mock('@/api/merchants', () => ({
   useUpdateMerchant: () => ({ isPending: false, mutate: merchantState.mutate }),
 }))
 vi.mock('@/components/transactions/transaction-modal/hooks/useDebouncedReferenceSearch', () => ({
-  useDebouncedReferenceSearch: () => ({ search: '', activeSearchText: '', setSearch: vi.fn(), setActiveSearch: vi.fn() }),
+  useDebouncedReferenceSearch: () => ({
+    search: '',
+    activeSearchText: '',
+    setSearch: vi.fn(),
+    setActiveSearch: vi.fn(),
+  }),
 }))
 vi.mock('@/components/transactions/transaction-modal/hooks/usePagedReferenceDropdown', () => ({
   usePagedReferenceDropdown: () => ({ visibleItems: [merchantState.merchant], loadMore: vi.fn() }),
@@ -54,11 +59,15 @@ describe('transaction category and merchant selection', () => {
     const categories = [personal, system, transfer]
     const initial = {
       ...buildInitialTransactionForm({
-        categories, currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories,
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
-      kind: fromKind, direction: fromKind === 'income' ? 'credit' as const : 'debit' as const,
-      amount: '12.34', notes: 'Keep these details',
+      kind: fromKind,
+      direction: fromKind === 'income' ? ('credit' as const) : ('debit' as const),
+      amount: '12.34',
+      notes: 'Keep these details',
     }
     let form: TransactionFormValues = initial
     const selected = categories.find((category) => category.kind === nextKind)!
@@ -66,53 +75,87 @@ describe('transaction category and merchant selection', () => {
       form = getFormAfterKindChange(form, kind, fields)
     }
     const field = useCategoryField({
-      categories, form, readOnly: false, applyKindChange,
-      clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories,
+      form,
+      readOnly: false,
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
 
     expect(field.categoryOptions.some((option) => option.value === selected.id)).toBe(true)
     field.handleCategoryChange(selected.id)
 
     expect(form).toMatchObject({
-      kind: nextKind, direction, category_id: selected.id,
-      amount: initial.amount, notes: initial.notes, date: initial.date, account_id: initial.account_id,
+      kind: nextKind,
+      direction,
+      category_id: selected.id,
+      amount: initial.amount,
+      notes: initial.notes,
+      date: initial.date,
+      account_id: initial.account_id,
     })
     const updatedField = useCategoryField({
-      categories, form, readOnly: false, applyKindChange,
-      clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories,
+      form,
+      readOnly: false,
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
     expect(updatedField.categoryOptions[0]?.value).toBe(selected.id)
   })
 
   it('keeps all category kinds available for an inline merchant default', () => {
     const form = buildInitialTransactionForm({
-      categories: [personal, system], currencies,
-      selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+      categories: [personal, system],
+      currencies,
+      selectableAccounts: [createAccount({ id: 'checking' })],
+      timeZone: 'UTC',
     })
     const field = useCategoryField({
-      categories: [personal, system], form, readOnly: false,
-      applyKindChange: vi.fn(), clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [personal, system],
+      form,
+      readOnly: false,
+      applyKindChange: vi.fn(),
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
     const merchant = useMerchantField({
-      open: true, categoryById: field.categoryById, categoryOptions: field.categoryOptions,
-      selectedCategory: field.selectedCategory, form, readOnly: false,
-      setForm: vi.fn(), applyKindChange: vi.fn(), clearSubmitError: vi.fn(), closeModal: vi.fn(),
-      setSubmitError: vi.fn(), setSubmitErrorTitle: vi.fn(),
+      open: true,
+      categoryById: field.categoryById,
+      categoryOptions: field.categoryOptions,
+      selectedCategory: field.selectedCategory,
+      form,
+      readOnly: false,
+      setForm: vi.fn(),
+      applyKindChange: vi.fn(),
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
+      setSubmitError: vi.fn(),
+      setSubmitErrorTitle: vi.fn(),
     })
 
     expect(merchant.merchantDefaultCategoryOptions.map((option) => option.value)).toEqual([
-      '__none__', personal.id, system.id,
+      '__none__',
+      personal.id,
+      system.id,
     ])
   })
 
   it('clears transfer references when directly selecting a personal Balance Adjustment', () => {
     const personalAdjustment = createCategory({
-      id: 'personal-adjustment', kind: 'transfer', name: 'Balance Adjustment', is_system: false,
+      id: 'personal-adjustment',
+      kind: 'transfer',
+      name: 'Balance Adjustment',
+      is_system: false,
     })
     const form = {
       ...buildInitialTransactionForm({
-        categories: [personalAdjustment], currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories: [personalAdjustment],
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
       kind: 'transfer' as const,
       category_id: 'regular-transfer',
@@ -121,8 +164,12 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
-      categories: [personalAdjustment], form, readOnly: false,
-      applyKindChange, clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [personalAdjustment],
+      form,
+      readOnly: false,
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
 
     field.handleCategoryChange(personalAdjustment.id)
@@ -136,13 +183,18 @@ describe('transaction category and merchant selection', () => {
 
   it('clears transfer references when a merchant supplies a personal Balance Adjustment default', () => {
     const personalAdjustment = createCategory({
-      id: 'personal-adjustment', kind: 'transfer', name: 'Balance Adjustment', is_system: false,
+      id: 'personal-adjustment',
+      kind: 'transfer',
+      name: 'Balance Adjustment',
+      is_system: false,
     })
     merchantState.merchant.default_category_id = personalAdjustment.id
     const form = {
       ...buildInitialTransactionForm({
-        categories: [personalAdjustment], currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories: [personalAdjustment],
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
       kind: 'transfer' as const,
       counterparty_account_id: 'savings',
@@ -150,14 +202,26 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
-      categories: [personalAdjustment], form, readOnly: false,
-      applyKindChange: vi.fn(), clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [personalAdjustment],
+      form,
+      readOnly: false,
+      applyKindChange: vi.fn(),
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
     const merchant = useMerchantField({
-      open: true, categoryById: field.categoryById, categoryOptions: field.categoryOptions,
-      selectedCategory: field.selectedCategory, form, readOnly: false,
-      setForm: vi.fn(), applyKindChange, clearSubmitError: vi.fn(), closeModal: vi.fn(),
-      setSubmitError: vi.fn(), setSubmitErrorTitle: vi.fn(),
+      open: true,
+      categoryById: field.categoryById,
+      categoryOptions: field.categoryOptions,
+      selectedCategory: field.selectedCategory,
+      form,
+      readOnly: false,
+      setForm: vi.fn(),
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
+      setSubmitError: vi.fn(),
+      setSubmitErrorTitle: vi.fn(),
     })
 
     merchant.handleMerchantChange(merchantState.merchant.id)
@@ -172,12 +236,17 @@ describe('transaction category and merchant selection', () => {
 
   it('clears transfer references when a created merchant supplies a personal Balance Adjustment default', () => {
     const personalAdjustment = createCategory({
-      id: 'personal-adjustment', kind: 'transfer', name: 'Balance Adjustment', is_system: false,
+      id: 'personal-adjustment',
+      kind: 'transfer',
+      name: 'Balance Adjustment',
+      is_system: false,
     })
     const form = {
       ...buildInitialTransactionForm({
-        categories: [personalAdjustment], currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories: [personalAdjustment],
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
       kind: 'transfer' as const,
       counterparty_account_id: 'savings',
@@ -185,14 +254,26 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
-      categories: [personalAdjustment], form, readOnly: false,
-      applyKindChange: vi.fn(), clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [personalAdjustment],
+      form,
+      readOnly: false,
+      applyKindChange: vi.fn(),
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
     const merchant = useMerchantField({
-      open: true, categoryById: field.categoryById, categoryOptions: field.categoryOptions,
-      selectedCategory: field.selectedCategory, form, readOnly: false,
-      setForm: vi.fn(), applyKindChange, clearSubmitError: vi.fn(), closeModal: vi.fn(),
-      setSubmitError: vi.fn(), setSubmitErrorTitle: vi.fn(),
+      open: true,
+      categoryById: field.categoryById,
+      categoryOptions: field.categoryOptions,
+      selectedCategory: field.selectedCategory,
+      form,
+      readOnly: false,
+      setForm: vi.fn(),
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
+      setSubmitError: vi.fn(),
+      setSubmitErrorTitle: vi.fn(),
     })
     const createdMerchant = {
       id: 'created-merchant',
@@ -217,8 +298,10 @@ describe('transaction category and merchant selection', () => {
   it('changes only the merchant when it has no default category', () => {
     const form = {
       ...buildInitialTransactionForm({
-        categories: [personal], currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories: [personal],
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
       kind: 'transfer' as const,
       direction: 'credit' as const,
@@ -227,14 +310,26 @@ describe('transaction category and merchant selection', () => {
     const setForm = vi.fn()
     const applyKindChange = vi.fn()
     const field = useCategoryField({
-      categories: [personal], form, readOnly: false,
-      applyKindChange: vi.fn(), clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [personal],
+      form,
+      readOnly: false,
+      applyKindChange: vi.fn(),
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
     const merchant = useMerchantField({
-      open: true, categoryById: field.categoryById, categoryOptions: field.categoryOptions,
-      selectedCategory: field.selectedCategory, form, readOnly: false,
-      setForm, applyKindChange, clearSubmitError: vi.fn(), closeModal: vi.fn(),
-      setSubmitError: vi.fn(), setSubmitErrorTitle: vi.fn(),
+      open: true,
+      categoryById: field.categoryById,
+      categoryOptions: field.categoryOptions,
+      selectedCategory: field.selectedCategory,
+      form,
+      readOnly: false,
+      setForm,
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
+      setSubmitError: vi.fn(),
+      setSubmitErrorTitle: vi.fn(),
     })
 
     merchant.handleMerchantChange(merchantState.merchant.id)
@@ -248,8 +343,10 @@ describe('transaction category and merchant selection', () => {
     const transfer = createCategory({ id: 'new-transfer', kind: 'transfer', name: 'Account move' })
     const form = {
       ...buildInitialTransactionForm({
-        categories: [], currencies,
-        selectableAccounts: [createAccount({ id: 'checking' })], timeZone: 'UTC',
+        categories: [],
+        currencies,
+        selectableAccounts: [createAccount({ id: 'checking' })],
+        timeZone: 'UTC',
       }),
       kind: 'transfer' as const,
       counterparty_account_id: 'savings',
@@ -257,8 +354,12 @@ describe('transaction category and merchant selection', () => {
     }
     const applyKindChange = vi.fn()
     const field = useCategoryField({
-      categories: [], form, readOnly: false,
-      applyKindChange, clearSubmitError: vi.fn(), closeModal: vi.fn(),
+      categories: [],
+      form,
+      readOnly: false,
+      applyKindChange,
+      clearSubmitError: vi.fn(),
+      closeModal: vi.fn(),
     })
 
     field.handleCategoryCreated(transfer)

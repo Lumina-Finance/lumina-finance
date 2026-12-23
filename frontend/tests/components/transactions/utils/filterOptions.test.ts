@@ -40,7 +40,9 @@ function createAccount(overrides: Partial<TransactionListAccount>): TransactionL
 
 describe('filter option helpers', () => {
   it('counts restored category and date facets without opening the draft', () => {
-    expect(getActiveFacetCount({ category_id: ['food', 'travel'], from_date: '2026-06-01', to_date: '2026-06-30' }, true)).toBe(2)
+    expect(
+      getActiveFacetCount({ category_id: ['food', 'travel'], from_date: '2026-06-01', to_date: '2026-06-30' }, true),
+    ).toBe(2)
     expect(getActiveFacetCount({}, true)).toBe(0)
   })
 
@@ -57,22 +59,26 @@ describe('filter option helpers', () => {
   })
 
   it('builds account options with an unnamed-account fallback', () => {
-    expect(getAccountOptions([
-      createAccount({ id: 'checking', name: 'Checking' }),
-      createAccount({ id: 'unnamed', name: undefined }),
-    ])).toEqual([
+    expect(
+      getAccountOptions([
+        createAccount({ id: 'checking', name: 'Checking' }),
+        createAccount({ id: 'unnamed', name: undefined }),
+      ]),
+    ).toEqual([
       { value: 'checking', label: 'Checking', imageUrl: null },
       { value: 'unnamed', label: 'Unnamed account', imageUrl: null },
     ])
   })
 
   it('groups category options by kind and sorts names within each kind', () => {
-    expect(getCategoryOptions([
-      createCategory({ id: 'salary', name: 'Salary', kind: 'income', icon: '💵' }),
-      createCategory({ id: 'travel', name: 'Travel', kind: 'expense', icon: null }),
-      createCategory({ id: 'food', name: 'Food', kind: 'expense', icon: '🍽️' }),
-      createCategory({ id: 'transfer', name: 'Transfer', kind: 'transfer', icon: '↔️' }),
-    ])).toMatchObject([
+    expect(
+      getCategoryOptions([
+        createCategory({ id: 'salary', name: 'Salary', kind: 'income', icon: '💵' }),
+        createCategory({ id: 'travel', name: 'Travel', kind: 'expense', icon: null }),
+        createCategory({ id: 'food', name: 'Food', kind: 'expense', icon: '🍽️' }),
+        createCategory({ id: 'transfer', name: 'Transfer', kind: 'transfer', icon: '↔️' }),
+      ]),
+    ).toMatchObject([
       { value: 'food', label: 'Food', group: 'Expense' },
       { value: 'travel', label: 'Travel', group: 'Expense' },
       { value: 'salary', label: 'Salary', group: 'Income' },
@@ -81,15 +87,25 @@ describe('filter option helpers', () => {
   })
 
   it('does not count the account filter on fixed-account transaction lists', () => {
-    expect(getActiveFilterCount({
-      account_id: ['checking'],
-      category_id: ['food'],
-      from_date: '2026-06-01',
-    }, false)).toBe(2)
-    expect(getActiveFilterCount({
-      account_id: ['checking'],
-      category_id: ['food'],
-      from_date: '2026-06-01',
-    }, true)).toBe(3)
+    expect(
+      getActiveFilterCount(
+        {
+          account_id: ['checking'],
+          category_id: ['food'],
+          from_date: '2026-06-01',
+        },
+        false,
+      ),
+    ).toBe(2)
+    expect(
+      getActiveFilterCount(
+        {
+          account_id: ['checking'],
+          category_id: ['food'],
+          from_date: '2026-06-01',
+        },
+        true,
+      ),
+    ).toBe(3)
   })
 })

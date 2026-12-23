@@ -35,51 +35,103 @@ export const writableAccounts: TransactionListAccount[] = [
 ]
 
 export const transferCategory = {
-  id: 'cat_t', name: 'Transfer', kind: 'transfer', icon: null,
-  is_system: true, owner_id: null, group_id: null,
+  id: 'cat_t',
+  name: 'Transfer',
+  kind: 'transfer',
+  icon: null,
+  is_system: true,
+  owner_id: null,
+  group_id: null,
 } as Category
 
 export const groceriesCategory = {
-  id: 'cat_g', name: 'Groceries', kind: 'expense', icon: null,
-  is_system: true, owner_id: null, group_id: null,
+  id: 'cat_g',
+  name: 'Groceries',
+  kind: 'expense',
+  icon: null,
+  is_system: true,
+  owner_id: null,
+  group_id: null,
 } as Category
 
 export const groceries: SelectedTransactionFacts = {
-  id: 'a', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: false, hasFarSideRecorded: false, farSideAccountId: null, currency: 'CAD', direction: 'debit',
+  id: 'a',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: false,
+  hasFarSideRecorded: false,
+  farSideAccountId: null,
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 export const oldImport: SelectedTransactionFacts = {
-  id: 'b', accountId: 'chequing', hasMerchant: false,
-  recordsFarSide: false, hasFarSideRecorded: false, farSideAccountId: null, currency: 'CAD', direction: 'debit',
+  id: 'b',
+  accountId: 'chequing',
+  hasMerchant: false,
+  recordsFarSide: false,
+  hasFarSideRecorded: false,
+  farSideAccountId: null,
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 export const toSavings: SelectedTransactionFacts = {
-  id: 'c', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: 'savings', currency: 'CAD', direction: 'debit',
+  id: 'c',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: 'savings',
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 export const toOutside: SelectedTransactionFacts = {
-  id: 'd', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: null, currency: 'CAD', direction: 'debit',
+  id: 'd',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: null,
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 export const unanswered: SelectedTransactionFacts = {
-  id: 'e', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: false, farSideAccountId: null, currency: 'CAD', direction: 'debit',
+  id: 'e',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: false,
+  farSideAccountId: null,
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 
 // The two halves a transfer pair makes: the money-out half sitting in Chequing and recording
 // Savings, and the money-in half sitting in Savings and recording Chequing back
 export const chequingHalf: SelectedTransactionFacts = {
-  id: 'chequing_half', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: 'savings', currency: 'CAD', direction: 'debit',
+  id: 'chequing_half',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: 'savings',
+  currency: 'CAD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 export const savingsHalf: SelectedTransactionFacts = {
-  id: 'savings_half', accountId: 'savings', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: 'chequing', currency: 'CAD', direction: 'credit',
+  id: 'savings_half',
+  accountId: 'savings',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: 'chequing',
+  currency: 'CAD',
+  direction: 'credit',
   isZeroAmount: false,
 }
 export const pair = [chequingHalf, savingsHalf]
@@ -93,8 +145,14 @@ export const chequingHalf2: SelectedTransactionFacts = { ...chequingHalf, id: 'c
 // account produces two distinct currency-mismatch warnings rather than the one pair either row
 // would trip alone
 export const eurExpense: SelectedTransactionFacts = {
-  id: 'eur_expense', accountId: 'eur_account', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: null, currency: 'EUR', direction: 'debit',
+  id: 'eur_expense',
+  accountId: 'eur_account',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: null,
+  currency: 'EUR',
+  direction: 'debit',
   isZeroAmount: false,
 }
 
@@ -102,8 +160,14 @@ export const eurExpense: SelectedTransactionFacts = {
 // once it is imported. Its own end already answers to Chequing, so setting From back to Chequing
 // moves nothing and should trip no currency blocker, unlike setting it to another CAD account
 export const usdTransferInChequing: SelectedTransactionFacts = {
-  id: 'usd_in_chequing', accountId: 'chequing', hasMerchant: true,
-  recordsFarSide: true, hasFarSideRecorded: true, farSideAccountId: 'savings', currency: 'USD', direction: 'debit',
+  id: 'usd_in_chequing',
+  accountId: 'chequing',
+  hasMerchant: true,
+  recordsFarSide: true,
+  hasFarSideRecorded: true,
+  farSideAccountId: 'savings',
+  currency: 'USD',
+  direction: 'debit',
   isZeroAmount: false,
 }
 
