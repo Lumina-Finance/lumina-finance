@@ -375,19 +375,19 @@ export function ConnectModal({
               }
               error={refusal.errors[NICKNAME_FIELD]}
               errorId={refusal.errors[NICKNAME_FIELD] ? NICKNAME_ERROR_ID : undefined}
-              keepsLabelWhole
-            />
-            <input
-              id={FIELD_IDS.nickname}
-              className={`app-input ${refusal.errors[NICKNAME_FIELD] ? 'app-input-error' : ''}`}
-              value={nickname}
-              placeholder={`Shown instead of ${providerName}`}
-              aria-invalid={refusal.errors[NICKNAME_FIELD] ? true : undefined}
-              aria-describedby={refusal.errors[NICKNAME_FIELD] ? NICKNAME_ERROR_ID : undefined}
-              disabled={busy}
-              onChange={(event) => setNickname(event.target.value)}
-              onBlur={() => refusal.touch(NICKNAME_FIELD)}
-            />
+            >
+              <input
+                id={FIELD_IDS.nickname}
+                className={`app-input ${refusal.errors[NICKNAME_FIELD] ? 'app-input-error' : ''}`}
+                value={nickname}
+                placeholder={`Shown instead of ${providerName}`}
+                aria-invalid={refusal.errors[NICKNAME_FIELD] ? true : undefined}
+                aria-describedby={refusal.errors[NICKNAME_FIELD] ? NICKNAME_ERROR_ID : undefined}
+                disabled={busy}
+                onChange={(event) => setNickname(event.target.value)}
+                onBlur={() => refusal.touch(NICKNAME_FIELD)}
+              />
+            </CreateModalFieldLabelRow>
           </div>
         )}
         {reconnecting ? (
@@ -455,45 +455,44 @@ export function ConnectModal({
                 label={field.label}
                 error={message ?? undefined}
                 errorId={message ? messageId : undefined}
-                // A refusal runs to two lines, so it wraps beside the whole label rather than over it
-                keepsLabelWhole
-              />
-              {fileExtension ? (
-                // A key handed out as a file takes either its text pasted or the file dropped onto it.
-                // A file dragged over takes the field's focus look, so the user sees where it lands,
-                // and the browser never opens a dropped file in place of the app
-                <input
-                  {...shared}
-                  onDragEnter={(event) => {
-                    if (busy || !event.dataTransfer.types.includes('Files')) return
-                    event.currentTarget.focus()
-                  }}
-                  onDragOver={(event) => {
-                    if (!event.dataTransfer.types.includes('Files')) return
-                    event.preventDefault()
-                    event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-                  }}
-                  onDrop={(event) => {
-                    if (!event.dataTransfer.types.includes('Files')) return
-                    event.preventDefault()
-                    if (busy) return
-                    const dropped = Array.from(event.dataTransfer.files)
-                    void readDroppedCredentialFile({ ...field, file_extension: fileExtension }, dropped).then(
-                      (read) => {
-                        setFieldError(null)
-                        if ('error' in read) {
-                          setDropErrors((current) => ({ ...current, [field.key]: read.error }))
-                          return
-                        }
-                        setDropErrors((current) => ({ ...current, [field.key]: undefined }))
-                        setValues((current) => ({ ...current, [field.key]: read.value }))
-                      },
-                    )
-                  }}
-                />
-              ) : (
-                <input {...shared} />
-              )}
+              >
+                {fileExtension ? (
+                  // A key handed out as a file takes either its text pasted or the file dropped onto it.
+                  // A file dragged over takes the field's focus look, so the user sees where it lands,
+                  // and the browser never opens a dropped file in place of the app
+                  <input
+                    {...shared}
+                    onDragEnter={(event) => {
+                      if (busy || !event.dataTransfer.types.includes('Files')) return
+                      event.currentTarget.focus()
+                    }}
+                    onDragOver={(event) => {
+                      if (!event.dataTransfer.types.includes('Files')) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
+                    }}
+                    onDrop={(event) => {
+                      if (!event.dataTransfer.types.includes('Files')) return
+                      event.preventDefault()
+                      if (busy) return
+                      const dropped = Array.from(event.dataTransfer.files)
+                      void readDroppedCredentialFile({ ...field, file_extension: fileExtension }, dropped).then(
+                        (read) => {
+                          setFieldError(null)
+                          if ('error' in read) {
+                            setDropErrors((current) => ({ ...current, [field.key]: read.error }))
+                            return
+                          }
+                          setDropErrors((current) => ({ ...current, [field.key]: undefined }))
+                          setValues((current) => ({ ...current, [field.key]: read.value }))
+                        },
+                      )
+                    }}
+                  />
+                ) : (
+                  <input {...shared} />
+                )}
+              </CreateModalFieldLabelRow>
             </div>
           )
         })}

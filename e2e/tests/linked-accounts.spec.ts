@@ -388,14 +388,18 @@ test('keeps a bank transaction in its linked account and greys out Delete on it'
     // Leaving the account is refused on its field, and a save sends nothing
     await chooseFromDropdown(dialog, 'Account', 'Savings')
     await expect(refusal).toBeVisible()
-    await expect(dialog.getByRole('combobox', { name: 'Account' })).toHaveAttribute('aria-invalid', 'true')
+    const accountField = dialog.getByRole('combobox', { name: 'Account' })
+    await expect(accountField).toHaveAttribute('aria-invalid', 'true')
 
-    // Beside the label with the row's gap between them, at every width, once it has slid into place
+    // On one line beside the label where that has room, and under the field on a phone, once it has settled
     const label = dialog.locator('label[for="txn-account"]')
+    const isPhone = page.viewportSize()!.width < 640
     await expect.poll(async () => {
-      const [labelBox, refusalBox] = await Promise.all([getBox(label), getBox(refusal)])
-      return Math.round(refusalBox.x - (labelBox.x + labelBox.width))
-    }).toBeGreaterThanOrEqual(12)
+      const [labelBox, fieldBox, refusalBox] = await Promise.all([getBox(label), getBox(accountField), getBox(refusal)])
+      return isPhone
+        ? Math.round(refusalBox.y - (fieldBox.y + fieldBox.height)) >= 0
+        : refusalBox.height <= 21 && Math.round(refusalBox.x - (labelBox.x + labelBox.width)) >= 12
+    }).toBe(true)
     await dialog.getByTestId('transaction-submit').click()
     await expect(dialog).toBeVisible()
 

@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, EyeOff } from 'lucide-react'
 import type { Account } from '@/api/accounts'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import { FormError } from '@/components/forms/FormError'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { getFocusableElements } from '@/components/modal/focus'
@@ -18,7 +18,7 @@ type DeleteAccountPanelProps = {
   deleteError: string | null
   deleteLoading: boolean
   isBusy: boolean
-  /** Why the typed name was refused, shown on the name field's label row until it matches the account's */
+  /** Why the typed name was refused, shown with the name field until it matches the account's */
   nameError?: string
 
   /** Fades Delete account with this reason once a press found the typed name wrong */
@@ -159,37 +159,38 @@ export function DeleteAccountPanel({
                         transition={{ duration: 0.18, ease: EASE }}
                       >
                         <div>
-                          <div className="mb-1.5 flex flex-wrap items-start justify-between gap-x-3">
-                            <label
-                              htmlFor={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteName}
-                              className="block min-w-0 break-words text-sm leading-5"
-                              style={{ color: 'var(--app-text-muted)' }}
-                            >
-                              Type <strong className="font-semibold">"{account.name}"</strong> to delete.
-                            </label>
-                            <FieldError
-                              message={nameError}
-                              id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteNameError}
-                              className="ml-auto min-w-0"
+                          <FieldErrorLayout
+                            label={
+                              <label
+                                htmlFor={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteName}
+                                className="block min-w-0 break-words text-sm leading-5"
+                                style={{ color: 'var(--app-text-muted)' }}
+                              >
+                                Type <strong className="font-semibold">"{account.name}"</strong> to delete.
+                              </label>
+                            }
+                            error={nameError}
+                            errorId={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteNameError}
+                            rowClassName="mb-1.5 items-start"
+                          >
+                            <input
+                              id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteName}
+                              className={`app-input ${nameError ? 'app-input-error' : ''}`}
+                              aria-invalid={nameError ? true : undefined}
+                              aria-describedby={nameError ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteNameError : undefined}
+                              value={deleteNameInput}
+                              onChange={(event) => {
+                                onNameChange(event.target.value)
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key !== 'Enter') return
+                                event.preventDefault()
+                                onDelete()
+                              }}
+                              disabled={isBusy}
+                              autoComplete="off"
                             />
-                          </div>
-                          <input
-                            id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteName}
-                            className={`app-input ${nameError ? 'app-input-error' : ''}`}
-                            aria-invalid={nameError ? true : undefined}
-                            aria-describedby={nameError ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.deleteNameError : undefined}
-                            value={deleteNameInput}
-                            onChange={(event) => {
-                              onNameChange(event.target.value)
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key !== 'Enter') return
-                              event.preventDefault()
-                              onDelete()
-                            }}
-                            disabled={isBusy}
-                            autoComplete="off"
-                          />
+                          </FieldErrorLayout>
 
                           <FormError message={deleteError} className="mt-3" />
 

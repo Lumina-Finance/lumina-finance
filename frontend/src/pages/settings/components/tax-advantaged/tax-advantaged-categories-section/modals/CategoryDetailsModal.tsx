@@ -120,31 +120,32 @@ export default function TaxAdvantagedCategoryDetailsModal({
                 error={problems.name}
                 errorId={CATEGORY_DETAILS_ERROR_IDS.name}
                 spacingClassName="mb-0.5"
-              />
-              <div
-                className="group flex h-8 w-full items-center gap-1.5 rounded-md border border-transparent px-2 transition-field hover:border-[var(--app-border)] app-field-focus"
-                style={getCompactFieldFrameStyle(!!problems.name)}
               >
-                <input
-                  aria-label="Category name"
-                  aria-describedby={problems.name ? CATEGORY_DETAILS_ERROR_IDS.name : undefined}
-                  aria-invalid={problems.name ? true : undefined}
-                  id={CATEGORY_DETAILS_FIELD_IDS.name}
-                  className="block h-7 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-7 outline-none"
-                  maxLength={256}
-                  onChange={(event) => onPlanFieldChange('name', event.target.value)}
-                  required
-                  style={{ color: 'var(--app-text)' }}
-                  type="text"
-                  value={planForm.name}
-                />
-                <Pencil
-                  size={13}
-                  className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
-                  style={{ color: 'var(--app-text-subtle)' }}
-                  aria-hidden
-                />
-              </div>
+                <div
+                  className="group flex h-8 w-full items-center gap-1.5 rounded-md border border-transparent px-2 transition-field hover:border-[var(--app-border)] app-field-focus"
+                  style={getCompactFieldFrameStyle(!!problems.name)}
+                >
+                  <input
+                    aria-label="Category name"
+                    aria-describedby={problems.name ? CATEGORY_DETAILS_ERROR_IDS.name : undefined}
+                    aria-invalid={problems.name ? true : undefined}
+                    id={CATEGORY_DETAILS_FIELD_IDS.name}
+                    className="block h-7 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-7 outline-none"
+                    maxLength={256}
+                    onChange={(event) => onPlanFieldChange('name', event.target.value)}
+                    required
+                    style={{ color: 'var(--app-text)' }}
+                    type="text"
+                    value={planForm.name}
+                  />
+                  <Pencil
+                    size={13}
+                    className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
+                    style={{ color: 'var(--app-text-subtle)' }}
+                    aria-hidden
+                  />
+                </div>
+              </FieldLabelRow>
             </div>
           </div>
 
@@ -171,18 +172,19 @@ export default function TaxAdvantagedCategoryDetailsModal({
                   error={problems.lifetimeLimit}
                   errorId={CATEGORY_DETAILS_ERROR_IDS.lifetimeLimit}
                   spacingClassName="mb-1"
-                />
-                <CompactCurrencyInput
-                  ariaLabel="Lifetime limit"
-                  hasError={!!problems.lifetimeLimit}
-                  errorId={CATEGORY_DETAILS_ERROR_IDS.lifetimeLimit}
-                  id={CATEGORY_DETAILS_FIELD_IDS.lifetimeLimit}
-                  currencies={currencies}
-                  currency={plan.currency}
-                  value={planForm.lifetime_contribution_limit}
-                  onChange={(value) => onPlanFieldChange('lifetime_contribution_limit', value)}
-                  placeholder="Optional"
-                />
+                >
+                  <CompactCurrencyInput
+                    ariaLabel="Lifetime limit"
+                    hasError={!!problems.lifetimeLimit}
+                    errorId={CATEGORY_DETAILS_ERROR_IDS.lifetimeLimit}
+                    id={CATEGORY_DETAILS_FIELD_IDS.lifetimeLimit}
+                    currencies={currencies}
+                    currency={plan.currency}
+                    value={planForm.lifetime_contribution_limit}
+                    onChange={(value) => onPlanFieldChange('lifetime_contribution_limit', value)}
+                    placeholder="Optional"
+                  />
+                </FieldLabelRow>
               </div>
               <div className="min-w-0">
                 <FieldLabelRow
@@ -192,17 +194,18 @@ export default function TaxAdvantagedCategoryDetailsModal({
                   error={problems.openingUsage}
                   errorId={CATEGORY_DETAILS_ERROR_IDS.openingUsage}
                   spacingClassName="mb-1"
-                />
-                <CompactCurrencyInput
-                  ariaLabel="Opening usage"
-                  hasError={!!problems.openingUsage}
-                  errorId={CATEGORY_DETAILS_ERROR_IDS.openingUsage}
-                  id={CATEGORY_DETAILS_FIELD_IDS.openingUsage}
-                  currencies={currencies}
-                  currency={plan.currency}
-                  value={planForm.accrued_contributions}
-                  onChange={(value) => onPlanFieldChange('accrued_contributions', value)}
-                />
+                >
+                  <CompactCurrencyInput
+                    ariaLabel="Opening usage"
+                    hasError={!!problems.openingUsage}
+                    errorId={CATEGORY_DETAILS_ERROR_IDS.openingUsage}
+                    id={CATEGORY_DETAILS_FIELD_IDS.openingUsage}
+                    currencies={currencies}
+                    currency={plan.currency}
+                    value={planForm.accrued_contributions}
+                    onChange={(value) => onPlanFieldChange('accrued_contributions', value)}
+                  />
+                </FieldLabelRow>
               </div>
             </div>
           </div>
