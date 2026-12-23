@@ -14,6 +14,7 @@ import {
 import { formatUtcAxisDate } from '@/pages/accounts/detail/utils/balanceChartAxis'
 import type { BalanceChartPoint } from '@/pages/accounts/detail/utils/balanceChartSeries'
 import type { BalanceChartDataPoint, BalanceChartSnapshot } from '@/pages/accounts/detail/utils/balanceChartViewModel'
+import type { AccountFigure } from '@/utils/accountValue'
 import { BalanceChartTooltipContent } from './TooltipContent'
 
 const BALANCE_AXIS_EDGE_PADDING_PX = 4
@@ -24,6 +25,9 @@ const BALANCE_REVEAL_EASING = [0.37, 0, 0.63, 1] as const
 
 type BalanceChartProps = {
   accountId: string
+
+  /** What the account's figure is called, a balance or a value */
+  figure: AccountFigure
   snapshot: BalanceChartSnapshot
 }
 
@@ -65,7 +69,7 @@ function BalanceXAxisTick({
 /**
  * Renders the account balance area chart and owns its cursor tooltip wiring
  */
-export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
+export function BalanceChart({ accountId, figure, snapshot }: BalanceChartProps) {
   const chartRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<DeferredChartTooltipOverlayHandle<BalanceChartDataPoint>>(null)
 
@@ -213,7 +217,12 @@ export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
           className="min-w-44"
           getKey={(point) => `${snapshot.chartMode}:${point.dateMs}`}
           renderContent={(point) => (
-            <BalanceChartTooltipContent point={point} chartMode={snapshot.chartMode} currency={snapshot.currency} />
+            <BalanceChartTooltipContent
+              point={point}
+              chartMode={snapshot.chartMode}
+              figure={figure}
+              currency={snapshot.currency}
+            />
           )}
         />
       )}

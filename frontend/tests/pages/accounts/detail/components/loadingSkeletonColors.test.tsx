@@ -19,9 +19,23 @@ function getShimmerBackgrounds(markup: string) {
 
 describe('account detail loading skeleton shimmer colour', () => {
   it('draws every block sweep from the theme token', () => {
-    const shimmers = getShimmerBackgrounds(renderToStaticMarkup(createElement(AccountDetailLoadingSkeleton)))
+    const shimmers = getShimmerBackgrounds(
+      renderToStaticMarkup(createElement(AccountDetailLoadingSkeleton, { showsCashFlow: true })),
+    )
 
     expect(shimmers.length).toBeGreaterThan(0)
     for (const shimmer of shimmers) expect(shimmer).toBe(THEMED_SHIMMER)
+  })
+})
+
+describe('account detail loading skeleton cards', () => {
+  // The identity and balance cards are there for every account, and the other three are about spending
+  it.each([
+    [true, 5],
+    [false, 2],
+  ])('holds room for the spending and cash flow cards only when the page has them, %s', (showsCashFlow, cards) => {
+    const markup = renderToStaticMarkup(createElement(AccountDetailLoadingSkeleton, { showsCashFlow }))
+
+    expect(markup.match(/<section/g)).toHaveLength(cards)
   })
 })

@@ -150,6 +150,19 @@ describe('NewAccountPromptModal', () => {
     expect(markup).toContain('Your starting balance is recorded as a balance adjustment dated today.')
   })
 
+  it.each(['property', 'vehicle'] as const)(
+    'asks only what a %s is worth, with no choice to link it',
+    (accountType) => {
+      const markup = renderPrompt(createAccount({ account_type: accountType, name: 'House' }))
+
+      expect(markup).toContain('Add a starting value')
+      expect(markup).toContain('Your starting value is recorded as a balance adjustment dated today.')
+      expect(markup).not.toContain('role="radio"')
+      expect(markup).not.toContain('tarting balance')
+      expect(reads.connectionReadsEnabled).toEqual([false])
+    },
+  )
+
   it("refuses linking an account of a type bank sync doesn't take, keeping it manual with its starting balance", () => {
     const markup = renderPrompt(createAccount({ account_type: 'investment' }))
     const link = getRadio(markup, 'Link a bank account')

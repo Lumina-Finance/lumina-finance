@@ -12,6 +12,7 @@ import { SyncFact } from '@/pages/accounts/detail/components/bank-link/SyncFact'
 import { SyncNowIconButton } from '@/pages/accounts/detail/components/bank-link/SyncNowIconButton'
 import { useAccountBankLink } from '@/pages/accounts/detail/components/bank-link/useAccountBankLink'
 import { ACCOUNT_KIND_LABEL } from '@/pages/accounts/detail/constants/accountDetail'
+import { isValueAccount } from '@/utils/accountValue'
 import { humanizeAccountType } from '@/utils/formatAccountType'
 import { IdentityFacts } from './Facts'
 import { IdentityNotes } from './Notes'
@@ -91,9 +92,10 @@ export default function AccountIdentityCard({
       )}
 
       <IdentityFacts facts={identityFacts}>
-        {/* A way into the edit modal's Bank link section. Everything about the link is managed there */}
+        {/* A way into the edit modal's Bank link section. Everything about the link is managed there. A
+            property or vehicle account can never be linked, so it has no such line */}
         <AnimatePresence initial={false}>
-          {showsBankSync && (
+          {showsBankSync && !isValueAccount(account) && (
             <SyncFact
               key="bank-sync"
               name="Bank sync"

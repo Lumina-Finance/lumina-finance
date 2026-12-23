@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  applyRecordedStartingBalance,
+  applyBalanceAdjustment,
   getCachedAccount,
   invalidateAccountAggregateData,
   invalidateAccountCreditData,
@@ -9,7 +9,7 @@ import {
   invalidateAccountTaxAdvantagedCategoryData,
   invalidateCreatedAccountData,
   invalidateRenamedAccountData,
-  refreshAfterInterruptedStartingBalance,
+  refreshAfterFailedBalanceAdjustment,
   updateCachedAccountList,
 } from '@/api/cache/updates/accounts'
 import { clearDeletedAccountBankData, forgetDeletedAccountBankData } from '@/api/cache/updates/bankSync'
@@ -22,6 +22,7 @@ import {
   fetchAccountSpendingBreakdown,
   fetchAccounts,
   updateAccount,
+  updateAccountValue,
 } from '@/api/accounts/requests'
 import type { AccountSnapshotRange, AccountsOverview, SpendingRange } from '@/api/accounts/types'
 import {
@@ -62,14 +63,29 @@ export function useRecordStartingBalance() {
   return useMutation({
     mutationFn: (variables: Parameters<typeof recordStartingBalanceSettled>[0]) =>
       runWithMinimumPendingTime(LOADING_ANIMATION_MIN_MS, () => recordStartingBalanceSettled(variables)),
-    onSuccess: (account) => applyRecordedStartingBalance(queryClient, account),
+    onSuccess: (account) => applyBalanceAdjustment(queryClient, account),
     onError: (error, { accountId }) => {
       // A save read as not landed may still land after the read, as a gateway can give up on one
       // still running, so the views are read again either way rather than left at zero after Skip
       if (error instanceof StartingBalanceNotSavedError || error instanceof StartingBalanceUnsettledError) {
-        refreshAfterInterruptedStartingBalance(queryClient, accountId)
+        refreshAfterFailedBalanceAdjustment(queryClient, accountId)
       }
     },
+  })
+}
+
+/**
+ * Updates what a property or vehicle account is worth and refreshes the views built on its value. They are
+ * read again after a failure too, as a save that ended with no answer may have landed, and a refused one
+ * may be refused for a change made elsewhere
+ */
+export function useUpdateAccountValue() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: Parameters<typeof updateAccountValue>[0]) =>
+      runWithMinimumPendingTime(LOADING_ANIMATION_MIN_MS, () => updateAccountValue(variables)),
+    onSuccess: (account) => applyBalanceAdjustment(queryClient, account),
+    onError: (_error, { accountId }) => refreshAfterFailedBalanceAdjustment(queryClient, accountId),
   })
 }
 

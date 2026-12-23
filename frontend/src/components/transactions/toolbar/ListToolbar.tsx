@@ -80,6 +80,8 @@ export default function TransactionListToolbar({
   checksSummarySpan,
   lockedCurrency,
   onCreateTransaction,
+  createLabel = 'Add transaction',
+  CreateIcon,
   createDisabled = false,
   createDisabledReason,
   onImport,
@@ -400,7 +402,8 @@ export default function TransactionListToolbar({
             activeFilterCount={activeFilterCount}
             onOpenFilters={shell.openMobileSheet}
             onPrimaryAction={onCreateTransaction}
-            primaryLabel="Add transaction"
+            primaryLabel={createLabel}
+            PrimaryIcon={CreateIcon}
             primaryDisabled={createDisabled || isReadOnly}
             primaryDisabledReason={readOnlyReason ?? createDisabledReason}
             secondaryAction={
@@ -460,7 +463,8 @@ export default function TransactionListToolbar({
               </div>
             </div>
           }
-          createLabel="Add transaction"
+          createLabel={createLabel}
+          CreateIcon={CreateIcon}
           onCreate={onCreateTransaction}
           createDisabled={createDisabled || isReadOnly}
           createDisabledReason={readOnlyReason ?? createDisabledReason}

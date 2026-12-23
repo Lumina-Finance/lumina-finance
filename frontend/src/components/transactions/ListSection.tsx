@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useActionClosedReason } from '@/api/action-status'
 import { useCategories } from '@/api/categories'
@@ -113,6 +114,8 @@ export default function TransactionListSection({
   onFilterLoadingChange,
   onSettledTransactionsChange,
   onCreateTransaction,
+  createLabel,
+  CreateIcon,
   createBlockReason,
   onEditTransaction,
   onImport,
@@ -128,6 +131,10 @@ export default function TransactionListSection({
   onFilterLoadingChange?: (loading: boolean) => void
   onSettledTransactionsChange?: (transactions: Transaction[]) => void
   onCreateTransaction: () => void
+
+  // What the main button is called, and its icon, where it does something other than add a transaction
+  createLabel?: string
+  CreateIcon?: LucideIcon
 
   // Why Add transaction is off beyond the fixed account being archived, shown as its tooltip
   createBlockReason?: string
@@ -717,6 +724,8 @@ export default function TransactionListSection({
         checksSummarySpan={!fixedAccount}
         lockedCurrency={fixedAccount?.currency}
         onCreateTransaction={onCreateTransaction}
+        createLabel={createLabel}
+        CreateIcon={CreateIcon}
         createDisabled={createDisabled}
         createDisabledReason={createDisabledReason}
         onImport={onImport}

@@ -1,4 +1,5 @@
 import type { FxStatus } from '@/api/shared/fx'
+import type { AccountFigure } from '@/utils/accountValue'
 
 /**
  * Explains how FX conversion affected account totals on the accounts summary
@@ -17,17 +18,17 @@ export function getAccountSummaryFxStatusMessage(fxStatus: FxStatus) {
 }
 
 /**
- * Explains how FX conversion affected an individual account balance
+ * Explains how FX conversion affected an individual account's balance or value
  */
-export function getAccountBalanceFxStatusMessage(fxStatus: FxStatus) {
+export function getAccountBalanceFxStatusMessage(fxStatus: FxStatus, figure: AccountFigure) {
   switch (fxStatus.state) {
     case 'none':
-      return 'This account balance was already in your base currency'
+      return `This account ${figure} was already in your base currency`
     case 'complete':
-      return 'This account balance was converted into your base currency'
+      return `This account ${figure} was converted into your base currency`
     case 'incomplete':
-      return 'This account balance could not be fully converted. The base-currency balance may be incomplete'
+      return `This account ${figure} could not be fully converted. The base-currency ${figure} may be incomplete`
     case 'unavailable':
-      return 'This account balance could not be converted into your base currency'
+      return `This account ${figure} could not be converted into your base currency`
   }
 }

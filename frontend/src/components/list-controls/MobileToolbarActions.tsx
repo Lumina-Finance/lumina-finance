@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Plus, SlidersHorizontal } from 'lucide-react'
+import { Plus, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { IconLabel } from '@/components/IconLabel'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 
@@ -9,6 +9,8 @@ type MobileToolbarActionsProps = {
   onPrimaryAction: () => void
   // Accessible name for the primary action, shown while it is enabled
   primaryLabel: string
+  // A plus unless the action does something other than add
+  PrimaryIcon?: LucideIcon
   primaryDisabled?: boolean
   // Shown in a tooltip beside the cursor, on focus and on a tap, and read as the button's description
   primaryDisabledReason?: string
@@ -26,6 +28,7 @@ export function MobileToolbarActions({
   onOpenFilters,
   onPrimaryAction,
   primaryLabel,
+  PrimaryIcon = Plus,
   primaryDisabled = false,
   primaryDisabledReason,
   secondaryAction,
@@ -59,7 +62,7 @@ export function MobileToolbarActions({
         disabledReason={primaryDisabled ? primaryDisabledReason : undefined}
         aria-label={primaryLabel}
       >
-        <Plus size={18} aria-hidden />
+        <PrimaryIcon size={18} aria-hidden />
       </DisabledReasonButton>
     </div>
   )

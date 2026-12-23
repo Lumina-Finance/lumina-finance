@@ -32,6 +32,7 @@ describe('toggle switch', () => {
           archiveReason={null}
           currentBalance={0}
           currency="CAD"
+          figure="balance"
           onToggle={() => {}}
         />,
       ),

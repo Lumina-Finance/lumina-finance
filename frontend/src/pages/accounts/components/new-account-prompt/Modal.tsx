@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { Landmark } from 'lucide-react'
 import { useNavigate } from 'react-router'
@@ -9,15 +9,15 @@ import { BankSyncHoldLink } from '@/components/bank-link-flow/BankSyncHold'
 import { findBankSyncHoldReason, isBankSyncHoldReason } from '@/components/bank-link-flow/hold'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
 import { GROUP_ACCOUNT_LINK_REASON, NOTHING_TO_LINK_REASON } from '@/components/bank-link-flow/constants'
-import CreateModalFieldLabelRow from '@/components/create-modal/FieldLabelRow'
 import { Unfold } from '@/components/display/Unfold'
 import { ModalFormFooter } from '@/components/modal/FormFooter'
 import { ModalTitledPanel } from '@/components/modal/TitledPanel'
 import { useAuth } from '@/hooks/useAuth'
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
-import { useMoneyInput } from '@/hooks/useMoneyInput'
 import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
+import { BalanceField } from '@/pages/accounts/components/balance-field/BalanceField'
+import { useBalanceText } from '@/pages/accounts/components/balance-field/useBalanceText'
 import {
   buildStartingBalanceRequest,
   getStartingBalanceProblems,
@@ -29,8 +29,8 @@ import {
 } from '@/pages/accounts/components/new-account-prompt/startingBalance'
 import type { AccountDetailArrivalState } from '@/pages/accounts/detail/constants/accountDetail'
 import { accountTypeLinkReason, isOwnPersonalAccount } from '@/utils/bankSync'
-import { formatCurrencySymbol, getSymbolInputStyle } from '@/utils/formatCurrency'
-import { getCurrencyExponent, holdsMinus } from '@/utils/moneyInput'
+import { getAccountFigure, isValueAccount } from '@/utils/accountValue'
+import { getCurrencyExponent } from '@/utils/moneyInput'
 
 type KeepUpToDate = 'bank' | 'manual'
 
@@ -38,10 +38,10 @@ type KeepUpToDate = 'bank' | 'manual'
 const LINK_BANK_ARRIVAL: AccountDetailArrivalState = { linkBank: true }
 
 // A save that ended with no answer is settled by reading the account, and closes as saved when it
-// landed. These answer the other two outcomes, keeping the prompt and the typed balance, since the
-// page behind is out of reach and nothing records a starting balance once the prompt is gone. A
-// save sent again after one that landed unseen also closes as saved
-const NOT_SAVED_MESSAGE = "Oops, your starting balance wasn't saved. Please press Continue to try again."
+// landed. This answers one that couldn't be settled, and a message of its own one that didn't land. Both
+// keep the prompt and the typed balance, since the page behind is out of reach and nothing records a
+// starting balance once the prompt is gone. A save sent again after one that landed unseen also closes
+// as saved
 const UNSETTLED_SAVE_MESSAGE = "Oops, the connection was lost. Please press Continue once you're back online."
 
 type NewAccountPromptModalProps = {
@@ -74,20 +74,14 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
   if (!providersGaveUp && providers === undefined && providersFailures > 0) setProvidersGaveUp(true)
 
   // Linking is offered to a user the bank-linking check allows, on a deployment with a provider. The
-  // connections are read only then, so a user without bank sync makes no read of them
-  const offersLink = !providersGaveUp && offersBankSync(providers)
+  // connections are read only then, so a user without bank sync makes no read of them. A house or a car
+  // has no bank to link, so its prompt asks only what it is worth
+  const offersLink = !providersGaveUp && !isValueAccount(account) && offersBankSync(providers)
   const { data: connections, isPending: connectionsPending } = useBankConnections({ enabled: offersLink })
   const [chosen, setChosen] = useState<KeepUpToDate | null>(null)
-  const [startingBalance, setStartingBalance] = useState('')
-
-  // The field refuses text holding a minus and keeps its value, so the refused text is read to say why
-  const [typedMinus, setTypedMinus] = useState(false)
+  const startingBalance = useBalanceText('')
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const exponent = getCurrencyExponent(currencies, account.currency)
-  // Written the way the rest of the app writes it, in the reader's own language
-  const symbol = currencies.some((currency) => currency.id === account.currency)
-    ? formatCurrencySymbol(account.currency)
-    : ''
+  const figure = getAccountFigure(account)
   const isLiability = account.account_kind !== 'asset'
   // Linking is refused, saying why, for a group account, while bank sync is held back for the account,
   // as the account page's Link bank account is, and when there is no working connection to link through
@@ -108,30 +102,10 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
   // A refused minus shows its message at once, so for it this only holds Continue and brings the field
   // into view. Text that isn't an amount is marked once a press finds it, as any refused field is
   const refusal = useRefusedSubmit(
-    getStartingBalanceProblems(choice === 'manual', typedMinus, startingBalance),
+    getStartingBalanceProblems(choice === 'manual', startingBalance.typedMinus, startingBalance.text),
     STARTING_BALANCE_FIELDS,
     STARTING_BALANCE_CONTROL_IDS,
   )
-  const balanceError = typedMinus ? MUST_BE_ZERO_OR_HIGHER_MESSAGE : refusal.errors.starting_balance
-
-  // Leaving the field marks it, so a later edit shows its message at once
-  const balanceInput = useMoneyInput({
-    value: startingBalance,
-    exponent,
-    onChange: (value, typed) => {
-      // Settling on blur reports no typed text and leaves the message as it was
-      if (typed !== undefined) setTypedMinus(holdsMinus(typed))
-      setStartingBalance(value)
-      setSubmitError(null)
-    },
-    onBlur: () => refusal.touch('starting_balance'),
-  })
-
-  // Deleting in a field the refused text left empty changes no text, so no change arrives to clear
-  // the message, yet it is still the person taking the minus back
-  const handleBalanceKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Backspace' || event.key === 'Delete') setTypedMinus(false)
-  }
 
   // The refused text never reached the field, so while its message shows Continue refuses, fading with
   // the reason and focusing the field, rather than record what the field held before
@@ -146,7 +120,8 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
     }
 
     // A blank or zero balance is the balance the account already has, so there is nothing to record
-    const request = buildStartingBalanceRequest(account, startingBalance, exponent)
+    const exponent = getCurrencyExponent(currencies, account.currency)
+    const request = buildStartingBalanceRequest(account, startingBalance.text, exponent)
     if (!request) {
       onClose()
       return
@@ -155,43 +130,32 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
     recordStartingBalance.mutate(request, {
       onSuccess: onClose,
       onError: (error) => {
-        if (error instanceof StartingBalanceNotSavedError) setSubmitError(NOT_SAVED_MESSAGE)
-        else setSubmitError(getSaveFailureMessage(error, UNSETTLED_SAVE_MESSAGE))
+        if (error instanceof StartingBalanceNotSavedError) {
+          setSubmitError(`Oops, your starting ${figure} wasn't saved. Please press Continue to try again.`)
+        } else setSubmitError(getSaveFailureMessage(error, UNSETTLED_SAVE_MESSAGE))
       },
     })
   }
 
   const startingBalanceField = (
-    <>
-      <CreateModalFieldLabelRow
-        htmlFor={STARTING_BALANCE_INPUT_ID}
-        label={isLiability ? 'Starting amount owed' : 'Starting balance'}
-        error={balanceError}
-        errorId={STARTING_BALANCE_ERROR_ID}
-      >
-        <div className="relative">
-          {symbol && (
-            <span className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" aria-hidden>
-              {symbol}
-            </span>
-          )}
-          <input
-            id={STARTING_BALANCE_INPUT_ID}
-            className={`app-input ${symbol ? 'pl-8' : ''} ${balanceError ? 'app-input-error' : ''}`}
-            style={getSymbolInputStyle(symbol)}
-            aria-invalid={balanceError ? true : undefined}
-            aria-describedby={balanceError ? STARTING_BALANCE_ERROR_ID : undefined}
-            placeholder="Optional"
-            disabled={recordStartingBalance.isPending}
-            {...balanceInput}
-            onKeyDown={handleBalanceKeyDown}
-          />
-        </div>
-      </CreateModalFieldLabelRow>
-      <p className="mt-1.5 text-xs italic" style={{ color: 'var(--app-text-muted)' }}>
-        Your starting balance is recorded as a balance adjustment dated today.
-      </p>
-    </>
+    <BalanceField
+      id={STARTING_BALANCE_INPUT_ID}
+      errorId={STARTING_BALANCE_ERROR_ID}
+      label={isLiability ? 'Starting amount owed' : `Starting ${figure}`}
+      account={account}
+      text={startingBalance.text}
+      error={startingBalance.typedMinus ? MUST_BE_ZERO_OR_HIGHER_MESSAGE : refusal.errors.starting_balance}
+      placeholder="Optional"
+      disabled={recordStartingBalance.isPending}
+      hint={`Your starting ${figure} is recorded as a balance adjustment dated today.`}
+      onChange={(text, typed) => {
+        startingBalance.change(text, typed)
+        setSubmitError(null)
+      }}
+      onKeyDown={startingBalance.handleKeyDown}
+      // Leaving the field marks it, so a later edit shows its message at once
+      onBlur={() => refusal.touch('starting_balance')}
+    />
   )
 
   return (
@@ -201,7 +165,7 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
       onExitComplete={onExitComplete}
       onSubmit={handleSubmit}
       titleId="new-account-prompt-title"
-      title={offersLink ? 'Keep it up to date' : 'Add a starting balance'}
+      title={offersLink ? 'Keep it up to date' : `Add a starting ${figure}`}
       eyebrow={`Created ${account.name}`}
       RailIcon={Landmark}
       railLabel="Account"

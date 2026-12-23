@@ -36,6 +36,7 @@ export {
   useForgetDeletedAccount,
   useRecordStartingBalance,
   useUpdateAccount,
+  useUpdateAccountValue,
 } from '@/api/accounts/hooks'
 
 export { StartingBalanceNotSavedError } from '@/api/accounts/startingBalance'

@@ -132,6 +132,26 @@ describe('account row', () => {
     expect(markup).not.toContain('--app-text:var(--app-text-muted)')
   })
 
+  it.each([
+    { accountType: 'property', figure: 'value' },
+    { accountType: 'vehicle', figure: 'value' },
+    { accountType: 'checking', figure: 'balance' },
+  ] as const)('calls what a $accountType account holds its $figure in the FX badge', ({ accountType, figure }) => {
+    const markup = renderToStaticMarkup(
+      <MemoryRouter>
+        <AccountRow
+          account={createForeignAccount({ account_type: accountType })}
+          accent="positive"
+          showCreditLimit={false}
+          taxAdvantagedCategoryById={new Map()}
+          displayCurrency="CAD"
+        />
+      </MemoryRouter>,
+    )
+
+    expect(markup).toContain(`aria-label="Account ${figure} FX status"`)
+  })
+
   it('reads the credit available in the place each width draws it', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter>

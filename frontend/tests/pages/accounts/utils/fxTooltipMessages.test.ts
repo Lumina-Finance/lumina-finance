@@ -20,12 +20,14 @@ describe('account FX status messages', () => {
     )
   })
 
-  it('explains unavailable row-level account balance conversion', () => {
-    expect(
-      getAccountBalanceFxStatusMessage({
-        state: 'unavailable',
-        missing_pairs: [{ base: 'USD', quote: 'CAD' }],
-      }),
-    ).toBe('This account balance could not be converted into your base currency')
+  it('explains unavailable row-level conversion of a balance or a value', () => {
+    const unavailable = { state: 'unavailable' as const, missing_pairs: [{ base: 'USD', quote: 'CAD' }] }
+
+    expect(getAccountBalanceFxStatusMessage(unavailable, 'balance')).toBe(
+      'This account balance could not be converted into your base currency',
+    )
+    expect(getAccountBalanceFxStatusMessage(unavailable, 'value')).toBe(
+      'This account value could not be converted into your base currency',
+    )
   })
 })
