@@ -3,6 +3,7 @@
 import pytest
 
 from app.null_characters import NULL_CHARACTER_REFUSAL
+from tests.routes.support import _create_user, _get_auth_header
 
 _REFUSAL = {"type": "value_error", "msg": NULL_CHARACTER_REFUSAL}
 
@@ -20,14 +21,22 @@ async def test_a_nul_in_a_query_value_is_refused_on_that_parameter(client):
     assert resp.json() == _detail(["query", "search"])
 
 
-async def test_a_nul_in_a_json_text_is_refused_at_its_place_in_the_body(client):
-    """A NUL deep in a body is named by the keys and positions leading to it"""
-    body = {"email": "a@example.com", "password": "x", "extra": [{"note": "a\u0000b"}]}
-
+@pytest.mark.parametrize(
+    ("body", "place"),
+    [
+        ({"email": "a@example.com", "extra": [{"note": "a\u0000b"}]}, ["extra", 0, "note"]),
+        ({"extra": [{"tags": ["a", "b"]}, []], "email": "a\u0000"}, ["email"]),
+        ({"extra": [{"tags": ["a", "b"]}, "a\u0000"]}, ["extra", 1]),
+        ("a\u0000", []),
+    ],
+    ids=["nested", "after a nested value", "beside a nested value", "the whole body"],
+)
+async def test_a_nul_in_a_json_text_is_refused_at_its_place_in_the_body(client, body, place):
+    """A NUL in a body is named by the keys and positions leading to it"""
     resp = await client.post("/auth/login", json=body)
 
     assert resp.status_code == 422
-    assert resp.json() == _detail(["body", "extra", 0, "note"])
+    assert resp.json() == _detail(["body", *place])
 
 
 async def test_a_nul_in_a_json_key_is_refused_at_the_object_holding_it(client):
@@ -86,9 +95,11 @@ async def test_a_nul_is_refused_whatever_json_type_the_body_is_sent_as(client, c
 
 async def test_a_body_nested_past_what_the_parser_can_follow_is_left_to_the_route(client):
     """A deeply nested text that is not sent as JSON must give the route's ordinary refusal and not a server error"""
-    body = ("[" * 100_000 + "\\u0000").encode()
+    # Far past the depth the parser stops at, and so past the size a signed-out request may send
+    headers = _get_auth_header(await _create_user(client))
+    body = ("[" * 500_000 + "\\u0000").encode()
 
-    resp = await client.post("/auth/login", content=body, headers={"content-type": "text/plain"})
+    resp = await client.post("/auth/login", content=body, headers={**headers, "content-type": "text/plain"})
 
     assert resp.status_code == 422
     assert resp.json()["detail"][0]["type"] != "value_error"
