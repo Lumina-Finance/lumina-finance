@@ -5,7 +5,7 @@
 import { zipSync } from 'fflate'
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
-import { MAX_ACTUAL_DATABASE_BYTES } from '@/pages/imports/actual/constants'
+import { MAX_ACTUAL_DATABASE_BYTES, MAX_ACTUAL_UNPACKED_BYTES } from '@/pages/imports/actual/constants'
 import type { ActualBudgetFile } from '@/pages/imports/actual/types'
 import { readActualBudgetFile } from '@/pages/imports/actual/utils/readFile'
 import { readActualFixture, readActualManifest, unzipActualDatabase } from './fixtures'
@@ -53,11 +53,16 @@ describe('reading Actual Budget files', () => {
     expect(budget.budgetType).toBe('envelope')
     expect(budget.currencyCode).toBeNull()
     expect(budget.budgetDecimals).toBe(2)
-    expect(budget.accounts.map((account) => account.name).sort())
-      .toEqual(manifest.accounts.map((account) => account.name).sort())
+    expect(budget.accounts.map((account) => account.name).sort()).toEqual(
+      manifest.accounts.map((account) => account.name).sort(),
+    )
     expect(budget.accounts.find((account) => account.name === 'Old Joint Checking')?.closed).toBe(true)
-    expect(budget.accounts.filter((account) => account.offBudget).map((account) => account.name).sort())
-      .toEqual(['Brokerage', 'Car Loan'])
+    expect(
+      budget.accounts
+        .filter((account) => account.offBudget)
+        .map((account) => account.name)
+        .sort(),
+    ).toEqual(['Brokerage', 'Car Loan'])
 
     // Split parents stand in for their children, so only the rows that carry amounts are counted
     const amountRows = budget.transactions.filter((transaction) => !transaction.isParent)
@@ -72,8 +77,12 @@ describe('reading Actual Budget files', () => {
 
     expect(budget.payees.some((payee) => payee.name === 'LOBLAWS #1234')).toBe(false)
     expect(budget.categories.some((category) => category.name === 'Eating Out')).toBe(false)
-    const cafeRows = budget.transactions.filter((transaction) => payeeName.get(transaction.payeeId ?? '') === 'Café Olé')
-    expect(new Set(cafeRows.map((transaction) => categoryName.get(transaction.categoryId ?? '')))).not.toContain(undefined)
+    const cafeRows = budget.transactions.filter(
+      (transaction) => payeeName.get(transaction.payeeId ?? '') === 'Café Olé',
+    )
+    expect(new Set(cafeRows.map((transaction) => categoryName.get(transaction.categoryId ?? '')))).not.toContain(
+      undefined,
+    )
     expect(budget.categories.find((category) => category.name === 'Old Hobby')?.hidden).toBe(true)
   })
 
@@ -84,7 +93,10 @@ describe('reading Actual Budget files', () => {
 
     const read = budget.budgetFigures
       .filter((figure) => figure.amount !== 0 || figure.carryover)
-      .map((figure) => `${figure.month} ${categoryName.get(figure.categoryId)} ${(figure.amount / 100).toFixed(2)} ${figure.carryover}`)
+      .map(
+        (figure) =>
+          `${figure.month} ${categoryName.get(figure.categoryId)} ${(figure.amount / 100).toFixed(2)} ${figure.carryover}`,
+      )
       .sort()
     const expected = manifest.budgets
       .map((figure) => `${figure.month} ${figure.category} ${figure.budgeted} ${figure.carryover}`)
@@ -101,28 +113,58 @@ describe('reading Actual Budget files', () => {
     const accountName = new Map(budget.accounts.map((account) => [account.id, account.name]))
     const category = new Map(budget.categories.map((category) => [category.id, category]))
 
-    expect(budget.accounts.map((account) => account.name).sort()).toEqual(manifest.accounts.map((account) => account.name).sort())
+    expect(budget.accounts.map((account) => account.name).sort()).toEqual(
+      manifest.accounts.map((account) => account.name).sort(),
+    )
     expect(budget.accounts.find((account) => account.name === 'Wallet')?.closed).toBe(true)
     expect(budget.transactions.filter((transaction) => !transaction.isParent)).toHaveLength(manifest.rows.length)
 
     // Rows kept in a deleted account go with it, and Actual blanks the payee of the other side of a
     // transfer to one, which then reads as an ordinary row
     expect(budget.transactions.map((transaction) => accountName.get(transaction.accountId))).not.toContain(undefined)
-    const toDeleted = budget.transactions.filter((transaction) => ['2026-07-06', '2026-07-07'].includes(transaction.date))
-    expect(toDeleted.map((transaction) => [transaction.amount, transaction.payeeId, transaction.transferredId, category.get(transaction.categoryId ?? '')?.name ?? null]))
-      .toEqual([[-12000, null, null, null], [-10000, null, null, 'Car']])
+    const toDeleted = budget.transactions.filter((transaction) =>
+      ['2026-07-06', '2026-07-07'].includes(transaction.date),
+    )
+    expect(
+      toDeleted.map((transaction) => [
+        transaction.amount,
+        transaction.payeeId,
+        transaction.transferredId,
+        category.get(transaction.categoryId ?? '')?.name ?? null,
+      ]),
+    ).toEqual([
+      [-12000, null, null, null],
+      [-10000, null, null, 'Car'],
+    ])
 
     // Treats was merged into Snacks, which was then deleted, so its row reads uncategorized
     const treats = budget.transactions.find((transaction) => transaction.date === '2026-07-11')
     expect(treats?.categoryId).toBeNull()
     expect(budget.categories.some((category) => ['Snacks', 'Treats'].includes(category.name))).toBe(false)
 
-    expect(budget.categories.filter((category) => category.name === 'Travel').map((category) => category.groupName).sort()).toEqual(['Away', 'Home'])
-    expect(budget.categories.find((category) => category.name === 'Gym')).toMatchObject({ groupName: 'Retired', hidden: true })
-    expect(budget.budgetFigures.filter((figure) => figure.amount !== 0)
-      .map((figure) => `${figure.month} ${category.get(figure.categoryId)?.groupName}/${category.get(figure.categoryId)?.name} ${figure.amount / 100}`)
-      .sort())
-      .toEqual(manifest.budgets.map((figure) => `${figure.month} ${figure.categoryGroup}/${figure.category} ${Number(figure.budgeted)}`).sort())
+    expect(
+      budget.categories
+        .filter((category) => category.name === 'Travel')
+        .map((category) => category.groupName)
+        .sort(),
+    ).toEqual(['Away', 'Home'])
+    expect(budget.categories.find((category) => category.name === 'Gym')).toMatchObject({
+      groupName: 'Retired',
+      hidden: true,
+    })
+    expect(
+      budget.budgetFigures
+        .filter((figure) => figure.amount !== 0)
+        .map(
+          (figure) =>
+            `${figure.month} ${category.get(figure.categoryId)?.groupName}/${category.get(figure.categoryId)?.name} ${figure.amount / 100}`,
+        )
+        .sort(),
+    ).toEqual(
+      manifest.budgets
+        .map((figure) => `${figure.month} ${figure.categoryGroup}/${figure.category} ${Number(figure.budgeted)}`)
+        .sort(),
+    )
   })
 
   it('reads a bare yen db.sqlite, keeping transactions in hundredths and budgets in whole yen', async () => {
@@ -137,8 +179,14 @@ describe('reading Actual Budget files', () => {
     const lawson = budget.transactions.find((transaction) => transaction.date === '2026-07-10')
     expect(lawson?.amount).toBe(-458000)
     const food = budget.categories.find((category) => category.name === 'Food')
-    expect(budget.budgetFigures.filter((figure) => figure.categoryId === food?.id).map((figure) => [figure.month, figure.amount]))
-      .toEqual([['2026-07', 30000], ['2026-08', 30000]])
+    expect(
+      budget.budgetFigures
+        .filter((figure) => figure.categoryId === food?.id)
+        .map((figure) => [figure.month, figure.amount]),
+    ).toEqual([
+      ['2026-07', 30000],
+      ['2026-08', 30000],
+    ])
     expect(budget.transactions.filter((transaction) => !transaction.isParent)).toHaveLength(manifest.rows.length)
   })
 
@@ -160,11 +208,21 @@ describe('reading Actual Budget files', () => {
   })
 
   it('refuses a zip whose listing unpacks past the cap before inflating it', async () => {
-    const zip = zipSync({ 'db.sqlite': new Uint8Array(16) })
+    // A zip's data unpacks to at most 1,032 times its packed size, so the entry holds enough data that can't shrink
+    // for a claim just past the cap to be possible
+    let state = 1
+    const noise = Uint8Array.from({ length: 256 * 1024 }, () => {
+      state = (Math.imul(state, 1664525) + 1013904223) | 0
+      return state >>> 24
+    })
+    const zip = zipSync({ 'db.sqlite': noise })
 
     // The central directory's uncompressed size, which the listing reports, sits 24 bytes into its entry
-    const directory = zip.findLastIndex((_, index) => zip[index] === 0x50 && zip[index + 1] === 0x4b && zip[index + 2] === 0x01 && zip[index + 3] === 0x02)
-    new DataView(zip.buffer).setUint32(directory + 24, 0xfffffff0, true)
+    const directory = zip.findLastIndex(
+      (_, index) =>
+        zip[index] === 0x50 && zip[index + 1] === 0x4b && zip[index + 2] === 0x01 && zip[index + 3] === 0x02,
+    )
+    new DataView(zip.buffer).setUint32(directory + 24, MAX_ACTUAL_UNPACKED_BYTES + 1, true)
 
     expect(await readRefusal(new File([zip], 'export.zip'))).toMatch(/unpacks to over 250 MB/)
   })
@@ -186,8 +244,9 @@ describe('reading Actual Budget files', () => {
   it('names the table a database is missing, with its Actual version', async () => {
     const database = await editDatabase(readActualFixture('yen', 'db.sqlite'), 'DROP TABLE category_mapping')
 
-    expect(await readRefusal(new File([database], 'db.sqlite')))
-      .toMatch(/version 1787013118115\) has no category_mapping table/)
+    expect(await readRefusal(new File([database], 'db.sqlite'))).toMatch(
+      /version 1787013118115\) has no category_mapping table/,
+    )
   })
 
   it('names a view a database is missing', async () => {
@@ -203,7 +262,9 @@ describe('reading Actual Budget files', () => {
        UPDATE transactions SET amount = 12.5 WHERE id = (SELECT id FROM v_transactions WHERE account IS NOT NULL ORDER BY id DESC LIMIT 1)`,
     )
 
-    expect(await readRefusal(new File([database], 'db.sqlite'))).toMatch(/^This budget has 2 transactions whose date or amount isn't stored/)
+    expect(await readRefusal(new File([database], 'db.sqlite'))).toMatch(
+      /^This budget has 2 transactions whose date or amount isn't stored/,
+    )
   })
 
   it('refuses a budget with a date no calendar has', async () => {
@@ -213,7 +274,9 @@ describe('reading Actual Budget files', () => {
         `UPDATE transactions SET date = ${date} WHERE id = (SELECT id FROM v_transactions WHERE account IS NOT NULL ORDER BY id LIMIT 1)`,
       )
 
-      expect(await readRefusal(new File([database], 'db.sqlite')), String(date)).toMatch(/^This budget has 1 transaction whose date or amount/)
+      expect(await readRefusal(new File([database], 'db.sqlite')), String(date)).toMatch(
+        /^This budget has 1 transaction whose date or amount/,
+      )
     }
   })
 
@@ -234,17 +297,23 @@ describe('reading Actual Budget files', () => {
     )
 
     const budget = await readBudget(new File([database], 'db.sqlite'))
-    expect(budget.categories.find((category) => category.name === 'Gym')).toMatchObject({ groupName: 'Retired', hidden: true })
+    expect(budget.categories.find((category) => category.name === 'Gym')).toMatchObject({
+      groupName: 'Retired',
+      hidden: true,
+    })
   })
 
   it('reads budget figures under their own category, since a merge already added them to the one it kept', async () => {
     const bytes = unzipActualDatabase(readActualFixture('envelope', 'export.zip'))
-    const merged = await editDatabase(bytes, `
+    const merged = await editDatabase(
+      bytes,
+      `
       INSERT INTO zero_budgets (id, month, category, amount, carryover)
       SELECT '202607-' || cm.id, 202607, cm.id, 12345, 0
       FROM category_mapping cm JOIN categories c ON c.id = cm.id JOIN categories kept ON kept.id = cm.transferId AND kept.tombstone = 0
       WHERE c.tombstone = 1 AND cm.transferId <> cm.id
-    `)
+    `,
+    )
 
     const original = await readBudget(new File([bytes], 'db.sqlite'))
     const edited = await readBudget(new File([merged], 'db.sqlite'))
