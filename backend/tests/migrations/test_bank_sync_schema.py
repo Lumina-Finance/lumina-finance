@@ -120,6 +120,28 @@ async def test_bank_connection_provider_outside_the_folder_name_form_is_refused(
     await _add(session, _build_bank_connection(user.id, "lunar_bank2"))
 
 
+async def test_deleting_the_account_a_bank_account_was_set_up_as_frees_it(session):
+    """The bank account is kept and can be set up again"""
+    user = await _owner(session)
+    mortgage = _build_account(user.id)
+    connection = _build_bank_connection(user.id)
+    await _add(session, mortgage, connection)
+    bank_account = _build_external_account(connection)
+    bank_account.set_up_account_id = mortgage.id
+    await _add(session, bank_account)
+
+    await session.execute(delete(Account).where(Account.id == mortgage.id))
+
+    await session.refresh(bank_account)
+    assert bank_account.set_up_account_id is None
+
+
+async def test_the_migrated_policy_checks_the_account_a_bank_account_was_set_up_as(session):
+    """Without the clause, a deployed database would take another user's account in the column"""
+    rule = await session.scalar(text("SELECT with_check FROM pg_policies WHERE tablename = 'bank_external_accounts'"))
+    assert "set_up_account_id" in rule
+
+
 async def test_bank_link_second_live_link_on_an_account_is_refused_until_the_first_is_unlinked(session):
     """Everyday already has an active link, so a second one waits until the first is unlinked"""
     user = await _owner(session)

@@ -23,7 +23,7 @@ still waiting for review. An ended link stays as a row, so the account remembers
 
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import exists, func, select
@@ -117,8 +117,8 @@ async def list_bank_accounts_for_account(
     """
     await require_bank_linking(db, user.id)
     account = await _get_account_to_link(db, user, account_id, lock=False)
-    connection, adapter = await _get_working_connection(db, user.id, connection_id, lock=False)
-    if await _request_fresh_discovery(db, connection, now=datetime.now(UTC)):
+    connection, adapter = await get_working_connection(db, user.id, connection_id, lock=False)
+    if await request_fresh_discovery(db, connection, now=datetime.now(UTC)):
         # The connection now shows a listing pending. That changes none of the user's data
         await mark_user_status_changed(db, user.id)
         await db.commit()
@@ -191,7 +191,7 @@ async def link_bank_account(
     await require_bank_linking(db, user.id)
     account = await _get_account_to_link(db, user, account_id, lock=True)
     await require_writable_record(db, user, account)
-    connection, adapter = await _get_working_connection(db, user.id, request.connection_id, lock=True)
+    connection, adapter = await get_working_connection(db, user.id, request.connection_id, lock=True)
 
     # Shared, so a discovery that would stop listing it waits until the link exists and moves it too
     bank_account = await db.scalar(
@@ -247,20 +247,12 @@ async def link_bank_account(
         await clear_holds(db, account.id)
     else:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ACCOUNT_ALREADY_LINKED)
-    link.connection_id = connection.id
-    link.provider = connection.provider
-    link.external_account_id = bank_account.external_id
-    link.external_account_name = bank_account.name
-    link.institution_name = bank_account.institution_name
 
     # A range ending before today is fetched once the import of today is done, and the days between
     # them stay as the ledger has them, since syncing picks up from today
-    link.import_start = request.start_date if end_date == today else today
+    point_link_at(link, connection, bank_account, import_start=request.start_date if end_date == today else today)
     if end_date < today:
         start_range(link, request.start_date, end_date, restores_dismissed=False)
-
-    # Nothing is known complete yet, so the import fetches from its first day
-    link.checkpoint = link.import_start - timedelta(days=1)
 
     # The account is locked, but the bank account is only shared, so another account linking the
     # same bank account can race this one, through this connection or another of the user's. The
@@ -271,14 +263,7 @@ async def link_bank_account(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=BANK_ACCOUNT_ALREADY_LINKED) from error
 
-    await enqueue_bank_sync_job(
-        db,
-        owner_id=user.id,
-        connection_id=connection.id,
-        kind=BankSyncJobKind.INITIAL,
-        run_after=datetime.now(UTC) + IMPORT_START_DELAY,
-        moves_queued_import_later=True,
-    )
+    await queue_first_import(db, connection)
     await mark_user_cache_changed(db, user.id)
 
     # Build the response before committing, since a delete of the account may take the link the moment
@@ -300,6 +285,31 @@ async def link_bank_account(
     )
     await db.commit()
     return response
+
+
+def point_link_at(link: BankAccountLink, connection: BankConnection, bank_account: BankExternalAccount, *, import_start: date) -> None:
+    """Set the bank account a link follows and the day its import starts, without writing the link"""
+    link.connection_id = connection.id
+    link.provider = connection.provider
+    link.external_account_id = bank_account.external_id
+    link.external_account_name = bank_account.name
+    link.institution_name = bank_account.institution_name
+    link.import_start = import_start
+
+    # Nothing is known complete yet, so the import fetches from its first day
+    link.checkpoint = import_start - timedelta(days=1)
+
+
+async def queue_first_import(db: AsyncSession, connection: BankConnection) -> None:
+    """Queue the import of a connection's new links for 2 minutes on, moving one already queued back to then, without committing"""
+    await enqueue_bank_sync_job(
+        db,
+        owner_id=connection.owner_id,
+        connection_id=connection.id,
+        kind=BankSyncJobKind.INITIAL,
+        run_after=datetime.now(UTC) + IMPORT_START_DELAY,
+        moves_queued_import_later=True,
+    )
 
 
 async def unlink_account(db: AsyncSession, user: User, account_id: uuid.UUID) -> UnlinkResponse:
@@ -450,7 +460,7 @@ async def _get_account_to_link(db: AsyncSession, user: User, account_id: uuid.UU
     return account
 
 
-async def _get_working_connection(
+async def get_working_connection(
     db: AsyncSession,
     user_id: uuid.UUID,
     connection_id: uuid.UUID,
@@ -476,7 +486,7 @@ async def _get_working_connection(
     return connection, adapter
 
 
-async def _request_fresh_discovery(db: AsyncSession, connection: BankConnection, *, now: datetime) -> bool:
+async def request_fresh_discovery(db: AsyncSession, connection: BankConnection, *, now: datetime) -> bool:
     """Queue a discovery when the connection's last one is over an hour old and none is on its way
 
     Only while the request budget has a request free, since a discovery counts against it

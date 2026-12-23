@@ -69,6 +69,7 @@ async def test_claim_with_a_fresh_token_saves_the_connection_and_lists_its_bank_
                 "currency": "USD",
                 "custom_currency": False,
                 "linked_account_id": None,
+                "set_up_account_id": None,
                 "eligible_account_ids": [everyday_id],
                 "signin_needed": False,
                 "signin_needed_message": None,

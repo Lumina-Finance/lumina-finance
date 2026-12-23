@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_transaction import BankTransaction
@@ -42,6 +42,17 @@ class ImportRange:
     def allows(self, day: date) -> bool:
         """Return whether an import may cover a day"""
         return self.earliest_allowed <= day <= self.latest_allowed
+
+    def start_from(self, day: date) -> date:
+        """Return the day an import asked to start on an allowed day starts, past what the account already holds
+
+        An account whose latest transaction is on that day or later starts the day after it, or today
+        when it is from today. Any other starts on the day itself, even when that leaves days after its
+        latest transaction out
+        """
+        if self.ledger_floor is None:
+            return day
+        return min(max(self.ledger_floor, day), self.latest_allowed)
 
 
 def check_import_days(import_range: ImportRange, first_day: date, last_day: date) -> None:
@@ -96,13 +107,23 @@ async def read_import_range(db: AsyncSession, account_id: uuid.UUID, *, history_
     return calculate_import_range(today=today, latest_ledger_date=latest_ledger_date, history_months=history_months)
 
 
+def later_transaction(today: date) -> ColumnElement[bool]:
+    """Match a transaction dated after today that the bank didn't bring in, counting a split once, as its split transaction
+
+    Once the account is linked, the bank supplies those days too, so each one would count twice
+    """
+    return and_(
+        Transaction.dt > today,
+        BALANCE_TRANSACTION,
+        ~select(BankTransaction.id).where(BankTransaction.transaction_id == Transaction.id).exists(),
+    )
+
+
 async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, provider: str) -> BankImportRangeResponse:
     """Return which days an import from a provider into one of the user's own accounts may cover
 
-    Also counts the account's own transactions dated after today. Once linked, the bank supplies those
-    days too, so the start step asks the person to delete each one once the bank's arrives. A part of a
-    split is counted once, as its split transaction, and a transaction the bank brought in is left out,
-    since it is the bank's own
+    Also counts the account's own transactions dated after today, so the start step can ask the person
+    to delete each one once the bank's arrives
 
     Args:
         db: Active database session
@@ -126,11 +147,6 @@ async def get_import_range(db: AsyncSession, user: User, account_id: uuid.UUID, 
     today = datetime.now(resolve_timezone(user.tz)).date()
     import_range = await read_import_range(db, account.id, history_months=adapter.history_limit_months, today=today)
     later_transactions = await db.scalar(
-        select(func.count()).where(
-            Transaction.account_id == account.id,
-            Transaction.dt > today,
-            BALANCE_TRANSACTION,
-            ~select(BankTransaction.id).where(BankTransaction.transaction_id == Transaction.id).exists(),
-        )
+        select(func.count()).select_from(Transaction).where(Transaction.account_id == account.id, later_transaction(today))
     )
     return BankImportRangeResponse(**asdict(import_range), later_transactions=later_transactions)

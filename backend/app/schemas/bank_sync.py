@@ -49,6 +49,9 @@ BankSyncState = Literal[
 # More fields than any provider's connect form has, so a body can't send a pile of them
 MAX_CREDENTIAL_FIELDS = 8
 
+# The most bank accounts one save sets up, several times what a user with many accounts holds
+MAX_SET_UP_ACCOUNTS = 200
+
 
 class CredentialRequest(RequestModel):
     """A request body carrying credentials the user supplied. No refusal of the body may repeat them"""
@@ -179,6 +182,9 @@ class ConnectionBankAccountResponse(BaseModel):
     # True for a currency of the provider's own. No account can take it
     custom_currency: bool
     linked_account_id: uuid.UUID | None
+
+    # The account made from it without a link, since bank sync doesn't take that type
+    set_up_account_id: uuid.UUID | None
 
     # The accounts that could take it, decided by the bank-linking eligibility check
     eligible_account_ids: list[uuid.UUID]
@@ -402,6 +408,94 @@ class LinkBankAccountRequest(RequestModel):
     # refused on its field before the account's range is looked at
     start_date: WindowDate
     end_date: WindowDate | None = None
+
+
+class SetUpBankAccountResponse(BaseModel):
+    """A bank account no account follows yet, as the table that sets up accounts lists it"""
+
+    external_id: str
+    name: str
+    institution_name: str
+
+    # The ISO 4217 code, or the provider's own currency exactly as sent
+    currency: str
+
+    # True for a currency of the provider's own. No account can take it
+    custom_currency: bool
+
+    # In minor units of the bank account's currency, signed as the bank sent it, null when it gave no usable balance
+    balance: int | None
+
+    # Why no new account can be made for it, since its currency is one the user can't add, or null
+    create_refusal: str | None
+
+    # The accounts that could take it, decided by the bank-linking eligibility check
+    eligible_account_ids: list[uuid.UUID]
+
+
+class AccountSetupResponse(BaseModel):
+    """The bank accounts on a connection that no account follows yet, and the days their import may start on"""
+
+    bank_accounts: list[SetUpBankAccountResponse]
+
+    # The first and last day the import may start on, in the user's profile timezone
+    earliest_start_date: date
+    latest_start_date: date
+
+    # The date of the latest transaction dated today or earlier, by account, for the accounts that
+    # could be linked and have one. When it is on or after the start chosen, the account's import
+    # starts the day after it instead, or today when it is from today
+    latest_transaction_dates: dict[uuid.UUID, date]
+
+    # The accounts that could be linked and hold the user's own transactions dated after today. Once
+    # linked, the bank supplies those days too
+    accounts_with_later_transactions: list[uuid.UUID]
+
+    # True while a discovery is queued or running, after which the list can change
+    discovery_pending: bool
+
+    # False until the provider has listed the connection's bank accounts once
+    discovered: bool
+
+
+class NewAccountFromBank(RequestModel):
+    """An account to create for a bank account, in the bank account's currency"""
+
+    name: TrimmedName = Field(min_length=1, max_length=256)
+    account_type: AccountType
+
+
+class SetUpAccountRequest(RequestModel):
+    """What to do with one bank account: link it to an account the user has, or create one for it"""
+
+    external_account_id: str = Field(max_length=MAX_EXTERNAL_ACCOUNT_ID_LENGTH)
+    account_id: uuid.UUID | None = None
+    create: NewAccountFromBank | None = None
+
+    @model_validator(mode="after")
+    def _require_one_answer(self) -> Self:
+        """Refuse a bank account given both an account and a new one, or neither"""
+        if (self.account_id is None) == (self.create is None):
+            raise ValueError("Each bank account takes either an existing account or a new one")
+        return self
+
+
+class SetUpAccountsRequest(RequestModel):
+    """The bank accounts to set up in one save, and the day the imports start on"""
+
+    # A calendar day in the user's profile timezone, from the provider's history limit through today.
+    # An account with transactions on or after that day starts after its latest one instead
+    start_date: WindowDate
+    accounts: list[SetUpAccountRequest] = Field(min_length=1, max_length=MAX_SET_UP_ACCOUNTS)
+
+    @model_validator(mode="after")
+    def _refuse_repeats(self) -> Self:
+        """Refuse a bank account or an account named twice, since each feeds or follows only one"""
+        external_ids = [row.external_account_id for row in self.accounts]
+        account_ids = [row.account_id for row in self.accounts if row.account_id is not None]
+        if len(set(external_ids)) < len(external_ids) or len(set(account_ids)) < len(account_ids):
+            raise ValueError("Each account and bank account can be used once")
+        return self
 
 
 class ImportBankRangeRequest(RequestModel):

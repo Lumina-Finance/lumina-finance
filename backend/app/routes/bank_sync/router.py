@@ -27,6 +27,7 @@ from app.schemas.bank_review import (
 )
 from app.schemas.bank_sync import (
     AccountBankStatusResponse,
+    AccountSetupResponse,
     BankAccountLinkResponse,
     BankConnectionResponse,
     BankHoldResponse,
@@ -45,6 +46,7 @@ from app.schemas.bank_sync import (
     ReconnectBankConnectionRequest,
     ReconnectBankConnectionResponse,
     RecordBalanceMatchRequest,
+    SetUpAccountsRequest,
     StartBankAuthorizationRequest,
     StartBankAuthorizationResponse,
     UnlinkResponse,
@@ -53,6 +55,7 @@ from app.schemas.bank_sync import (
 )
 from app.schemas.transaction import TransactionResponse
 from app.services.bank_sync.account_link import list_bank_links, read_account_bank_status
+from app.services.bank_sync.account_setup import describe_account_setup, set_up_accounts
 from app.services.bank_sync.approve_all import approve_all_review_items, approve_ticked_review_items
 from app.services.bank_sync.authorization import finish_authorization, start_authorization
 from app.services.bank_sync.availability import list_providers
@@ -272,6 +275,46 @@ async def list_connection_bank_accounts(
         Each bank account, linkable or unavailable with its reason, and whether a discovery is on its way
     """
     return await list_bank_accounts_for_account(db, user, connection_id, for_account_id)
+
+
+@router.get("/connections/{connection_id}/setup", response_model=AccountSetupResponse)
+async def get_connection_account_setup(
+    connection_id: uuid.UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Return a connection's bank accounts that no account follows yet, asking for a fresh discovery when due
+
+    Args:
+        connection_id: The connection to set accounts up from
+        user: Authenticated owner of the connection
+        db: Active database session
+
+    Returns:
+        The bank accounts with the accounts each could be linked to, and the days an import may start on
+    """
+    return await describe_account_setup(db, user, connection_id)
+
+
+@router.post("/connections/{connection_id}/setup", response_model=BankConnectionResponse)
+async def set_up_connection_accounts(
+    connection_id: uuid.UUID,
+    request: SetUpAccountsRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Link and create accounts for a connection's bank accounts in one save, all of them or none
+
+    Args:
+        connection_id: The connection listing the bank accounts
+        request: What to do with each bank account, and the day the imports start on
+        user: Authenticated owner of the connection
+        db: Active database session
+
+    Returns:
+        The connection, with the bank accounts now linked or set up
+    """
+    return await set_up_accounts(db, user, connection_id, request)
 
 
 @router.get("/links", response_model=list[BankLinkResponse])
