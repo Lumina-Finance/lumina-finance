@@ -1,7 +1,6 @@
 """Account creation scope helpers"""
 
 import uuid
-from dataclasses import dataclass
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -9,22 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.group import GroupMember
 from app.models.user import User
+from app.services.accounts.creation import AccountCreationScope
 from app.services.accounts.starting_balance import get_group_owner_timezone_or_404
-
-
-@dataclass(frozen=True)
-class AccountCreationScope:
-    """Resolved ownership and date-anchor details for a new account
-
-    Attributes:
-        owner_id: User identifier for personal account ownership
-        group_id: Group identifier for group account ownership
-        anchor_tz: Timezone used for initial balance dates
-    """
-
-    owner_id: uuid.UUID | None
-    group_id: uuid.UUID | None
-    anchor_tz: str
 
 
 async def resolve_account_creation_scope(
