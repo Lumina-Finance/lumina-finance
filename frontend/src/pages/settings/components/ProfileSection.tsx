@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useCurrencies } from '@/api/currency'
+import { ProfilePicture } from '@/components/display/ProfilePicture'
 import Dropdown from '@/components/dropdown/Dropdown'
 import SettingsField from '@/pages/settings/components/Field'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
@@ -64,15 +65,7 @@ export default function ProfileSection({
             </div>
 
             <div className="flex items-center gap-4">
-              <div
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-bold"
-                style={{
-                  background: 'linear-gradient(135deg, var(--app-avatar-start) 0%, var(--app-avatar-end) 100%)',
-                  color: 'var(--app-avatar-text)',
-                }}
-              >
-                {initials}
-              </div>
+              <ProfilePicture initials={initials} className="h-14 w-14 text-lg" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium truncate">{displayName}</p>
               </div>

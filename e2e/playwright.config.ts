@@ -87,6 +87,15 @@ export default defineConfig({
     // United States renders the same amount CA$42.50 and every assertion naming a symbol fails
     locale: 'en-CA',
 
+    // Every browser starts with the holiday effects turned off. They draw on a few days of the year, and a
+    // test would measure or read something different on those days alone
+    storageState: {
+      cookies: [],
+      origins: [
+        { origin: new URL(BASE_URL).origin, localStorage: [{ name: 'lumina:settings:holidayEffects', value: 'false' }] },
+      ],
+    },
+
     trace: { mode: 'retain-on-failure', screenshots: false },
     screenshot: 'only-on-failure',
 

@@ -5,6 +5,7 @@ import type { Theme } from '@/types'
 import { useNavCollapse } from '@/hooks/useNavCollapse'
 import { joinClassNames } from '@/utils/classNames'
 import { NavigationBrand } from '@/components/navigation/parts/Brand'
+import { NavigationHolidayEffectsToggle } from '@/components/navigation/parts/HolidayEffectsToggle'
 import { NavigationLinks } from '@/components/navigation/parts/Links'
 import { NavigationThemeToggle } from '@/components/navigation/parts/ThemeToggle'
 import { NavigationUserProfile } from '@/components/navigation/parts/UserProfile'
@@ -94,6 +95,7 @@ export function DesktopNavigation({ displayName, initials, logout, setTheme, the
       <NavigationLinks />
 
       <div className="mt-auto flex flex-col gap-3 pt-4">
+        <NavigationHolidayEffectsToggle />
         <div className="app-nav-theme-wrap">
           <NavigationThemeToggle theme={theme} setTheme={setTheme} />
         </div>

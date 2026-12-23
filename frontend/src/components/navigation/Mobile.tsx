@@ -8,6 +8,7 @@ import {
   MOBILE_NAVIGATION_TOGGLE_TOP_PX,
 } from '@/components/navigation/constants/data'
 import { NavigationBrand } from '@/components/navigation/parts/Brand'
+import { NavigationHolidayEffectsToggle } from '@/components/navigation/parts/HolidayEffectsToggle'
 import { NavigationLinks } from '@/components/navigation/parts/Links'
 import { NavigationThemeToggle } from '@/components/navigation/parts/ThemeToggle'
 import { NavigationUserProfile } from '@/components/navigation/parts/UserProfile'
@@ -86,7 +87,8 @@ export function MobileNavigation({ displayName, initials, logout, setTheme, them
                 <NavigationLinks onNavigate={closeMobileNavigation} />
               </div>
 
-              <div className="mt-auto pt-8">
+              <div className="mt-auto flex flex-col gap-3 pt-8">
+                <NavigationHolidayEffectsToggle />
                 <NavigationThemeToggle theme={theme} setTheme={setTheme} onThemeChange={closeMobileNavigation} />
               </div>
 

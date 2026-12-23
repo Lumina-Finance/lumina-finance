@@ -146,6 +146,10 @@
     --app-avatar-start: #c9a96a;
     --app-avatar-end: #a87a33;
     --app-avatar-text: #1c1510;
+    /* The holiday effects. The flakes are a soft tan here, since white ones would vanish on the parchment */
+    --app-snow: #a8977c;
+    --app-christmas-hat: #a63a32;
+    --app-christmas-hat-trim: #fffaf0;
     /* The subtle colour falls short of the contrast text needs on the accent tint here, so faint text there,
        such as on the budget details panel or a chosen row, is drawn partway toward muted while staying the quieter of the two */
     --app-text-subtle-on-accent: color-mix(in srgb, var(--app-text-subtle) 60%, var(--app-text-muted));
@@ -292,6 +296,7 @@
   .dark {
     /* Dark — warm charcoal */
     --app-bg: #0f0e0c;
+    --app-snow: #ece6da;
     --app-surface-soft: #13100e;
     --app-hover-soft: color-mix(in srgb, var(--app-text) 6%, transparent);
     --app-hover-on-surface-soft: var(--app-hover-soft);
@@ -4057,5 +4062,123 @@
     padding-block: var(--app-inline-link-block-room);
     margin-block: calc(var(--app-inline-link-block-room) * -1);
     background-origin: content-box;
+  }
+
+  /* The holiday switch's row in the menu. Its icon keeps the column the links' icons sit in, and in the
+     rail the label folds with theirs and the switch fades as the log out button does, leaving the focus
+     order once it can't be seen */
+  .app-nav-holiday {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding-left: 0.75rem;
+    border-left: 1px solid transparent;
+    color: var(--app-text-muted);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .app-desktop-nav .app-nav-holiday {
+    gap: 0;
+    padding-left: 0;
+  }
+
+  /* The switch ends where the theme buttons under it do, which also leaves the label room beside it */
+  .app-nav-holiday-switch {
+    display: flex;
+    margin-left: auto;
+    max-width: 3rem;
+    transition:
+      opacity 0.2s ease,
+      max-width 0.28s ease,
+      visibility 0s;
+  }
+
+  .app-desktop-nav-collapsed .app-nav-holiday-switch {
+    max-width: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 0.2s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-nav-holiday-switch,
+    .app-desktop-nav-collapsed .app-nav-holiday-switch {
+      transition: none;
+    }
+  }
+
+  /* The hat sits on the picture's upper right edge, tilted to follow the curve, and scales with it */
+  .app-christmas-hat {
+    position: absolute;
+    top: -34%;
+    right: -20%;
+    width: 86%;
+    transform: rotate(20deg);
+  }
+
+  /* The hairline keeps the cream trim apart from the light theme's cream menu */
+  .app-christmas-hat-trim {
+    fill: var(--app-christmas-hat-trim);
+    stroke: var(--app-border-strong);
+    stroke-width: 0.75;
+  }
+
+  .app-snowflake {
+    position: absolute;
+    top: -0.5rem;
+    border-radius: 9999px;
+    background: var(--app-snow);
+    animation: app-snow-fall linear infinite;
+  }
+
+  /* The snow falls outside the page a dialogue blurs, so each flake takes the same blur by itself */
+  .app-behind-modal .app-snowflake {
+    filter: blur(4px);
+  }
+
+  @keyframes app-snow-fall {
+    to {
+      transform: translate(var(--app-snow-drift), calc(100vh + 1rem));
+    }
+  }
+
+  /* A night sky in both themes, thin enough to leave the blurred page faintly showing */
+  .app-fireworks {
+    @apply fixed inset-0 flex items-center justify-center p-4;
+    background: #080706eb;
+    outline: none;
+  }
+
+  .app-fireworks-title {
+    position: relative;
+    font-size: clamp(2.625rem, 7.25vw, 5.25rem);
+    line-height: 1;
+    font-family: "Cormorant Garamond Variable", Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    text-align: center;
+    color: #f6ead0;
+  }
+
+  /* Keeps the blurred page a finished picture that the browser never blurs again for the sparks above. It blurs
+     a part anew for every frame once anything inside that part is drawn apart from the rest. A moving mark does
+     that, such as the new version's pulsing dot, and so do the menu's frosted glass, a chart's hover line, even
+     while hidden, and on a screen of ordinary sharpness the letter on the profile picture. None of them can be
+     made out through the blur and the dark */
+  .app-behind-fireworks #root * {
+    animation: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .app-behind-fireworks .app-chart-guide {
+    display: none;
+  }
+
+  .app-behind-fireworks .app-nav-user-avatar {
+    font-size: 0 !important;
   }
 }
