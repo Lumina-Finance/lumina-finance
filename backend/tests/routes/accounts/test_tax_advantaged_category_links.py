@@ -1,3 +1,8 @@
+from uuid import UUID
+
+from sqlalchemy import update
+
+from app.models.account import Account
 from app.models.currency import Currency
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
@@ -69,6 +74,43 @@ async def test_create_personal_account_can_link_owned_tax_advantaged_category(cl
 
     assert resp.status_code == 201
     assert resp.json()["tax_advantaged_category_id"] == tax_advantaged_category_id
+
+
+async def test_a_property_cannot_link_a_tax_advantaged_category(client):
+    """A house can't sit in a TFSA, whether the link is made with the account or added later."""
+    headers = _get_auth_header(await _create_user(client))
+    category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
+    house_id = (await _create_account(client, headers, account_type="property", name="House")).json()["id"]
+
+    refusals = [
+        await _create_account(client, headers, account_type="property", tax_advantaged_category_id=category_id),
+        await client.patch(f"/accounts/{house_id}", json={"tax_advantaged_category_id": category_id}, headers=headers),
+    ]
+
+    detail = "Tax-advantaged categories can't be linked to property or vehicle accounts"
+    assert [(resp.status_code, resp.json()["detail"]) for resp in refusals] == [(422, detail)] * 2
+
+
+async def test_a_property_linked_before_that_was_refused_is_still_edited_and_unlinked(client):
+    """The edit form sends the link with every save, so a rename or archive goes through while the link stays."""
+    headers = _get_auth_header(await _create_user(client))
+    category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
+    house_id = (await _create_account(client, headers, account_type="property", name="House")).json()["id"]
+    async with TestSession() as session:
+        await session.execute(update(Account).where(Account.id == UUID(house_id)).values(tax_advantaged_category_id=UUID(category_id)))
+        await session.commit()
+
+    linked = {"tax_advantaged_category_id": category_id}
+    edits = [
+        {"name": "Cottage", **linked},
+        {"is_archived": True, **linked},
+        {"is_archived": False, **linked},
+        {"tax_advantaged_category_id": None},
+    ]
+    responses = [await client.patch(f"/accounts/{house_id}", json=edit, headers=headers) for edit in edits]
+
+    assert [resp.status_code for resp in responses] == [200] * 4, [resp.text for resp in responses]
+    assert [resp.json()["tax_advantaged_category_id"] for resp in responses] == [category_id] * 3 + [None]
 
 
 async def test_list_accounts_includes_tax_advantaged_category_id(client):

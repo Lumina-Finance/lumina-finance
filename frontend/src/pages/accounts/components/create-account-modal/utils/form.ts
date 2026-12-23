@@ -11,6 +11,7 @@ import {
   INITIAL_CREATE_ACCOUNT_FORM,
 } from '@/pages/accounts/components/create-account-modal/constants'
 import { optionalAccountMoneyInputToMinorUnits } from '@/pages/accounts/components/create-account-modal/utils/money'
+import { isValueAccount } from '@/utils/accountValue'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'
 import { isValidMoneyInput } from '@/utils/moneyInput'
 import type {
@@ -30,6 +31,12 @@ export function buildInitialCreateAccountForm(baseCurrency: string | null | unde
   }
 }
 
+/** Whether a type of account can be held in a tax-advantaged plan. A house or a car can't */
+function canLinkTaxPlan(accountType: CreateAccountForm['account_type']): boolean {
+  if (!accountType) return false
+  return ACCOUNT_KIND_BY_TYPE[accountType] === 'asset' && !isValueAccount({ account_type: accountType })
+}
+
 /**
  * Applies field updates and clears dependent fields that are no longer valid for the selected account type or currency
  */
@@ -43,7 +50,7 @@ export function getNextCreateAccountForm(
   if (field === 'account_type') {
     const nextKind = value ? ACCOUNT_KIND_BY_TYPE[value as AccountType] : undefined
     if (nextKind !== 'revolving') next.credit_limit = ''
-    if (nextKind !== 'asset') next.tax_advantaged_category_id = ''
+    if (!canLinkTaxPlan(next.account_type)) next.tax_advantaged_category_id = ''
   }
 
   if (field === 'currency') {
@@ -81,11 +88,11 @@ export function validateCreateAccountForm(form: CreateAccountForm): CreateAccoun
 export function buildCreateAccountViewModel(form: CreateAccountForm, currencies: Currency[]): CreateAccountViewModel {
   const accountKind = form.account_type ? ACCOUNT_KIND_BY_TYPE[form.account_type] : undefined
   const isRevolving = accountKind === 'revolving'
-  const canLinkTaxPlan = accountKind === 'asset' && !!form.currency
+  const offersTaxPlan = canLinkTaxPlan(form.account_type) && !!form.currency
 
   return {
     accountKind,
-    conditionalAccountField: canLinkTaxPlan ? 'tax-plan' : isRevolving ? 'credit-limit' : null,
+    conditionalAccountField: offersTaxPlan ? 'tax-plan' : isRevolving ? 'credit-limit' : null,
     isRevolving,
     selectedAccountTypeLabel: CREATE_ACCOUNT_TYPE_OPTIONS.find((option) => option.value === form.account_type)?.label,
     selectedCurrencySymbol: currencies.some((currency) => currency.id === form.currency)

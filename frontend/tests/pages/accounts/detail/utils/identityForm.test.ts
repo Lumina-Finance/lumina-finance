@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/api/accounts'
 import type { Currency } from '@/api/currency'
 import {
+  buildTaxAdvantagedCategoryOptions,
   createIdentityFormValues,
   getIdentityFieldErrors,
   getIdentityUpdatePayload,
@@ -167,6 +168,25 @@ describe('identity form helpers', () => {
       notes: null,
       is_archived: false,
     })
+  })
+})
+
+describe('the tax-advantaged categories an account is offered', () => {
+  const plans = [
+    { id: 'tfsa', name: 'TFSA', group_id: null, currency: 'USD' },
+    { id: 'rrsp', name: 'RRSP', group_id: null, currency: 'USD' },
+    { id: 'cad', name: 'CAD plan', group_id: null, currency: 'CAD' },
+    { id: 'joint', name: 'Joint', group_id: 'g', currency: 'USD' },
+  ]
+  const offered = (account: Partial<Account>) =>
+    buildTaxAdvantagedCategoryOptions(createAccount(account), plans).map((option) => option.value)
+
+  it('are the ungrouped ones in its currency', () => {
+    expect(offered({ tax_advantaged_category_id: 'tfsa' })).toEqual(['', 'tfsa', 'rrsp'])
+  })
+
+  it('are only the one a property is already linked to, to unlink it by', () => {
+    expect(offered({ account_type: 'property', tax_advantaged_category_id: 'tfsa' })).toEqual(['', 'tfsa'])
   })
 })
 

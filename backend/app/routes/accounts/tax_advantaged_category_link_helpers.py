@@ -8,10 +8,11 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account, TaxAdvantagedCategory
-from app.models.base import AccountKind, TaxTreatment
+from app.models.base import AccountKind, AccountType, TaxTreatment
 from app.models.group import GroupMember
 from app.routes.accounts.creation_scope_helpers import AccountCreationScope
 from app.schemas.account import CreateAccountRequest
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 
 async def validate_create_account_tax_advantaged_category_link(
@@ -35,6 +36,7 @@ async def validate_create_account_tax_advantaged_category_link(
         db,
         data.tax_advantaged_category_id,
         account_kind=AccountKind(data.account_kind),
+        account_type=AccountType(data.account_type),
         currency=data.currency,
         owner_id=creation_scope.owner_id,
         group_id=creation_scope.group_id,
@@ -62,10 +64,16 @@ async def validate_update_account_tax_advantaged_category_link(
     if "tax_advantaged_category_id" not in updates:
         return
 
+    # A property or vehicle linked before that was refused keeps its link, so every other edit still saves
+    keeps_link = updates["tax_advantaged_category_id"] == account.tax_advantaged_category_id
+    if keeps_link and account.account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        return
+
     await validate_tax_advantaged_category_link(
         db,
         updates["tax_advantaged_category_id"],
         account_kind=account.account_kind,
+        account_type=account.account_type,
         currency=account.currency,
         owner_id=account.owner_id,
         group_id=account.group_id,
@@ -78,6 +86,7 @@ async def validate_tax_advantaged_category_link(
     tax_advantaged_category_id: uuid.UUID | None,
     *,
     account_kind: AccountKind,
+    account_type: AccountType,
     currency: str,
     owner_id: uuid.UUID | None,
     group_id: uuid.UUID | None,
@@ -89,6 +98,7 @@ async def validate_tax_advantaged_category_link(
         db: Active database session
         tax_advantaged_category_id: Tax-advantaged category identifier to link, or None to leave the account unlinked
         account_kind: Account kind for the account being created or updated
+        account_type: Account type for the account being created or updated
         currency: Account currency code
         owner_id: Personal account owner, if the account is personal
         group_id: Group account owner, if the account is group-scoped
@@ -104,6 +114,11 @@ async def validate_tax_advantaged_category_link(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Tax-advantaged categories can only be linked to asset accounts",
+        )
+    if account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Tax-advantaged categories can't be linked to property or vehicle accounts",
         )
 
     # Fetch the tax-advantaged category so account-link validation can check ownership, scope, and currency

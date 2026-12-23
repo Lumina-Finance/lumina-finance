@@ -32,6 +32,7 @@ import {
 import { BankLinkSection } from '@/pages/accounts/detail/components/bank-link/Section'
 import { useAccountBankLink } from '@/pages/accounts/detail/components/bank-link/useAccountBankLink'
 import {
+  buildTaxAdvantagedCategoryOptions,
   createIdentityFormValues,
   getIdentityFieldErrors,
   getIdentityUpdatePayload,
@@ -197,13 +198,8 @@ export default function EditAccountIdentityModal({
   }
 
   const taxAdvantagedCategoryOptions = useMemo<DropdownOption[]>(
-    () => [
-      { value: '', label: 'None' },
-      ...taxAdvantagedCategories
-        .filter((plan) => plan.group_id === null && plan.currency === account.currency)
-        .map((plan) => ({ value: plan.id, label: plan.name })),
-    ],
-    [account.currency, taxAdvantagedCategories],
+    () => buildTaxAdvantagedCategoryOptions(account, taxAdvantagedCategories),
+    [account, taxAdvantagedCategories],
   )
 
   /**

@@ -6,11 +6,29 @@ import {
   ACCOUNT_LINK_SAVE_MIN_LOADING_MS,
   ACCOUNT_LINK_SAVE_NOTICE_DELAY_MS,
 } from '@/pages/settings/components/tax-advantaged/tax-advantaged-categories-section/constants'
+import { isValueAccount } from '@/utils/accountValue'
 import { waitForMilliseconds } from '@/utils/timing'
 
 interface UseTaxAdvantagedAccountLinksParams {
   accounts: AccountsOverview[]
   plan: TaxAdvantagedCategory
+}
+
+/**
+ * Lists the accounts a plan can be linked to or unlinked from
+ *
+ * A property or vehicle can't be linked, so one is listed only while linked to this plan, to be unlinked
+ */
+export function getBindableAccounts(
+  accounts: AccountsOverview[],
+  plan: Pick<TaxAdvantagedCategory, 'id' | 'currency'>,
+): AccountsOverview[] {
+  return accounts.filter(
+    (account) =>
+      account.account_kind === 'asset' &&
+      account.currency === plan.currency &&
+      (!isValueAccount(account) || account.tax_advantaged_category_id === plan.id),
+  )
 }
 
 /**
@@ -20,10 +38,7 @@ export function useTaxAdvantagedAccountLinks({ accounts, plan }: UseTaxAdvantage
   const { showToast, dismissToast } = useToast()
   const updateAccount = useUpdateAccount()
   const [accountError, setAccountError] = useState<string | null>(null)
-  const bindableAccounts = useMemo(
-    () => accounts.filter((account) => account.account_kind === 'asset' && account.currency === plan.currency),
-    [accounts, plan.currency],
-  )
+  const bindableAccounts = useMemo(() => getBindableAccounts(accounts, plan), [accounts, plan])
   const linkedAccountsCount = bindableAccounts.filter(
     (account) => account.tax_advantaged_category_id === plan.id,
   ).length
