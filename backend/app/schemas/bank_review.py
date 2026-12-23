@@ -22,9 +22,9 @@ MAX_APPROVE_ACCOUNTS = 500
 # A bank transaction to add or dismiss, or a change or removal the bank reports for one already in the ledger
 ReviewItemKind = Literal["new", "correction", "removal"]
 
-# Why a rule's category is left out of an item: a transfer category never fills, and an income or
-# expense one only fills the direction its kind names. An amount of zero, or one the bank sent
-# unreadable, has no direction
+# Why a rule's category is left out of an item: a transfer category never fills, and while the owner's
+# rules don't set categories in either direction an income or expense one only fills the direction its
+# kind names. An amount of zero, or one the bank sent unreadable, has no direction
 CategoryLeftOutReason = Literal["income_for_money_out", "expense_for_money_in", "transfer", "no_direction"]
 
 
@@ -70,7 +70,8 @@ class ReviewItemRuleFill(BaseModel):
 
     merchant: ReviewGivenValue | None
 
-    # Only a category whose kind fits the item's direction
+    # A rule's may be for the other direction, such as an expense category on a refund. One matched from
+    # past transactions always fits the item's direction
     category: ReviewRuleCategory | None
     tags: list[ReviewGivenValue]
 
@@ -140,8 +141,9 @@ class BankReviewRulesResponse(BaseModel):
     # Whether approving all would add any waiting item of the accounts listed
     any_addable: bool
 
-    # Whether the rules changed since a waiting item of any of the user's own accounts was put through
-    # them, whatever accounts are listed. Applying the rules puts every one through them again
+    # Whether the rules, or whether they set categories in either direction, changed since a waiting item of
+    # any of the user's own accounts was put through them, whatever accounts are listed. Applying the rules
+    # puts every one through them again
     changed: bool
 
     # The installed check's sentence when an item could be added but every such item sits in an account
@@ -250,7 +252,7 @@ class AddReviewItemRequest(TransactionEntry):
 
 
 class ApproveAllReviewItemsRequest(RequestModel):
-    """Add every waiting new item whose saved rule values give a merchant and a fitting category, over the accounts the list shows"""
+    """Add every waiting new item whose saved rule values give a merchant and a category, over the accounts the list shows"""
 
     # The accounts the list is filtered to, or every one of the user's own when left out
     account_ids: list[uuid.UUID] | None = Field(None, max_length=MAX_APPROVE_ACCOUNTS)

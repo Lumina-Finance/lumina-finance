@@ -15,6 +15,7 @@ export interface UpdateProfilePayload {
   base_currency?: string
   date_format?: DateFormatSetting
   import_rules_mode?: ImportRulesMode
+  import_rules_either_direction?: boolean
   bank_sync_time?: string
 }
 

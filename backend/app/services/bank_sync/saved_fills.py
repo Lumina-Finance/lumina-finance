@@ -8,8 +8,8 @@ nothing here uses the shared load that answers 409 for an id that is gone
 
 `is_addable` is the one test of whether what an item holds is enough to add it. The state of the
 button, the press of it and the list's answer all go through it, so the button never promises what
-the press refuses. A category's kind is checked against the item's direction again on every read,
-since the kind isn't part of the digest of the rules
+the press refuses. A category's kind is checked again on every read, since the kind isn't part of the
+digest of the rules
 """
 
 import uuid
@@ -46,7 +46,8 @@ from app.services.bank_sync import rule_fills
 from app.services.bank_sync.availability import LIVE_LINK
 from app.services.bank_sync.manual_entries import read_import_starts
 from app.services.bank_sync.review_state import AWAITING_REVIEW
-from app.services.bank_sync.rule_fills import ItemFill, category_misfit
+from app.services.bank_sync.rule_fills import ItemFill
+from app.services.import_rules.category_fit import category_misfit, rule_category_misfit
 from app.services.import_rules.file_rows import FillTargets, read_fill_targets
 from app.services.import_rules.loading import load_import_rules
 from app.services.import_rules.matching import RuleRef, Supplied
@@ -188,7 +189,8 @@ def _from_file(value: str) -> Supplied:
 def read_saved_fill(item: SavedItem, targets: FillTargets) -> ItemFill:
     """Rebuild what the rules gave an item from its saved values and the records as they are now
 
-    A value whose record is gone is left out. A category is held to the item's direction again
+    A value whose record is gone is left out. A category matched from past transactions is held to the
+    item's direction again, while one a rule gave stays whichever way the money went
 
     An item from a file starts from what the file gave it, and the rules' values stand in for the
     file's merchant and category and add their tags to the file's. The file's own category is never
@@ -206,7 +208,13 @@ def read_saved_fill(item: SavedItem, targets: FillTargets) -> ItemFill:
     category = _supplied(saved["category"]) if "category" in saved and _id(saved["category"]) in targets.categories else None
     category_left_out = None
     if category is not None:
-        reason = category_misfit(targets.categories[category.value].kind, item.amount)
+        kind = targets.categories[category.value].kind
+        # Whether a rule's category may be for the other direction was settled as it was saved. Turning
+        # that off since leaves waiting items as they are until the rules are applied again
+        if category.auto_matched:
+            reason = category_misfit(kind, item.amount)
+        else:
+            reason = rule_category_misfit(kind, item.amount, either_direction=True)
         if reason is not None:
             # A category matched from past transactions that no longer fits is simply not filled
             category, category_left_out = file_category, None if category.auto_matched else (category, reason)
@@ -231,10 +239,10 @@ def read_saved_fill(item: SavedItem, targets: FillTargets) -> ItemFill:
 def is_addable(item: SavedItem, fill: ItemFill) -> bool:
     """Return whether an item holds all it needs to be added to the ledger, and nothing a write refuses for a known reason
 
-    It needs a merchant and a category of the item's direction, an amount that can be read, an
-    account that isn't archived, a date a transaction accepts, no more tags than a transaction carries, and for an item
-    from a file a day its account's bank doesn't supply, a bank ID its account's ledger doesn't already
-    hold and a transfer to an account that still exists
+    It needs a merchant and a category, an amount that can be read, an account that isn't archived, a date a
+    transaction accepts, no more tags than a transaction carries, and for an item from a file a day its account's
+    bank doesn't supply, a bank ID its account's ledger doesn't already hold and a transfer to an account that
+    still exists
     """
     return (
         fill.merchant is not None
@@ -382,9 +390,9 @@ async def any_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[Colu
 
 
 async def rules_changed(db: AsyncSession, user_id: uuid.UUID) -> bool:
-    """Say whether the rules changed since a waiting new item was put through them, over every one the person has
+    """Say whether the rules, or whether they set categories in either direction, changed since a waiting new item was put through them
 
-    True when a waiting new item in the person's own personal accounts, whatever the list is
+    Looks over every one the person has. True when a waiting new item in the person's own personal accounts, whatever the list is
     filtered to, holds another digest than the rules have now. A person with no rules is offered
     nothing unless an item still holds values from a rule since deleted
     """

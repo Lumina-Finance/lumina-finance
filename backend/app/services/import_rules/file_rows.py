@@ -6,8 +6,8 @@ go through the same functions and a row gets the same answer in each
 
 import uuid
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.category import Category
 from app.models.merchant import Merchant
 from app.models.tag import Tag
+from app.services.import_rules.category_fit import OTHER_DIRECTION, category_misfit
 from app.services.import_rules.changes import CHANGED_DETAIL
 from app.services.import_rules.matching import ImportRuleMatcher, MatchCandidate, Supplied, SuppliedTag
 
@@ -101,6 +102,25 @@ def fill_rows(matcher: ImportRuleMatcher, rows: Sequence[FileRow]) -> list[FileR
             )
         )
     return fills
+
+
+def leave_out_other_direction(
+    answers: Iterable[tuple[int | None, FileRowFill]], categories: Mapping[uuid.UUID, Category]
+) -> list[FileRowFill]:
+    """Return the answers without each category for the other direction, for a person who turned those off
+
+    Such a row keeps the category its file gives. A row of zero has no direction, so it takes the rule's
+
+    Args:
+        answers: Each row's signed amount, None when it can't be read, with its answer, in file order
+        categories: The categories the answers name, by id
+    """
+    return [
+        replace(fill, category=None)
+        if fill.category is not None and category_misfit(categories[fill.category.value].kind, amount) in OTHER_DIRECTION
+        else fill
+        for amount, fill in answers
+    ]
 
 
 def count_rows_per_rule(fills: Sequence[FileRowFill]) -> Counter[uuid.UUID]:

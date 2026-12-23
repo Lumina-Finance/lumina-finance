@@ -404,15 +404,30 @@ async def test_new_user_applies_import_rules_automatically(client):
     assert theirs.json()["import_rules_mode"] == "automatic"
 
 
-async def test_the_sign_in_and_the_session_refresh_carry_the_choice_of_when_import_rules_apply(client):
-    """The app takes its user from these answers, so a missing choice leaves the settings with none selected"""
+async def test_the_sign_in_and_the_session_refresh_carry_the_import_rules_settings(client):
+    """The app takes its user from these answers, so a missing one leaves the settings showing no choice"""
     signup = await _create_user(client)
-    await client.patch("/me", json={"import_rules_mode": "skip_review"}, headers=_get_auth_header(signup))
+    changes = {"import_rules_mode": "skip_review", "import_rules_either_direction": False}
+    await client.patch("/me", json=changes, headers=_get_auth_header(signup))
 
     login = await client.post("/auth/login", json={"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]})
 
-    assert signup.json()["user"]["import_rules_mode"] == "automatic"
-    assert login.json()["user"]["import_rules_mode"] == "skip_review"
+    first, later = signup.json()["user"], login.json()["user"]
+    assert (first["import_rules_mode"], first["import_rules_either_direction"]) == ("automatic", True)
+    assert {field: later[field] for field in changes} == changes
+
+
+async def test_patch_turns_either_direction_off_and_on_again_and_refuses_a_null(client):
+    """Each answer is read back on the next request, and the refused null leaves the saved one"""
+    headers = _get_auth_header(await _create_user(client))
+
+    statuses, saved = [], []
+    for value in (False, None, True):
+        statuses.append((await client.patch("/me", json={"import_rules_either_direction": value}, headers=headers)).status_code)
+        saved.append((await client.get("/me", headers=headers)).json()["import_rules_either_direction"])
+
+    assert statuses == [200, 422, 200]
+    assert saved == [False, False, True]
 
 
 @pytest.mark.parametrize("mode", ["manual", "skip_review", "automatic"])

@@ -13,6 +13,8 @@ export interface User {
   base_currency: string
   date_format: DateFormatSetting
   import_rules_mode: ImportRulesMode
+  // Whether a rule may set an expense category on money in and an income category on money out
+  import_rules_either_direction: boolean
   // When in the day, in the profile timezone, bank connections sync on their own, as "HH:MM:SS"
   bank_sync_time: string
   created_at: string

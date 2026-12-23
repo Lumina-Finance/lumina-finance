@@ -114,13 +114,20 @@ async def test_the_rules_load_in_the_same_statements_whatever_their_number(clien
 
 
 async def test_the_version_changes_whenever_a_rule_is_created_edited_moved_or_deleted_and_never_for_anything_else(client):
-    """Created, a tag-only edit, a rename, a move, a renamed tag, a deleted account and a delete each give a version no earlier read had"""
+    """Each kind of change to a rule or its records, and turning the either-direction setting off, gives a version no earlier read had"""
     headers, user_id = await _signed_in(client)
     account_id = (await _create_account(client, headers, name="Chequing")).json()["id"]
     tag_id = await _make_tag(client, headers, "Review")
     other_tag_id = await _make_tag(client, headers, "Food")
     seen = [(await _load(user_id)).version]
     made: dict[str, str] = {}
+
+    async def choose_either_direction(value: bool):
+        assert (await client.patch("/me", json={"import_rules_either_direction": value}, headers=headers)).status_code == 200
+
+    await choose_either_direction(False)
+    assert (await _load(user_id)).version == seen[0], "with no rules the direction setting changes nothing"
+    await choose_either_direction(True)
 
     async def create_a():
         await _create_rule_ok(client, headers, name="A", conditions=[_account_is(account_id)], tag_ids=[tag_id])
@@ -149,7 +156,10 @@ async def test_the_version_changes_whenever_a_rule_is_created_edited_moved_or_de
     async def delete_b():
         assert (await client.delete(f"/import-rules/{made['b']}", headers=headers)).status_code == 204
 
-    for step in (create_a, create_b, retag_a, rename_b, move_b, rename_tag, delete_account, delete_b):
+    async def turn_either_direction_off():
+        await choose_either_direction(False)
+
+    for step in (create_a, create_b, retag_a, rename_b, move_b, rename_tag, delete_account, delete_b, turn_either_direction_off):
         await step()
         seen.append((await _load(user_id)).version)
 

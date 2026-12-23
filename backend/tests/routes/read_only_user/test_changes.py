@@ -116,9 +116,10 @@ async def test_refused_changes_save_nothing(client):
     currency = await client.patch("/me", json={"base_currency": "USD"}, headers=headers)
     timezone = await client.patch("/me", json={"tz": "Europe/Paris"}, headers=headers)
     mode = await client.patch("/me", json={"import_rules_mode": "manual"}, headers=headers)
+    direction = await client.patch("/me", json={"import_rules_either_direction": False}, headers=headers)
     sync_time = await client.patch("/me", json={"bank_sync_time": "07:30"}, headers=headers)
 
-    for response in (added, renamed, currency, timezone, mode, sync_time):
+    for response in (added, renamed, currency, timezone, mode, direction, sync_time):
         assert (response.status_code, response.json()["detail"]) == (403, READ_ONLY_DETAIL)
     assert (await client.get("/transactions", headers=headers)).json() == [], "no transaction was added"
     assert (await client.get(f"/accounts/{account['id']}", headers=headers)).json()["name"] == ACCOUNT_PAYLOAD["name"], "the name stayed"
@@ -129,6 +130,7 @@ async def test_refused_changes_save_nothing(client):
         "automatic",
         "18:00:00",
     ), "the main currency, timezone, import rules mode and daily sync time stayed"
+    assert profile["import_rules_either_direction"] is True, "the rules still set categories in either direction"
 
 
 async def test_read_only_user_keeps_their_name_and_date_format(client):
@@ -144,6 +146,7 @@ async def test_read_only_user_keeps_their_name_and_date_format(client):
             "base_currency": "CAD",
             "tz": SIGNUP_PAYLOAD["tz"],
             "import_rules_mode": "automatic",
+            "import_rules_either_direction": True,
             "bank_sync_time": "18:00",
         },
         headers=headers,

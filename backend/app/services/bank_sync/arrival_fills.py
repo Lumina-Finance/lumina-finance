@@ -10,7 +10,6 @@ An item no rule matched is then filled from how the owner filed similar bank tra
 (auto_match.py), unless they apply their rules themselves. That history is read once for the call too
 """
 
-import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
@@ -23,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.user import ImportRulesMode, User
 from app.services.bank_sync.auto_match import AutoMatchItem, auto_match_items, load_history
-from app.services.bank_sync.rule_fills import fill_candidates, fill_to_saved, load_rule_fill_context
+from app.services.bank_sync.rule_fills import fill_items, fill_to_saved, load_rule_fill_context
 from app.services.import_rules.matching import MatchCandidate
 
 logger = logging.getLogger(__name__)
@@ -111,7 +110,7 @@ async def fill_arriving_items(db: AsyncSession, user_id: uuid.UUID, items: Seque
                     MatchCandidate(item.description, item.note, item.amount, currencies[item.account_id], item.account_id, is_transfer=False)
                     for item in items
                 ]
-                fills = await asyncio.to_thread(fill_candidates, context.matcher, candidates, context.category_kinds)
+                fills = await fill_items(context, candidates)
                 saved = [fill_to_saved(fill) for fill in fills]
                 unmatched = [place for place, fill in enumerate(fills) if not fill.matched]
 

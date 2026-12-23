@@ -206,7 +206,7 @@ describe('the offer to apply the rules again', () => {
     onApprove: () => {},
     onApplyRules: () => {},
   }
-  const LINE = 'Your import rules changed after these items arrived.'
+  const LINE = 'Some items here haven&#x27;t been through your current import rules.'
 
   /** Each button of the markup named `name`, the label measured out of sight inside it included */
   const buttonsNamed = (markup: string, name: string) =>
@@ -230,14 +230,13 @@ describe('the offer to apply the rules again', () => {
     expect(markup.slice(offer, markup.indexOf('role="list"'))).toContain('>Reapply updated rules<')
     expect(buttonsNamed(markup, 'Reapply updated rules')).toHaveLength(1)
     // The line is a polite status, so a screen reader hears it arrive
-    expect(markup).toMatch(/role="status"[^>]*>Your import rules changed/)
+    expect(markup).toMatch(/role="status"[^>]*>Some items here haven/)
   })
 
-  it('says some items have not been through the current rules, with Apply rules, for someone who applies their rules themselves', () => {
+  it('offers Apply rules under the same line for someone who applies their rules themselves', () => {
     const markup = renderBlock(ITEMS, false, { ruleActions: { ...ruleActions, appliesRulesByHand: true } })
 
-    expect(markup).not.toContain(LINE)
-    expect(markup).toMatch(/role="status"[^>]*>Some items here haven&#x27;t been through your current import rules\.</)
+    expect(markup).toContain(LINE)
     expect(markup).not.toContain('Reapply updated rules')
     expect(buttonsNamed(markup, 'Apply rules')).toHaveLength(1)
   })

@@ -139,8 +139,8 @@ type BankReviewBlockProps = {
     busy: 'approve' | 'apply' | null
 
     /**
-     * Whether the person applies their rules themselves, so the offer says some items haven't been through the
-     * current rules, true both of an item never filled and of one the rules filled before an edit to them
+     * Whether the person applies their rules themselves, so the offer's button applies the rules rather than
+     * reapplying updated ones
      */
     appliesRulesByHand?: boolean
     onApprove: () => void
@@ -361,11 +361,10 @@ export function BankReviewBlock({
                   className="mt-0.5 shrink-0"
                   style={{ color: 'var(--app-warning-text)' }}
                 />
-                {/* A polite status, so a screen reader hears it arrive */}
+                {/* A polite status, so a screen reader hears it arrive. It holds for an item never put through the
+                    rules, and for one filled before a rule, a setting or how the app applies rules changed */}
                 <p role="status" className="min-w-0 flex-1">
-                  {ruleActions.appliesRulesByHand
-                    ? "Some items here haven't been through your current import rules."
-                    : 'Your import rules changed after these items arrived.'}
+                  Some items here haven&apos;t been through your current import rules.
                 </p>
                 <ApplyRulesButton
                   label={ruleActions.appliesRulesByHand ? 'Apply rules' : undefined}

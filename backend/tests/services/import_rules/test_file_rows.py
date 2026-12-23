@@ -1,6 +1,10 @@
-"""What the rules give a file's rows: each rule's count, and the tags a file already gives"""
+"""What the rules give a file's rows: each rule's count, the categories left out for direction, and the tags a file already gives"""
 
-from app.services.import_rules.file_rows import FileRow, count_rows_per_rule, fill_rows
+import pytest
+
+from app.models.base import CategoryKind
+from app.models.category import Category
+from app.services.import_rules.file_rows import FileRow, count_rows_per_rule, fill_rows, leave_out_other_direction
 from app.services.import_rules.matching import ImportRuleMatcher, RuleTag
 from tests.services.import_rules._matching_helpers import (
     CATEGORY_GROCERIES,
@@ -38,6 +42,30 @@ def test_a_rules_count_is_the_rows_where_it_gave_a_value_the_row_ends_with():
     assert counts[groceries.id] == 3, "the rule won the category on every row from Square"
     assert counts[outranked.id] == 0, "a rule outranked on everything it sets supplied nothing"
     assert counts[never.id] == 0
+
+
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [
+        (CategoryKind.EXPENSE, [None, CATEGORY_GROCERIES, CATEGORY_GROCERIES]),
+        (CategoryKind.INCOME, [CATEGORY_GROCERIES, None, CATEGORY_GROCERIES]),
+    ],
+)
+def test_leaving_out_the_other_direction_drops_only_the_category_of_a_row_going_the_other_way(kind, kept):
+    """Of money in, money out and a zero row, only the one the kind isn't for loses its category, and it no longer counts for the rule"""
+    merchant_rule = rule("Merchant", description("contains", "market"), merchant=MERCHANT_MARKET)
+    category_rule = rule("Category", description("contains", "market"), category=CATEGORY_GROCERIES)
+    amounts = (1250, -1250, 0)
+    rows = [FileRow(candidate(amount_minor=amount), frozenset()) for amount in amounts]
+    fills = fill_rows(ImportRuleMatcher([merchant_rule, category_rule]), rows)
+
+    left = leave_out_other_direction(
+        zip(amounts, fills, strict=True), {CATEGORY_GROCERIES: Category(id=CATEGORY_GROCERIES, name="Groceries", kind=kind)}
+    )
+
+    assert [None if fill.category is None else fill.category.value for fill in left] == kept
+    assert [fill.merchant.value for fill in left] == [MERCHANT_MARKET] * 3
+    assert count_rows_per_rule(left) == {merchant_rule.id: 3, category_rule.id: 2}
 
 
 def test_a_tag_the_file_already_gives_is_the_files_and_counts_for_no_rule():

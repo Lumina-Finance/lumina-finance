@@ -77,6 +77,27 @@ async def test_pressing_replaces_the_values_and_clears_the_ones_the_rules_no_lon
     assert (await _review_page(client, inbox.headers))["rules"]["changed"] is False
 
 
+async def test_turning_the_direction_setting_off_keeps_a_waiting_refund_as_it_is_and_offers_the_press_that_takes_its_category_out(client):
+    """The +50.00 refund still shows its expense category until the press, which leaves the category out with why"""
+    inbox = await _rules_inbox(client)
+    rule = await _coffee_rule(client, inbox)
+    filled = _saved(rule, merchant_id=inbox.merchant_id, category_id=inbox.category_id)
+    await _commit_filled_item(inbox, filled, "TRN-1", observed_amount=5000)
+    before = await _review_page(client, inbox.headers)
+
+    turned_off = await client.patch("/me", json={"import_rules_either_direction": False}, headers=inbox.headers)
+    waiting = await _review_page(client, inbox.headers)
+    pressed = await _apply(client, inbox.headers)
+    after = await _review_page(client, inbox.headers)
+
+    assert turned_off.status_code == 200, turned_off.text
+    assert [page["rules"]["changed"] for page in (before, waiting, after)] == [False, True, False]
+    assert waiting["items"][0]["rule_fill"]["category"]["id"] == inbox.category_id
+    assert pressed.json() == {"changed_count": 1}
+    assert after["items"][0]["rule_fill"]["category"] is None
+    assert after["items"][0]["rule_fill"]["category_left_out"]["reason"] == "expense_for_money_in"
+
+
 async def test_pressing_refreshes_the_pages_and_leaves_a_file_imported_just_before_undoable(client):
     """The press changes none of the ledger, so the Wallet file imported before it can still be undone"""
     inbox = await _rules_inbox(client)

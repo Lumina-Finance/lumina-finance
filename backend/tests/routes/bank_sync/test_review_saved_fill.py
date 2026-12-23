@@ -132,17 +132,22 @@ async def test_an_item_for_a_person_with_no_rules_gets_the_digest_of_no_rules_an
     assert stored.rules_version == await _digest(inbox)
 
 
-async def test_a_category_of_the_other_direction_and_tags_past_the_limit_are_saved_as_left_out_with_why(client):
-    """A refund of +50.00 matches a rule giving an expense category, so the category is saved as left out for the direction it fits"""
+async def test_a_refund_is_saved_with_its_rules_expense_category_and_as_left_out_once_either_direction_is_off(client):
+    """Two refunds of +50.00 match a rule giving an expense category, one before the setting is turned off and one after"""
     inbox = await _linked_inbox(client)
     rule = await _coffee_rule(client, inbox)
+    reference = {"id": rule["id"], "name": "Coffee"}
+    merchant, category = {"id": inbox.merchant_id, "rule": reference}, {"id": inbox.category_id, "rule": reference}
 
     await _sync(inbox, [_record("TRN-1", "HARBOUR REFUND", amount=5000)])
+    turned_off = await client.patch("/me", json={"import_rules_either_direction": False}, headers=inbox.headers)
+    await _sync(inbox, [_record("TRN-2", "HARBOUR SECOND REFUND", amount=5000)])
 
-    stored = await _stored("HARBOUR REFUND")
-    assert stored.rule_fill == {
-        "merchant": {"id": inbox.merchant_id, "rule": {"id": rule["id"], "name": "Coffee"}},
-        "category_left_out": {"id": inbox.category_id, "rule": {"id": rule["id"], "name": "Coffee"}, "reason": "expense_for_money_in"},
+    assert turned_off.status_code == 200, turned_off.text
+    assert (await _stored("HARBOUR REFUND")).rule_fill == {"merchant": merchant, "category": category}
+    assert (await _stored("HARBOUR SECOND REFUND")).rule_fill == {
+        "merchant": merchant,
+        "category_left_out": category | {"reason": "expense_for_money_in"},
     }
 
 

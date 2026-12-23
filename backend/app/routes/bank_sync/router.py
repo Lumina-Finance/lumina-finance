@@ -619,7 +619,7 @@ async def approve_all_bank_review_items(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Add every waiting new item whose saved rule values give a merchant and a fitting category, in one save
+    """Add every waiting new item whose saved rule values give a merchant and a category, in one save
 
     Args:
         data: The accounts the list shows

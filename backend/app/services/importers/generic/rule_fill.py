@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
-from app.services.import_rules.file_rows import NO_KEYS, FileRow, FileRowFill, fill_rows, load_fill_targets
+from app.services.import_rules.file_rows import (
+    NO_KEYS,
+    FileRow,
+    FileRowFill,
+    fill_rows,
+    leave_out_other_direction,
+    load_fill_targets,
+)
 from app.services.import_rules.loading import load_import_rules, tag_key
 from app.services.import_rules.matching import MatchCandidate
 from app.services.importers.shared.row_turns import take_turns
@@ -31,8 +38,9 @@ async def apply_import_rules(
     """Return the rows with the merchant, category and tags the user's rules give them
 
     A rule's merchant and category stand in for the file's, and its tags join the file's. A row filed
-    as a transfer is left as the file has it. The rules are read when the save runs, so a rule changed
-    since the preview changes the save, and the matching runs off the event loop
+    as a transfer is left as the file has it, and while the user's rules don't set categories in either
+    direction a row keeps the file's category where the rule's is for the other one. The rules are read when
+    the save runs, so a rule changed since the preview changes the save, and the matching runs off the event loop
 
     Args:
         db: Active database session
@@ -74,8 +82,14 @@ async def apply_import_rules(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=too_many_tags_detail(fill.tag_count))
 
     targets = await load_fill_targets(db, user_id, fills)
+    if not loaded.either_direction:
+        fills = [
+            fill
+            async for turn in take_turns(list(zip(transactions, fills, strict=True)))
+            for fill in leave_out_other_direction([(transaction.amount, fill) for transaction, fill in turn], targets.categories)
+        ]
     stats.reused_merchant_ids.update(targets.merchants)
-    stats.reused_category_ids.update(targets.categories)
+    stats.reused_category_ids.update(fill.category.value for fill in fills if fill.category is not None)
     stats.reused_tag_ids.update(targets.tags)
     return [
         transaction

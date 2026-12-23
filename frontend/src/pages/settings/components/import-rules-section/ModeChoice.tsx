@@ -1,10 +1,13 @@
 import { useId, useState } from 'react'
-import type { ImportRulesMode } from '@/api/auth/types'
+import type { ImportRulesMode, User } from '@/api/auth/types'
 import { useUpdateProfile } from '@/api/user'
 import { ChoiceCard } from '@/components/bank-link-flow/ChoiceCard'
+import { Switch } from '@/components/forms/Switch'
 import { useAuth } from '@/hooks/useAuth'
+import { useDisabledReason } from '@/hooks/useDisabledReason'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { useToast } from '@/hooks/useToast'
+import { getDisabledReasonProps } from '@/utils/disabledReasonControl'
 
 const MODES: { value: ImportRulesMode; label: string; hint: string }[] = [
   {
@@ -25,39 +28,50 @@ const MODES: { value: ImportRulesMode; label: string; hint: string }[] = [
   },
 ]
 
+/** The two settings of the import rules, one of which a press changes */
+type RulesSettings = Partial<Pick<User, 'import_rules_mode' | 'import_rules_either_direction'>>
+
 /**
  * Chooses when the import rules apply, under a visible heading that also names the group of choices: on a
  * press of the person's own, as each transaction is imported, or as each is imported with the bank
- * transactions the rules or auto-match complete going straight to the ledger
+ * transactions the rules or auto-match complete going straight to the ledger. A switch beneath the choices
+ * says whether the rules set categories in either direction
  *
- * A choice saves as it is made, and the card shows the choice at once. With no save button to press, a
- * message says when the choice is saved, and a refused choice goes back to the saved one with the reason.
- * The cards stay enabled while a choice saves, since disabling the focused card would drop keyboard focus
- * out of the group, and a press made meanwhile does nothing
+ * Each setting saves as it is changed and shows at once. With no save button to press, a message says when
+ * it is saved, and a refused change goes back to the saved one with the reason. The controls stay enabled
+ * while one saves, since disabling the focused one would drop keyboard focus, and a press made meanwhile
+ * does nothing, so an earlier answer never overwrites a later one
  */
 export function ImportRulesModeChoice() {
   const { user, setUser } = useAuth()
   const updateProfile = useUpdateProfile()
   const { showToast } = useToast()
   const readOnlyReason = useReadOnlyReason()
-  const [pending, setPending] = useState<ImportRulesMode | null>(null)
+  const switchReason = useDisabledReason(readOnlyReason)
+  const switchReasonProps = getDisabledReasonProps<HTMLElement>(switchReason, {})
+  const [pending, setPending] = useState<RulesSettings>({})
   const [error, setError] = useState<string | null>(null)
   const headingId = useId()
+  const switchId = useId()
   if (!user) return null
-  const shown = pending ?? user.import_rules_mode
+  const shown = { ...user, ...pending }
 
-  const choose = async (mode: ImportRulesMode) => {
-    if (mode === user.import_rules_mode || updateProfile.isPending) return
+  const save = async (change: RulesSettings) => {
+    if (updateProfile.isPending) return
     setError(null)
-    setPending(mode)
+    setPending(change)
     try {
-      setUser(await updateProfile.mutateAsync({ import_rules_mode: mode }))
+      setUser(await updateProfile.mutateAsync(change))
       showToast({ status: 'success', text: 'Import rules setting saved.' })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Failed to save. Please try again.')
     } finally {
-      setPending(null)
+      setPending({})
     }
+  }
+
+  const choose = (mode: ImportRulesMode) => {
+    if (mode !== user.import_rules_mode) void save({ import_rules_mode: mode })
   }
 
   return (
@@ -69,10 +83,10 @@ export function ImportRulesModeChoice() {
         {MODES.map((mode) => (
           <ChoiceCard
             key={mode.value}
-            selected={shown === mode.value}
+            selected={shown.import_rules_mode === mode.value}
             onSurfaceSoft
             unavailableReason={readOnlyReason}
-            onSelect={() => void choose(mode.value)}
+            onSelect={() => choose(mode.value)}
           >
             <span className="block text-sm font-medium" style={{ color: 'var(--app-text)' }}>
               {mode.label}
@@ -83,6 +97,34 @@ export function ImportRulesModeChoice() {
           </ChoiceCard>
         ))}
       </div>
+      <label
+        htmlFor={switchId}
+        className={`flex min-h-11 items-center justify-between gap-4 py-2 ${readOnlyReason ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+        onClick={switchReasonProps.onClick}
+        onMouseEnter={switchReasonProps.onMouseEnter}
+        onMouseMove={switchReasonProps.onMouseMove}
+        onMouseLeave={switchReasonProps.onMouseLeave}
+      >
+        <span className={`min-w-0 ${readOnlyReason ? 'opacity-60' : ''}`}>
+          <span className="block text-sm font-medium" style={{ color: 'var(--app-text)' }}>
+            Set categories in either direction
+          </span>
+          <span className="block text-xs" style={{ color: 'var(--app-text-muted)' }}>
+            Rules set their category whether money comes in or goes out
+          </span>
+        </span>
+        <Switch
+          id={switchId}
+          checked={shown.import_rules_either_direction}
+          busy={pending.import_rules_either_direction !== undefined}
+          unavailable={readOnlyReason !== null}
+          describedBy={switchReasonProps['aria-describedby']}
+          onChange={(checked) => void save({ import_rules_either_direction: checked })}
+          onFocus={switchReasonProps.onFocus}
+          onBlur={switchReasonProps.onBlur}
+        />
+      </label>
+      {switchReason.tooltip}
       {error && (
         <p role="alert" className="text-sm" style={{ color: 'var(--app-negative)' }}>
           {error}

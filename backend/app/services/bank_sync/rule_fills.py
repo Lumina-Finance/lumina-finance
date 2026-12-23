@@ -16,9 +16,9 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_transaction import BankTransaction
-from app.models.base import CategoryKind
 from app.schemas.bank_review import CategoryLeftOutReason
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
+from app.services.import_rules.category_fit import rule_category_misfit
 from app.services.import_rules.changes import CHANGED_DETAIL
 from app.services.import_rules.file_rows import NO_KEYS, FileRow, FileRowFill, fill_rows, read_fill_targets
 from app.services.import_rules.loading import load_import_rules
@@ -30,12 +30,12 @@ SCAN_CHUNK_SIZE = 500
 
 @dataclass(frozen=True)
 class ItemFill:
-    """What the rules give one item, with the category held to the item's direction
+    """What the rules give one item, without a category or tags it may not take
 
     Attributes:
         merchant: The merchant the highest matching rule sets
-        category: The category the highest matching rule sets, only when its kind fits the item
-        category_left_out: The rule's category that doesn't fit, and why
+        category: The category the highest matching rule sets, unless it is left out below
+        category_left_out: The rule's category the item may not take, and why
         tags: The tags the matching rules add, none when they pass what a transaction carries
         tags_left_out: The tags that were left out for passing it
         matched: Whether any rule gave the item something
@@ -58,12 +58,14 @@ class RuleFillContext:
         matcher: The matcher over the rules, empty for a person with none
         category_kinds: The kind of each category a rule names
         has_rules: Whether the person has any rule
+        either_direction: Whether a rule's category may be for the other direction, as the person chose
     """
 
     version: str
     matcher: ImportRuleMatcher
     category_kinds: Mapping[uuid.UUID, str]
     has_rules: bool
+    either_direction: bool
 
 
 async def load_rule_fill_context(db: AsyncSession, user_id: uuid.UUID) -> RuleFillContext:
@@ -86,7 +88,9 @@ async def load_rule_fill_context(db: AsyncSession, user_id: uuid.UUID) -> RuleFi
     if not category_ids <= targets.categories.keys():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CHANGED_DETAIL)
     kinds = {category_id: category.kind for category_id, category in targets.categories.items()}
-    return RuleFillContext(loaded.version, loaded.build_matcher(), kinds, has_rules=bool(loaded.rules))
+    return RuleFillContext(
+        loaded.version, loaded.build_matcher(), kinds, has_rules=bool(loaded.rules), either_direction=loaded.either_direction
+    )
 
 
 def candidate_of(record: BankTransaction, currency: str) -> MatchCandidate:
@@ -100,29 +104,14 @@ def candidate_of(record: BankTransaction, currency: str) -> MatchCandidate:
     return MatchCandidate(record.description, record.note, record.observed_amount, currency, record.account_id, is_transfer=False)
 
 
-def category_misfit(kind: str, amount: int | None) -> CategoryLeftOutReason | None:
-    """Return why a category of this kind can't fill an item with this amount, or None when it fits
-
-    A category fits exactly when it is income for money in and expense for money out, so a transfer
-    category and the kind of the other direction never do. The form would turn the bank's amount
-    around if it took one of those
-    """
-    if kind == CategoryKind.TRANSFER:
-        return "transfer"
-    if not amount:
-        return "no_direction"
-    if amount > 0:
-        return None if kind == CategoryKind.INCOME else "expense_for_money_in"
-    return None if kind == CategoryKind.EXPENSE else "income_for_money_out"
-
-
-def read_item_fill(amount: int | None, fill: FileRowFill, category_kinds: Mapping[uuid.UUID, str]) -> ItemFill:
-    """Hold what the rules give an item to what a transaction takes: a category of the item's direction and at most 32 tags
+def read_item_fill(amount: int | None, fill: FileRowFill, category_kinds: Mapping[uuid.UUID, str], *, either_direction: bool) -> ItemFill:
+    """Hold what the rules give an item to what it may take: a category `rule_category_misfit` allows and at most 32 tags
 
     Args:
         amount: The item's signed amount in minor units, or None when the bank's can't be stored
         fill: What the shared fill gave the item
         category_kinds: The kind of each category the rules name
+        either_direction: Whether a rule's category may be for the other direction
 
     Returns:
         What the item is filled with, and what was left out
@@ -130,7 +119,7 @@ def read_item_fill(amount: int | None, fill: FileRowFill, category_kinds: Mappin
     category = fill.category
     category_left_out = None
     if category is not None:
-        reason = category_misfit(category_kinds[category.value], amount)
+        reason = rule_category_misfit(category_kinds[category.value], amount, either_direction=either_direction)
         if reason is not None:
             category, category_left_out = None, (category, reason)
 
@@ -153,6 +142,8 @@ def fill_candidates(
     candidates: Sequence[MatchCandidate],
     category_kinds: Mapping[uuid.UUID, str],
     tag_keys: Sequence[frozenset[str]] | None = None,
+    *,
+    either_direction: bool,
 ) -> list[ItemFill]:
     """Ask the rules about each candidate and hold the answer to what a transaction takes, through the shared `fill_rows`
 
@@ -164,20 +155,26 @@ def fill_candidates(
         category_kinds: The kind of each category the rules name
         tag_keys: The tags the item already carries by the key rules compare them with, one set per candidate, for an item
             from a file, so a tag a rule adds that the file gave counts once. None for items that carry none
+        either_direction: Whether a rule's category may be for the other direction
 
     Returns:
         One answer per candidate, in the same order
     """
     carried = tag_keys if tag_keys is not None else [NO_KEYS] * len(candidates)
     fills = fill_rows(matcher, [FileRow(candidate, keys) for candidate, keys in zip(candidates, carried, strict=True)])
-    return [read_item_fill(candidate.amount, fill, category_kinds) for candidate, fill in zip(candidates, fills, strict=True)]
+    return [
+        read_item_fill(candidate.amount, fill, category_kinds, either_direction=either_direction)
+        for candidate, fill in zip(candidates, fills, strict=True)
+    ]
 
 
 async def fill_items(
     context: RuleFillContext, candidates: Sequence[MatchCandidate], tag_keys: Sequence[frozenset[str]] | None = None
 ) -> list[ItemFill]:
     """Ask the rules about each candidate off the event loop, as a file import does"""
-    return await asyncio.to_thread(fill_candidates, context.matcher, candidates, context.category_kinds, tag_keys)
+    return await asyncio.to_thread(
+        fill_candidates, context.matcher, candidates, context.category_kinds, tag_keys, either_direction=context.either_direction
+    )
 
 
 def _saved_value(supplied: Supplied) -> dict[str, Any]:
