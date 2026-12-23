@@ -70,6 +70,7 @@ from app.services.data_export.scope import (
 )
 from app.services.transactions.export import EXPORT_COLUMNS
 from app.services.transactions.response_helpers import get_merchant_names_batch, get_tags_batch
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 type FileQuery = Callable[[uuid.UUID, ExportDateRange], Select[Any]]
 type RowCells = Callable[[AsyncSession, Sequence[Row[Any]], ExportReferences], Awaitable[list[list[str]]]]
@@ -166,7 +167,10 @@ def _accounts_query(user_id: uuid.UUID, date_range: ExportDateRange) -> Select[A
             Account.is_archived,
             Account.notes,
             Account.created_at,
-            UserRunwayAccount.account_id.is_not(None).label("counts_toward_runway"),
+            # A property or vehicle picked before runway left them out no longer counts
+            (UserRunwayAccount.account_id.is_not(None) & Account.account_type.not_in(ADJUSTMENT_ONLY_ACCOUNT_TYPES)).label(
+                "counts_toward_runway",
+            ),
             UserCreditExcludedAccount.account_id.is_not(None).label("left_out_of_credit_utilization"),
         )
         .outerjoin(Institution, Institution.id == Account.institution_id)

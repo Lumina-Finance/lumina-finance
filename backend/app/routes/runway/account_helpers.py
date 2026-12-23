@@ -10,6 +10,7 @@ from app.models.account import Account
 from app.models.user import User, UserRunwayAccount
 from app.schemas.user import RunwayThresholds
 from app.services.accounts.access import get_accessible_accounts
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 
 def get_runway_thresholds_from_user(user: User) -> RunwayThresholds:
@@ -51,6 +52,8 @@ async def get_runway_account_ids_by_archive_state(
 ) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
     """Return selected runway account IDs split by archive state
 
+    A property or vehicle selected before they stopped counting is left out
+
     Args:
         db: Active database session
         user: Authenticated user
@@ -59,8 +62,9 @@ async def get_runway_account_ids_by_archive_state(
         Active and archived runway account IDs
     """
     readable_accounts = await get_accessible_accounts(db, user, include_archived=True)
-    active_ids = {account.id for account in readable_accounts if not account.is_archived}
-    archived_ids = {account.id for account in readable_accounts if account.is_archived}
+    countable_accounts = [account for account in readable_accounts if account.account_type not in ADJUSTMENT_ONLY_ACCOUNT_TYPES]
+    active_ids = {account.id for account in countable_accounts if not account.is_archived}
+    archived_ids = {account.id for account in countable_accounts if account.is_archived}
 
     # Fetch the user's saved runway account selections before filtering by current account state
     selected_account_result = await db.execute(
@@ -111,7 +115,7 @@ async def replace_runway_account_ids(
         Saved active runway account IDs in sorted order
 
     Raises:
-        HTTPException: Requested account IDs include unreadable or archived accounts
+        HTTPException: Requested account IDs include unreadable or archived accounts, or a property or vehicle
     """
     requested_ids = set(account_ids)
     readable_accounts = await get_accessible_accounts(db, user, include_archived=True)
@@ -124,6 +128,11 @@ async def replace_runway_account_ids(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Inaccessible accounts: {invalid_id_list}",
+        )
+    if any(account.id in requested_ids and account.account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES for account in readable_accounts):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Property and vehicle accounts can't count toward runway",
         )
 
     delete_query = delete(UserRunwayAccount).where(UserRunwayAccount.user_id == user.id)

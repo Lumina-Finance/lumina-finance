@@ -40,8 +40,8 @@ export default function RunwaySection({
               Pick which accounts should count toward calculating your runway, which is how long the total balance in
               the selected accounts will last if your average monthly net expenses don't change. The average uses up to
               the last 12 completed months with recorded expenses; the current partial month and months with no net
-              expense data are excluded. Only open asset accounts are eligible; liabilities like credit cards or loans
-              can't be counted.
+              expense data are excluded. Only open asset accounts are eligible. Properties, vehicles and liabilities
+              like credit cards or loans can't be counted.
             </p>
             <p>
               For example, if your selected accounts hold $30,000 and you've averaged $5,000 a month in net expenses,
@@ -70,7 +70,7 @@ export default function RunwaySection({
               <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
                 Choose which accounts count toward your available runway balance.{' '}
                 <strong style={{ color: 'var(--app-text)' }}>
-                  Only open asset accounts are eligible and shown here.
+                  Only open asset accounts other than properties and vehicles are eligible and shown here.
                 </strong>
               </p>
             </div>
