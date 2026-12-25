@@ -271,7 +271,8 @@ async def test_converter_clones_share_one_pair_record(user_id, monkeypatch):
 
 async def test_a_rate_answered_after_the_budget_still_reaches_the_rate_cache(published_valkey, user_id, monkeypatch):
     """The request that gave up leaves the read running, so the next ask finds the rates cached and asks the provider for nothing"""
-    await _convert(("USD", "CAD"))
+    # Recorded without converting, since a conversion would already cache the window's rates
+    await used_pairs.record_used_pair("USD", "CAD")
     monkeypatch.setattr(rates_status, "RATES_STATUS_BUDGET_SECONDS", 0.05)
     gated = GatedProvider(_published("1.3"))
 

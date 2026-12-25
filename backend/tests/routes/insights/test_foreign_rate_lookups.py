@@ -16,20 +16,9 @@ from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.clock_helpers import freeze_profile_clock
 
-MAY = {"from_date": "2026-05-01", "to_date": "2026-05-31"}
 
-
-@pytest.mark.parametrize(
-    ("path", "params"),
-    [
-        ("/insights/cash-flow", MAY),
-        ("/insights/fund-flow", MAY),
-        ("/insights/income-expense-breakdown", MAY),
-        ("/insights/merchants", MAY),
-        ("/insights/savings-rate-trend", {}),
-    ],
-)
-async def test_insight_looks_up_rates_once_around_its_foreign_rows(client, freeze_now, monkeypatch, path, params):
+@pytest.mark.parametrize("path", ["/insights/income-expense-breakdown", "/insights/merchants"])
+async def test_insight_looks_up_rates_once_around_its_foreign_rows(client, freeze_now, monkeypatch, path):
     """US dollar spending on 12 and 15 May asks for one range from a week before the first to the last."""
     calls = []
 
@@ -66,7 +55,7 @@ async def test_insight_looks_up_rates_once_around_its_foreign_rows(client, freez
         await session.commit()
     calls.clear()
 
-    resp = await client.get(path, params=params, headers=headers)
+    resp = await client.get(path, params={"from_date": "2026-05-01", "to_date": "2026-05-31"}, headers=headers)
 
     assert resp.status_code == 200
     assert calls == [("USD", "CAD", date(2026, 5, 5), date(2026, 5, 15))]

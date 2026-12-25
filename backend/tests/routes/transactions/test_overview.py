@@ -189,11 +189,12 @@ async def _seed_foreign_rows_a_century_apart(client):
     return headers
 
 
-# What an overview with no dates asks for over those rows, a short range around each pair of them and never the century between
+# What an overview with no dates asks for over those rows, a short range around each pair of them and never the
+# century between, with both currencies' recent rows first
 _CENTURY_APART_LOOKUPS = [
     (currency, "CAD", start_date, end_date)
-    for currency in ("JPY", "USD")
     for start_date, end_date in ((date(2026, 3, 7), date(2026, 3, 15)), (date(1899, 12, 25), date(1900, 1, 3)))
+    for currency in ("JPY", "USD")
 ]
 
 

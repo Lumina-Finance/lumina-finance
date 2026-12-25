@@ -5,6 +5,7 @@ from tests.routes.support import _create_user, _get_auth_header
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
+    _seed_jpy_currency,
     _seed_usd_currency,
     _setup_user_with_deps,
 )
@@ -42,36 +43,41 @@ async def test_list_transactions_returns_user_transactions(client):
 
 
 async def test_list_transactions_looks_up_rates_only_around_its_rows(client, monkeypatch):
-    """A page holding US dollar rows a century apart converts each at its own date's rate, without loading the rates between"""
+    """Yen rows a century apart on a US dollar account convert to both currencies at their own dates' rates, without the rates between"""
     from app.services.fx import FrankfurterProvider
 
     calls = []
+    rates = {("USD", 1900): Decimal("0.02"), ("USD", 2026): Decimal("0.01"), ("CAD", 1900): Decimal("0.04"), ("CAD", 2026): Decimal("0.03")}
 
     async def fake_get_rates(self, base, quote, start_date, end_date):
         calls.append((base, quote, start_date, end_date))
-        rate = Decimal("2") if end_date.year == 1900 else Decimal("1.4")
-        return {end_date - timedelta(days=offset): rate for offset in range(3)}
+        return {end_date - timedelta(days=offset): rates[(quote, end_date.year)] for offset in range(3)}
 
     monkeypatch.setattr(FrankfurterProvider, "get_rates", fake_get_rates)
     await _seed_usd_currency()
+    await _seed_jpy_currency()
     headers, _, category_id = await _setup_user_with_deps(client)
     account_id = (await _create_account(client, headers, name="US Chequing", currency="USD")).json()["id"]
     for dt in ("1900-01-01", "1900-01-03", "2026-03-14", "2026-03-15"):
-        await _create_transaction(client, headers, account_id, category_id, amount=-1_000, currency="USD", dt=dt)
+        created = await _create_transaction(client, headers, account_id, category_id, amount=-1_000, currency="JPY", fx_rate=0.01, dt=dt)
+        assert created.status_code == 201, created.text
     calls.clear()
 
     resp = await client.get("/transactions", headers=headers)
 
     assert resp.status_code == 200
-    assert {row["dt"]: row["base_currency_amount"] for row in resp.json()} == {
-        "1900-01-01": -2_000,
-        "1900-01-03": -2_000,
-        "2026-03-14": -1_400,
-        "2026-03-15": -1_400,
+
+    # 1,000 yen is 20.00 USD and 40.00 CAD in 1900, then 10.00 USD and 30.00 CAD in 2026
+    assert {row["dt"]: (row["account_amount"], row["base_currency_amount"]) for row in resp.json()} == {
+        "1900-01-01": (-2_000, -4_000),
+        "1900-01-03": (-2_000, -4_000),
+        "2026-03-14": (-1_000, -3_000),
+        "2026-03-15": (-1_000, -3_000),
     }
     assert calls == [
-        ("USD", "CAD", date(2026, 3, 7), date(2026, 3, 15)),
-        ("USD", "CAD", date(1899, 12, 25), date(1900, 1, 3)),
+        ("JPY", quote, start_date, end_date)
+        for start_date, end_date in ((date(2026, 3, 7), date(2026, 3, 15)), (date(1899, 12, 25), date(1900, 1, 3)))
+        for quote in ("CAD", "USD")
     ]
 
 

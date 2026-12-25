@@ -23,10 +23,10 @@ from app.utils.money import convert_minor_units_between_currencies as convert_mi
 RATE_LOOKBACK = timedelta(days=7)
 
 # The longest stretch without a conversion that one provider call reads through. A longer one splits the
-# dates into two calls, so a few rows decades apart never load the years between. Every call draws on
-# the request's few seconds of provider time, so a yearly payment abroad must stay in one call however
-# far its date drifts
-LONGEST_GAP_IN_ONE_LOOKUP = timedelta(days=730)
+# dates into two calls, so a few rows decades apart never load the years between. Asking for ten years of
+# rates takes the provider about as long as asking for a week of them, and every call draws on the
+# request's few seconds of provider time, so a shorter gap would cost more than it saves
+LONGEST_GAP_IN_ONE_LOOKUP = timedelta(days=3650)
 
 
 def _get_latest_rate_date() -> date:
@@ -39,18 +39,14 @@ def _get_latest_rate_date() -> date:
 
 
 def _get_lookup_runs(dates: Iterable[date]) -> list[list[date]]:
-    """Return dates split wherever two neighbours are too far apart for one lookup, each run oldest first
-
-    The newest run comes first, so when the provider's time for the request runs out, recent amounts
-    are the ones that converted
-    """
+    """Return dates, oldest first, split wherever two neighbours are too far apart for one lookup"""
     ordered = sorted(dates)
     runs = [ordered[:1]]
     for earlier, later in pairwise(ordered):
         if later - earlier > LONGEST_GAP_IN_ONE_LOOKUP:
             runs.append([])
         runs[-1].append(later)
-    return runs[::-1]
+    return runs
 
 
 @dataclass(frozen=True)
@@ -76,7 +72,7 @@ class FxConverter:
         """Initialize a converter with per-instance rate and failure memoization
 
         Args:
-            provider: Optional FX provider implementation
+            provider: Provider asked for the rates the cache lacks, Frankfurter unless given
             currency_exponents: Minor-unit exponents keyed by currency code
             withheld_reason: The sentence the installed check gives for refusing conversion between
                 currencies, or None to convert. While set, an amount in another currency is left out
@@ -84,7 +80,7 @@ class FxConverter:
             find_withheld_reason: Looks the sentence up, called once before the first conversion between
                 currencies, so a request that converts nothing never asks
         """
-        self.provider = provider or CachedFxRateProvider(FrankfurterProvider())
+        self.cached_provider = CachedFxRateProvider(provider or FrankfurterProvider())
         self.currency_exponents = currency_exponents or {}
         self.withheld_reason = withheld_reason
         self.find_withheld_reason = find_withheld_reason
@@ -110,7 +106,7 @@ class FxConverter:
         rate either one looks up later answers both
         """
         cloned = FxConverter(
-            provider=self.provider,
+            provider=self.cached_provider.provider,
             currency_exponents=self.currency_exponents,
             withheld_reason=self.withheld_reason,
             find_withheld_reason=self.find_withheld_reason,
@@ -223,10 +219,15 @@ class FxConverter:
         if self.withheld_reason is not None:
             return
 
-        for base, quote in sorted(dates_by_pair):
+        lookups: list[tuple[str, str, list[date]]] = []
+        for (base, quote), pair_dates in sorted(dates_by_pair.items()):
             await self._record_pair(base, quote)
-            for dates in _get_lookup_runs(dates_by_pair[(base, quote)]):
-                await self._load_rates(base, quote, dates)
+            lookups.extend((base, quote, dates) for dates in _get_lookup_runs(pair_dates))
+
+        # Lookups reaching the newest dates go first, so every pair's recent amounts get the provider's
+        # time for the request before any pair's old ones
+        for base, quote, dates in sorted(lookups, key=lambda lookup: lookup[2][-1], reverse=True):
+            await self._load_rates(base, quote, dates)
 
     async def _load_rates(self, base: str, quote: str, dates: list[date]) -> None:
         """Store a rate or the reason there is none for each date, from one provider call
@@ -311,12 +312,19 @@ class FxConverter:
         Returns:
             Rates keyed by calendar date, leaving out dates with none inside the lookback
         """
-        published = await self.provider.get_rates(base, quote, dates[0] - RATE_LOOKBACK, dates[-1])
+        # The days whose published rate each date can take, the date itself first
+        days_to_try = {rate_date: [rate_date - timedelta(days=days_back) for days_back in range(RATE_LOOKBACK.days + 1)] for rate_date in dates}
+        published = await self.cached_provider.get_rates(
+            base,
+            quote,
+            dates[0] - RATE_LOOKBACK,
+            dates[-1],
+            days=sorted({day for days in days_to_try.values() for day in days}),
+        )
 
         rates: dict[date, Decimal] = {}
-        for rate_date in dates:
-            days_to_try = (rate_date - timedelta(days=days_back) for days_back in range(RATE_LOOKBACK.days + 1))
-            latest_date = next((day for day in days_to_try if day in published), None)
+        for rate_date, days in days_to_try.items():
+            latest_date = next((day for day in days if day in published), None)
             if latest_date is not None:
                 rates[rate_date] = published[latest_date]
         return rates
