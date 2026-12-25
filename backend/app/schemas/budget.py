@@ -9,6 +9,7 @@ from app.models.base import RecurrenceFreq
 from app.schemas.fx import FxStatus
 from app.schemas.group import UnavailableGroupId
 from app.schemas.limits import PositiveMinorUnits
+from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
 # Longest cadence a base budget stores, the largest value its small-integer column holds
@@ -67,7 +68,7 @@ def validate_recurrence_anchor_fields(
             raise ValueError(msg)
 
 
-class CreateBaseBudgetRequest(BaseModel):
+class CreateBaseBudgetRequest(RequestModel):
     """Create a new personal base budget. A group is refused until groups are served."""
 
     name: str = Field(min_length=1, max_length=256)
@@ -98,7 +99,7 @@ class CreateBaseBudgetRequest(BaseModel):
         return self
 
 
-class UpdateBaseBudgetRequest(BaseModel):
+class UpdateBaseBudgetRequest(RequestModel):
     """Partial update for a base budget. Cadence fields are immutable after creation."""
 
     name: str | None = Field(None, min_length=1, max_length=256)
@@ -131,7 +132,7 @@ class BaseBudgetResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateBudgetRequest(BaseModel):
+class CreateBudgetRequest(RequestModel):
     """Create a per-period instance under a base budget
 
     Only period_start and overall_limit are user-provided. period_end is
@@ -142,7 +143,7 @@ class CreateBudgetRequest(BaseModel):
     overall_limit: PositiveMinorUnits
 
 
-class UpdateBudgetRequest(BaseModel):
+class UpdateBudgetRequest(RequestModel):
     """Partial update for a budget instance. Only overall_limit is editable."""
 
     overall_limit: PositiveMinorUnits | None = None

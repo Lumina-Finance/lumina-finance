@@ -215,7 +215,11 @@ export function importBankRange({ accountId, ...payload }: ImportBankRangePayloa
  * newer reminder raised meanwhile stays, and the answer carries it
  */
 export function dismissHistoryReminder({ accountId, reminder }: { accountId: string; reminder: BankHistoryReminder }) {
-  return post<AccountBankStatus>(`/accounts/${accountId}/bank-link/history-reminder/dismiss`, reminder)
+  // Named one by one, since the server refuses a field its form does not have and a reminder may gain some
+  return post<AccountBankStatus>(`/accounts/${accountId}/bank-link/history-reminder/dismiss`, {
+    requested_start: reminder.requested_start,
+    earliest_returned: reminder.earliest_returned,
+  })
 }
 
 /**

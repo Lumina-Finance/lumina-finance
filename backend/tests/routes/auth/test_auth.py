@@ -31,6 +31,8 @@ from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_wa
 
 # --- Helpers ---
 
+_PROFILE = {key: value for key, value in SIGNUP_PAYLOAD.items() if key != "password"}
+
 LOGIN_PAYLOAD = {
     "email": "test@example.com",
     "password": "SecurePassword123!",
@@ -122,7 +124,7 @@ async def test_confirming_signup_registers_auth_session_and_tokens(client):
 async def test_signup_closed_registration_sends_nothing(client, closed_registration, captured_email):
     """A sign-up request while registration is closed is refused before any email goes out"""
     await _seed_currency()
-    resp = await client.post("/auth/signup", json={k: v for k, v in SIGNUP_PAYLOAD.items() if k != "password"})
+    resp = await client.post("/auth/signup", json=_PROFILE)
 
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Registration is closed on this instance"
@@ -152,16 +154,17 @@ async def test_signup_without_last_name_succeeds(client):
 async def test_signup_missing_required_field_returns_422(client):
     """Signup without a required field returns 422 validation error."""
     await _seed_currency()
-    payload = {k: v for k, v in SIGNUP_PAYLOAD.items() if k != "email"}
+    payload = {k: v for k, v in _PROFILE.items() if k != "email"}
     resp = await client.post("/auth/signup", json=payload)
 
     assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [("missing", ["body", "email"])]
 
 
 async def test_signup_invalid_base_currency_returns_422(client):
     """Signup with a non-existent currency code returns 422."""
     await _seed_currency()
-    payload = {**SIGNUP_PAYLOAD, "base_currency": "XXX"}
+    payload = {**_PROFILE, "base_currency": "XXX"}
     resp = await client.post("/auth/signup", json=payload)
 
     assert resp.status_code == 422
@@ -171,10 +174,11 @@ async def test_signup_invalid_base_currency_returns_422(client):
 async def test_signup_invalid_timezone_returns_422(client):
     """Signup rejects non-IANA timezone names."""
     await _seed_currency()
-    payload = {**SIGNUP_PAYLOAD, "tz": "Toronto"}
+    payload = {**_PROFILE, "tz": "Toronto"}
     resp = await client.post("/auth/signup", json=payload)
 
     assert resp.status_code == 422
+    assert [error["loc"] for error in resp.json()["detail"]] == [["body", "tz"]]
 
 
 # --- Login ---

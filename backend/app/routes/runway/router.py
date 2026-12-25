@@ -21,6 +21,7 @@ from app.schemas.user import (
     RunwayAccountsRequest,
     RunwayResponse,
     RunwaySettings,
+    RunwaySettingsRequest,
 )
 from app.services.cache_state import mark_user_cache_changed
 
@@ -78,7 +79,7 @@ async def get_runway_settings(
 
 @router.put("/runway-settings", response_model=RunwaySettings)
 async def replace_runway_settings(
-    data: RunwaySettings,
+    data: RunwaySettingsRequest,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

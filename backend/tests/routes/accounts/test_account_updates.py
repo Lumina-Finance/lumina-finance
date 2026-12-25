@@ -11,7 +11,7 @@ from tests.routes.accounts._account_helpers import (
     _seed_institution,
 )
 from tests.routes.accounts._balance_snapshot_helpers import _create_category, _create_transaction
-from tests.routes.support import ACCOUNT_PAYLOAD, _create_account, _create_user, _get_auth_header
+from tests.routes.support import _create_account, _create_user, _get_auth_header
 
 # --- PATCH /accounts/{account_id} ---
 
@@ -267,8 +267,8 @@ async def test_patch_account_invalid_institution_returns_422(client):
     assert resp.json()["detail"] == "Institution not found"
 
 
-async def test_patch_account_immutable_fields_ignored(client):
-    """PATCH cannot change account_kind, account_type, or currency — extra fields are ignored."""
+async def test_patch_account_refuses_the_fields_it_cannot_change(client):
+    """An account's kind, type and currency are fixed, so an update naming them is refused and changes nothing"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
     create_resp = await _create_account(client, headers)
@@ -281,11 +281,10 @@ async def test_patch_account_immutable_fields_ignored(client):
             headers=headers,
         )
 
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["account_kind"] == ACCOUNT_PAYLOAD["account_kind"]
-    assert data["account_type"] == ACCOUNT_PAYLOAD["account_type"]
-    assert data["currency"] == ACCOUNT_PAYLOAD["currency"]
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [
+        ("extra_forbidden", ["body", field]) for field in ("account_kind", "account_type", "currency")
+    ]
 
 
 async def test_patch_account_sets_and_clears_notes(client):
