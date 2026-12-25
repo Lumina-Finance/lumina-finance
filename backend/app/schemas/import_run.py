@@ -18,6 +18,7 @@ from app.schemas.budget import (
 from app.schemas.category import MAX_CATEGORY_ICON_LENGTH, MAX_CATEGORY_NAME_LENGTH
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, MAX_TRANSACTION_NOTES_LENGTH
 from app.schemas.names import TrimmedName
+from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
 # Rows one import may carry, matching the cap the file reader applies before a file is staged. A
@@ -179,6 +180,16 @@ class CsvImportLayout(BaseModel):
         return self
 
 
+class CsvImportAmountFormatRequest(CsvImportAmountFormat, RequestModel):
+    """The separators as the import page sends them"""
+
+
+class CsvImportLayoutRequest(CsvImportLayout, RequestModel):
+    """A layout as the import page sends it"""
+
+    amount_format: CsvImportAmountFormatRequest
+
+
 class CsvImportLayoutResponse(CsvImportLayout):
     """A layout saved for one of the user's own accounts."""
 
@@ -196,18 +207,15 @@ class AccountImportSourceResponse(BaseModel):
     source: Literal["generic", "firefly", "actual_budget", "ofx", "qif"]
 
 
-class HeldBankTransactionItem(BaseModel):
+class HeldBankTransactionItem(RequestModel):
     """One OFX transaction the import page asks about, with the account it would go into."""
-
-    # Refused rather than dropped, as for a staged row
-    model_config = ConfigDict(extra="forbid")
 
     account_id: uuid.UUID
     bank_account: str = Field(min_length=1, max_length=MAX_IMPORT_BANK_ACCOUNT_KEY_LENGTH)
     bank_transaction: str = Field(min_length=1, max_length=MAX_IMPORT_BANK_TRANSACTION_ID_LENGTH)
 
 
-class CheckHeldBankTransactionsRequest(BaseModel):
+class CheckHeldBankTransactionsRequest(RequestModel):
     """A part of the transactions of an OFX import that carry a bank ID, asked about before anything is staged."""
 
     # One request is bounded as a staged batch is, since 100,000 bank IDs would pass the request body
@@ -222,7 +230,7 @@ class HeldBankTransactionsResponse(BaseModel):
     held: list[int]
 
 
-class TransactionImportRunRequest(BaseModel):
+class TransactionImportRunRequest(RequestModel):
     """Open a run for a file about to be staged."""
 
     expected_transaction_count: int = Field(gt=0, le=MAX_IMPORT_ROWS)
@@ -236,7 +244,7 @@ class TransactionImportRunRequest(BaseModel):
     file_name: str | None = Field(None, max_length=255)
 
     # How the CSV file was read, which the commit saves for the account the rows go to
-    csv_layout: CsvImportLayout | None = None
+    csv_layout: CsvImportLayoutRequest | None = None
 
     @model_validator(mode="after")
     def _require_csv_for_layout(self) -> TransactionImportRunRequest:
@@ -258,7 +266,7 @@ class ImportRunSaveResponse(BaseModel):
     state: Literal["saving"]
 
 
-class TransactionImportCreateAccount(BaseModel):
+class TransactionImportCreateAccount(RequestModel):
     """New personal account to create during a transaction import."""
 
     name: str = Field(min_length=1, max_length=256)
@@ -267,7 +275,7 @@ class TransactionImportCreateAccount(BaseModel):
     institution_id: uuid.UUID | None = None
 
 
-class TransactionImportAccountMapping(BaseModel):
+class TransactionImportAccountMapping(RequestModel):
     """Resolve one imported account source to an account, or to the accounts this app does not keep."""
 
     source: str = Field(min_length=1, max_length=256)
@@ -279,7 +287,7 @@ class TransactionImportAccountMapping(BaseModel):
     outside: bool = False
 
 
-class TransactionImportCreateCategory(BaseModel):
+class TransactionImportCreateCategory(RequestModel):
     """New personal category to create during a transaction import."""
 
     name: str = Field(min_length=1, max_length=MAX_CATEGORY_NAME_LENGTH)
@@ -287,7 +295,7 @@ class TransactionImportCreateCategory(BaseModel):
     icon: str | None = Field(None, max_length=MAX_CATEGORY_ICON_LENGTH)
 
 
-class TransactionImportCategoryMapping(BaseModel):
+class TransactionImportCategoryMapping(RequestModel):
     """Resolve one imported category source to an existing or new category, or leave it to be chosen in review."""
 
     source: str = Field(min_length=1, max_length=256)
@@ -299,13 +307,13 @@ class TransactionImportCategoryMapping(BaseModel):
     leave_for_review: bool = False
 
 
-class TransactionImportCreateMerchant(BaseModel):
+class TransactionImportCreateMerchant(RequestModel):
     """New personal merchant to create during a transaction import."""
 
     name: TrimmedName = Field(min_length=1, max_length=MAX_IMPORT_MERCHANT_NAME_LENGTH)
 
 
-class TransactionImportMerchantMapping(BaseModel):
+class TransactionImportMerchantMapping(RequestModel):
     """Resolve one merchant name found in the file to a merchant, to a new one, or to none.
 
     Only the names the user answered by hand are declared. A name left alone keeps what the
@@ -323,13 +331,13 @@ class TransactionImportMerchantMapping(BaseModel):
     skip: bool = False
 
 
-class TransactionImportCreateTag(BaseModel):
+class TransactionImportCreateTag(RequestModel):
     """New personal tag to create during a transaction import."""
 
     name: TrimmedName = Field(min_length=1, max_length=MAX_IMPORT_TAG_NAME_LENGTH)
 
 
-class TransactionImportTagMapping(BaseModel):
+class TransactionImportTagMapping(RequestModel):
     """Resolve one tag name found in the file to a tag, to a new one, or to none.
 
     Only the names the user answered by hand are declared. A name left alone is matched to the
@@ -344,16 +352,12 @@ class TransactionImportTagMapping(BaseModel):
     skip: bool = False
 
 
-class _ImportRowFields(BaseModel):
+class _ImportRowFields(RequestModel):
     """The fields every frontend-compiled import row carries, before any bank transaction identity.
 
     Amount carries the cell's own digits rather than minor units. Its sign is the frontend's where
     the file states direction by which column a value sits in, and the cell's own otherwise.
     """
-
-    # A field this version does not take is refused rather than dropped, so a page loaded before a
-    # change gets a refusal and stages nothing instead of an import missing what it no longer sends
-    model_config = ConfigDict(extra="forbid")
 
     account_source: str = Field(min_length=1, max_length=256)
     category_source: str = Field(min_length=1, max_length=256)
@@ -404,7 +408,7 @@ class TransactionImportRow(_ImportRowFields):
     bank_transaction_hash: str | None = Field(None, pattern=_BANK_TRANSACTION_HASH_PATTERN)
 
 
-class TransactionImportRequest(BaseModel):
+class TransactionImportRequest(RequestModel):
     """A whole staged file, rebuilt from its run at commit time and handed to the import service."""
 
     accounts: list[TransactionImportAccountMapping] = Field(min_length=1)
@@ -419,7 +423,7 @@ class TransactionImportRequest(BaseModel):
     rows: list[TransactionImportRow] = Field(min_length=1)
 
 
-class TransactionImportStageRequest(BaseModel):
+class TransactionImportStageRequest(RequestModel):
     """One batch of a staged file: the mappings its rows reference, and the rows themselves."""
 
     accounts: list[TransactionImportAccountMapping] = Field(min_length=1, max_length=MAX_IMPORT_MAPPINGS)
@@ -465,7 +469,7 @@ class TransactionImportResponse(BaseModel):
     created_tag_ids: list[uuid.UUID]
 
 
-class JournalTransactionRow(BaseModel):
+class JournalTransactionRow(RequestModel):
     """One journal row as the import screen compiles it from a Firefly III or Actual Budget export
 
     The screen reads the raw export and sends every value in its one canonical form, and a row in
@@ -530,7 +534,7 @@ class JournalTransactionRow(BaseModel):
         return self
 
 
-class JournalImportStageRequest(BaseModel):
+class JournalImportStageRequest(RequestModel):
     """One batch of a staged journal export: the mappings its rows reference, and the rows
 
     A batch declares the mappings its own rows need, and the first batch also declares any account
@@ -550,7 +554,7 @@ class JournalImportStageRequest(BaseModel):
     start_row_index: int = Field(ge=0, le=MAX_IMPORT_ROWS)
 
 
-class JournalBudgetLimit(BaseModel):
+class JournalBudgetLimit(RequestModel):
     """One limit period from an exported budget
 
     Both dates are inclusive, matching how the export expresses a period. The amount is a
@@ -563,7 +567,7 @@ class JournalBudgetLimit(BaseModel):
     amount: UnsignedDecimalAmount
 
 
-class JournalBudgetRecurrence(BaseModel):
+class JournalBudgetRecurrence(RequestModel):
     """The cadence an imported budget continues on, read off its latest limit period by the frontend
 
     The anchor fields follow the budget create rules, and the backend checks that the latest
@@ -607,7 +611,7 @@ class JournalImportRunResponse(TransactionImportResponse):
     archive_adjustments_created: int
 
 
-class ImportBudgetDraft(BaseModel):
+class ImportBudgetDraft(RequestModel):
     """One budget a run creates once its transactions are written
 
     Everything a budget import states, except that tracked categories are named by category mapping
@@ -622,7 +626,7 @@ class ImportBudgetDraft(BaseModel):
     is_archived: bool = False
 
 
-class ImportRunBudgetsRequest(BaseModel):
+class ImportRunBudgetsRequest(RequestModel):
     """One part of the budgets a run creates, with the category mappings they need
 
     A budget can track a category no staged row uses, so the mappings it needs are declared here
@@ -638,7 +642,7 @@ class ImportRunBudgetsRequest(BaseModel):
     start_index: int = Field(default=0, ge=0, le=MAX_JOURNAL_BUDGETS)
 
 
-class ImportRunArchiveRequest(BaseModel):
+class ImportRunArchiveRequest(RequestModel):
     """Every account a run archives once everything else is written, replacing what it held
 
     Each is named once, by the account mapping source it resolves through

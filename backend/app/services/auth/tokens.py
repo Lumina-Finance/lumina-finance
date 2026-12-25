@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
@@ -89,6 +90,30 @@ def create_access_token(user_id: uuid.UUID, session_id: uuid.UUID) -> tuple[str,
         token_use=AuthTokenKind.ACCESS.value,
     )
     return token
+
+
+def decode_access_token(access_token: str) -> dict[str, Any]:
+    """Return decoded access token claims
+
+    Args:
+        access_token: Encoded access JWT string
+
+    Returns:
+        Decoded access token claims
+
+    Raises:
+        PyJWTError: Access token cannot be decoded or verified
+    """
+    payload = jwt.decode(
+        access_token,
+        access_verification_key(access_token),
+        algorithms=[JWT_ALGORITHM],
+        issuer=JWT_ISSUER,
+        audience=AuthTokenKind.ACCESS.value,
+    )
+    if payload.get("token_use") != AuthTokenKind.ACCESS.value:
+        raise jwt.InvalidTokenError("Invalid token use")
+    return payload
 
 
 def create_refresh_token(user_id: uuid.UUID, session_id: uuid.UUID) -> tuple[str, uuid.UUID, datetime]:

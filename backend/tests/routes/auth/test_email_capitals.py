@@ -137,14 +137,15 @@ async def test_failures_on_a_dotted_capital_i_spelling_leave_the_account_signed_
 async def test_the_sign_up_email_cap_counts_capitals_beyond_a_to_z_apart(client):
     """Émile@ and émile@ can be two accounts, so filling the cap on one leaves the other able to sign up"""
     await _seed_currency()
+    profile = {key: value for key, value in SIGNUP_PAYLOAD.items() if key != "password"}
     for _ in range(SIGNUP_DAILY_EMAIL_LIMIT):
-        await client.post("/auth/signup", json={**SIGNUP_PAYLOAD, "email": "Émile@example.com"})
+        await client.post("/auth/signup", json={**profile, "email": "Émile@example.com"})
     mailbox.sent.clear()
 
-    await client.post("/auth/signup", json={**SIGNUP_PAYLOAD, "email": "Émile@example.com"})
+    await client.post("/auth/signup", json={**profile, "email": "Émile@example.com"})
     assert mailbox.sent == []
 
-    await client.post("/auth/signup", json={**SIGNUP_PAYLOAD, "email": "émile@example.com"})
+    await client.post("/auth/signup", json={**profile, "email": "émile@example.com"})
 
     assert [email.recipient for email in mailbox.sent] == ["émile@example.com"]
 

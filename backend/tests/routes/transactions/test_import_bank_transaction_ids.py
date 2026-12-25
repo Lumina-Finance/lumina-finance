@@ -17,7 +17,7 @@ from sqlalchemy import event, select, text
 
 from app.bank_transaction_key import seal_bank_transaction_hash
 from app.models.transaction import Transaction
-from app.schemas.import_run import MAX_IMPORT_BANK_ACCOUNT_KEY_LENGTH, MAX_IMPORT_BANK_TRANSACTION_ID_LENGTH, MAX_IMPORT_BATCH_ROWS
+from app.schemas.import_run import MAX_IMPORT_BANK_ACCOUNT_KEY_LENGTH, MAX_IMPORT_BANK_TRANSACTION_ID_LENGTH
 from app.services.importers.generic import service as generic_service
 from app.services.transactions import bulk_update as bulk_update_module
 from app.services.transactions import update as update_module
@@ -257,10 +257,10 @@ async def test_a_refusal_of_the_batch_as_a_whole_does_not_echo_the_rows_it_holds
 
 
 async def test_a_refusal_of_the_rows_as_a_list_does_not_echo_the_rows_it_holds(client):
-    """A batch over the row cap fails on the rows list itself, whose input is every raw bank ID"""
+    """Rows sent as anything but a list fail on the rows field itself, whose input is every raw bank ID"""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    rows = [("0001", "2026-03-01", "-10.00")] * (MAX_IMPORT_BATCH_ROWS + 1)
-    payload = _ofx_payload(account_id, category_id, rows)
+    payload = _ofx_payload(account_id, category_id, [("0001", "2026-03-01", "-10.00")])
+    payload["rows"] = {"0": payload["rows"][0]}
     run_id = await _open_run(client, headers, source="ofx")
 
     resp = await _stage_batch(client, headers, run_id, {**payload, "start_row_index": 0}, source="ofx")

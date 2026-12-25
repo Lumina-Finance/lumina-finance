@@ -8,13 +8,14 @@ from pydantic import AfterValidator, BaseModel, Field
 from pydantic_core import PydanticCustomError
 
 from app.schemas.limits import MAX_PROFILE_PICTURE_LENGTH
+from app.schemas.request_model import RequestModel
 
 
 def _refuse_group_id(group_id: uuid.UUID | None) -> uuid.UUID | None:
     """Refuse a request that names a group, since no group is served until groups are built
 
-    The field stays on the request so that naming a group is refused, because pydantic ignores
-    unknown fields and a schema without the field would quietly create a personal record
+    The field stays on the request so that naming a group is refused in a sentence that says why, and
+    so that an app sending the field as null keeps working
     """
     if group_id is not None:
         raise PydanticCustomError("groups_unavailable", "Shared groups aren't available yet. Please leave group_id out")
@@ -38,14 +39,14 @@ class GroupResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateGroupRequest(BaseModel):
+class CreateGroupRequest(RequestModel):
     """Create a new group. The creator becomes the owner and is auto-added as admin."""
 
     name: str = Field(min_length=1, max_length=128)
     profile_pic: str | None = Field(None, max_length=MAX_PROFILE_PICTURE_LENGTH)
 
 
-class UpdateGroupRequest(BaseModel):
+class UpdateGroupRequest(RequestModel):
     """Partial update for a group. Only provided fields are changed."""
 
     name: str | None = Field(None, min_length=1, max_length=128)
@@ -63,13 +64,13 @@ class GroupMemberResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class AddGroupMemberRequest(BaseModel):
+class AddGroupMemberRequest(RequestModel):
     """Add a user to a group. New members join as non-admin."""
 
     user_id: uuid.UUID
 
 
-class UpdateGroupMemberAdminRequest(BaseModel):
+class UpdateGroupMemberAdminRequest(RequestModel):
     """Promote or demote a group member. Only the owner can change admin status."""
 
     is_admin: bool

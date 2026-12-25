@@ -90,29 +90,6 @@ def decode_refresh_token(refresh_token: str) -> dict[str, Any]:
     return payload
 
 
-def decode_access_token(access_token: str) -> dict[str, Any]:
-    """Return decoded access token claims
-
-    Args:
-        access_token: Encoded access JWT string
-
-    Returns:
-        Decoded access token claims
-
-    Raises:
-        PyJWTError: Access token cannot be decoded or verified
-    """
-    payload = jwt.decode(
-        access_token,
-        access_verification_key(access_token),
-        algorithms=[JWT_ALGORITHM],
-        issuer=JWT_ISSUER,
-        audience=AuthTokenKind.ACCESS.value,
-    )
-    _raise_for_token_use(payload, "access")
-    return payload
-
-
 def decode_mfa_challenge_token(challenge_token: str) -> dict[str, Any]:
     """Return decoded challenge token claims
 

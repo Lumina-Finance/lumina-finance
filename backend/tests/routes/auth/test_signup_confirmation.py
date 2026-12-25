@@ -113,9 +113,12 @@ async def test_registered_address_gets_the_same_response_and_no_email(client):
 
 
 async def test_confirming_creates_a_verified_account_with_the_password_chosen_at_confirmation(client, account_creations):
-    """Whoever opens the link chooses the password, so a password sent with the sign-up is ignored, and the account is announced"""
+    """Whoever opens the link chooses the password, so a sign-up carrying one is refused, and the account is announced"""
     await _seed_currency()
-    await client.post("/auth/signup", json={**_PROFILE, "password": "AttackerChosen123!"})
+    with_password = await client.post("/auth/signup", json={**_PROFILE, "password": "AttackerChosen123!"})
+    assert with_password.status_code == 422
+    assert mailbox.sent == []
+    await client.post("/auth/signup", json=_PROFILE)
     token = mailbox.confirmation_token(_PROFILE["email"])
 
     resp = await client.post("/auth/signup/confirm", json={"token": token, "new_password": _NEW_PASSWORD})
@@ -132,9 +135,7 @@ async def test_confirming_creates_a_verified_account_with_the_password_chosen_at
         assert (await session.execute(select(PasswordCredential))).scalar_one()
 
     chosen = await client.post("/auth/login", json={"email": _PROFILE["email"], "password": _NEW_PASSWORD})
-    sent_with_signup = await client.post("/auth/login", json={"email": _PROFILE["email"], "password": "AttackerChosen123!"})
     assert chosen.status_code == 200
-    assert sent_with_signup.status_code == 401
 
 
 async def test_a_link_works_once(client, account_creations):

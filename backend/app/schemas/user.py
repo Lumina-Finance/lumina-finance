@@ -13,6 +13,7 @@ from app.schemas.auth import validate_iana_timezone
 from app.schemas.fx import FxStatus
 from app.schemas.limits import MAX_PERSON_NAME_LENGTH, MAX_PROFILE_PICTURE_LENGTH, MAX_TIMEZONE_LENGTH
 from app.schemas.profile_preferences import ProfilePreferences
+from app.schemas.request_model import RequestModel
 
 RUNWAY_THRESHOLD_MIN_MONTHS = 0
 RUNWAY_THRESHOLD_MAX_MONTHS = 12
@@ -107,7 +108,7 @@ class FeatureGrants(BaseModel):
     features: list[AllowanceKind]
 
 
-class UpdateProfileRequest(BaseModel):
+class UpdateProfileRequest(RequestModel):
     """Partial update for user profile. Only provided fields are changed."""
 
     first_name: str | None = Field(None, min_length=1, max_length=MAX_PERSON_NAME_LENGTH)
@@ -136,7 +137,7 @@ class UpdateProfileRequest(BaseModel):
         return v
 
 
-class RunwayAccountsRequest(BaseModel):
+class RunwayAccountsRequest(RequestModel):
     """Replacement set for active accounts in the user's runway selection."""
 
     account_ids: list[uuid.UUID]
@@ -175,6 +176,16 @@ class RunwaySettings(BaseModel):
     account_ids: list[uuid.UUID]
     archived_account_ids: list[uuid.UUID] = Field(default_factory=list)
     thresholds: RunwayThresholds
+
+
+class RunwayThresholdsRequest(RunwayThresholds, RequestModel):
+    """The status cutoffs as the settings page sends them"""
+
+
+class RunwaySettingsRequest(RunwaySettings, RequestModel):
+    """The runway settings as the settings page sends them"""
+
+    thresholds: RunwayThresholdsRequest
 
 
 class RunwayAccountBalance(BaseModel):

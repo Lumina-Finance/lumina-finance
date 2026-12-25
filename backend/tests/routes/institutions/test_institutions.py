@@ -214,16 +214,17 @@ async def test_get_institution_returns_logo_url_when_set(client):
     assert resp.json()["logo_url"] == "https://cdn.example.com/logo-bank.png"
 
 
-async def test_create_institution_status_override_ignored(client):
-    """Client cannot override status — it is always set to PENDING server-side."""
+async def test_create_institution_refuses_a_status(client):
+    """Only the server sets an institution's status, so a request naming one is refused and creates nothing"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
     payload = {**INSTITUTION_PAYLOAD, "status": "canonical"}
-    resp = await client.post("/institutions", json=payload, headers=headers)
+    with client.expecting_no_change():
+        resp = await client.post("/institutions", json=payload, headers=headers)
 
-    assert resp.status_code == 201
-    assert resp.json()["status"] == "pending"
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [("extra_forbidden", ["body", "status"])]
 
 
 async def test_create_institution_duplicate_name_and_country_returns_409(client):
@@ -560,20 +561,21 @@ async def test_update_institution_not_found_returns_404(client):
     assert resp.json()["detail"] == "Institution not found"
 
 
-async def test_update_institution_status_override_ignored(client):
-    """Client cannot hold a row canonical by sending a status alongside the correction."""
+async def test_update_institution_refuses_a_status(client):
+    """A person can't keep an institution canonical by sending a status beside the correction, which is refused whole"""
     inst = await _seed_institution(status=InstitutionStatus.CANONICAL)
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    resp = await client.patch(
-        f"/institutions/{inst.id}",
-        json={"status": "canonical", "website": "https://newbank.example.com"},
-        headers=headers,
-    )
+    with client.expecting_no_change():
+        resp = await client.patch(
+            f"/institutions/{inst.id}",
+            json={"status": "canonical", "website": "https://newbank.example.com"},
+            headers=headers,
+        )
 
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "pending"
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [("extra_forbidden", ["body", "status"])]
 
 
 async def test_update_institution_validates_like_create(client):

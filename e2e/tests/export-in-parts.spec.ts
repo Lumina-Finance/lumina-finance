@@ -24,6 +24,9 @@ import { API_BASE_URL } from '../support/target'
 const ROWS = 4_500
 const LONG_NOTE = 'x'.repeat(490)
 
+// Rows of this length sent at once stay under the 750 KiB the import page sends in one request
+const BATCH_ROWS = 1_000
+
 // Export all data opens this dialogue. It asks for the days to export, then turns into the progress
 const RANGE_DIALOGUE = { name: 'Export all data', exact: true } as const
 
@@ -38,23 +41,26 @@ async function seedLongLedger(request: Parameters<typeof signUpUser>[0]) {
   })
   expect(opened.status()).toBe(201)
   const runId = ((await opened.json()) as { id: string }).id
-  const staged = await request.post(`${API_BASE_URL}/transactions/import/runs/${runId}/rows`, {
-    headers,
-    data: {
-      start_row_index: 0,
-      accounts: [{ source: 'Everyday', account_id: account.id }],
-      categories: [{ source: 'Bulk', create: { name: 'Bulk', kind: 'expense' } }],
-      rows: Array.from({ length: ROWS }, (_, index) => ({
-        account_source: 'Everyday',
-        category_source: 'Bulk',
-        dt: daysFromTodayInTestTimezone(-(index % 60)),
-        amount: `-${index + 1}.00`,
-        notes: `${index} ${LONG_NOTE}`,
-        tag_names: [],
-      })),
-    },
-  })
-  expect(staged.status()).toBe(204)
+  const rows = Array.from({ length: ROWS }, (_, index) => ({
+    account_source: 'Everyday',
+    category_source: 'Bulk',
+    dt: daysFromTodayInTestTimezone(-(index % 60)),
+    amount: `-${index + 1}.00`,
+    notes: `${index} ${LONG_NOTE}`,
+    tag_names: [],
+  }))
+  for (let start = 0; start < ROWS; start += BATCH_ROWS) {
+    const staged = await request.post(`${API_BASE_URL}/transactions/import/runs/${runId}/rows`, {
+      headers,
+      data: {
+        start_row_index: start,
+        accounts: [{ source: 'Everyday', account_id: account.id }],
+        categories: [{ source: 'Bulk', create: { name: 'Bulk', kind: 'expense' } }],
+        rows: rows.slice(start, start + BATCH_ROWS),
+      },
+    })
+    expect(staged.status()).toBe(204)
+  }
   await saveStagedRun(request, headers, runId)
   return user
 }

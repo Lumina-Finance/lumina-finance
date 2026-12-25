@@ -139,11 +139,12 @@ async def test_create_budget_instance_missing_overall_limit_returns_422(client):
 
     resp = await client.post(
         f"/base-budgets/{base_budget_id}/budgets",
-        json={"period_start": "2026-03-01", "period_end": "2026-03-31"},
+        json={"period_start": "2026-03-01"},
         headers=headers,
     )
 
     assert resp.status_code == 422
+    assert [(error["loc"], error["type"]) for error in resp.json()["detail"]] == [(["body", "overall_limit"], "missing")]
 
 
 async def test_create_budget_instance_zero_overall_limit_returns_422(client):

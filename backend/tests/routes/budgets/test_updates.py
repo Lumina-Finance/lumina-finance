@@ -301,8 +301,8 @@ async def test_update_budget_null_overall_limit_returns_422(client):
     assert "overall_limit" in resp.json()["detail"]
 
 
-async def test_update_budget_ignores_unknown_fields(client):
-    """Unknown extra fields are dropped by Pydantic — no leakage onto unintended columns."""
+async def test_update_budget_refuses_another_base_budget(client):
+    """An instance can't move to another base budget, so a request naming one is refused with its limit left unsaved"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
@@ -311,23 +311,15 @@ async def test_update_budget_ignores_unknown_fields(client):
     instance_resp = await _create_budget_instance(client, headers, base_budget_id)
     instance_id = instance_resp.json()["id"]
 
-    # Try to smuggle in base_budget_id and an arbitrary extra field
-    resp = await client.patch(
-        f"/budgets/{instance_id}",
-        json={
-            "base_budget_id": NONEXISTENT_ID,
-            "junk_field": "ignored",
-            "overall_limit": 55555,
-        },
-        headers=headers,
-    )
+    with client.expecting_no_change():
+        resp = await client.patch(
+            f"/budgets/{instance_id}",
+            json={"base_budget_id": NONEXISTENT_ID, "overall_limit": 55555},
+            headers=headers,
+        )
 
-    assert resp.status_code == 200
-    data = resp.json()
-    # Known fields applied
-    assert data["overall_limit"] == 55555
-    # Unknown smuggled field had no effect
-    assert data["base_budget_id"] == base_budget_id
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [("extra_forbidden", ["body", "base_budget_id"])]
 
 
 # --- PATCH /budgets/{budget_id} — archived base budget guard ---

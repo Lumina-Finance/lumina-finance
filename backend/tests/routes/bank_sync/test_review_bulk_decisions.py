@@ -294,7 +294,7 @@ async def test_a_bulk_decision_of_more_than_1000_items_is_refused(client, path):
     """One selection spans review items and ledger rows, and takes at most 1000"""
     ledger = await _ledger(client)
     merchant_id = await _tesco(client, ledger)
-    payload = {"merchant_id": merchant_id, "category_id": ledger.category_id}
+    payload = {"merchant_id": merchant_id, "category_id": ledger.category_id} if path == "bulk-add" else {}
     items = [{"id": str(uuid.uuid4()), "version": 1} for _ in range(1001)]
 
     too_many = await client.post(f"/bank-review/items/{path}", json={"items": items, **payload}, headers=ledger.headers)

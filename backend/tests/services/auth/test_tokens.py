@@ -6,6 +6,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.config.jwt import (
     JWT_ACCESS_KID,
+    JWT_ACCESS_PRIVATE_KEY,
     JWT_ACCESS_TOKEN_EXPIRE_SECONDS,
     JWT_ALGORITHM,
     JWT_ISSUER,
@@ -16,7 +17,6 @@ from app.config.oidc import OIDC_ONBOARDING_TOKEN_EXPIRE_SECONDS, OIDC_REAUTH_ST
 from app.config.two_factor import MFA_CHALLENGE_TOKEN_EXPIRE_SECONDS
 from app.routes.auth import token_helpers
 from app.routes.auth.token_helpers import (
-    decode_access_token,
     decode_mfa_challenge_token,
     decode_native_handoff_token,
     decode_oidc_onboarding_token,
@@ -34,6 +34,7 @@ from app.services.auth.tokens import (
     create_oidc_reauth_stepup_token,
     create_refresh_token,
     create_signup_confirmation_token,
+    decode_access_token,
     decode_signup_confirmation_token,
 )
 from tests.routes.support.auth_helpers import SECOND_ACCESS_KID, signed_again
@@ -105,10 +106,20 @@ def test_token_issuers_reuse_validated_signing_keys(monkeypatch, token_use):
         else:
             assert "sid" not in claims
         # A token names its issuer, so another issuer refuses it
-        monkeypatch.setattr(token_helpers, "JWT_ISSUER", "https://other.example.test/auth")
-        with pytest.raises(jwt.InvalidIssuerError):
-            decode(token)
-        monkeypatch.setattr(token_helpers, "JWT_ISSUER", JWT_ISSUER)
+        with monkeypatch.context() as other_issuer:
+            for module in (token_helpers, tokens):
+                other_issuer.setattr(module, "JWT_ISSUER", "https://other.example.test/auth")
+            with pytest.raises(jwt.InvalidIssuerError):
+                decode(token)
+
+
+def test_an_access_token_is_refused_when_its_use_says_otherwise():
+    """The use is checked on its own, whatever audience the token names"""
+    claims = decode_access_token(create_access_token(uuid4(), uuid4())[0])
+    relabelled = jwt.encode(claims | {"token_use": "mfa_challenge"}, JWT_ACCESS_PRIVATE_KEY, algorithm=JWT_ALGORITHM)
+
+    with pytest.raises(jwt.InvalidTokenError, match="Invalid token use"):
+        decode_access_token(relabelled)
 
 
 @pytest.mark.parametrize(

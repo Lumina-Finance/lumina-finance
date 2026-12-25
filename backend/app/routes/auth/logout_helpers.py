@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import AuthTokenKind
 from app.routes.auth.cookie_helpers import clear_refresh_cookie
-from app.routes.auth.token_helpers import decode_access_token, get_active_token_by_jti, get_refresh_token_session_id
+from app.routes.auth.token_helpers import get_active_token_by_jti, get_refresh_token_session_id
 from app.services.auth.sessions import delete_auth_session
+from app.services.auth.tokens import decode_access_token
 
 
 async def logout_auth_session(

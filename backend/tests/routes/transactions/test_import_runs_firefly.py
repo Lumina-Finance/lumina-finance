@@ -203,8 +203,9 @@ async def test_a_firefly_run_commits_more_rows_than_one_batch_carries(client):
     headers = _get_auth_header(await _create_user(client))
     run_id = await _open_run(client, headers, 5001, "firefly")
 
-    await _stage(client, headers, run_id, 0, [_firefly_row(journal_id=str(index)) for index in range(5000)])
-    await _stage(client, headers, run_id, 5000, [_firefly_row(journal_id="5000")])
+    rows = [_firefly_row(journal_id=str(index)) for index in range(5001)]
+    for start in range(0, len(rows), 2500):
+        await _stage(client, headers, run_id, start, rows[start : start + 2500])
 
     resp = await _commit_run(client, headers, run_id, "firefly")
     assert resp.status_code == 200, resp.text

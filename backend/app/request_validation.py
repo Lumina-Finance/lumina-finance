@@ -1,54 +1,58 @@
-"""Keeps the bank account numbers and bank IDs of an import, and over-long texts, out of validation error responses
+"""Keeps the answer to a refused request small, and free of the values the request sent
 
-FastAPI answers a refused request with each error's input, the value that failed. For an OFX row
-that value is a raw account number or bank ID, or a whole row or batch holding them, and the server
-must never hand them back, so they are dropped from the errors before the response is built. The
-same goes for a text past its length limit, which can be a password or token and can be as long as
-the body
+FastAPI answers a refused request with each error's input, the value that failed. That value can be a
+password, a bank account number or the whole body, and it comes back once for every error. So an error
+here says only what kind it is, where it sits and why. The place and the reason can quote the request
+too, such as a key no schema knows, so both are cut short, and one answer holds a limited number of errors
 """
 
-from typing import Any
-
 from fastapi import Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-# The request fields that hold a raw account number or bank ID, with the names an earlier page sent
-# them under, which a request from it is refused for and must not have echoed back
-SENSITIVE_FIELDS = frozenset({"bank_account", "bank_transaction", "bank_account_key", "bank_transaction_id"})
+# Room for the fullest import rule with everything in it wrong: three errors for each of its 100
+# conditions, and one for its merchant, its category and each of its 32 tags
+MAX_ERRORS = 350
 
+# Longer than any field name, and deeper than any field sits
+MAX_LOCATION_PART_LENGTH = 64
+MAX_LOCATION_PARTS = 20
 
-def _holds_sensitive_value(error: dict[str, Any]) -> bool:
-    """Say whether an error's input is, or may contain, a raw account number or bank ID"""
-    location = error.get("loc", ())
-    if location and location[-1] in SENSITIVE_FIELDS:
-        return True
-    value = error.get("input")
-    return isinstance(value, dict | list) and any(field in str(value) for field in SENSITIVE_FIELDS)
-
-
-def _is_oversize(error: dict[str, Any]) -> bool:
-    """Say whether an error is a text past its length limit, whose input is as long as what was sent
-
-    Repeating it would hand back a password or a token that was cut off, or as much as the body limit
-    allows, to answer a request that only needed its field named
-    """
-    return error.get("type") == "string_too_long"
+# Longer than any message the app writes itself
+MAX_MESSAGE_LENGTH = 500
 
 
 async def handle_request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """Answer 422 with FastAPI's usual body, minus the input of errors that may hold bank values or run past a limit
+    """Answer 422 with the kind, place and reason of each error, and never its input
 
     Args:
         request: The refused request
         exc: The validation failure
 
     Returns:
-        The 422 response, its errors carrying no input where it held a bank account or bank ID or a text over its length limit
+        The 422 response
     """
     errors = [
-        {key: value for key, value in error.items() if key != "input"} if _holds_sensitive_value(error) or _is_oversize(error) else error
-        for error in exc.errors()
+        {
+            "type": error["type"],
+            "loc": [_shorten(part, MAX_LOCATION_PART_LENGTH) if isinstance(part, str) else part for part in error["loc"][:MAX_LOCATION_PARTS]],
+            "msg": _shorten(error["msg"], MAX_MESSAGE_LENGTH),
+        }
+        for error in exc.errors()[:MAX_ERRORS]
     ]
-    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
+def _shorten(text: str, max_length: int) -> str:
+    """Return a text cut to a length, with a question mark for each character no answer can carry
+
+    JSON can spell half of a character pair on its own, which the parser accepts and UTF-8 has no bytes for
+
+    Args:
+        text: The text to cut
+        max_length: The most characters to keep
+
+    Returns:
+        The text as an answer can carry it
+    """
+    return text[:max_length].encode(errors="replace").decode()

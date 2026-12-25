@@ -4,6 +4,7 @@ import uuid
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.request_model import RequestModel
 from app.schemas.web_addresses import HttpsAddress
 
 
@@ -20,7 +21,7 @@ class InstitutionResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateInstitutionRequest(BaseModel):
+class CreateInstitutionRequest(RequestModel):
     """User-submitted institution. Status defaults to PENDING on the server."""
 
     name: str = Field(min_length=1, max_length=256)
@@ -29,7 +30,7 @@ class CreateInstitutionRequest(BaseModel):
     logo_url: HttpsAddress | None = None
 
 
-class UpdateInstitutionRequest(BaseModel):
+class UpdateInstitutionRequest(RequestModel):
     """User-submitted correction to an institution. Only provided fields are changed."""
 
     name: str | None = Field(None, min_length=1, max_length=256)

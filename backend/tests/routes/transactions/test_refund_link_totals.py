@@ -180,7 +180,7 @@ async def test_a_refund_cannot_move_to_another_currencys_account_and_still_count
 
     moved = await client.patch(
         f"/transactions/{refund['id']}",
-        json={"account_id": usd_account_id, "fx_rate": 1.3, "currency": "USD"},
+        json={"account_id": usd_account_id, "fx_rate": 1.3},
         headers=headers,
     )
     raised = await client.patch(f"/transactions/{refund['id']}", json={"amount": 5001}, headers=headers)
