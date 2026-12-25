@@ -15,11 +15,10 @@ from fastapi.exceptions import RequestValidationError
 NULL_CHARACTER = "\x00"
 NULL_CHARACTER_REFUSAL = "Must not contain a null character"
 
-# How a JSON body spells one: the escape in a UTF-8 body, and a NUL byte in every character of a UTF-16
-# or UTF-32 body, an encoding the JSON parser also reads. FastAPI has refused a UTF-8 body holding a raw
-# NUL byte already. A body with neither is never parsed here, so the large bodies of an import are not
+# How a JSON body spells one. The body guard has refused a body holding the raw byte already, and with it
+# every encoding but UTF-8. A body without the escape is never parsed here, so the large bodies of an import
+# are not
 _JSON_NULL_ESCAPE = b"\\u0000"
-_JSON_NULL_BYTE = b"\x00"
 
 
 def _entries(value: dict | list) -> Iterator[tuple[str | int, Any]]:
@@ -82,12 +81,12 @@ async def _find_in_body(request: Request) -> tuple[str | int, ...] | None:
     if getattr(route, "body_field", None) is None:
         return None
     raw = await request.body()
-    if _JSON_NULL_ESCAPE not in raw and _JSON_NULL_BYTE not in raw:
+    if _JSON_NULL_ESCAPE not in raw:
         return None
     try:
         parsed = json.loads(raw)
-    except ValueError, RecursionError:
-        # Text that is not JSON, or nested past what the parser can follow, is left to the route
+    except ValueError:
+        # Text that is not JSON is left to the route
         return None
     return _find_in_json(parsed)
 

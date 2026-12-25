@@ -10,6 +10,7 @@ from fastapi.security.utils import get_authorization_scheme_param
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
+from app.request_shape import MAX_REQUEST_BODY_BYTES, body_limits, count_levels
 from app.services.auth.tokens import decode_access_token
 
 # Every sign-in route lives under this prefix, the passkey, provider and native app routes included
@@ -18,24 +19,28 @@ _SIGN_IN_PREFIX = "/auth/"
 # The one sign-in route whose answer is a public image rather than an account's own data
 _PROVIDER_LOGO_PATH = re.compile(r"/auth/oidc/providers/[^/]+/logo")
 
-# 5 MiB. An import goes in parts of at most 750 KiB, so the app's largest request stays well under
-# it. The rest of the limit is room for any other request to grow
-MAX_REQUEST_BODY_BYTES = 5 * 1024 * 1024
-
 # 64 KiB, for a request with no valid sign-in. A body is read and parsed before its route checks who
 # sent it, so a large one is taken only from someone signed in. The largest body a signed-out request
 # needs is the few KiB of a passkey's answer
 MAX_SIGNED_OUT_BODY_BYTES = 64 * 1024
 
+_TOO_LARGE = "Request body is too large"
 
-class RequestBodySizeLimitMiddleware:
-    """Refuse a request body larger than its sender may send
+# Any JSON in UTF-16 or UTF-32 holds this byte, since a bracket, a quote or a digit is padded with it, and
+# the levels of such a body can't be counted. In UTF-8, the encoding the app sends, it is only ever a raw
+# NUL, and JSON doesn't allow one
+_NUL_BYTE = b"\x00"
 
-    A declared length over the limit is refused before the route runs and before a byte is
-    read. Anything else is counted as the route pulls it, rather than being read here, so
-    an unauthenticated connection costs no more than the server already holds for it. A
-    route that never reads its body is never counted, which the server bounds on its own
-    by pausing the socket once nothing is consuming
+
+class RequestBodyGuardMiddleware:
+    """Refuse a request body its sender may not send, or that its route's form could not hold
+
+    A declared length over what any request may hold is refused before the route runs and before
+    a byte is read. Anything else is counted as the route pulls it, rather than being read here, so
+    an unauthenticated connection costs no more than the server already holds for it. The route is
+    known by then, so its own limits apply, and a body that is JSON is checked for how deep it nests
+    before the route gets the last of it and parses it. A route that never reads its body is never
+    counted, which the server bounds on its own by pausing the socket once nothing is consuming
     """
 
     def __init__(
@@ -66,16 +71,16 @@ class RequestBodySizeLimitMiddleware:
         # request, however many pieces the body arrives in
         has_valid_sign_in = cache(partial(_has_valid_sign_in, Headers(scope=scope).get("Authorization")))
 
-        refusal = self._find_refusal(_declared_body_length(scope) or 0, has_valid_sign_in)
+        refusal = self._find_size_refusal(_declared_body_length(scope) or 0, self.max_body_bytes, has_valid_sign_in)
         if refusal is not None:
             # No route has started yet, so the answer is written here rather than raised
             answer = JSONResponse({"detail": refusal.detail}, refusal.status_code, refusal.headers)
             await answer(scope, receive, send)
             return
 
-        await self.app(scope, self._counting_receive(receive, has_valid_sign_in), send)
+        await self.app(scope, self._checking_receive(scope, receive, has_valid_sign_in), send)
 
-    def _find_refusal(self, body_bytes: int, has_valid_sign_in: Callable[[], bool]) -> HTTPException | None:
+    def _find_size_refusal(self, body_bytes: int, max_bytes: int, has_valid_sign_in: Callable[[], bool]) -> HTTPException | None:
         """Return the refusal of a body of this size, or None when its sender may send it
 
         A request with no valid sign-in is told so with the challenge an expired access token gets,
@@ -83,13 +88,14 @@ class RequestBodySizeLimitMiddleware:
 
         Args:
             body_bytes: The size of the body, or of what has arrived of it
+            max_bytes: The most the body may hold, whoever sends it
             has_valid_sign_in: Says whether the request carries a valid sign-in, asked only of a large body
 
         Returns:
             The refusal, or None
         """
-        if body_bytes > self.max_body_bytes:
-            return HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Request body is too large")
+        if body_bytes > max_bytes:
+            return HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, _TOO_LARGE)
         if body_bytes > self.max_signed_out_body_bytes and not has_valid_sign_in():
             return HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
@@ -98,34 +104,61 @@ class RequestBodySizeLimitMiddleware:
             )
         return None
 
-    def _counting_receive(self, receive, has_valid_sign_in: Callable[[], bool]):
-        """Return a receive callable refusing the body once it passes its limit
+    def _checking_receive(self, scope, receive, has_valid_sign_in: Callable[[], bool]):
+        """Return a receive callable refusing the body once it passes a limit of its route
 
         The refusal is raised rather than written, because the route is already running and
         waiting on this call. FastAPI re-raises an HTTPException out of its body parsing, so it
         is rendered as the same answer by the handler every other one goes through
 
         Args:
+            scope: ASGI connection scope, which names the matched route by the time the route reads
             receive: The server's receive
             has_valid_sign_in: Says whether the request carries a valid sign-in
 
         Returns:
             An ASGI receive callable
         """
+        pieces: list[bytes] = []
         counted = 0
 
-        async def counting_receive():
-            """Pass the next message through, counting the body as it goes"""
+        async def checking_receive():
+            """Pass the next message through, counting the body as it goes and checking it once whole"""
             nonlocal counted
             message = await receive()
-            if message["type"] == "http.request":
-                counted += len(message.get("body", b""))
-                refusal = self._find_refusal(counted, has_valid_sign_in)
-                if refusal is not None:
-                    raise refusal
+            if message["type"] != "http.request":
+                return message
+
+            limits = body_limits(scope.get("route"))
+            piece = message.get("body", b"")
+            counted += len(piece)
+            refusal = self._find_size_refusal(counted, min(limits.max_bytes, self.max_body_bytes), has_valid_sign_in)
+            if refusal is None and limits.max_levels is not None:
+                pieces.append(piece)
+                if not message.get("more_body", False):
+                    refusal = _find_shape_refusal(b"".join(pieces), limits.max_levels)
+            if refusal is not None:
+                raise refusal
             return message
 
-        return counting_receive
+        return checking_receive
+
+
+def _find_shape_refusal(body: bytes, max_levels: int) -> HTTPException | None:
+    """Return the refusal of a whole body that no form of the route could have sent, or None
+
+    Args:
+        body: The whole body
+        max_levels: The most levels the route's form nests
+
+    Returns:
+        The refusal, or None
+    """
+    if _NUL_BYTE in body:
+        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Request body must be sent as UTF-8")
+    if count_levels(body) > max_levels:
+        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Request body is nested too deeply")
+    return None
 
 
 def _has_valid_sign_in(authorization: str | None) -> bool:

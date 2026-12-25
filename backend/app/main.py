@@ -18,7 +18,7 @@ from app.log_setup import configure_logging
 from app.null_characters import refuse_null_characters
 from app.request_hook import RequestObserverMiddleware, observe_requests
 from app.request_log import log_request
-from app.request_security import RequestBodySizeLimitMiddleware, SignInNoStoreMiddleware
+from app.request_security import RequestBodyGuardMiddleware, SignInNoStoreMiddleware
 from app.request_validation import handle_request_validation_error
 from app.routes.accounts import router as account_router
 from app.routes.action_status import router as action_status_router
@@ -115,11 +115,11 @@ app.add_exception_handler(ExportTooLarge, handle_export_too_large)
 
 
 # Added before CORS so CORS ends up the outer layer, since middleware wraps in reverse order
-# of addition and a rejected oversized body still has to carry its CORS headers
-app.add_middleware(RequestBodySizeLimitMiddleware)
+# of addition and a rejected body still has to carry its CORS headers
+app.add_middleware(RequestBodyGuardMiddleware)
 app.add_middleware(FxLookupBudgetMiddleware)
 
-# Outside the body size guard, so even its refusal of a sign-in request carries the header
+# Outside the body guard, so even its refusal of a sign-in request carries the header
 app.add_middleware(SignInNoStoreMiddleware)
 
 
@@ -149,7 +149,7 @@ if ALLOWED_ORIGINS:
     )
 
 # Added last so it is the outermost layer and sees every request, including one CORS or the body
-# size guard answers without reaching a route
+# guard answers without reaching a route
 app.add_middleware(RequestObserverMiddleware)
 observe_requests(log_source_address)
 observe_requests(log_request)

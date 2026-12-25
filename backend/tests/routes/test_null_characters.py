@@ -3,7 +3,6 @@
 import pytest
 
 from app.null_characters import NULL_CHARACTER_REFUSAL
-from tests.routes.support import _create_user, _get_auth_header
 
 _REFUSAL = {"type": "value_error", "msg": NULL_CHARACTER_REFUSAL}
 
@@ -24,16 +23,16 @@ async def test_a_nul_in_a_query_value_is_refused_on_that_parameter(client):
 @pytest.mark.parametrize(
     ("body", "place"),
     [
-        ({"email": "a@example.com", "extra": [{"note": "a\u0000b"}]}, ["extra", 0, "note"]),
-        ({"extra": [{"tags": ["a", "b"]}, []], "email": "a\u0000"}, ["email"]),
-        ({"extra": [{"tags": ["a", "b"]}, "a\u0000"]}, ["extra", 1]),
+        ({"name": "Rule", "conditions": [{"conditions": [{"value": "a\u0000b"}]}]}, ["conditions", 0, "conditions", 0, "value"]),
+        ({"conditions": [{"conditions": ["a", "b"]}, []], "name": "a\u0000"}, ["name"]),
+        ({"conditions": [{"conditions": ["a", "b"]}, "a\u0000"]}, ["conditions", 1]),
         ("a\u0000", []),
     ],
     ids=["nested", "after a nested value", "beside a nested value", "the whole body"],
 )
 async def test_a_nul_in_a_json_text_is_refused_at_its_place_in_the_body(client, body, place):
     """A NUL in a body is named by the keys and positions leading to it"""
-    resp = await client.post("/auth/login", json=body)
+    resp = await client.post("/import-rules", json=body)
 
     assert resp.status_code == 422
     assert resp.json() == _detail(["body", *place])
@@ -76,7 +75,7 @@ async def test_an_escaped_backslash_before_u0000_is_text_and_not_a_nul(client):
 
 async def test_a_body_that_is_not_json_is_left_to_the_route(client):
     """A body that does not parse as JSON is not scanned, so the route keeps the parser it already has"""
-    resp = await client.post("/auth/login", content=b"a\x00b", headers={"content-type": "text/plain"})
+    resp = await client.post("/auth/login", content=rb"a\u0000b", headers={"content-type": "text/plain"})
 
     assert resp.status_code == 422
     assert resp.json()["detail"][0]["type"] != "value_error"
@@ -93,22 +92,9 @@ async def test_a_nul_is_refused_whatever_json_type_the_body_is_sent_as(client, c
     assert resp.json() == _detail(["body", "password"])
 
 
-async def test_a_body_nested_past_what_the_parser_can_follow_is_left_to_the_route(client):
-    """A deeply nested text that is not sent as JSON must give the route's ordinary refusal and not a server error"""
-    # Far past the depth the parser stops at, and so past the size a signed-out request may send
-    headers = _get_auth_header(await _create_user(client))
-    body = ("[" * 500_000 + "\\u0000").encode()
-
-    resp = await client.post("/auth/login", content=body, headers={**headers, "content-type": "text/plain"})
-
-    assert resp.status_code == 422
-    assert resp.json()["detail"][0]["type"] != "value_error"
-
-
-@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16-le", "utf-16-be", "utf-16", "utf-32-le", "utf-32-be", "utf-32"])
-async def test_a_nul_is_refused_in_a_body_sent_as_utf_16_or_utf_32(client, encoding):
-    """The JSON parser reads these encodings too, and in them the escape is not in the bytes as written"""
-    body = '{"email": "a@example.com", "password": "a\\u0000b"}'.encode(encoding)
+async def test_a_nul_is_refused_after_a_byte_order_mark(client):
+    """Some editors start UTF-8 text with this mark, which the JSON parser skips and the check must too"""
+    body = '{"email": "a@example.com", "password": "a\\u0000b"}'.encode("utf-8-sig")
 
     resp = await client.post("/auth/login", content=body, headers={"content-type": "application/json"})
 
