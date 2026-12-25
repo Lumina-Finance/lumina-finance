@@ -1,4 +1,5 @@
 """Savings-rate dashboard widget service"""
+
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
