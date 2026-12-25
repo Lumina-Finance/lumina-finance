@@ -1,0 +1,39 @@
+name: Needs information reply
+
+# Reopens an issue the needs information follow-up closed once its reporter comments, since GitHub
+# lets reporters reopen only the issues they closed themselves
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  reopen:
+    name: Reopen the answered issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    if: >-
+      github.event.issue.state == 'closed' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.id == github.event.issue.user.id &&
+      contains(github.event.issue.labels.*.name, 'needs information')
+
+    steps:
+      - name: Reopen the issue and take the label off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          # An issue a maintainer closed by hand stays closed
+          closed_by=$(gh api "repos/$GH_REPO/issues/$ISSUE" --jq '.closed_by.login')
+          if [ "$closed_by" != "github-actions[bot]" ]; then
+            echo "Closed by $closed_by, so it stays closed"
+            exit 0
+          fi
+
+          gh issue reopen "$ISSUE"
+          gh issue edit "$ISSUE" --remove-label "needs information"
