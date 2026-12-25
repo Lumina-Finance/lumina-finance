@@ -67,7 +67,17 @@ test("draws each button's icon beside the filters 8px from its word on a desktop
   await expectIconBesideWord(page.getByRole('button', { name: 'Transaction filters', exact: true }), 'Filters')
 })
 
-/** The room between what a button draws and each of its sides, from its icon's box to its word's last letter */
+test("draws the icon of a property's Update value 8px from its words on a desktop", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const user = await signUpUser(request)
+  const house = await createAccount(request, user, { name: 'House', accountType: 'property', startingBalance: 65_000_000 })
+  await logInViaApi(page, user)
+  await openPage(page, `/accounts/${house.id}`)
+
+  await expectIconBesideWord(page.getByRole('button', { name: 'Update value', exact: true }), 'Update value')
+})
+
+/** The room between what a button draws and each of its sides,from its icon's box to its word's last letter */
 async function roomAtSides(button: Locator) {
   return button.evaluate((node) => {
     const box = node.getBoundingClientRect()

@@ -8,7 +8,7 @@
  */
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PencilLine } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
 import { createAccount } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
@@ -94,7 +94,7 @@ describe.each(['property', 'vehicle'] as const)('the page of a %s account', (typ
     renderPage(account)
 
     expect(page.props.transactions.createLabel).toBe('Update value')
-    expect(page.props.transactions.CreateIcon).toBe(PencilLine)
+    expect(page.props.transactions.CreateIcon).toBe(Pencil)
     expect(page.drawn).toContain('update value')
   })
 

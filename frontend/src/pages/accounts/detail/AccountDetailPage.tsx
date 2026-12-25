@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PencilLine } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useAccount, useAccounts, useForgetDeletedAccount, type Account } from '@/api/accounts'
@@ -296,7 +296,7 @@ export default function AccountDetailPage() {
               currency={visibleAccount.currency}
               onCreateTransaction={holdsValue ? openUpdateValue : openCreateTransaction}
               createLabel={holdsValue ? 'Update value' : undefined}
-              CreateIcon={holdsValue ? PencilLine : undefined}
+              CreateIcon={holdsValue ? Pencil : undefined}
               onEditTransaction={openEditTransaction}
               onImport={holdsValue ? undefined : openImport}
             />

@@ -48,6 +48,10 @@ export function DesktopToolbarControls({
   createDisabled = false,
   createDisabledReason,
 }: DesktopToolbarControlsProps) {
+  // A plus fills only two thirds of its box, where most icons fill nearly all of theirs. Any other icon
+  // takes a smaller box, so its drawing is about as tall as the plus and does not outweigh the word
+  const createIconSize = CreateIcon === Plus ? 18 : 14
+
   return (
     <div
       ref={controlsRef}
@@ -75,7 +79,7 @@ export function DesktopToolbarControls({
         disabledReason={createDisabled ? createDisabledReason : undefined}
       >
         <IconLabel>
-          <CreateIcon size={18} aria-hidden />
+          <CreateIcon size={createIconSize} aria-hidden />
           <span>{createLabel}</span>
         </IconLabel>
       </DisabledReasonButton>
@@ -87,7 +91,7 @@ export function DesktopToolbarControls({
         aria-hidden
       >
         <IconLabel>
-          <CreateIcon size={18} aria-hidden />
+          <CreateIcon size={createIconSize} aria-hidden />
           <span>{createLabel}</span>
         </IconLabel>
       </button>
