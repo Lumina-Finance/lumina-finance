@@ -67,6 +67,41 @@ test("draws each button's icon beside the filters 8px from its word on a desktop
   await expectIconBesideWord(page.getByRole('button', { name: 'Transaction filters', exact: true }), 'Filters')
 })
 
+/** The room between what a button draws and each of its sides, from its icon's box to its word's last letter */
+async function roomAtSides(button: Locator) {
+  return button.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!)
+    return {
+      left: node.querySelector('svg')!.getBoundingClientRect().left - box.left,
+      right: box.right - range.getBoundingClientRect().right,
+      width: box.width,
+    }
+  })
+}
+
+test('leaves the same room at both sides of Select, and of Done in its place, on a desktop', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await openList(page, await seed(request))
+
+  const select = page.getByRole('button', { name: 'Select transactions', exact: true })
+  await waitForIconBesideWord(select)
+  const browsing = await roomAtSides(select)
+  expect(Math.abs(browsing.left - browsing.right), `Select: ${JSON.stringify(browsing)}`).toBeLessThanOrEqual(0.5)
+
+  await select.click()
+  const done = page.getByRole('button', { name: 'Stop selecting transactions', exact: true })
+  await expect(done).toHaveText(/^Done/)
+  await expect.poll(async () => {
+    const { left, right } = await roomAtSides(done)
+    return Math.abs(left - right)
+  }).toBeLessThanOrEqual(0.5)
+
+  // Done takes Select's width, so the row beside it stays where it is
+  expect(Math.abs((await roomAtSides(done)).width - browsing.width)).toBeLessThanOrEqual(0.5)
+})
+
 test("keeps Export's icon 8px from its word as the word changes on a desktop", async ({ page, request }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await openList(page, await seed(request))
