@@ -5,7 +5,7 @@ import re
 import pyotp
 import pytest
 
-from app.request_security import MAX_REQUEST_BODY_BYTES
+from app.request_shape import MAX_REQUEST_BODY_BYTES
 from tests.routes.support import SIGNUP_PAYLOAD, _create_user, _get_auth_header
 from tests.routes.support.route_helpers import served_routes
 

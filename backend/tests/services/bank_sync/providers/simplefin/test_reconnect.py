@@ -462,13 +462,11 @@ async def test_reconnect_of_another_users_or_a_missing_connection_is_not_found(c
 
 
 async def test_reconnect_refused_by_validation_never_repeats_the_setup_token(client, scenario: FakeBridgeScenario):
-    """A token sent in a list is refused without the refusal or the printed request repeating it"""
+    """A token sent without its name is refused without the refusal or the printed request repeating it"""
     headers, _, _, connection_id = await _rejected_with_two_links(client, scenario)
     token = await scenario.new_setup_token()
 
-    refused = await client.post(
-        f"/bank-sync/connections/{connection_id}/reconnect", json={"credentials": {"setup_token": [token]}}, headers=headers
-    )
+    refused = await client.post(f"/bank-sync/connections/{connection_id}/reconnect", json={"credentials": token}, headers=headers)
 
     assert refused.status_code == 422, refused.text
     assert [(error["loc"], error["type"]) for error in refused.json()["detail"]] == [(["body", "credentials"], "dict_type")]

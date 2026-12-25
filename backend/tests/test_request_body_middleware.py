@@ -1,4 +1,4 @@
-"""Request body size guard tests driving the middleware as a plain ASGI app
+"""Request body guard tests driving the middleware as a plain ASGI app
 
 The route-level tests cover the wiring inside the application. These drive the middleware
 directly with small limits, which is what makes the boundaries and the counting cheap enough
@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from app import request_security
 from app.config.jwt import JWT_ACCESS_PRIVATE_KEY, JWT_ALGORITHM
-from app.request_security import RequestBodySizeLimitMiddleware
+from app.request_security import RequestBodyGuardMiddleware
 from app.services.auth.tokens import create_access_token, create_refresh_token
 
 _CAP_BYTES = 64
@@ -54,9 +54,9 @@ _NOT_SIGNED_IN = {
 }
 
 
-def _guard(app) -> RequestBodySizeLimitMiddleware:
+def _guard(app) -> RequestBodyGuardMiddleware:
     """Return the app behind a guard with small limits"""
-    return RequestBodySizeLimitMiddleware(app, max_body_bytes=_CAP_BYTES, max_signed_out_body_bytes=_SIGNED_OUT_CAP_BYTES)
+    return RequestBodyGuardMiddleware(app, max_body_bytes=_CAP_BYTES, max_signed_out_body_bytes=_SIGNED_OUT_CAP_BYTES)
 
 
 async def _reading_app(scope, receive, send) -> None:

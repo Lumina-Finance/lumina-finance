@@ -34,8 +34,13 @@ async def test_staging_a_batch_over_the_row_cap_is_refused(client, source):
     headers = _get_auth_header(await _create_user(client))
     oversized = MAX_IMPORT_BATCH_ROWS + 1
     run_id = await _open_run(client, headers, oversized, source)
+    batch = _build_batch(source, oversized)
+    # Shorter rows, so the batch is refused for its number of rows and not for its size
+    for row in batch["rows"]:
+        for spare in ("description", "destination_name", "category"):
+            row.pop(spare, None)
 
-    resp = await _stage_batch(client, headers, run_id, _build_batch(source, oversized), source)
+    resp = await _stage_batch(client, headers, run_id, batch, source)
 
     assert resp.status_code == 422
     assert [(error["loc"], error["type"]) for error in resp.json()["detail"]] == [(["body", "rows"], "too_long")]
