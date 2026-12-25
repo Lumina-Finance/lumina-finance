@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.schemas.fx import FxStatus
+from app.schemas.request_model import RequestModel
 
 NetWorthGroupKind = Literal["asset", "debt"]
 InsightsComparisonPeriod = Literal["same_length", "previous_month", "previous_year"]
@@ -121,7 +122,7 @@ class InsightsMerchantsResponse(BaseModel):
     fx_status: FxStatus = Field(default_factory=FxStatus)
 
 
-class SavedInsightsRangeCreate(BaseModel):
+class SavedInsightsRangeCreate(RequestModel):
     """Payload for saving a named relative insights range"""
 
     name: str = Field(min_length=1, max_length=64)

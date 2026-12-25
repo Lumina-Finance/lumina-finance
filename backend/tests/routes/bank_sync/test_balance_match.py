@@ -161,19 +161,16 @@ async def test_recording_the_offered_match_adds_one_balance_adjustment_and_leave
     assert "user_cache_states" in _writes(statements)[-1]
 
 
-async def test_an_amount_sent_beside_the_offer_is_ignored(client):
-    """Everyday offers 250.00, and a request also asks for 240.00, as an older app sent
-
-    The offered 250.00 is recorded, so the ledger matches the bank and nothing is offered after
-    """
+async def test_an_amount_sent_beside_the_offer_is_refused(client):
+    """Everyday offers 250.00, and a request also asks for 240.00, so nothing is recorded"""
     everyday = await _linked_everyday(client, ("2026-09-15", 100000))
 
-    recorded = await _record(client, everyday.headers, everyday.account_id, 25000, amount=24000)
+    with client.expecting_no_change():
+        recorded = await _record(client, everyday.headers, everyday.account_id, 25000, amount=24000)
 
-    assert recorded.status_code == 200, recorded.text
-    body = recorded.json()
-    assert (body["balance"]["difference"], body["balance_match"]) == (0, None)
-    assert [amount for _, amount, *_ in await _adjustments(everyday.account_id)] == [25000]
+    assert recorded.status_code == 422, recorded.text
+    assert [(error["type"], error["loc"]) for error in recorded.json()["detail"]] == [("extra_forbidden", ["body", "amount"])]
+    assert await _adjustments(everyday.account_id) == []
 
 
 async def test_a_gap_opening_after_an_earlier_match_is_offered_again(client):

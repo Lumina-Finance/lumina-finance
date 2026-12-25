@@ -12,6 +12,7 @@ from app.schemas.bank_sync import BankValues
 from app.schemas.import_rule import ImportRuleReference
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
 from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH, Counter
+from app.schemas.request_model import RequestModel
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, MAX_SPLIT_PARTS, TransactionEntry, TransactionPartEntry
 from app.utils.date_window import WindowDate
 
@@ -181,14 +182,14 @@ class BankReviewBacklogResponse(BaseModel):
     review_warning: bool
 
 
-class BulkReviewItemRequest(BaseModel):
+class BulkReviewItemRequest(RequestModel):
     """One new item the user selected, at the version the review list showed"""
 
     id: uuid.UUID
     version: Counter
 
 
-class BulkDismissReviewItemsRequest(BaseModel):
+class BulkDismissReviewItemsRequest(RequestModel):
     """The new items to dismiss, each only while it is still at the version sent
 
     As many as a bulk edit of the ledger takes, since one selection spans both
@@ -221,7 +222,7 @@ class BulkReviewResultResponse(BaseModel):
     skipped_ids: list[uuid.UUID]
 
 
-class RebalancedParts(BaseModel):
+class RebalancedParts(RequestModel):
     """The parts a split transaction takes with a bank amount, so they add up to it
 
     Left out, the parts stay as they are, which a decision changing a split transaction's amount refuses
@@ -248,7 +249,7 @@ class AddReviewItemRequest(TransactionEntry):
     """
 
 
-class ApproveAllReviewItemsRequest(BaseModel):
+class ApproveAllReviewItemsRequest(RequestModel):
     """Add every waiting new item whose saved rule values give a merchant and a fitting category, over the accounts the list shows"""
 
     # The accounts the list is filtered to, or every one of the user's own when left out

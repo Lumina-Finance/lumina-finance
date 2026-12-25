@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from app.schemas.fx import FxStatus
 from app.schemas.institution import InstitutionResponse
+from app.schemas.request_model import RequestModel
 from app.schemas.transaction import TransactionResponse
 
 RangeKind = Literal["WTD", "MTD", "QTD", "YTD"]
@@ -147,7 +148,7 @@ class CreditUtilizationResponse(CreditWidgetResponse):
     accounts: list[CreditUtilizationAccount]
 
 
-class ReplaceCreditExcludedAccountsRequest(BaseModel):
+class ReplaceCreditExcludedAccountsRequest(RequestModel):
     """The credit accounts the user leaves out of the widget's utilization"""
 
     account_ids: list[uuid.UUID]

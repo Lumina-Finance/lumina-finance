@@ -6,9 +6,10 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.models.base import PermissionLevel
+from app.schemas.request_model import RequestModel
 
 
-class GrantAccountPermissionRequest(BaseModel):
+class GrantAccountPermissionRequest(RequestModel):
     """Grant or update a member's access level on a group account."""
 
     user_id: uuid.UUID
@@ -28,7 +29,7 @@ class AccountPermissionResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class GrantBudgetPermissionRequest(BaseModel):
+class GrantBudgetPermissionRequest(RequestModel):
     """Grant or update a member's access level on a group budget."""
 
     user_id: uuid.UUID

@@ -10,6 +10,7 @@ from pydantic.json_schema import SkipJsonSchema
 from app.schemas.group import UnavailableGroupId
 from app.schemas.import_run import MAX_IMPORT_MAPPINGS, MAX_IMPORT_TAG_NAME_LENGTH
 from app.schemas.names import TrimmedName
+from app.schemas.request_model import RequestModel
 
 # One tag name asked about, as long as a tag can be named. The import page lists a file's longer
 # names as rows that won't import and never asks about them, so one reaching here is refused loudly
@@ -29,14 +30,14 @@ class TagResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateTagRequest(BaseModel):
+class CreateTagRequest(RequestModel):
     """Create a new personal tag. A group is refused until groups are served."""
 
     name: str = Field(min_length=1, max_length=64)
     group_id: UnavailableGroupId = None
 
 
-class UpdateTagRequest(BaseModel):
+class UpdateTagRequest(RequestModel):
     """Partial update for a tag. Only provided fields are changed."""
 
     # None represents omission internally, while explicit null is rejected
@@ -61,13 +62,13 @@ class UpdateTagRequest(BaseModel):
         return value
 
 
-class MergeTagRequest(BaseModel):
+class MergeTagRequest(RequestModel):
     """Move tag references to another tag, then delete the source."""
 
     replacement_tag_id: uuid.UUID
 
 
-class TagNameMatchRequest(BaseModel):
+class TagNameMatchRequest(RequestModel):
     """Tag names from a file, asked about together.
 
     The import page asks this rather than holding every tag, since the list endpoint answers a page

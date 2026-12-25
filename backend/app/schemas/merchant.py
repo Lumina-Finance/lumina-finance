@@ -10,6 +10,7 @@ from pydantic.json_schema import SkipJsonSchema
 from app.schemas.group import UnavailableGroupId
 from app.schemas.import_run import MAX_IMPORT_MAPPINGS
 from app.schemas.names import TrimmedName
+from app.schemas.request_model import RequestModel
 
 # One merchant name asked about, bounded by the column merchants are stored in. A lookup asks about at
 # most what one import may declare mappings for, since the import page is what asks it
@@ -32,7 +33,7 @@ class MerchantResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateMerchantRequest(BaseModel):
+class CreateMerchantRequest(RequestModel):
     """Create a new personal merchant. A group is refused until groups are served."""
 
     name: TrimmedName = Field(min_length=1, max_length=256)
@@ -40,7 +41,7 @@ class CreateMerchantRequest(BaseModel):
     group_id: UnavailableGroupId = None
 
 
-class UpdateMerchantRequest(BaseModel):
+class UpdateMerchantRequest(RequestModel):
     """Partial update for a merchant. Only provided fields are changed."""
 
     # None represents omission internally, while explicit null is rejected
@@ -66,13 +67,13 @@ class UpdateMerchantRequest(BaseModel):
         return value
 
 
-class MergeMerchantRequest(BaseModel):
+class MergeMerchantRequest(RequestModel):
     """Move merchant references to another merchant, then delete the source."""
 
     replacement_merchant_id: uuid.UUID
 
 
-class MerchantNameMatchRequest(BaseModel):
+class MerchantNameMatchRequest(RequestModel):
     """Merchant names from a file, asked about together.
 
     The import page asks this rather than holding every merchant a user has, since a person can

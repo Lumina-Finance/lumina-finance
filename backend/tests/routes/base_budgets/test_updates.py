@@ -424,26 +424,26 @@ async def test_update_base_budget_name_too_long_returns_422(client):
     assert resp.status_code == 422
 
 
-async def test_update_base_budget_ignores_immutable_cadence_fields(client):
-    """PATCH with cadence fields silently ignores them — they are not in the update schema."""
+async def test_update_base_budget_refuses_the_cadence_it_cannot_change(client):
+    """A budget's cadence is fixed, so an update naming it is refused with the new name left unsaved"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
     create_resp = await _create_base_budget(client, headers)
     base_budget_id = create_resp.json()["id"]
 
-    # Send cadence fields alongside name — name updates, cadence stays unchanged
-    resp = await client.patch(
-        f"/base-budgets/{base_budget_id}",
-        json={"name": "Renamed", "recurrence_freq": "weekly", "instance_length": 5},
-        headers=headers,
-    )
+    with client.expecting_no_change():
+        resp = await client.patch(
+            f"/base-budgets/{base_budget_id}",
+            json={"name": "Renamed", "recurrence_freq": "weekly", "instance_length": 5},
+            headers=headers,
+        )
 
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["name"] == "Renamed"
-    assert data["recurrence_freq"] == "monthly"
-    assert data["instance_length"] == 1
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [
+        ("extra_forbidden", ["body", "recurrence_freq"]),
+        ("extra_forbidden", ["body", "instance_length"]),
+    ]
 
 
 async def test_update_base_budget_empty_body_returns_200(client):
