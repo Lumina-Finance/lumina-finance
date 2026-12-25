@@ -91,7 +91,15 @@ class CachedFxRateProvider:
         """
         self.provider = provider
 
-    async def get_rates(self, base: str, quote: str, start_date: date, end_date: date) -> dict[date, Decimal]:
+    async def get_rates(
+        self,
+        base: str,
+        quote: str,
+        start_date: date,
+        end_date: date,
+        *,
+        days: list[date] | None = None,
+    ) -> dict[date, Decimal]:
         """Return quote currency units per one base currency unit over a date range
 
         Only the span from the first to the last date the cache lacks is asked for, in one call. If
@@ -102,9 +110,13 @@ class CachedFxRateProvider:
             quote: Target currency code
             start_date: First date in the requested range
             end_date: Last date in the requested range
+            days: The only dates of the range the caller will read, oldest first, or None for all of
+                them. A few dates years apart then read and store a few entries, not one for every
+                day between them
 
         Returns:
-            Rates keyed by calendar date, leaving out dates with no rate
+            Rates keyed by calendar date, leaving out dates with no rate. May also leave out dates that
+            are not in ``days``
 
         Raises:
             FxProviderUnavailableError: The provider couldn't be reached for dates the cache lacks
@@ -115,7 +127,7 @@ class CachedFxRateProvider:
         if store is None:
             return await self.provider.get_rates(base, quote, start_date, end_date)
 
-        dates = get_dates_in_range(start_date, end_date)
+        dates = days if days is not None else get_dates_in_range(start_date, end_date)
         answers = await _read(store, base, quote, dates)
         rates = {rate_date: rate for rate_date, rate in answers.items() if rate is not None}
         uncached_dates = [rate_date for rate_date in dates if rate_date not in answers]
@@ -123,9 +135,9 @@ class CachedFxRateProvider:
             return rates
 
         now = datetime.now(UTC)
-        span = get_dates_in_range(uncached_dates[0], uncached_dates[-1])
+        first_uncached, last_uncached = uncached_dates[0], uncached_dates[-1]
         try:
-            fetched = await self.provider.get_rates(base, quote, span[0], span[-1])
+            fetched = await self.provider.get_rates(base, quote, first_uncached, last_uncached)
         except FxRateRejectedError:
             raise
         except FxRateNotFoundError:
@@ -133,9 +145,9 @@ class CachedFxRateProvider:
             # date missing, exactly as it reads this error
             fetched = {}
 
-        span_rates = {rate_date: fetched.get(rate_date) for rate_date in span}
-        await _store(store, base, quote, span_rates, now)
-        rates.update({rate_date: rate for rate_date, rate in span_rates.items() if rate is not None})
+        answered_rates = {rate_date: fetched.get(rate_date) for rate_date in dates if first_uncached <= rate_date <= last_uncached}
+        await _store(store, base, quote, answered_rates, now)
+        rates.update({rate_date: rate for rate_date, rate in answered_rates.items() if rate is not None})
         return rates
 
 

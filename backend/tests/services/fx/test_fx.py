@@ -204,22 +204,27 @@ async def test_converter_measures_the_lookback_from_each_day_of_a_range():
     assert later is None
 
 
-@pytest.mark.parametrize(("gap_days", "lookups"), [(730, 1), (731, 2)])
-async def test_prefetch_splits_dates_more_than_two_years_apart_and_keeps_only_the_dates_given(gap_days, lookups):
-    """Two years apart is one lookup across the gap, and a day more is a short one each, the newest first"""
+@pytest.mark.parametrize(("gap_days", "lookups"), [(3650, 1), (3651, 2)])
+async def test_prefetch_splits_neighbouring_dates_over_ten_years_apart_and_keeps_only_the_dates_given(gap_days, lookups):
+    """Dates each ten years from the next take one lookup, and a gap a day longer splits them, the newest first"""
     newest = date(2026, 5, 30)
-    oldest = newest - timedelta(days=gap_days)
-    provider = FakeProvider({("USD", "CAD"): {oldest: Decimal("1.1"), newest: Decimal("1.4")}})
+    middle = newest - timedelta(days=3650)
+    oldest = middle - timedelta(days=gap_days)
+    provider = FakeProvider({("USD", "CAD"): {oldest: Decimal("1.1"), middle: Decimal("1.2"), newest: Decimal("1.4")}})
     converter = _converter(provider)
 
-    await converter.prefetch_rates(_usd_to_cad(oldest, newest, oldest))
+    await converter.prefetch_rates(_usd_to_cad(middle, oldest, newest, oldest))
 
-    assert converter.rates == {FxRateKey(oldest, "USD", "CAD"): Decimal("1.1"), FxRateKey(newest, "USD", "CAD"): Decimal("1.4")}
+    assert converter.rates == {
+        FxRateKey(oldest, "USD", "CAD"): Decimal("1.1"),
+        FxRateKey(middle, "USD", "CAD"): Decimal("1.2"),
+        FxRateKey(newest, "USD", "CAD"): Decimal("1.4"),
+    }
     assert converter.failed_rates == {}
     assert provider.calls == (
         [("USD", "CAD", oldest - RATE_LOOKBACK, newest)]
         if lookups == 1
-        else [("USD", "CAD", newest - RATE_LOOKBACK, newest), ("USD", "CAD", oldest - RATE_LOOKBACK, oldest)]
+        else [("USD", "CAD", middle - RATE_LOOKBACK, newest), ("USD", "CAD", oldest - RATE_LOOKBACK, oldest)]
     )
 
 
@@ -269,7 +274,10 @@ async def test_converter_and_its_clone_share_later_lookups_and_keep_their_own_st
     assert (missing_from_shared, missing_from_clone) == (None, None)
     assert len(provider.calls) == 2
     assert clone_status == FxStatus(state="complete")
-    assert shared.get_status().state == "incomplete"
+
+    # Each reports the pair missing once it leaves an amount out itself, though only one looked the rate up
+    missing_pair = FxStatus(state="incomplete", missing_pairs=[FxRateIssue(base="USD", quote="CAD")])
+    assert (shared.get_status(), clone.get_status()) == (missing_pair, missing_pair)
 
 
 async def test_converter_clone_starts_with_its_own_status():

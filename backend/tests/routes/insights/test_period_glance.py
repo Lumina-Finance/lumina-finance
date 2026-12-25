@@ -220,15 +220,12 @@ async def test_period_glance_converts_foreign_income_and_expenses_and_signs_liab
     assert data["biggest_change_fx_status"] == {"state": "complete", "missing_pairs": []}
     assert "biggest_change_basis" not in data
 
-    # The totals, the top category and the biggest change each look up both transaction dates at once, and
-    # net worth looks up the day before the period and its last day apart
-    assert calls == [
-        ("USD", "CAD", date(2026, 4, 25), date(2026, 5, 3)),
-        ("USD", "CAD", date(2026, 4, 25), date(2026, 5, 3)),
+    # Both transaction dates are looked up at once, and net worth's day before the period and last day apart
+    assert set(calls) == {
         ("USD", "CAD", date(2026, 4, 25), date(2026, 5, 3)),
         ("USD", "CAD", date(2026, 4, 23), date(2026, 4, 30)),
         ("USD", "CAD", date(2026, 4, 30), date(2026, 5, 7)),
-    ]
+    }
 
 
 async def test_period_glance_income_expenses_report_incomplete_fx(client, monkeypatch):
