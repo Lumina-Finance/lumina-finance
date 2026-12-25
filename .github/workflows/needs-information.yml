@@ -30,8 +30,8 @@ jobs:
           days-before-issue-close: 14
           close-issue-message: >-
             Thanks again for opening this issue. We haven't heard back in 14 days, so we're closing
-            it for now. If you still need help, please reply with the details we asked for and
-            we'll happily reopen it.
+            it for now. If you still need help, please reply with the details we asked for and the
+            issue will reopen automatically.
 
           # Without these, the action's defaults also label and close every other issue and pull
           # request that goes quiet for 60 days
