@@ -1,20 +1,29 @@
 /**
  * Guards what Edit account changes for a property or vehicle account. The account can't join a
- * tax-advantaged category, so the field is left out unless an older link is still there to remove, and
- * archiving warns about its value. These tests catch the field returning, an old link being stuck, and the
- * warning going back to "balance"
+ * tax-advantaged category, so the field is left out unless an older link is still there to remove. It can
+ * never be linked to a bank, so it has no Bank link section, and archiving warns about its value. These
+ * tests catch the field or the section returning, an old link being stuck, and the warning going back to
+ * "balance"
  */
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
 import { ToastContext, type ToastValue } from '@/contexts/ToastContext'
-import { createAccount } from '@tests/pages/accounts/detail/components/bank-link/fixtures'
+import {
+  createAccount,
+  createProviders,
+  createStatus,
+} from '@tests/pages/accounts/detail/components/bank-link/fixtures'
 
-const archive = vi.hoisted(() => ({ figure: undefined as string | undefined }))
+const archive = vi.hoisted(() => ({
+  figure: undefined as string | undefined,
+  sectionNumber: undefined as string | undefined,
+}))
 vi.mock('@/pages/accounts/detail/components/edit-identity/sections/ArchiveSection', () => ({
-  AccountArchiveSection: ({ figure }: { figure: string }) => {
+  AccountArchiveSection: ({ figure, sectionNumber }: { figure: string; sectionNumber: string }) => {
     archive.figure = figure
+    archive.sectionNumber = sectionNumber
     return null
   },
 }))
@@ -26,9 +35,13 @@ vi.mock('@/components/modal/Shell', async (importOriginal) => ({
 }))
 // Closed throughout, and their shell reads the open modals through a store with no server snapshot
 vi.mock('@/components/reference-modals/InstitutionModal', () => ({ default: () => null }))
-vi.mock('@/pages/accounts/detail/components/bank-link/useAccountBankLink', () => ({
-  useAccountBankLink: () => ({ status: undefined, statusError: null, providers: undefined, shown: false }),
+// Bank sync is offered on this server and the account has no link
+vi.mock('@/api/bank-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/bank-sync')>()),
+  useBankProviders: () => ({ data: createProviders() }),
+  useAccountBankStatus: () => ({ data: createStatus(), error: null }),
 }))
+vi.mock('@/pages/accounts/detail/components/bank-link/Section', () => ({ BankLinkSection: () => 'Bank link' }))
 vi.mock('@/api/currency', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/currency')>()),
   useCurrencies: () => ({ data: [{ id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 }] }),
@@ -70,6 +83,7 @@ function renderDialogue(account: Account): string {
 
 beforeEach(() => {
   archive.figure = undefined
+  archive.sectionNumber = undefined
 })
 
 describe.each(['property', 'vehicle'] as const)('Edit account for a %s account', (accountType) => {
@@ -83,6 +97,11 @@ describe.each(['property', 'vehicle'] as const)('Edit account for a %s account',
     expect(renderDialogue(account)).toContain(FIELD)
   })
 
+  it('leaves out the Bank link section and numbers archiving right after Identity', () => {
+    expect(renderDialogue(createAccount({ account_type: accountType }))).not.toContain('Bank link')
+    expect(archive.sectionNumber).toBe('02')
+  })
+
   it('has archiving speak of its value', () => {
     renderDialogue(createAccount({ account_type: accountType }))
 
@@ -91,8 +110,12 @@ describe.each(['property', 'vehicle'] as const)('Edit account for a %s account',
 })
 
 describe('Edit account for an account that holds money', () => {
-  it('offers the tax-advantaged category and has archiving speak of its balance', () => {
-    expect(renderDialogue(createAccount())).toContain(FIELD)
+  it('offers the tax-advantaged category and a bank link, and has archiving speak of its balance', () => {
+    const markup = renderDialogue(createAccount())
+
+    expect(markup).toContain(FIELD)
+    expect(markup).toContain('Bank link')
+    expect(archive.sectionNumber).toBe('04')
     expect(archive.figure).toBe('balance')
   })
 })

@@ -1,7 +1,7 @@
 /**
- * Guards the Bank sync line on the account page's identity card. A property or vehicle account can never be
- * linked to a bank, so the line would only lead to a link it can't have. These tests catch the line
- * returning there, and going missing from an account that can be linked
+ * Guards what the account page's identity card leaves out for a property or vehicle account. Nothing is
+ * borrowed on one and it can never be linked to a bank, so its card has no Credit limit or Bank sync line.
+ * These tests catch either line returning there, and going missing from an account it applies to
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
@@ -16,21 +16,16 @@ import {
 vi.mock('@/hooks/useMoneyFormatters', () => ({
   useMoneyFormatters: () => ({ formatCurrency: (amount: number) => `${amount}`, currencies: [] }),
 }))
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { id: 'user-1', tz: 'America/Toronto', base_currency: 'CAD' }, accessToken: 'token' }),
+}))
 
 // Bank sync is offered on this server and the account has no link
-vi.mock('@/pages/accounts/detail/components/bank-link/useAccountBankLink', () => ({
-  useAccountBankLink: () => ({
-    status: createStatus({ link: null }),
-    statusError: null,
-    providers: createProviders(),
-    shown: true,
-    syncLabel: { label: 'No bank link', tone: 'off', pulse: false, details: [] },
-    ownPersonal: true,
-  }),
-}))
 vi.mock('@/api/bank-sync', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/bank-sync')>()),
   useBankConnections: () => ({ data: [] }),
+  useBankProviders: () => ({ data: createProviders() }),
+  useAccountBankStatus: () => ({ data: createStatus(), error: null }),
 }))
 
 import AccountIdentityCard from '@/pages/accounts/detail/components/identity/Card'
@@ -49,18 +44,29 @@ function renderCard(accountType: AccountType): string {
   )
 }
 
-describe('the Bank sync line on the identity card', () => {
-  it.each(['property', 'vehicle'] as const)('is left out for a %s account', (accountType) => {
+describe.each(['property', 'vehicle'] as const)('the identity card of a %s account', (accountType) => {
+  it('has no Bank sync line', () => {
     const markup = renderCard(accountType)
 
-    expect(markup).toContain('Credit limit')
+    expect(markup).toContain('Currency')
     expect(markup).not.toContain('Bank sync')
     expect(markup).not.toContain('No bank link')
   })
 
-  it('shows for an account that can be linked', () => {
+  it('has no Credit limit line', () => {
+    const markup = renderCard(accountType)
+
+    expect(markup).toContain('Currency')
+    expect(markup).not.toContain('Credit limit')
+    expect(markup).not.toContain('Not set')
+  })
+})
+
+describe('the identity card of an account that holds money', () => {
+  it('shows both lines', () => {
     const markup = renderCard('checking')
 
+    expect(markup).toContain('Credit limit')
     expect(markup).toContain('Bank sync')
     expect(markup).toContain('No bank link')
   })

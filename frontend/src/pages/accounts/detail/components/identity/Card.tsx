@@ -57,11 +57,14 @@ export default function AccountIdentityCard({
     { label: 'Kind', value: ACCOUNT_KIND_LABEL[account.account_kind] ?? account.account_kind },
     { label: 'Type', value: humanizeAccountType(account.account_type) },
     { label: 'Currency', value: account.currency },
-    {
+  ]
+  // Nothing is borrowed on a property or vehicle account, so a limit means nothing there
+  if (!isValueAccount(account)) {
+    identityFacts.push({
       label: 'Credit limit',
       value: account.credit_limit === null ? 'Not set' : formatCurrency(account.credit_limit, account.currency),
-    },
-  ]
+    })
+  }
 
   return (
     // A read-only account is greyed out with its reason. Its edit button stays, since archiving and
@@ -92,10 +95,9 @@ export default function AccountIdentityCard({
       )}
 
       <IdentityFacts facts={identityFacts}>
-        {/* A way into the edit modal's Bank link section. Everything about the link is managed there. A
-            property or vehicle account can never be linked, so it has no such line */}
+        {/* A way into the edit modal's Bank link section. Everything about the link is managed there */}
         <AnimatePresence initial={false}>
-          {showsBankSync && !isValueAccount(account) && (
+          {showsBankSync && (
             <SyncFact
               key="bank-sync"
               name="Bank sync"
