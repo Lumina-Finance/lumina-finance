@@ -29,6 +29,11 @@ def _converter(provider: FakeProvider) -> FxConverter:
     return FxConverter(provider=provider, currency_exponents={"USD": 2, "CAD": 2})
 
 
+def _usd_to_cad(*rate_dates: date) -> list[tuple[str, str, date]]:
+    """Return the USD to CAD conversions to prefetch for some dates"""
+    return [("USD", "CAD", rate_date) for rate_date in rate_dates]
+
+
 def _series(*items: tuple[str, float]) -> list[dict]:
     """Return a Frankfurter range payload for USD to CAD from date and rate pairs"""
     return [{"date": rate_date, "base": "USD", "quote": "CAD", "rate": rate} for rate_date, rate in items]
@@ -91,7 +96,7 @@ async def test_converter_prefetches_range_rates_once():
     provider = FakeProvider({("USD", "CAD"): {start_date: Decimal("1.37"), end_date: Decimal("1.375")}})
     converter = _converter(provider)
 
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=start_date, end_date=end_date)
+    await converter.prefetch_rates(_usd_to_cad(start_date, end_date))
     first = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=start_date)
     second = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=end_date)
 
@@ -107,7 +112,7 @@ async def test_converter_reports_missing_prefetched_dates_when_used():
     provider = FakeProvider({("USD", "CAD"): {end_date: Decimal("1.375")}})
     converter = _converter(provider)
 
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=start_date, end_date=end_date)
+    await converter.prefetch_rates(_usd_to_cad(start_date, end_date))
     unused_missing = await converter.convert_minor_units(0, base="USD", quote="CAD", rate_date=start_date)
     converted = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=end_date)
 
@@ -124,7 +129,7 @@ async def test_converter_reports_a_rejected_lookup_as_a_missing_pair(lookup):
     converter = _converter(provider)
 
     if lookup == "prefetch":
-        await converter.prefetch_rates(base="USD", quote="CAD", start_date=rate_date, end_date=rate_date)
+        await converter.prefetch_rates(_usd_to_cad(rate_date))
     converted = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date)
 
     assert converted is None
@@ -146,7 +151,7 @@ async def test_converter_converts_a_day_with_no_rate_at_the_latest_earlier_rate(
     converter = _converter(provider)
 
     if lookup == "prefetch":
-        await converter.prefetch_rates(base="USD", quote="CAD", start_date=rate_date - timedelta(days=1), end_date=rate_date)
+        await converter.prefetch_rates(_usd_to_cad(rate_date - timedelta(days=1), rate_date))
     converted = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date)
 
     assert converted == 13_00
@@ -162,7 +167,7 @@ async def test_converter_looks_back_a_week_and_no_further(lookup, days_back, is_
     converter = _converter(provider)
 
     if lookup == "prefetch":
-        await converter.prefetch_rates(base="USD", quote="CAD", start_date=rate_date, end_date=rate_date)
+        await converter.prefetch_rates(_usd_to_cad(rate_date))
     converted = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date)
 
     assert converted == (13_00 if is_converted else None)
@@ -177,7 +182,7 @@ async def test_converter_never_uses_a_rate_published_after_the_day():
     provider = FakeProvider({("USD", "CAD"): {rate_date - timedelta(days=1): Decimal("1.30")}})
     converter = _converter(provider)
 
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=rate_date - timedelta(days=2), end_date=rate_date)
+    await converter.prefetch_rates(_usd_to_cad(rate_date - timedelta(days=2), rate_date - timedelta(days=1)))
     before_rate = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date - timedelta(days=2))
     on_rate = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date - timedelta(days=1))
 
@@ -191,7 +196,7 @@ async def test_converter_measures_the_lookback_from_each_day_of_a_range():
     provider = FakeProvider({("USD", "CAD"): {end_date - timedelta(days=8): Decimal("1.30")}})
     converter = _converter(provider)
 
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=end_date - timedelta(days=1), end_date=end_date)
+    await converter.prefetch_rates(_usd_to_cad(end_date - timedelta(days=1), end_date))
     earlier = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=end_date - timedelta(days=1))
     later = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=end_date)
 
@@ -199,26 +204,72 @@ async def test_converter_measures_the_lookback_from_each_day_of_a_range():
     assert later is None
 
 
-def test_converter_clone_copies_loaded_rates_and_failures_without_sharing_them():
-    """A clone starts with the loaded rates and failures, and later changes to either converter stay apart"""
-    shared = _converter(FakeProvider())
-    rate_key = FxRateKey(date(2026, 3, 15), "USD", "CAD")
-    failed_key = FxRateKey(date(2026, 3, 16), "USD", "CAD")
-    shared.rates[rate_key] = Decimal("1.35")
-    shared.failed_rates[failed_key] = "rate_not_found"
+@pytest.mark.parametrize(("gap_days", "lookups"), [(730, 1), (731, 2)])
+async def test_prefetch_splits_dates_more_than_two_years_apart_and_keeps_only_the_dates_given(gap_days, lookups):
+    """Two years apart is one lookup across the gap, and a day more is a short one each, the newest first"""
+    newest = date(2026, 5, 30)
+    oldest = newest - timedelta(days=gap_days)
+    provider = FakeProvider({("USD", "CAD"): {oldest: Decimal("1.1"), newest: Decimal("1.4")}})
+    converter = _converter(provider)
 
+    await converter.prefetch_rates(_usd_to_cad(oldest, newest, oldest))
+
+    assert converter.rates == {FxRateKey(oldest, "USD", "CAD"): Decimal("1.1"), FxRateKey(newest, "USD", "CAD"): Decimal("1.4")}
+    assert converter.failed_rates == {}
+    assert provider.calls == (
+        [("USD", "CAD", oldest - RATE_LOOKBACK, newest)]
+        if lookups == 1
+        else [("USD", "CAD", newest - RATE_LOOKBACK, newest), ("USD", "CAD", oldest - RATE_LOOKBACK, oldest)]
+    )
+
+
+async def test_prefetch_failing_for_the_oldest_dates_still_converts_the_newest():
+    """An outage part way through a prefetch leaves out only the amounts whose own lookup failed"""
+    newest = date(2026, 5, 30)
+    oldest = date(1990, 5, 30)
+
+    class _FailsForOldDates(FakeProvider):
+        """Provider that goes down after answering for the newest date"""
+
+        async def get_rates(self, base, quote, start_date, end_date):
+            """Answer for the newest date and fail for any other"""
+            rates = await super().get_rates(base, quote, start_date, end_date)
+            if end_date != newest:
+                raise FxProviderUnavailableError()
+            return rates
+
+    provider = _FailsForOldDates({("USD", "CAD"): {newest: Decimal("1.4")}})
+    converter = _converter(provider)
+
+    await converter.prefetch_rates(_usd_to_cad(oldest, newest))
+    recent = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=newest)
+    old = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=oldest)
+
+    assert recent == 14_00
+    assert old is None
+    assert converter.failed_rates == {FxRateKey(oldest, "USD", "CAD"): "provider_unavailable"}
+    assert len(provider.calls) == 2
+
+
+async def test_converter_and_its_clone_share_later_lookups_and_keep_their_own_status():
+    """A rate or a missing one that either converter looks up after cloning answers both without asking again"""
+    rate_date = date(2026, 5, 30)
+    missing_date = date(2026, 3, 30)
+    provider = FakeProvider({("USD", "CAD"): {rate_date: Decimal("1.5")}})
+    shared = _converter(provider)
     clone = shared.clone()
 
-    assert clone.provider is shared.provider
-    assert clone.currency_exponents == shared.currency_exponents
-    assert clone.rates == {rate_key: Decimal("1.35")}
-    assert clone.failed_rates == {failed_key: "rate_not_found"}
+    from_clone = await clone.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=rate_date)
+    missing_from_shared = await shared.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=missing_date)
+    clone_status = clone.get_status()
+    from_shared = await shared.convert_minor_units(20_00, base="USD", quote="CAD", rate_date=rate_date)
+    missing_from_clone = await clone.convert_minor_units(20_00, base="USD", quote="CAD", rate_date=missing_date)
 
-    clone.rates.clear()
-    clone.failed_rates.clear()
-
-    assert shared.rates == {rate_key: Decimal("1.35")}
-    assert shared.failed_rates == {failed_key: "rate_not_found"}
+    assert (from_clone, from_shared) == (15_00, 30_00)
+    assert (missing_from_shared, missing_from_clone) == (None, None)
+    assert len(provider.calls) == 2
+    assert clone_status == FxStatus(state="complete")
+    assert shared.get_status().state == "incomplete"
 
 
 async def test_converter_clone_starts_with_its_own_status():
@@ -232,26 +283,17 @@ async def test_converter_clone_starts_with_its_own_status():
     assert clone.get_status() == FxStatus(state="none")
 
 
-async def test_prefetch_for_transactions_at_both_window_edges_builds_under_50000_keys(freeze_now):
-    """An account holding the earliest and the latest allowed dates cannot make a prefetch build millions of keys"""
+async def test_prefetch_asks_only_for_the_dates_a_rate_can_exist_for(freeze_now):
+    """The first and last dates a rate can exist for are looked up, and the day beyond each never is"""
     freeze_now(date_window, datetime(2026, 6, 9, 23, 30, tzinfo=UTC))
+    first, last = date(1900, 1, 1), date(2026, 6, 17)
     provider = FakeProvider()
     converter = _converter(provider)
 
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=date(1900, 1, 1), end_date=date(2036, 6, 10))
+    await converter.prefetch_rates(_usd_to_cad(date(1, 1, 3), first - timedelta(days=1), first, last, last + timedelta(days=1), date.max))
 
-    assert len(converter.rates) + len(converter.failed_rates) < 50_000
-    assert provider.calls == [("USD", "CAD", date(1900, 1, 1) - RATE_LOOKBACK, date(2026, 6, 10) + RATE_LOOKBACK)]
-
-
-async def test_prefetch_for_a_year_1_and_a_year_9999_row_stays_inside_the_dates_a_rate_can_exist_for(freeze_now):
-    """A row stored before the window existed cannot make the prefetch walk the centuries between"""
-    freeze_now(date_window, datetime(2026, 6, 9, 23, 30, tzinfo=UTC))
-    converter = _converter(FakeProvider())
-
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=date(1, 1, 3), end_date=date(9999, 12, 31))
-
-    assert len(converter.rates) + len(converter.failed_rates) < 50_000
+    assert set(converter.failed_rates) == {FxRateKey(first, "USD", "CAD"), FxRateKey(last, "USD", "CAD")}
+    assert provider.calls == [("USD", "CAD", last - RATE_LOOKBACK, last), ("USD", "CAD", first - RATE_LOOKBACK, first)]
 
 
 @pytest.mark.parametrize("rate_date", [date(1, 1, 3), date(1899, 12, 31), date(2026, 6, 18), date(9999, 12, 31)])
@@ -592,6 +634,19 @@ async def test_frankfurter_provider_makes_no_request_once_the_budget_is_spent():
             await FrankfurterProvider(client=client).get_rates("USD", "CAD", date(2026, 5, 30), date(2026, 5, 30))
 
     assert calls == 0
+
+
+async def test_frankfurter_provider_builds_no_client_once_the_budget_is_spent(monkeypatch):
+    """A request with hundreds of lookups left after its budget is spent does not build an HTTP client for each"""
+    built = []
+    monkeypatch.setattr("app.services.fx.frankfurter_provider.build_http_client", lambda **options: built.append(options))
+    budget = FxLookupBudget()
+    budget.charge(budget.seconds)
+
+    with use_lookup_budget(budget), pytest.raises(FxProviderUnavailableError):
+        await FrankfurterProvider().get_rates("USD", "CAD", date(2026, 5, 30), date(2026, 5, 30))
+
+    assert built == []
 
 
 async def test_frankfurter_provider_gives_up_on_an_answer_slower_than_the_attempt_deadline():

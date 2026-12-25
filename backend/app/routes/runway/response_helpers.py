@@ -65,8 +65,6 @@ async def get_runway_response(
         account_by_id,
         selected_accounts,
         expense_rows,
-        window_start,
-        window_end,
         today,
     )
     account_balances, liquid_balance = await get_converted_runway_account_balances(

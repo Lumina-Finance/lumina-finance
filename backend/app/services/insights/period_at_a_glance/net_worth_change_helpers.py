@@ -98,15 +98,11 @@ async def _prefetch_net_worth_change_rates(
     Returns:
         None
     """
-    # Load exact-date rates before converting balances so missing FX status is complete
+    # Load exact-date rates before converting balances so missing FX status is complete. Each date is
+    # its own lookup, since one call for both would also read every rate of the period between them
     for currency, target_dates in sorted(required_dates_by_currency.items()):
         for target_date in sorted(target_dates):
-            await converter.prefetch_rates(
-                base=currency,
-                quote=base_currency,
-                start_date=target_date,
-                end_date=target_date,
-            )
+            await converter.prefetch_rates([(currency, base_currency, target_date)])
 
 
 def _get_net_worth_change_rate_dates(

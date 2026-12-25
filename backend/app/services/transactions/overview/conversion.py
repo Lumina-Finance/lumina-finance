@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
-from app.services.fx import FxConverter
 
 
 async def get_overview_accounts_by_id(db: AsyncSession, conversion_rows) -> dict[uuid.UUID, Account]:
@@ -29,41 +28,3 @@ async def get_overview_accounts_by_id(db: AsyncSession, conversion_rows) -> dict
     # Fetch accounts referenced by aggregate rows so conversion uses the account currency
     accounts = (await db.execute(select(Account).where(Account.id.in_(account_ids)))).scalars().all() if account_ids else []
     return {account.id: account for account in accounts}
-
-
-async def prefetch_overview_rates(
-    converter: FxConverter,
-    *,
-    conversion_rows,
-    accounts_by_id: dict[uuid.UUID, Account],
-    base_currency: str,
-) -> None:
-    """Prefetch FX rates needed for overview conversion rows
-
-    Args:
-        converter: Request-scoped FX converter that caches prefetched rates
-        conversion_rows: Overview query rows that need currency conversion
-        accounts_by_id: Account rows keyed by account ID
-        base_currency: User base currency used for overview metrics
-
-    Returns:
-        None
-    """
-    # A category total in the base currency carries no date, since it converts as itself. Every
-    # category total's transactions also count in the daily cash flow, whose rows all carry one,
-    # so the range is the same with or without them
-    dates = [row.date for row in conversion_rows if row.date is not None]
-    if not dates:
-        return
-
-    start_date = min(dates)
-    end_date = max(dates)
-
-    # Prefetch each distinct account-currency to base-currency range once for the overview
-    for currency in sorted({accounts_by_id[account_id].currency for account_id in accounts_by_id} - {base_currency}):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start_date,
-            end_date=end_date,
-        )

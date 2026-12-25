@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.transaction import Transaction
-from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx import build_user_fx_converter
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
 TransactionAmountMap = dict[uuid.UUID, int | None]
@@ -39,11 +39,10 @@ async def get_transaction_listing_converted_amounts(
         extra_currencies={base_currency},
     )
     converter = build_user_fx_converter(db, currency_exponents)
-    await _prefetch_transaction_listing_amount_rates(
-        converter,
-        transactions=transactions,
-        accounts_by_id=accounts_by_id,
-        base_currency=base_currency,
+    await converter.prefetch_rates(
+        (transaction.currency, quote_currency, transaction.dt)
+        for transaction in transactions
+        for quote_currency in (accounts_by_id[transaction.account_id].currency, base_currency)
     )
 
     account_amounts_by_transaction_id: TransactionAmountMap = {}
@@ -126,43 +125,3 @@ async def _get_transaction_listing_conversion_data(
         currencies.update(extra_currencies)
 
     return accounts_by_id, await get_currency_exponents(db, currencies)
-
-
-async def _prefetch_transaction_listing_amount_rates(
-    converter: FxConverter,
-    *,
-    transactions: list[Transaction],
-    accounts_by_id: dict[uuid.UUID, Account],
-    base_currency: str,
-) -> None:
-    """Prefetch exchange rates needed to build listing amount fields
-
-    Args:
-        converter: Request-scoped FX converter that caches prefetched rates
-        transactions: Transactions being converted into listing response rows
-        accounts_by_id: Account rows keyed by ID
-        base_currency: User base currency used for converted response amounts
-
-    Returns:
-        None
-    """
-    if not transactions:
-        return
-
-    start_date = min(transaction.dt for transaction in transactions)
-    end_date = max(transaction.dt for transaction in transactions)
-
-    # Collapse repeated conversions into distinct currency pairs before prefetching rates
-    conversion_pairs = {
-        (transaction.currency, quote_currency)
-        for transaction in transactions
-        for quote_currency in (accounts_by_id[transaction.account_id].currency, base_currency)
-        if transaction.currency != quote_currency
-    }
-    for base_currency_code, quote_currency_code in sorted(conversion_pairs):
-        await converter.prefetch_rates(
-            base=base_currency_code,
-            quote=quote_currency_code,
-            start_date=start_date,
-            end_date=end_date,
-        )
