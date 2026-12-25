@@ -19,7 +19,7 @@ services:
   # Installs the chosen @actual-app/api beside the seed, then runs it inside the compose network,
   # writing the exports, manifests and run details to output/
   seed:
-    image: node:26.13.1-slim
+    image: node:26.15.0-slim
     profiles: [seed]
     depends_on:
       actual:
@@ -45,7 +45,7 @@ services:
       - -c
       - |
         for attempt in 1 2 3; do
-          npm install --prefix seed --no-save --no-package-lock --no-audit --no-fund "@actual-app/api@$${ACTUAL_API_VERSION}" fflate@0.8.3 && break
+          npm install --prefix seed --no-save --no-package-lock --no-audit --no-fund "@actual-app/api@$${ACTUAL_API_VERSION}" fflate@0.8.4 && break
           if [ "$$attempt" = 3 ]; then exit 1; fi
           echo "npm install failed, retrying"
           sleep 15

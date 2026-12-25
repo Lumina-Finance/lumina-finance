@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
-import { createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser, todayInTestTimezone } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { addDays, createAccount, createTransaction, daysFromTodayInTestTimezone, signUpUser, todayInTestTimezone } from '../support/api'
+import { logInViaApi, openPage, pinToday } from '../support/app'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
 // Runs at every size where the button's name, its confirmation or the selection row it joins lay out
@@ -48,19 +48,24 @@ async function searchAndWaitForAnswer(page: Page, text: string) {
   await answered
 }
 
-/** Seeds an account with one old and one recent expense, each on a day of its own */
-async function seedTwoTransactions(request: Parameters<typeof signUpUser>[0]) {
+/**
+ * Seeds an account with one old and one recent expense, each on a day of its own
+ *
+ * @param today - The recent expense's day, as YYYY-MM-DD, for a test that expects that day later on
+ */
+async function seedTwoTransactions(request: Parameters<typeof signUpUser>[0], today = todayInTestTimezone()) {
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })
-  await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: daysFromTodayInTestTimezone(0), notes: 'Coffee today' })
-  await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -90000, date: daysFromTodayInTestTimezone(-400), notes: 'Old rent' })
+  await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -4250, date: today, notes: 'Coffee today' })
+  await createTransaction(request, user, { accountId: account.id, categoryName: 'Groceries', amount: -90000, date: addDays(today, -400), notes: 'Old rent' })
   return user
 }
 
 // Nothing narrows the list, so the button says Export all and asks first. Cancel, Escape and a press
 // outside download nothing, Download all saves every date, and the list behind never changes
 test('asks before downloading every transaction and saves them all when confirmed', AT_EVERY_SIZE, async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = await pinToday(page)
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
 
@@ -90,7 +95,7 @@ test('asks before downloading every transaction and saves them all when confirme
   await dialog.getByRole('button', { name: 'Download all', exact: true }).click()
   const download = await downloadStarted
 
-  expect(download.suggestedFilename()).toBe(`lumina-finance-transactions-${todayInTestTimezone()}.csv`)
+  expect(download.suggestedFilename()).toBe(`lumina-finance-transactions-${today}.csv`)
   expect(await readExportRows((await download.path())!)).toEqual([
     expect.stringMatching(/^\d{4}-\d{2}-\d{2},.+,Groceries,Everyday,,-42\.50,CAD,Coffee today$/),
     expect.stringMatching(/^\d{4}-\d{2}-\d{2},.+,Groceries,Everyday,,-900\.00,CAD,Old rent$/),
@@ -307,15 +312,16 @@ test('exports only the ticked rows when a filter is also on', async ({ page, req
 
 // Unticking the last row turns the word back to what the list is showing
 test('goes back to the list wording when the last tick is removed', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
   await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
 
   await page.getByRole('button', SELECT_MODE).click()
-  await tickRow(page, daysFromTodayInTestTimezone(0))
+  await tickRow(page, today)
   await expect(page.getByRole('button', EXPORT_SELECTED)).toBeVisible()
-  await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${daysFromTodayInTestTimezone(0)}$`) }).uncheck()
+  await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${today}$`) }).uncheck()
 
   await expect(page.getByRole('button', EXPORT_ALL)).toBeVisible()
 })
@@ -346,7 +352,8 @@ test('shows a toast when the export fails and lets the person try again', async 
 
 // The same toast covers a selected export, which is sent another way
 test('shows a toast when a selected export fails', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
   await openPage(page, '/transactions')
   await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
@@ -354,7 +361,7 @@ test('shows a toast when a selected export fails', async ({ page, request }) => 
 
   await page.route('**/transactions/export', (route) => route.fulfill({ status: 500, body: 'boom' }))
   await page.getByRole('button', SELECT_MODE).click()
-  await tickRow(page, daysFromTodayInTestTimezone(0))
+  await tickRow(page, today)
   await page.getByRole('button', EXPORT_SELECTED).click()
 
   await expect(page.getByText(FAILURE_TOAST, { exact: true })).toBeVisible()
@@ -500,6 +507,11 @@ async function readToolbar(page: Page) {
         scrollWidth: document.documentElement.scrollWidth,
       }
     })
+  // The button eases to its new width over 300 ms. Two reads that agree can both be the ease's first frame
+  // when a starved browser draws none between them, so nothing is read until every animation in it has ended
+  await expect
+    .poll(() => page.getByRole('button', { name: /^Export / }).filter({ visible: true }).first().evaluate((button) => button.getAnimations({ subtree: true }).length))
+    .toBe(0)
   let previous = ''
   let settled = await read()
   await expect
@@ -518,8 +530,10 @@ async function readToolbar(page: Page) {
  * Shows each word the button can have in turn and reads the toolbar for each: Export all, then
  * Export filtered once a search narrows the list, then Export selected once a row is ticked, which needs
  * select mode and so adds Edit and Delete to the row
+ *
+ * @param today - The day the row that matches the search is dated, as YYYY-MM-DD
  */
-async function readEveryWord(page: Page, selecting: boolean) {
+async function readEveryWord(page: Page, selecting: boolean, today: string) {
   const readings: Record<string, Awaited<ReturnType<typeof readToolbar>>> = {}
   if (selecting) await page.getByRole('button', SELECT_MODE).click()
   await expect(page.getByRole('button', EXPORT_ALL)).toBeVisible()
@@ -530,7 +544,7 @@ async function readEveryWord(page: Page, selecting: boolean) {
   readings.filtered = await readToolbar(page)
 
   if (selecting) {
-    await tickRow(page, daysFromTodayInTestTimezone(0))
+    await tickRow(page, today)
     await expect(page.getByRole('button', EXPORT_SELECTED)).toBeVisible()
     readings.selected = await readToolbar(page)
   }
@@ -540,7 +554,8 @@ async function readEveryWord(page: Page, selecting: boolean) {
 // The button is as wide as its word needs and no wider, so Export all is narrower than the other two, and
 // no control of the toolbar overlaps another, browsing and selecting, at every width the layout changes across
 test('fits the export button to its word with nothing overlapping from 768 to 1280', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
 
   for (const width of TOOLBAR_WIDTHS) {
@@ -548,7 +563,7 @@ test('fits the export button to its word with nothing overlapping from 768 to 12
       await page.setViewportSize({ width, height: 800 })
       await openPage(page, '/transactions')
       await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
-      const readings = await readEveryWord(page, selecting)
+      const readings = await readEveryWord(page, selecting, today)
       for (const [word, reading] of Object.entries(readings)) {
         const where = `at ${width}px ${selecting ? 'selecting' : 'browsing'} with ${word}`
         expect(Math.abs(reading.exportButton.width - reading.exportNeeds), `Export width ${where}`).toBeLessThanOrEqual(1)
@@ -562,7 +577,8 @@ test('fits the export button to its word with nothing overlapping from 768 to 12
 // No control reaches past the viewport and the page never scrolls sideways, browsing or selecting, with
 // each word, at every width from the tablet to the widest desktop
 test('keeps every toolbar control inside the viewport from 768 to 1280', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
 
   for (const width of TOOLBAR_WIDTHS) {
@@ -570,7 +586,7 @@ test('keeps every toolbar control inside the viewport from 768 to 1280', async (
       await page.setViewportSize({ width, height: 800 })
       await openPage(page, '/transactions')
       await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
-      for (const [word, reading] of Object.entries(await readEveryWord(page, selecting))) {
+      for (const [word, reading] of Object.entries(await readEveryWord(page, selecting, today))) {
         const where = `at ${width}px ${selecting ? 'selecting' : 'browsing'} with ${word}`
         expect(reading.spilling, `Controls past the viewport ${where}`).toEqual([])
         expect(reading.scrollWidth, `Page width ${where}`).toBeLessThanOrEqual(width)
@@ -582,7 +598,8 @@ test('keeps every toolbar control inside the viewport from 768 to 1280', async (
 // On a phone the word is hidden, so the button looks the same whichever scope it has. Ticking a row must not
 // replay the icon's crossfade, which would dim it for nothing: the icon stays the same node, with no second layer
 test('keeps the phone export icon still when a row is ticked', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, '/transactions')
@@ -594,7 +611,7 @@ test('keeps the phone export icon still when a row is ticked', async ({ page, re
   await exportButton.evaluate((button) => {
     ;(button.querySelector('svg') as unknown as { marked: boolean }).marked = true
   })
-  await tickRow(page, daysFromTodayInTestTimezone(0))
+  await tickRow(page, today)
   await expect(exportButton).toHaveAccessibleName('Export selected')
   // Once every animation in the button has ended, a replay would have finished replacing the node
   await expect.poll(() => exportButton.evaluate((button) => button.getAnimations({ subtree: true }).length)).toBe(0)
@@ -609,7 +626,8 @@ test('keeps the phone export icon still when a row is ticked', async ({ page, re
 // can have. Deciding the rows from the word on show moved Add transaction between beside the controls and a
 // row of its own, and Edit and Delete between one row with the rest and a row above it, when the word changed
 test('keeps every toolbar control on the same row whichever export word shows', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
 
   for (const width of [900, 1050, 1150, 1250]) {
@@ -617,7 +635,7 @@ test('keeps every toolbar control on the same row whichever export word shows', 
       await page.setViewportSize({ width, height: 800 })
       await openPage(page, '/transactions')
       await expect(page.getByTestId(/^transaction-row-/)).toHaveCount(2)
-      const readings = Object.entries(await readEveryWord(page, selecting))
+      const readings = Object.entries(await readEveryWord(page, selecting, today))
       const [, first] = readings[0]
       for (const [word, reading] of readings) {
         const where = `at ${width}px ${selecting ? 'selecting' : 'browsing'} with ${word}`
@@ -631,7 +649,8 @@ test('keeps every toolbar control on the same row whichever export word shows', 
 // A row ticked and unticked before the word has finished changing leaves the button as it began, with its
 // word showing and its icon drawn, rather than blank until the next change
 test('restores the export word and icon when a tick is removed within the fade', async ({ page, request }) => {
-  const user = await seedTwoTransactions(request)
+  const today = todayInTestTimezone()
+  const user = await seedTwoTransactions(request, today)
   await logInViaApi(page, user)
   await page.setViewportSize({ width: 1280, height: 800 })
   await openPage(page, '/transactions')
@@ -641,7 +660,7 @@ test('restores the export word and icon when a tick is removed within the fade',
   await expect(button.getByText('Export all', { exact: true })).toHaveCSS('opacity', '1')
 
   // Both clicks run inside the page, 100ms apart, which is well inside the 300ms the words take to change
-  await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${daysFromTodayInTestTimezone(0)}$`) }).evaluate(async (box: HTMLElement) => {
+  await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${today}$`) }).evaluate(async (box: HTMLElement) => {
     box.click()
     await new Promise((resolve) => setTimeout(resolve, 100))
     box.click()

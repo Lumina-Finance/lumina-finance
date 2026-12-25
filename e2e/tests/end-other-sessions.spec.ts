@@ -39,9 +39,15 @@ test('confirms signing out of other devices with the password and stays signed i
   await dialog.getByRole('button', { name: 'Sign out', exact: true }).click()
   expect((await ended).status()).toBe(204)
 
+  // The confirmed name shows for 1.2 seconds from the answer, however long the dialogue takes to leave, and a
+  // slow browser can take longer than that to close it. The test looks for the confirmed name first, every
+  // 50 ms, since an assertion's own retries grow to a second apart, nearly the whole window
+  const security = page.locator('#security')
+  const confirmed = security.getByRole('button', { name: 'Signed out of all other devices' })
+  await expect.poll(() => confirmed.count(), { intervals: [50], message: 'The confirmed button' }).toBe(1)
   await expect(dialog).toHaveCount(0)
-  // The button shows its check mark now, so the result is its name
-  await expect(page.locator('#security').getByRole('button', { name: 'Signed out of all other devices' })).toBeFocused()
+  // The button may be back to its own name by now, and focus is on it either way
+  await expect(security.getByRole('button', { name: /^Sign(ed)? out of all other devices$/ })).toBeFocused()
   await expectSignedIn(page)
 
   // This browser's own session survives, so a fresh load is still signed in
