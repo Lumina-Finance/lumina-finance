@@ -17,10 +17,7 @@ from app.services.transactions.overview.cash_flow import (
     sum_overview_net_flow,
 )
 from app.services.transactions.overview.categories import convert_overview_top_categories
-from app.services.transactions.overview.conversion import (
-    get_overview_accounts_by_id,
-    prefetch_overview_rates,
-)
+from app.services.transactions.overview.conversion import get_overview_accounts_by_id
 from app.services.transactions.overview.outliers import OVERVIEW_OUTLIER_LIMIT, convert_overview_outliers
 from app.services.transactions.overview.queries import (
     build_overview_transaction_filters,
@@ -95,12 +92,12 @@ async def get_transactions_overview(
         await get_currency_exponents(db, {user.base_currency, *(account.currency for account in accounts_by_id.values())}),
     )
 
-    # Prefetch rates once, then clone converter state so each panel reports its own FX status
-    await prefetch_overview_rates(
-        shared_converter,
-        conversion_rows=currency_conversion_rows,
-        accounts_by_id=accounts_by_id,
-        base_currency=user.base_currency,
+    # Prefetch rates once, then clone converter state so each panel reports its own FX status. A daily
+    # cash flow row in the base currency carries no account and needs no rate
+    await shared_converter.prefetch_rates(
+        (accounts_by_id[row.account_id].currency, user.base_currency, row.date)
+        for row in currency_conversion_rows
+        if row.account_id is not None
     )
     top_categories, top_categories_fx_status = await convert_overview_top_categories(
         category_total_rows=category_total_rows,

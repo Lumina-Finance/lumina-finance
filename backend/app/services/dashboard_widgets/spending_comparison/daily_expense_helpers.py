@@ -8,10 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.schemas.fx import FxStatus
-from app.services.dashboard_widgets.spending_comparison.daily_expense_query_helpers import (
-    SpendingComparisonDailyExpenseTotal,
-    query_spending_comparison_daily_expense_totals,
-)
+from app.services.dashboard_widgets.spending_comparison.daily_expense_query_helpers import query_spending_comparison_daily_expense_totals
 from app.services.dashboard_widgets.spending_comparison.range_helpers import DateSlotRange
 from app.services.fx import FxConverter, build_user_fx_converter
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
@@ -193,13 +190,8 @@ async def _get_converted_daily_expenses(
         start,
         end,
     )
-    await _prefetch_conversion_rates(
-        converter,
-        daily_expense_totals,
-        accounts_by_id,
-        base_currency,
-        start,
-        end,
+    await converter.prefetch_rates(
+        (accounts_by_id[total.account_id].currency, base_currency, total.transaction_date) for total in daily_expense_totals
     )
 
     daily_expenses: dict[date, int] = {}
@@ -218,35 +210,3 @@ async def _get_converted_daily_expenses(
 
         daily_expenses[daily_expense_total.transaction_date] = daily_expenses.get(daily_expense_total.transaction_date, 0) - converted_total
     return daily_expenses
-
-
-async def _prefetch_conversion_rates(
-    converter: FxConverter,
-    daily_expense_totals: list[SpendingComparisonDailyExpenseTotal],
-    accounts_by_id: dict[uuid.UUID, Account],
-    base_currency: str,
-    start: date,
-    end: date,
-) -> None:
-    """Prefetch FX rates needed by daily expense rows
-
-    Args:
-        converter: Request-scoped FX converter
-        daily_expense_totals: Grouped daily expense totals
-        accounts_by_id: Account rows keyed by account ID
-        base_currency: User base currency used for dashboard totals
-        start: Inclusive rate start date
-        end: Inclusive rate end date
-    """
-    expense_currencies = {
-        accounts_by_id[daily_expense_total.account_id].currency
-        for daily_expense_total in daily_expense_totals
-        if accounts_by_id[daily_expense_total.account_id].currency != base_currency
-    }
-    for currency in sorted(expense_currencies):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start,
-            end_date=end,
-        )

@@ -58,13 +58,8 @@ async def get_converted_spending_breakdown_category_totals(
         db,
         await get_currency_exponents(db, {base_currency, *(account.currency for account in accounts_by_id.values())}),
     )
-    await _prefetch_conversion_rates(
-        converter,
-        category_daily_totals,
-        accounts_by_id,
-        base_currency,
-        start,
-        end,
+    await converter.prefetch_rates(
+        (accounts_by_id[row.account_id].currency, base_currency, row.transaction_date) for row in category_daily_totals
     )
     category_totals = await _convert_category_totals(
         category_daily_totals,
@@ -77,34 +72,6 @@ async def get_converted_spending_breakdown_category_totals(
         fx_status=converter.get_status(),
     )
     return converted_category_totals
-
-
-async def _prefetch_conversion_rates(
-    converter: FxConverter,
-    category_daily_totals: list[SpendingBreakdownCategoryDailyTotal],
-    accounts_by_id: dict[uuid.UUID, Account],
-    base_currency: str,
-    start: date,
-    end: date,
-) -> None:
-    """Prefetch FX rates needed by category daily totals
-
-    Args:
-        converter: Request-scoped FX converter
-        category_daily_totals: Grouped category daily totals
-        accounts_by_id: Account rows keyed by account ID
-        base_currency: User base currency used for dashboard totals
-        start: Inclusive rate start date
-        end: Inclusive rate end date
-    """
-    row_currencies = {accounts_by_id[row.account_id].currency for row in category_daily_totals}
-    for currency in sorted(row_currencies - {base_currency}):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start,
-            end_date=end,
-        )
 
 
 async def _convert_category_totals(
