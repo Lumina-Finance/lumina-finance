@@ -37,7 +37,7 @@ _UNKNOWN = ProviderErrorKind.UNKNOWN
 _UNREACHABLE = "SimpleFIN Bridge couldn't be reached"
 _UNREADABLE = "SimpleFIN Bridge sent a response Lumina Finance couldn't read"
 
-# The fake Bridge's quota warning. It repeats it in other words in the older errors list
+# The fake Bridge's quota warning
 _FAKE_QUOTA_WARNING = "You are making too many requests. Make fewer requests or this access token may be disabled"
 
 
@@ -283,7 +283,6 @@ async def test_bank_login_problem_stops_only_that_logins_accounts(scenario: Fake
     assert result.request_error is None
     assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, "Harbour Bank needs you to sign in again.")}
     assert result.account_errors == {}
-    # The fake Bridge repeats the problem in other words in the older errors list, and errlist replaces that
     assert result.warnings == ()
     assert {account.external_id: account.login_key for account in result.accounts} == {
         "ACT-chequing": "CON-harbour",
@@ -294,14 +293,15 @@ async def test_bank_login_problem_stops_only_that_logins_accounts(scenario: Fake
 
 
 async def test_bank_login_problem_with_no_accounts_beside_it_still_needs_signing_in(scenario: FakeBridgeScenario):
-    """con.auth for Harbour Bank with nothing listed asks for its sign-in, however the older errors list words it"""
+    """con.auth with nothing listed asks for its login's sign-in, and warns so no absent bank account is read as gone"""
     problem = {"code": "con.auth", "msg": "Harbour Bank needs you to sign in again.", "conn_id": "CON-harbour"}
 
     result = await _fetch_from(scenario, problem)
 
+    error = ProviderError(_BANK_LOGIN_NEEDED, "Harbour Bank needs you to sign in again.")
     assert result.request_error is None
-    assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, "Harbour Bank needs you to sign in again.")}
-    assert result.warnings == ()
+    assert result.login_errors == {"CON-harbour": error}
+    assert result.warnings == (error,)
 
 
 async def test_account_problem_fails_only_that_account(scenario: FakeBridgeScenario):
@@ -345,12 +345,7 @@ async def test_unknown_subcode_takes_its_prefixs_meaning(scenario: FakeBridgeSce
             None,
             (ProviderError(_UNKNOWN, "Requested date range exceeds recommended range of 45 days. In the future, this may be capped."),),
         ),
-        # The quota warning is read from both lists, since the older one may be the only one that has it
-        (
-            None,
-            "quota_warning",
-            (ProviderError(_RATE_LIMITED, _FAKE_QUOTA_WARNING), ProviderError(_RATE_LIMITED, f"gen.: {_FAKE_QUOTA_WARNING}")),
-        ),
+        (None, "quota_warning", (ProviderError(_RATE_LIMITED, _FAKE_QUOTA_WARNING),)),
     ],
     ids=["unknown-general-code", "range-over-recommended", "quota-warning"],
 )
@@ -427,6 +422,114 @@ async def test_quota_warning_in_the_older_errors_list_beside_errlist_is_still_re
     assert is_quota_spent(result)
     assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, "Harbour Bank needs you to sign in again.")}
     assert [account.external_id for account in result.accounts] == ["ACT-visa"]
+
+
+def _two_bank_answer(*, errors: list[str], errlist: list[dict[str, Any]], harbour_name: str = "Harbour Bank") -> Responder:
+    """Return a responder listing one account at Harbour Bank and one at Harbourline Card Services, beside the problems given"""
+    account = {"currency": "USD", "balance": "2510.75", "balance-date": 1791115200}
+    return _json_answer(
+        {
+            "errors": errors,
+            "errlist": errlist,
+            "connections": [
+                {"conn_id": "CON-harbour", "name": harbour_name, "org_id": "ORG-harbour"},
+                {"conn_id": "CON-harbourline", "name": "Harbourline Card Services", "org_id": "ORG-harbourline"},
+            ],
+            "accounts": [
+                account | {"id": "ACT-chequing", "name": "Everyday Chequing", "conn_id": "CON-harbour"},
+                account | {"id": "ACT-visa", "name": "Rewards Visa", "conn_id": "CON-harbourline"},
+            ],
+        }
+    )
+
+
+_ATTENTION_MESSAGE = "Connection to Harbour Bank may need attention"
+
+
+@pytest.mark.parametrize(
+    ("errors", "errlist", "harbour_name"),
+    [
+        ([_ATTENTION_MESSAGE], [], "Harbour Bank"),
+        ([_ATTENTION_MESSAGE], [{"code": "gen.maintenance", "msg": "Some banks may be slow to update tonight."}], "Harbour Bank"),
+        ([], [{"code": "gen.", "msg": _ATTENTION_MESSAGE}], "Harbour Bank"),
+        ([], [{"code": "con.auth", "msg": _ATTENTION_MESSAGE}], "Harbour Bank"),
+        ([_ATTENTION_MESSAGE], [], "Harbour Bank - Jim"),
+    ],
+    ids=["older-list-alone", "older-list-beside-errlist", "general-entry", "con-auth-without-an-id", "login-listed-with-its-holder"],
+)
+async def test_attention_message_needs_only_the_named_banks_sign_in(errors, errlist, harbour_name):
+    """A message under no login's ID saying Harbour Bank may need attention asks for its sign-in, while Rewards Visa at another bank syncs"""
+    answer = _two_bank_answer(errors=errors, errlist=errlist, harbour_name=harbour_name)
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.request_error is None
+    assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, _ATTENTION_MESSAGE)}
+    assert {account.external_id for account in result.accounts} == {"ACT-chequing", "ACT-visa"}
+
+
+async def test_bank_login_problem_under_an_unlisted_id_needs_the_sign_in_of_the_bank_its_message_names():
+    """SimpleFIN Bridge sends con.auth with a conn_id no listed login has, so the message finds Harbour Bank, and Rewards Visa syncs"""
+    message = "Connection to Harbour Bank may need attention. Auth required"
+    answer = _two_bank_answer(errors=[], errlist=[{"code": "con.auth", "msg": message, "conn_id": "CON-unlisted"}])
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.request_error is None
+    assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, message)}
+    assert result.warnings == ()
+
+
+async def test_bank_login_problem_matching_no_listed_bank_is_also_a_warning():
+    """A con.auth for a login and a bank the response doesn't list keeps bank accounts it leaves out from being read as gone"""
+    problem = {"code": "con.auth", "msg": "Connection to Northgate Credit Union may need attention. Auth required", "conn_id": "CON-unlisted"}
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(_two_bank_answer(errors=[], errlist=[problem])).transport))
+
+    error = ProviderError(_BANK_LOGIN_NEEDED, problem["msg"])
+    assert result.login_errors == {"CON-unlisted": error}
+    assert result.warnings == (error,)
+
+
+async def test_bank_login_problem_with_a_listed_id_stays_on_that_login_whatever_bank_its_message_names():
+    """The conn_id decides where it matches a login, so a message naming Harbourline doesn't ask for Harbourline's sign-in"""
+    problem = {"code": "con.auth", "msg": "Connection to Harbourline Card Services may need attention", "conn_id": "CON-harbour"}
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(_two_bank_answer(errors=[], errlist=[problem])).transport))
+
+    assert set(result.login_errors) == {"CON-harbour"}
+
+
+async def test_attention_message_prefers_the_bank_listed_by_exactly_its_name():
+    """A message naming Harbourline Card Services leaves the login listed as "Harbourline Card Services - Jim" alone"""
+    message = "Connection to Harbourline Card Services may need attention"
+    answer = _two_bank_answer(errors=[message], errlist=[], harbour_name="Harbourline Card Services - Jim")
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.login_errors == {"CON-harbourline": ProviderError(_BANK_LOGIN_NEEDED, message)}
+
+
+async def test_general_authentication_error_worded_as_attention_still_needs_reconnecting():
+    """gen.auth refuses the whole credential, so naming one bank in its message doesn't narrow it to that bank's sign-in"""
+    answer = _two_bank_answer(errors=[], errlist=[{"code": "gen.auth", "msg": _ATTENTION_MESSAGE}])
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.request_error == ProviderError(_CREDENTIAL_REJECTED, _ATTENTION_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    "errlist", [[], [{"code": "con.auth", "msg": "Sign in again.", "conn_id": "CON-harbour"}]], ids=["alone", "beside-errlist"]
+)
+async def test_attention_message_naming_no_listed_bank_is_a_warning(errlist):
+    """A plain message about a bank the response doesn't list matches no account, so it only keeps absent accounts from being read as gone"""
+    message = "Connection to Harbour may need attention"
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(_two_bank_answer(errors=[message], errlist=errlist)).transport))
+
+    assert set(result.login_errors) == {problem["conn_id"] for problem in errlist}
+    assert result.warnings == (ProviderError(_UNKNOWN, message),)
 
 
 @pytest.mark.parametrize(

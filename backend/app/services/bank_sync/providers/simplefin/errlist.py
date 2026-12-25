@@ -44,6 +44,11 @@ _QUOTA_WARNING = re.compile(r"fewer requests|refresh limit|rate[ -]?limit|too ma
 # accounts still fails
 _RANGE_NOTE = re.compile(r"exceeds recommended range|range.{0,40}(?:days|dates?)|(?:days|dates?).{0,40}range", re.IGNORECASE)
 
+# How SimpleFIN Bridge words a bank login that needs the user, naming the bank as its login is listed. It
+# sends "Connection to My Bank may need attention. Auth required" in a con.auth entry. Actual Budget reads
+# the same words from the older errors list. No real SimpleFIN Bridge answer has confirmed them there
+_ATTENTION_NOTE = re.compile(r"connection to (?P<bank>.+?) may need attention", re.IGNORECASE)
+
 
 def fetch_result(
     account_set: AccountSet,
@@ -71,7 +76,16 @@ def fetch_result(
     # The request errors that refuse the dates asked for, rather than saying the Bridge is down
     refusals: list[ProviderError] = []
 
+    # SimpleFIN Bridge sends con.auth with a conn_id that none of the logins it lists has, so the bank
+    # its message names is what ties the problem to a login
+    listed_logins = {connection.conn_id for connection in account_set.connections}
+
     for problem in account_set.errlist:
+        # A general credential refusal stays one, whatever its message says
+        is_general = problem.code.startswith("gen.") and problem.code != "gen.auth"
+        is_for_unlisted_login = problem.code.startswith("con.") and problem.conn_id not in listed_logins
+        if (is_general or is_for_unlisted_login) and _flag_attention(account_set, problem.msg, login_errors):
+            continue
         kind, is_warning = _classify(problem, has_data=has_data)
         error = ProviderError(kind, problem.msg.strip() or _FALLBACK_REASONS[kind])
         names_range = problem.code == "gen.api" and _RANGE_NOTE.search(problem.msg)
@@ -84,20 +98,27 @@ def fetch_result(
         elif problem.account_id and kind is not ProviderErrorKind.BANK_LOGIN_NEEDED:
             _keep_most_serious(account_errors, problem.account_id, error)
         elif problem.conn_id:
+            # A problem for a login that can't be matched may explain any bank account left out
+            if problem.conn_id not in listed_logins:
+                warnings.append(error)
             _keep_most_serious(login_errors, problem.conn_id, error)
         else:
             request_errors.append(error)
 
     # The older errors list names no code, login or account, and needn't word a problem as errlist
-    # does. A quota warning there is always recognised, since it may be the only place a server
-    # says so, and another request could get the token disabled. Any other message is read only
-    # from a server that sends no errlist, and counts like an unknown general code: a warning beside
-    # data that keeps any bank account it leaves out from being read as gone
+    # does. A bank login needing attention and a quota warning are always read from it, since a server
+    # may report either one only there. A missed attention message shows a stopped bank as synced, and
+    # a request sent after a missed quota warning could get the token disabled. Any other message is
+    # read only from a server that sends no errlist, and counts like an unknown general code: a warning
+    # beside data that keeps any bank account it leaves out from being read as gone. An attention
+    # message naming no listed bank is that warning beside data too, whatever errlist holds
     for message in account_set.errors:
         text = message.strip()
+        if _flag_attention(account_set, text, login_errors):
+            continue
         if _QUOTA_WARNING.search(text):
             kind = ProviderErrorKind.RATE_LIMITED
-        elif text and not account_set.errlist:
+        elif text and (not account_set.errlist or (has_data and _ATTENTION_NOTE.search(text))):
             kind = ProviderErrorKind.UNKNOWN
         else:
             continue
@@ -127,6 +148,24 @@ def fetch_result(
         warnings=tuple(warnings),
         possibly_cut_off=is_possibly_cut_off(account_set),
     )
+
+
+def _flag_attention(account_set: AccountSet, message: str, login_errors: dict[str, ProviderError]) -> bool:
+    """Record a sign-in needed on each bank login a message names as needing the user, returning whether it named one
+
+    The message may name the bank alone while the login is listed with its holder, as in "My Bank - Jim",
+    so those are taken only when no login has exactly the name given
+    """
+    note = _ATTENTION_NOTE.search(message)
+    if note is None:
+        return False
+    bank = note["bank"].strip().casefold()
+    names = {connection.conn_id: connection.name.strip().casefold() for connection in account_set.connections}
+    logins = [login for login, name in names.items() if name == bank]
+    logins = logins or [login for login, name in names.items() if name.startswith(f"{bank} - ")]
+    for login in logins:
+        _keep_most_serious(login_errors, login, ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, message.strip()))
+    return bool(logins)
 
 
 def _classify(problem: Problem, *, has_data: bool) -> tuple[ProviderErrorKind, bool]:
