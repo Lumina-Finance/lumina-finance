@@ -32,7 +32,7 @@ import { ensureAuthenticator } from '../support/totp'
 const SAMPLE_CHECKING = 'Everyday'
 
 // What the user is told when they decline at the bank, wherever the sign-in started
-const DECLINED_MESSAGE = "Nothing was added: your bank didn't approve access."
+const DECLINED_MESSAGE = "Nothing was added: access to your bank wasn't approved."
 
 // The sample checking account's transactions from 9, 5 and 2 days ago, all of them within an import from 10 days back
 const SAMPLE_DESCRIPTIONS = ['CARD PURCHASE STATION NORTH', 'SALARY BRIGHTWORKS OY', 'CARD PURCHASE BAKERY SOL']
