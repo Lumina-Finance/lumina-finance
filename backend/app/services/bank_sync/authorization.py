@@ -2,9 +2,10 @@
 
 Starting checks what the user supplied as a pasted claim does, asks the provider for the bank's address
 and keeps the checked fields, with anything the provider needs to claim it, in a sign-in record, found
-again by the hash of a random state. The bank sends the user back to the app with the state and a code. Finishing takes the record by its
-state in one committed delete, so a return works once and only for the user who started it, and then
-claims the code and saves the connection through the steps a pasted claim or reconnect uses
+again by the hash of a random state. The bank sends the user back to the app with the state and a code.
+Finishing takes the record by its state in one committed delete, so a return works once and only for the
+user who started it, and then claims the code and saves the connection through the steps a pasted claim
+or reconnect uses
 """
 
 import hashlib

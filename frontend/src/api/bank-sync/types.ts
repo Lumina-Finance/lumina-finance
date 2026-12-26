@@ -279,7 +279,8 @@ export type StartBankAuthorizationResult = { url: string }
 export type FinishBankAuthorizationPayload = { state: string; code?: string; error?: string }
 
 /**
- * What the bank's return did. A refusal at the bank is a "cancelled" outcome, with nothing added
+ * What the bank's return did. A refusal at the bank, or a user who left before approving, is a
+ * "cancelled" outcome, with nothing added
  */
 export type FinishBankAuthorizationResult = {
   outcome: 'connected' | 'reconnected' | 'cancelled'

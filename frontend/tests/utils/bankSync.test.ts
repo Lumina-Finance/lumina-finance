@@ -218,7 +218,7 @@ describe('describeAuthorizationReturn', () => {
 
   it('says nothing was added when the bank did not approve access', () => {
     expect(describeAuthorizationReturn({ ...returned, outcome: 'cancelled', connection: null })).toEqual({
-      failure: "Nothing was added: your bank didn't approve access.",
+      failure: "Nothing was added: access to your bank wasn't approved.",
     })
   })
 })
