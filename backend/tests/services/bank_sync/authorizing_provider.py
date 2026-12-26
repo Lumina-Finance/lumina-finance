@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import override
 
-from app.services.bank_sync.providers.contract import ClaimRefused, CredentialField
+from app.services.bank_sync.providers.contract import AuthorizationStart, ClaimRefused, CredentialField
 from tests.services.bank_sync.fake_provider import FakeProviderAdapter
 
 # The id this provider is installed under. Test connections made through the flow store it
@@ -26,6 +26,7 @@ class StartCall:
     supplied: Mapping[str, str]
     redirect_url: str
     state: str
+    stored_credential: str | None = None
 
 
 class AuthorizingProviderAdapter(FakeProviderAdapter):
@@ -47,7 +48,13 @@ class AuthorizingProviderAdapter(FakeProviderAdapter):
         self.codes: dict[str, str | Exception] = {}
         self.starts: list[StartCall] = []
         self.start_error: Exception | None = None
+
+        # What the start keeps for the claim, such as the id of the provider's session
+        self.kept: dict[str, str] = {}
         self.authorized: list[tuple[Mapping[str, str], str]] = []
+
+        # The rejected credential each claim was given, None for a new connection
+        self.claimed_over: list[str | None] = []
         self.released: list[str] = []
         self.release_error: Exception | None = None
 
@@ -63,15 +70,18 @@ class AuthorizingProviderAdapter(FakeProviderAdapter):
         raise ClaimRefused("Sign-in Bank connects by signing in at your bank")
 
     @override
-    async def start_authorization(self, supplied: Mapping[str, str], *, redirect_url: str, state: str) -> str:
-        self.starts.append(StartCall(dict(supplied), redirect_url, state))
+    async def start_authorization(
+        self, supplied: Mapping[str, str], *, redirect_url: str, state: str, stored_credential: str | None
+    ) -> AuthorizationStart:
+        self.starts.append(StartCall(dict(supplied), redirect_url, state, stored_credential))
         if self.start_error is not None:
             raise self.start_error
-        return f"https://bank.example/sign-in?state={state}"
+        return AuthorizationStart(f"https://bank.example/sign-in?state={state}", kept=self.kept)
 
     @override
-    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str) -> str:
+    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str, stored_credential: str | None) -> str:
         self.authorized.append((dict(supplied), code))
+        self.claimed_over.append(stored_credential)
         if self.while_claiming is not None:
             await self.while_claiming()
         outcome = self.codes.pop(code, None)

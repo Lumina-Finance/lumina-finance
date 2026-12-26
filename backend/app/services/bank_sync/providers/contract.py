@@ -209,6 +209,22 @@ class ProviderUnreachable(Exception):
     """
 
 
+class AuthorizationCancelled(Exception):
+    """The user came back from the provider without approving access, so there is nothing to claim"""
+
+
+@dataclass(frozen=True)
+class AuthorizationStart:
+    """A bank sign-in the provider has started"""
+
+    # The address to send the user to
+    url: str
+
+    # What claiming the sign-in needs besides the fields supplied, such as the id of the provider's
+    # session, each by a key no credential field has. Stored encrypted until the user returns
+    kept: Mapping[str, str] = field(default_factory=dict)
+
+
 class ProviderAdapter(ABC):
     """One bank provider as the sync engine sees it
 
@@ -237,8 +253,8 @@ class ProviderAdapter(ABC):
     # Marks the provider as in beta where the user chooses one
     in_beta: ClassVar[bool] = False
 
-    # What the user pastes to connect, at least one field, and the steps to get it from the provider,
-    # each a sentence
+    # What the user pastes to connect, and the steps to get it from the provider, each a sentence. At
+    # least one field, unless authorizes_at_bank is set and the sign-in needs nothing from the user first
     credential_fields: ClassVar[tuple[CredentialField, ...]]
     connect_steps: ClassVar[tuple[str, ...]]
 
@@ -263,7 +279,7 @@ class ProviderAdapter(ABC):
 
     # Whether the user connects by signing in at their bank and returning, rather than pasting a credential.
     # Such a provider implements start_authorization and claim_authorized, and its credential fields hold
-    # what the app needs before the user leaves, such as an application's key
+    # what the app needs before the user leaves, such as an application's key, and may be empty
     authorizes_at_bank: ClassVar[bool] = False
 
     @classmethod
@@ -290,8 +306,18 @@ class ProviderAdapter(ABC):
             ProviderUnreachable: The provider couldn't be reached or gave no usable answer
         """
 
-    async def start_authorization(self, supplied: Mapping[str, str], *, redirect_url: str, state: str) -> str:
+    async def start_authorization(
+        self,
+        supplied: Mapping[str, str],
+        *,
+        redirect_url: str,
+        state: str,
+        stored_credential: str | None,
+    ) -> AuthorizationStart:
         """Ask the provider to start a bank sign-in, for a provider whose authorizes_at_bank is set
+
+        The user must come back to redirect_url with the state in a query parameter named state, and
+        either a code in one named code or a refusal in one named error
 
         Args:
             supplied: Each of the provider's credential fields by its key, none blank or over its
@@ -299,9 +325,11 @@ class ProviderAdapter(ABC):
             redirect_url: The address the bank sends the user back to, which the provider must accept
             state: The random value the bank hands back with the user, which the engine finds the
                 sign-in by
+            stored_credential: The rejected credential of the connection being reconnected, for a
+                provider that repairs an access in place, or None for a new connection
 
         Returns:
-            The bank's address to send the user to
+            The bank's address to send the user to, and what claiming the sign-in needs
 
         Raises:
             ClaimRefused: The provider can't start it for what the user supplied
@@ -309,17 +337,21 @@ class ProviderAdapter(ABC):
         """
         raise NotImplementedError(f"{self.provider_name} connects by pasting a credential")
 
-    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str) -> str:
+    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str, stored_credential: str | None) -> str:
         """Exchange the code the bank sent the user back with for the access the app stores
 
         Args:
-            supplied: The credential fields the sign-in was started with
-            code: The one-time code from the bank's return
+            supplied: The credential fields the sign-in was started with, and what its start kept
+            code: The code from the bank's return
+            stored_credential: The rejected credential of the connection being reconnected, or None
+                for a new connection. A provider that repaired it in place returns it unchanged, and
+                the engine then doesn't give it back
 
         Returns:
             The credential to store encrypted and pass to discover and fetch
 
         Raises:
+            AuthorizationCancelled: The user came back without approving access
             ClaimRefused: The code can't be used, such as one already used or expired
             ProviderUnreachable: The provider couldn't be reached or gave no usable answer
         """

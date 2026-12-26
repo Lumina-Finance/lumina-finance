@@ -74,7 +74,9 @@ async def test_a_bank_list_in_the_wrong_shape_leaves_the_sign_in_to_be_tried_aga
     api = EnableBankingApi().serve("GET", "/aspsps", body)
 
     with pytest.raises(ProviderUnreachable):
-        await enable_banking_adapter(api.transport).start_authorization(SUPPLIED, redirect_url=REDIRECT_URL, state=STATE)
+        await enable_banking_adapter(api.transport).start_authorization(
+            SUPPLIED, redirect_url=REDIRECT_URL, state=STATE, stored_credential=None
+        )
 
     assert f"{place} ({kind})" in _logged_mismatches(caplog)
 
@@ -85,9 +87,11 @@ async def test_a_bank_in_the_list_that_cannot_be_read_is_skipped_and_the_others_
     body = f'{{"aspsps": [{{"country": "{COUNTRY}", "logo": "SECRET"}}, {{"name": "Aurora Bank", "country": "{COUNTRY}"}}]}}'
     api = EnableBankingApi().serve_session(session_account("uid-checking", CHECKING)).serve("GET", "/aspsps", body)
 
-    url = await enable_banking_adapter(api.transport).start_authorization(SUPPLIED, redirect_url=REDIRECT_URL, state=STATE)
+    started = await enable_banking_adapter(api.transport).start_authorization(
+        SUPPLIED, redirect_url=REDIRECT_URL, state=STATE, stored_credential=None
+    )
 
-    assert url == "https://bank.example/sign-in?x=1"
+    assert started.url == "https://bank.example/sign-in?x=1"
     logged = _logged_mismatches(caplog)
     assert "Skipped 1 of 2 items" in logged
     assert "aspsps.0.name (missing)" in logged
@@ -108,7 +112,7 @@ async def test_a_session_in_the_wrong_shape_leaves_the_sign_in_to_be_tried_again
     api = EnableBankingApi().serve("POST", "/sessions", body)
 
     with pytest.raises(ProviderUnreachable):
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert f"{place} ({kind})" in _logged_mismatches(caplog)
 
@@ -119,7 +123,7 @@ async def test_an_account_in_the_session_that_cannot_be_read_is_skipped_and_the_
     unreadable = '{"uid": "uid-odd", "details": "SECRET", "currency": "EUR", "cash_account_type": "CACC"}'
     api = EnableBankingApi().serve("POST", "/sessions", session_body(unreadable, session_account("uid-checking", CHECKING)))
 
-    stored = await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+    stored = await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert '"identification_hash": "hash-checking"' in stored
     assert "uid-odd" not in stored
