@@ -53,7 +53,10 @@ export type BankProvider = {
   /** Whether the provider shows a Beta pill where the user chooses one */
   in_beta: boolean
 
-  /** The fields the user fills in to connect, in order, at least one. The connect form draws whatever is listed */
+  /**
+   * The fields the user fills in to connect, in order. The connect form draws whatever is listed. A provider
+   * that needs only the sign-in at the bank lists none
+   */
   credential_fields: CredentialField[]
 
   /** The steps for getting what the fields take, each one sentence */
