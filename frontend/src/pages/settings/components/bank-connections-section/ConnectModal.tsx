@@ -23,6 +23,7 @@ import { useRefusedSubmit } from '@/hooks/useRefusedSubmit'
 import { useToast } from '@/hooks/useToast'
 import {
   buildAuthorizationStart,
+  describeReconnectSteps,
   getCredentialProblems,
   getNicknameProblem,
   isClaimSettled,
@@ -181,8 +182,9 @@ export function ConnectModal({
   const site = reconnecting?.provider_site ?? provider?.site ?? ''
   const fields = provider?.credential_fields ?? FALLBACK_FIELDS
 
-  // The messages that speak of the credential as one thing name the provider's first field
-  const noun = credentialNoun(fields[0].label)
+  // The messages that speak of the credential as one thing name the provider's first field. A provider that
+  // needs only the sign-in at the bank has none, and none of those messages is about it
+  const noun = credentialNoun((fields.at(0) ?? FALLBACK_FIELDS[0]).label)
   const trimmed = Object.fromEntries(fields.map((field) => [field.key, (values[field.key] ?? '').trim()]))
   const serverMarks = fieldError
     ? markServerRefusal(
@@ -209,7 +211,8 @@ export function ConnectModal({
   )
 
   const reportAnswered = (cause: ApiError) => {
-    if (cause.status === 422) {
+    // A form with no field has nowhere to draw a field's message, so it goes beside the actions
+    if (cause.status === 422 && fields.length > 0) {
       setFieldError({ message: cause.message, fields: cause.refusedFields })
       return
     }
@@ -392,9 +395,7 @@ export function ConnectModal({
         )}
         {reconnecting ? (
           <WarningCallout>
-            {signsInAtBank
-              ? `${site} no longer accepts this connection. Please fill in the details below, then sign in at your bank again.`
-              : `${site} no longer accepts this connection. Please create a new ${noun} in ${site} and paste the ${noun} below.`}
+            {describeReconnectSteps({ site, noun, signsInAtBank, hasFields: fields.length > 0 })}
           </WarningCallout>
         ) : (
           <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
