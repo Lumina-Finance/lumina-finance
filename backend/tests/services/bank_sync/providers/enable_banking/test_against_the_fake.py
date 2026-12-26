@@ -41,15 +41,15 @@ async def _connect(
     adapter: adapter_module.EnableBankingAdapter, browser: httpx.AsyncClient, scenario: dict, *, approve: bool = True
 ) -> str | None:
     """Start a sign-in, answer the bank's page as a browser would and, when approved, claim what the bank returned"""
-    url = await adapter.start_authorization(_supplied(scenario), redirect_url=REDIRECT_URL, state="the-state")
-    page = urlsplit(url).path
+    started = await adapter.start_authorization(_supplied(scenario), redirect_url=REDIRECT_URL, state="the-state", stored_credential=None)
+    page = urlsplit(started.url).path
     redirect = await browser.get(f"{page}/{'approve' if approve else 'decline'}")
     query = parse_qs(urlsplit(redirect.headers["location"]).query)
     assert query["state"] == ["the-state"]
     if not approve:
         assert query["error"] == ["access_denied"]
         return None
-    return await adapter.claim_authorized(_supplied(scenario), code=query["code"][0])
+    return await adapter.claim_authorized(_supplied(scenario), code=query["code"][0], stored_credential=None)
 
 
 async def test_the_adapter_signs_in_claims_discovers_and_fetches_the_fakes_sample_scenario():
@@ -130,7 +130,9 @@ async def test_the_adapter_sees_a_declined_sign_in_and_an_unlisted_bank_the_fake
 
         declined = await _connect(adapter, browser, scenario, approve=False)
         with pytest.raises(ClaimRefused, match="couldn't find"):
-            await adapter.start_authorization({**_supplied(scenario), "bank": "Nowhere"}, redirect_url=REDIRECT_URL, state="s")
+            await adapter.start_authorization(
+                {**_supplied(scenario), "bank": "Nowhere"}, redirect_url=REDIRECT_URL, state="s", stored_credential=None
+            )
 
     assert declined is None
 

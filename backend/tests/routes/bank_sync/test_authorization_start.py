@@ -14,10 +14,11 @@ import pytest
 
 from app.allowance_hook import AllowanceKind
 from app.encryption import decrypt
-from app.services.bank_sync.providers.contract import REFUSED_FIELDS_HEADER, ClaimRefused, ProviderUnreachable
+from app.services.bank_sync.providers.contract import REFUSED_FIELDS_HEADER, AuthorizationStart, ClaimRefused, ProviderUnreachable
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.authorization_helpers import (
     APPLICATION_KEY_VALUE,
+    OLD_ACCESS,
     RETURN_URL,
     _commit_rejected_connection,
     _start,
@@ -230,8 +231,8 @@ async def test_start_with_a_bank_address_that_is_not_a_web_page_keeps_nothing(cl
     """The browser is sent straight to the address, so one that would run in the app or go nowhere is never handed to it"""
     headers, _ = await _sign_up(client)
 
-    async def give_the_address(supplied, *, redirect_url: str, state: str) -> str:
-        return url
+    async def give_the_address(supplied, *, redirect_url: str, state: str, stored_credential: str | None) -> AuthorizationStart:
+        return AuthorizationStart(url)
 
     monkeypatch.setattr(authorizing_provider, "start_authorization", give_the_address)
 
@@ -298,7 +299,7 @@ async def test_start_to_reconnect_keeps_the_connection_and_refuses_one_that_is_n
     assert (still_working.status_code, still_working.json()["detail"]) == (409, "This connection is working, so it needs no reconnection")
     assert (not_theirs.status_code, not_theirs.json()["detail"]) == (404, "Bank connection not found")
     assert (renamed.status_code, renamed.json()["detail"]) == (422, "A reconnected connection keeps its nickname, so please leave this blank")
-    assert len(authorizing_provider.starts) == 1
+    assert [call.stored_credential for call in authorizing_provider.starts] == [OLD_ACCESS], "the provider is given the access to repair"
 
 
 class _OtherSignInProvider(AuthorizingProviderAdapter):
