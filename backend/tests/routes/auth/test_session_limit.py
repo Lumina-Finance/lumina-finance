@@ -362,6 +362,31 @@ async def test_sign_in_and_password_reset_at_once_at_ten_live_sessions_both_succ
     assert await _live_ids(user_id) == set(), "the reset then ended every session, the new one included"
 
 
+async def test_sign_in_and_a_step_up_lock_at_once_at_ten_live_sessions_both_finish(client, monkeypatch):
+    """A lock ends every session without locking the user first, so ending them must take the user's row before any session"""
+    user_id, devices = await _at_limit_arranged(client)
+    caller = devices[-1]
+
+    async def guess():
+        return await _post_isolated(_END_OTHERS, headers=caller[0], json={"password": "WrongPassword123!"})
+
+    for _ in range(4):
+        assert (await guess()).status_code == 401
+    held, release, entered, pids = asyncio.Event(), asyncio.Event(), asyncio.Event(), []
+    _hold_after_user_lock(monkeypatch, pids, held, release)
+    _record_pid(monkeypatch, sessions, "_end_lasting_access", pids, entered)
+
+    async def sign_in():
+        _held_request.set(True)
+        return await _post_isolated("/auth/login", json=_LOGIN)
+
+    signed_in, locked = await _overlap(sign_in, guess, first_held=held, release=release, second_entered=entered, pids=pids)
+
+    assert signed_in.status_code == 200, signed_in.text
+    assert locked.status_code == 401, locked.text
+    assert await _live_ids(user_id) == set(), "the lock then ended every session, the new one included"
+
+
 async def test_native_exchange_and_sign_in_ending_its_web_session_at_once_both_succeed(client, monkeypatch):
     """A sign-in at the limit that would end the session an exchange is redeeming waits its turn rather than deadlocking"""
     code, verifier, _ = await _signed_in_code(client)

@@ -27,6 +27,7 @@ from tests.routes.support import (
     sign_up_confirmed,
 )
 from tests.routes.support.identity_helpers import _act_as, _seed_users
+from tests.routes.support.mailbox import mailbox
 
 _PASSWORD = SIGNUP_PAYLOAD["password"]
 _NEW_PASSWORD = "NewSecurePass123!"
@@ -267,10 +268,12 @@ async def test_signing_out_keeps_the_key_and_number(client):
 
 
 async def test_a_rotation_failing_in_the_database_rolls_back_the_whole_password_change(client, monkeypatch):
-    """The password, the other sessions and the key number change together or not at all"""
+    """The password, the other sessions, the key number and a pending email change go together or not at all"""
     signup = await _create_user(client)
     user_id = uuid.UUID(signup.json()["user"]["id"])
     other_session = await _login(client)
+    email_change = {"new_email": "moved@example.com", "step_up": {"password": _PASSWORD}}
+    assert (await client.post("/auth/email/change", headers=_get_auth_header(signup), json=email_change)).status_code == 204
     rotate = sessions._end_lasting_access
 
     async def rotate_then_fail(db, rotating_user_id):
@@ -293,6 +296,8 @@ async def test_a_rotation_failing_in_the_database_rolls_back_the_whole_password_
     assert session_count == 2, "the other session is still signed in"
     assert await _stored_key_number(str(user_id)) == 0
     assert (await client.get("/auth/2fa/status", headers=_get_auth_header(other_session))).status_code == 200
+    link = {"token": mailbox.confirmation_token("moved@example.com")}
+    assert (await client.post("/auth/email/change/confirm", json=link)).status_code == 200, "the pending email change still works"
 
 
 @pytest.fixture

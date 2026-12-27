@@ -343,6 +343,7 @@ async def test_a_withdrawn_link_ends_the_accounts_pending_email_change(client, p
 
     refused = await client.post("/auth/email/change/confirm", json={"token": mailbox.confirmation_token("moved@example.com")})
     assert refused.status_code == 400
+    assert refused.json()["detail"] == "Invalid or expired confirmation link"
 
 
 @pytest.mark.parametrize("way_in", ["password", "passkey", "another link"])
