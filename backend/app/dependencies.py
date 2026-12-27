@@ -16,6 +16,7 @@ from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
 from app.models.base import AuthTokenKind
 from app.models.user import User
+from app.request_turns import take_request_turn
 from app.services.auth.sessions import is_session_live
 from app.services.auth.tokens import access_verification_key
 from app.services.read_only.changes import refuse_read_only_change
@@ -121,6 +122,9 @@ async def _load_authenticated_user(credentials: HTTPAuthorizationCredentials, db
     # Stamp the identity from the signature-verified token before any scoped query,
     # so this request's transactions carry it for row-level security
     current_user_id_ctx.set(user_uuid)
+
+    # Before the first query, so a request waiting for its turn holds no connection
+    await take_request_turn(db, user_uuid)
 
     active_token_query = select(AuthToken).where(
         AuthToken.jti == token_id,

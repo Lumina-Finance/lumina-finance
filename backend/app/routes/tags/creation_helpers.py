@@ -12,6 +12,7 @@ from app.routes.tags.access_helpers import require_group_member, require_tag_nam
 from app.schemas.tag import CreateTagRequest
 from app.services.allowance.require import require_allowance
 from app.services.cache_state import mark_cache_changed_for_scope
+from app.statement_timeout import limit_lock_waits
 
 
 async def create_tag_for_user(
@@ -32,6 +33,7 @@ async def create_tag_for_user(
     Raises:
         HTTPException: Group is inaccessible or tag name already exists
     """
+    await limit_lock_waits(db)
     group_id = data.group_id
     if group_id is not None:
         await require_group_member(db, group_id, user_id)

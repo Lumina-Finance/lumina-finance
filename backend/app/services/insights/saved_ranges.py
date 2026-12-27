@@ -10,6 +10,7 @@ from app.models.user import User
 from app.schemas.insights import SavedInsightsRangeCreate
 from app.services.allowance.require import require_allowance
 from app.services.cache_state import mark_user_cache_changed
+from app.statement_timeout import limit_lock_waits
 
 
 async def create_saved_range(db: AsyncSession, user: User, data: SavedInsightsRangeCreate) -> SavedInsightsRange:
@@ -27,6 +28,7 @@ async def create_saved_range(db: AsyncSession, user: User, data: SavedInsightsRa
         HTTPException: 403 when the allowance check refuses the user another saved range, and 409
             when the user already has a saved range with the same name
     """
+    await limit_lock_waits(db)
     await require_allowance(db, user.id, AllowanceKind.SAVED_INSIGHTS_RANGE)
     saved_range = SavedInsightsRange(
         user_id=user.id,

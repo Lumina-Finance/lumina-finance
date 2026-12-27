@@ -16,19 +16,16 @@ from tests.routes.support.auth_helpers import _create_user, _get_auth_header
 # Short enough to keep the test quick, and long enough that the sign-in checks before the read finish first
 _CAP_SECONDS = 1
 
-# Short enough to keep the test quick, and long enough that the sign-in checks before the read finish first
-_LOCK_WAIT_LIMIT = "1s"
-
 # Far under the role's 60 seconds, and far over the cap with the sign-in checks and a slow host
 _CAP_NOT_THE_ROLES_LIMIT_SECONDS = 20
 
-# What PostgreSQL reports when a statement gives up waiting for a lock, a database error other than a timeout
-_LOCK_NOT_AVAILABLE_SQLSTATE = "55P03"
+# What PostgreSQL reports for a write in a read-only transaction, a database error other than a timeout
+_READ_ONLY_TRANSACTION_SQLSTATE = "25006"
 
 
-def _limit_request_lock_waits(connection) -> None:
-    """Make each request transaction give up waiting for a lock, failing it with another database error"""
-    connection.exec_driver_sql(f"SET LOCAL lock_timeout = '{_LOCK_WAIT_LIMIT}'")
+def _refuse_request_writes(connection) -> None:
+    """Make each request transaction read-only, failing a write with another database error"""
+    connection.exec_driver_sql("SET TRANSACTION READ ONLY")
 
 
 async def _count_statements_waiting_for_a_lock() -> int:
@@ -85,7 +82,7 @@ async def test_the_session_the_app_opens_for_a_request_carries_the_cap_and_the_o
     requests = database.get_db()
     request_session = await anext(requests)
     try:
-        assert request_session.sync_session.info == database.request_session_options()["info"]
+        assert request_session.sync_session.info.items() >= database.request_session_options()["info"].items()
     finally:
         await requests.aclose()
 
@@ -104,18 +101,15 @@ async def test_a_request_session_adds_nothing_when_the_cap_is_the_roles_limit(mo
 
 
 async def test_any_other_database_error_stays_a_server_fault(client, caplog):
-    """Only a statement the timeout cancelled reads as the server taking too long"""
+    """Only a statement that took too long or a lock that never came reads as the server taking too long"""
     headers = _get_auth_header(await _create_user(client))
 
-    async with TestSession() as holder:
-        await holder.execute(text("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE"))
-        event.listen(scoped_engine.sync_engine, "begin", _limit_request_lock_waits)
-        try:
-            with caplog.at_level(logging.WARNING), pytest.raises(DBAPIError) as raised:
-                await client.get("/accounts", headers=headers)
-        finally:
-            event.remove(scoped_engine.sync_engine, "begin", _limit_request_lock_waits)
-        await holder.rollback()
+    event.listen(scoped_engine.sync_engine, "begin", _refuse_request_writes)
+    try:
+        with caplog.at_level(logging.WARNING), pytest.raises(DBAPIError) as raised:
+            await client.post("/tags", json={"name": "Trip"}, headers=headers)
+    finally:
+        event.remove(scoped_engine.sync_engine, "begin", _refuse_request_writes)
 
-    assert raised.value.orig.sqlstate == _LOCK_NOT_AVAILABLE_SQLSTATE
-    assert "ran past the statement timeout" not in caplog.text
+    assert raised.value.orig.sqlstate == _READ_ONLY_TRANSACTION_SQLSTATE
+    assert "ran past the" not in caplog.text

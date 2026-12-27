@@ -1,8 +1,8 @@
 """Database engine and session setup"""
 
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 
 from sqlalchemy import event, text
@@ -19,6 +19,7 @@ from app.config.database import (
     app_database_url,
     migration_database_url,
 )
+from app.request_turns import REQUEST_TURN_KEY, RequestTurn
 
 # Seconds a new connection may take before a request fails, rather than the driver's minute,
 # so an unreachable database answers quickly. A reachable one connects in well under a second
@@ -125,6 +126,25 @@ def acting_as(user_id: uuid.UUID) -> Iterator[None]:
         current_user_id_ctx.reset(token)
 
 
+@asynccontextmanager
+async def open_request_session(sessions: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncSession]:
+    """Open an API request's session, ending the request's turn once the session has given back its connection
+
+    Args:
+        sessions: Factory to open the session from
+
+    Yields:
+        The session, carrying the turn its user's sign-in check takes
+    """
+    turn = RequestTurn()
+    try:
+        async with sessions(**request_session_options()) as session:
+            session.info[REQUEST_TURN_KEY] = turn
+            yield session
+    finally:
+        turn.end()
+
+
 async def get_db():
     """Yield an async database session for use as a FastAPI dependency
 
@@ -134,7 +154,7 @@ async def get_db():
     # Clear any inherited identity so a request can only ever stamp its own user,
     # independent of how the server reuses execution contexts between requests
     current_user_id_ctx.set(None)
-    async with async_session(**request_session_options()) as session:
+    async with open_request_session(async_session) as session:
         yield session
 
 

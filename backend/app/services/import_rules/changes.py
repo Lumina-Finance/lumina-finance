@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.import_rule import ImportRule
 from app.models.user import User
 from app.services.cache_state import mark_cache_changed_for_scope
+from app.statement_timeout import limit_lock_waits
 
 NOT_FOUND_DETAIL = "Import rule not found"
 NAME_TAKEN_DETAIL = "An import rule with this name already exists"
@@ -38,6 +39,9 @@ async def lock_user_rules(db: AsyncSession, user_id: uuid.UUID) -> None:
         db: Active database session
         user_id: Owner of the rules. Their row is locked until the transaction ends
     """
+    # The request goes on to wait for the marker an import holds while it saves, and signing in waits on
+    # the row locked here, so neither wait may be long
+    await limit_lock_waits(db)
     await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
 
