@@ -467,7 +467,7 @@ async def _apply_password_reset(db: AsyncSession, reset_token: PasswordResetToke
         The finished reset, saying whether a linked provider was removed
 
     Raises:
-        HTTPException: The token was already redeemed
+        HTTPException: The token was already redeemed, or stopped working since it was read
     """
     # Hashed before the first write, so the hash never waits its turn while this request holds row locks
     password_hash = await hash_password(new_password)
@@ -476,10 +476,16 @@ async def _apply_password_reset(db: AsyncSession, reset_token: PasswordResetToke
     # two at once wait for each other rather than deadlock
     await lock_user_for_session_changes(db, reset_token.user_id)
 
-    # Claim the token in one conditional update so concurrent redemptions cannot both succeed
+    # Claim the token in one conditional update so concurrent redemptions cannot both succeed. A link that expired
+    # since it was read is refused, since a password change that saved meanwhile left it unmarked. The clock is read
+    # as the claim runs, since the transaction began before the hash and the wait for the user's row
     claim_query = (
         update(PasswordResetToken)
-        .where(PasswordResetToken.id == reset_token.id, PasswordResetToken.used_at.is_(None))
+        .where(
+            PasswordResetToken.id == reset_token.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > sa_func.clock_timestamp(),
+        )
         .values(used_at=datetime.now(UTC))
     )
     claimed = await db.execute(claim_query)

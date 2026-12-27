@@ -5,9 +5,9 @@ import uuid
 
 import pyotp
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
-from app.models.auth import PasswordCredential
+from app.models.auth import PasswordCredential, PasswordResetToken
 from app.models.auth_session import AuthSession
 from app.services.auth import password_reset
 from app.services.auth.password_helpers import is_password_valid
@@ -362,6 +362,26 @@ async def test_a_reset_that_waits_for_a_password_change_finds_its_link_void(clie
     )
 
     assert changed.status_code == 204
+    assert (refused.status_code, refused.json()["detail"]) == (400, "Invalid or expired reset token")
+    assert (await _sign_in(client, _NEW_PASSWORD)).status_code == 200
+
+
+async def test_a_reset_whose_link_expires_as_a_password_change_saves_is_refused(client, monkeypatch):
+    """A change leaves an expired link unmarked, so a reset that read the link while it worked checks its time again"""
+    headers = _get_auth_header(await _create_user(client))
+    link_token = await _request_reset_link(client)
+    hash_password = password_reset.hash_password
+
+    async def change_then_hash(password: str):
+        async with TestSession() as session:
+            await session.execute(update(PasswordResetToken).values(expires_at=func.clock_timestamp()))
+            await session.commit()
+        assert (await _change_password(client, headers, _NEW_PASSWORD)).status_code == 204
+        return await hash_password(password)
+
+    monkeypatch.setattr(password_reset, "hash_password", change_then_hash)
+    refused = await client.post("/auth/password/reset", json={"token": link_token, "new_password": _OTHER_NEW_PASSWORD})
+
     assert (refused.status_code, refused.json()["detail"]) == (400, "Invalid or expired reset token")
     assert (await _sign_in(client, _NEW_PASSWORD)).status_code == 200
 

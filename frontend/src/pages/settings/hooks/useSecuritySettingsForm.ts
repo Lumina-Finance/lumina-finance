@@ -26,8 +26,8 @@ const emptyPasswordForm: PasswordFormState = {
 /**
  * Maps a change-password failure to a message that tells the user which field to fix
  *
- * The endpoint returns 401 when the current password is wrong and 422 when the new
- * password fails the policy, so the status drives the message rather than the raw detail
+ * The endpoint returns 401 when the current password is wrong and 422 when the new password fails the
+ * policy, so those take their message from the status. A 409 shows the reason the server gives
  */
 function getChangePasswordErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) {
