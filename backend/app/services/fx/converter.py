@@ -1,10 +1,11 @@
 """Foreign exchange conversion service"""
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import pairwise
 
 from app.schemas.fx import FxIssueReason, FxRateIssue, FxStatus
 from app.services.allowance.require import is_asked_about
@@ -14,7 +15,6 @@ from app.services.fx.provider import FxRateProvider
 from app.services.fx.rate_cache import CachedFxRateProvider
 from app.services.fx.used_pairs import record_used_pair
 from app.utils.date_window import EARLIEST_ALLOWED_DATE, get_latest_calendar_today
-from app.utils.dates import get_dates_in_range
 from app.utils.money import convert_minor_units_between_currencies as convert_minor_units
 
 # How far back a date with no published rate looks for one. Today's rate is not published until the
@@ -22,14 +22,31 @@ from app.utils.money import convert_minor_units_between_currencies as convert_mi
 # is within this long before it
 RATE_LOOKBACK = timedelta(days=7)
 
+# The longest stretch without a conversion that one provider call reads through. A longer one splits the
+# dates into two calls, so a few rows decades apart never load the years between. Asking for ten years of
+# rates takes the provider about as long as asking for a week of them, and every call draws on the
+# request's few seconds of provider time, so a shorter gap would cost more than it saves
+LONGEST_GAP_IN_ONE_LOOKUP = timedelta(days=3650)
+
 
 def _get_latest_rate_date() -> date:
     """Return the last date a rate can exist for, since none is published after today and a date takes the one before it
 
     Dates outside this and the earliest allowed date answer as rate not found without asking the
-    provider. That also keeps one prefetch to a bounded number of dates whatever the account holds
+    provider. That also keeps one lookup to a bounded number of dates whatever the account holds
     """
     return get_latest_calendar_today() + RATE_LOOKBACK
+
+
+def _get_lookup_runs(dates: Iterable[date]) -> list[list[date]]:
+    """Return dates, oldest first, split wherever two neighbours are too far apart for one lookup"""
+    ordered = sorted(dates)
+    runs = [ordered[:1]]
+    for earlier, later in pairwise(ordered):
+        if later - earlier > LONGEST_GAP_IN_ONE_LOOKUP:
+            runs.append([])
+        runs[-1].append(later)
+    return runs
 
 
 @dataclass(frozen=True)
@@ -55,7 +72,7 @@ class FxConverter:
         """Initialize a converter with per-instance rate and failure memoization
 
         Args:
-            provider: Optional FX provider implementation
+            provider: Provider asked for the rates the cache lacks, Frankfurter unless given
             currency_exponents: Minor-unit exponents keyed by currency code
             withheld_reason: The sentence the installed check gives for refusing conversion between
                 currencies, or None to convert. While set, an amount in another currency is left out
@@ -63,7 +80,7 @@ class FxConverter:
             find_withheld_reason: Looks the sentence up, called once before the first conversion between
                 currencies, so a request that converts nothing never asks
         """
-        self.provider = provider or CachedFxRateProvider(FrankfurterProvider())
+        self.cached_provider = CachedFxRateProvider(provider or FrankfurterProvider())
         self.currency_exponents = currency_exponents or {}
         self.withheld_reason = withheld_reason
         self.find_withheld_reason = find_withheld_reason
@@ -83,18 +100,19 @@ class FxConverter:
         self.recorded_pairs: set[tuple[str, str]] = set()
 
     def clone(self) -> FxConverter:
-        """Return an independent converter that starts with this one's loaded rates and failures
+        """Return a converter that shares this one's loaded rates and failures and keeps its own status
 
-        Lets several metrics of one request share a prefetch while each reports its own status
+        Lets several metrics of one request share their lookups while each reports its own status. A
+        rate either one looks up later answers both
         """
         cloned = FxConverter(
-            provider=self.provider,
+            provider=self.cached_provider.provider,
             currency_exponents=self.currency_exponents,
             withheld_reason=self.withheld_reason,
             find_withheld_reason=self.find_withheld_reason,
         )
-        cloned.rates = self.rates.copy()
-        cloned.failed_rates = self.failed_rates.copy()
+        cloned.rates = self.rates
+        cloned.failed_rates = self.failed_rates
         cloned.recorded_pairs = self.recorded_pairs
         return cloned
 
@@ -174,20 +192,25 @@ class FxConverter:
         )
         return converted_amount
 
-    async def prefetch_rates(self, *, base: str, quote: str, start_date: date, end_date: date) -> None:
-        """Load a pair's date-window rates into this converter's local cache
+    async def prefetch_rates(self, conversions: Iterable[tuple[str, str, date]]) -> None:
+        """Load the rates some conversions need, in as few provider calls as their dates allow
+
+        Only the dates given are kept, so what this holds follows the rows a request converts and not
+        the years between them
 
         Args:
-            base: Source currency code
-            quote: Target currency code
-            start_date: First date in the requested range
-            end_date: Last date in the requested range
+            conversions: Source currency, target currency and rate date of each conversion to come, in
+                any order and with repeats. The date is not read when the two currencies are the same,
+                since a total already in the target currency carries none
         """
-        normalized_base = base.upper()
-        normalized_quote = quote.upper()
-        start_date = max(start_date, EARLIEST_ALLOWED_DATE)
-        end_date = min(end_date, _get_latest_rate_date())
-        if normalized_base == normalized_quote or start_date > end_date:
+        latest_rate_date = _get_latest_rate_date()
+        dates_by_pair: dict[tuple[str, str], set[date]] = {}
+        for base, quote, rate_date in conversions:
+            normalized_base = base.upper()
+            normalized_quote = quote.upper()
+            if normalized_base != normalized_quote and EARLIEST_ALLOWED_DATE <= rate_date <= latest_rate_date:
+                dates_by_pair.setdefault((normalized_base, normalized_quote), set()).add(rate_date)
+        if not dates_by_pair:
             return
 
         # Prefetching can't tell a group-owned amount from the user's own. While withholding, only group-owned
@@ -196,25 +219,39 @@ class FxConverter:
         if self.withheld_reason is not None:
             return
 
-        await self._record_pair(normalized_base, normalized_quote)
-        dates = get_dates_in_range(start_date, end_date)
+        lookups: list[tuple[str, str, list[date]]] = []
+        for (base, quote), pair_dates in sorted(dates_by_pair.items()):
+            await self._record_pair(base, quote)
+            lookups.extend((base, quote, dates) for dates in _get_lookup_runs(pair_dates))
+
+        # Lookups reaching the newest dates go first, so every pair's recent amounts get the provider's
+        # time for the request before any pair's old ones
+        for base, quote, dates in sorted(lookups, key=lambda lookup: lookup[2][-1], reverse=True):
+            await self._load_rates(base, quote, dates)
+
+    async def _load_rates(self, base: str, quote: str, dates: list[date]) -> None:
+        """Store a rate or the reason there is none for each date, from one provider call
+
+        Args:
+            base: Normalized source currency code
+            quote: Normalized target currency code
+            dates: Dates to load, oldest first
+        """
+        missing_reason: FxIssueReason = "rate_not_found"
         try:
-            rates = await self._fetch_latest_rates(normalized_base, normalized_quote, start_date, end_date)
+            rates = await self._fetch_latest_rates(base, quote, dates)
         except FxRateNotFoundError:
-            for rate_date in dates:
-                self.failed_rates[FxRateKey(rate_date, normalized_base, normalized_quote)] = "rate_not_found"
-            return
+            rates = {}
         except FxProviderUnavailableError:
-            for rate_date in dates:
-                self.failed_rates[FxRateKey(rate_date, normalized_base, normalized_quote)] = "provider_unavailable"
-            return
+            rates = {}
+            missing_reason = "provider_unavailable"
 
         for rate_date in dates:
-            key = FxRateKey(rate_date, normalized_base, normalized_quote)
+            key = FxRateKey(rate_date, base, quote)
             if rate_date in rates:
                 self.rates[key] = rates[rate_date]
             else:
-                self.failed_rates[key] = "rate_not_found"
+                self.failed_rates[key] = missing_reason
 
     def get_status(self) -> FxStatus:
         """Return the conversion status accumulated by this converter
@@ -254,36 +291,41 @@ class FxConverter:
         if key not in self.rates:
             if not EARLIEST_ALLOWED_DATE <= key.date <= _get_latest_rate_date():
                 raise FxRateNotFoundError(f"No FX rate found for {key.base}/{key.quote} on {key.date.isoformat()}")
-            rates = await self._fetch_latest_rates(key.base, key.quote, key.date, key.date)
+            rates = await self._fetch_latest_rates(key.base, key.quote, [key.date])
             if key.date not in rates:
                 raise FxRateNotFoundError(f"No FX rate found for {key.base}/{key.quote} on {key.date.isoformat()}")
             self.rates[key] = rates[key.date]
         self.success_count += 1
         return self.rates[key]
 
-    async def _fetch_latest_rates(self, base: str, quote: str, start_date: date, end_date: date) -> dict[date, Decimal]:
+    async def _fetch_latest_rates(self, base: str, quote: str, dates: list[date]) -> dict[date, Decimal]:
         """Return each date's rate, which is the latest published on or before it within the lookback
 
-        Asks the provider for the lookback before the first date as well, since a date with no rate of
-        its own, such as today before the afternoon in Europe, takes the one before it
+        Asks the provider once, from the lookback before the first date to the last, since a date with
+        no rate of its own, such as today before the afternoon in Europe, takes the one before it
 
         Args:
             base: Normalized source currency code
             quote: Normalized target currency code
-            start_date: First date in the requested range
-            end_date: Last date in the requested range
+            dates: Dates to find a rate for, oldest first
 
         Returns:
             Rates keyed by calendar date, leaving out dates with none inside the lookback
         """
-        published = await self.provider.get_rates(base, quote, start_date - RATE_LOOKBACK, end_date)
+        # The days whose published rate each date can take, the date itself first
+        days_to_try = {rate_date: [rate_date - timedelta(days=days_back) for days_back in range(RATE_LOOKBACK.days + 1)] for rate_date in dates}
+        published = await self.cached_provider.get_rates(
+            base,
+            quote,
+            dates[0] - RATE_LOOKBACK,
+            dates[-1],
+            days=sorted({day for days in days_to_try.values() for day in days}),
+        )
 
         rates: dict[date, Decimal] = {}
-        latest_date: date | None = None
-        for rate_date in get_dates_in_range(start_date - RATE_LOOKBACK, end_date):
-            if rate_date in published:
-                latest_date = rate_date
-            if rate_date >= start_date and latest_date is not None and rate_date - latest_date <= RATE_LOOKBACK:
+        for rate_date, days in days_to_try.items():
+            latest_date = next((day for day in days if day in published), None)
+            if latest_date is not None:
                 rates[rate_date] = published[latest_date]
         return rates
 

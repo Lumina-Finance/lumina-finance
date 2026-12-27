@@ -173,7 +173,82 @@ async def test_transactions_overview_net_flow_converts_foreign_accounts(client, 
     assert data["net_flow_fx_status"] == data["daily_cash_flow_fx_status"]
     assert data["total_inflow"] == sum(day["inflow"] for day in data["daily_cash_flow"])
     assert data["total_outflow"] == sum(day["outflow"] for day in data["daily_cash_flow"])
-    assert ("USD", "CAD", date(2026, 3, 7), date(2026, 3, 15)) in calls
+    assert calls == [("USD", "CAD", date(2026, 3, 7), date(2026, 3, 15))]
+
+
+async def _seed_foreign_rows_a_century_apart(client):
+    """Sign up a user whose US dollar and yen accounts each hold two rows in January 1900 and two in March 2026"""
+    await _seed_usd_currency()
+    await _seed_jpy_currency()
+    headers, _, category_id = await _setup_user_with_deps(client)
+    for currency in ("USD", "JPY"):
+        account_id = (await _create_account(client, headers, name=f"{currency} Chequing", currency=currency)).json()["id"]
+        for dt in ("1900-01-01", "1900-01-03", "2026-03-14", "2026-03-15"):
+            created = await _create_transaction(client, headers, account_id, category_id, amount=-1_000, currency=currency, dt=dt)
+            assert created.status_code == 201, created.text
+    return headers
+
+
+# What an overview with no dates asks for over those rows, a short range around each pair of them and never the
+# century between, with both currencies' recent rows first
+_CENTURY_APART_LOOKUPS = [
+    (currency, "CAD", start_date, end_date)
+    for start_date, end_date in ((date(2026, 3, 7), date(2026, 3, 15)), (date(1899, 12, 25), date(1900, 1, 3)))
+    for currency in ("JPY", "USD")
+]
+
+
+async def test_transactions_overview_with_no_dates_looks_up_rates_only_around_its_rows(client, monkeypatch):
+    """Rows a century apart convert at their own dates' rates without loading every rate between them"""
+    from app.services.fx import FrankfurterProvider
+
+    calls = []
+    rates_by_currency_and_year = {
+        ("USD", 1900): Decimal("2"),
+        ("USD", 2026): Decimal("1.4"),
+        ("JPY", 1900): Decimal("0.02"),
+        ("JPY", 2026): Decimal("0.01"),
+    }
+
+    async def fake_get_rates(self, base, quote, start_date, end_date):
+        calls.append((base, quote, start_date, end_date))
+        return {end_date - timedelta(days=offset): rates_by_currency_and_year[(base, end_date.year)] for offset in range(3)}
+
+    monkeypatch.setattr(FrankfurterProvider, "get_rates", fake_get_rates)
+    headers = await _seed_foreign_rows_a_century_apart(client)
+
+    resp = await client.get("/transactions/overview", headers=headers)
+
+    assert resp.status_code == 200
+    data = resp.json()
+
+    # Two 10.00 USD rows at 2 and two at 1.4, then two 1,000 JPY rows at 0.02 and two at 0.01
+    assert data["total_outflow"] == -(4_000 + 2_800 + 4_000 + 2_000)
+    assert {status["state"] for name, status in data.items() if name.endswith("fx_status")} == {"complete"}
+    assert calls == _CENTURY_APART_LOOKUPS
+
+
+async def test_transactions_overview_with_no_dates_reports_unreachable_rates_for_rows_a_century_apart(client, monkeypatch):
+    """With the rate provider down, both currencies are left out and named, each range asked for once"""
+    from app.services.fx import FrankfurterProvider, FxProviderUnavailableError
+
+    calls = []
+
+    async def fake_get_rates(self, base, quote, start_date, end_date):
+        calls.append((base, quote, start_date, end_date))
+        raise FxProviderUnavailableError()
+
+    monkeypatch.setattr(FrankfurterProvider, "get_rates", fake_get_rates)
+    headers = await _seed_foreign_rows_a_century_apart(client)
+
+    resp = await client.get("/transactions/overview", headers=headers)
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_outflow"] == 0
+    assert data["net_flow_fx_status"]["state"] == "unavailable"
+    assert {pair["base"] for pair in data["net_flow_fx_status"]["missing_pairs"]} == {"JPY", "USD"}
+    assert calls == _CENTURY_APART_LOOKUPS
 
 
 async def test_transactions_overview_net_flow_reports_incomplete_fx(client, monkeypatch):

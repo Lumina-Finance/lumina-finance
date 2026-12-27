@@ -108,6 +108,38 @@ async def test_a_range_asks_for_one_span_from_its_first_to_its_last_uncached_dat
     assert fetched == rates
 
 
+async def test_a_conversion_of_dates_far_apart_reads_only_the_cached_days_it_can_use(published_valkey):
+    """With each date's own week cached, converting both asks the provider nothing about the years between them"""
+    recent = _DAY_5
+    old = recent - timedelta(days=9 * 365)
+    provider = FakeProvider(_published({recent: Decimal("1.35"), old: Decimal("1.05")}))
+    exponents = {"USD": 2, "CAD": 2}
+    for rate_date in (recent, old):
+        await FxConverter(provider=provider, currency_exponents=exponents).prefetch_rates([("USD", "CAD", rate_date)])
+    provider.calls.clear()
+
+    converter = FxConverter(provider=provider, currency_exponents=exponents)
+    await converter.prefetch_rates([("USD", "CAD", recent), ("USD", "CAD", old)])
+
+    assert await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=recent) == 13_50
+    assert await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=old) == 10_50
+    assert provider.calls == []
+
+
+async def test_a_lookup_across_years_caches_only_the_days_its_dates_can_use(published_valkey):
+    """One provider call covering both dates stores each date's own week and none of the years between"""
+    recent = _DAY_5
+    old = recent - timedelta(days=9 * 365)
+    between = recent - timedelta(days=365)
+    provider = FakeProvider(_published({day: _RATE for day in (recent, between, old)}))
+
+    await FxConverter(provider=provider, currency_exponents={"USD": 2, "CAD": 2}).prefetch_rates([("USD", "CAD", recent), ("USD", "CAD", old)])
+
+    assert len(provider.calls) == 1
+    recent_key, between_key, old_key = (rate_cache._key("USD", "CAD", day) for day in (recent, between, old))
+    assert await published_valkey.get_many([recent_key, between_key, old_key]) == {recent_key: b"1.37", old_key: b"1.37"}
+
+
 async def test_a_missing_rate_is_remembered_and_not_asked_for_again(published_valkey):
     """A date the provider has no rate for is answered from the cache the second time"""
     provider = FakeProvider(_published({_DAY_2: _RATE}))
@@ -299,10 +331,9 @@ async def test_a_day_converted_at_an_earlier_rate_is_cached_as_missing_and_never
     asked once in all
     """
     provider = FakeProvider(_published({_DAY_2: _RATE}))
-    cached = _cached(provider)
 
     async def convert_in_a_new_request() -> int | None:
-        converter = FxConverter(provider=cached, currency_exponents={"USD": 2, "CAD": 2})
+        converter = FxConverter(provider=provider, currency_exponents={"USD": 2, "CAD": 2})
         return await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_DAY_3)
 
     assert await convert_in_a_new_request() == 13_70

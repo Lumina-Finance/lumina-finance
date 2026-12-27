@@ -19,6 +19,7 @@ from app.services.fx.rate_parser_helpers import parse_rates
 
 DEFAULT_FX_PROVIDER_RETRY_ATTEMPTS = 3
 DEFAULT_FX_PROVIDER_RETRY_DELAY_SECONDS = 0.5
+_BUDGET_SPENT_MESSAGE = "FX lookup budget for this request is spent"
 _T = TypeVar("_T")
 
 
@@ -65,6 +66,12 @@ class FrankfurterProvider:
         normalized_quote = quote.upper()
         if self.client is not None:
             return await self._get_rates(self.client, normalized_base, normalized_quote, start_date, end_date)
+
+        # A request can have hundreds of lookups left once its budget is spent, and building a client for
+        # each only to refuse it would hold up the server
+        budget = get_current_lookup_budget()
+        if budget is not None and budget.remaining <= 0:
+            raise FxProviderUnavailableError(_BUDGET_SPENT_MESSAGE)
 
         async with build_http_client(timeout=self.timeout) as client:
             return await self._get_rates(client, normalized_base, normalized_quote, start_date, end_date)
@@ -115,7 +122,7 @@ class FrankfurterProvider:
         for attempt in range(1, self.retry_attempts + 1):
             timeout = self.timeout if budget is None else min(self.timeout, budget.remaining)
             if timeout <= 0:
-                raise last_error or FxProviderUnavailableError("FX lookup budget for this request is spent")
+                raise last_error or FxProviderUnavailableError(_BUDGET_SPENT_MESSAGE)
 
             started_at = monotonic()
             try:

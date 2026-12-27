@@ -1,7 +1,7 @@
 """Route tests for budget utilization endpoints."""
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app.models.currency import Currency
@@ -9,8 +9,10 @@ from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
+    _create_budget_instance,
     _create_category,
     _create_transaction,
+    _get_base_budget_utilizations,
     _get_budget_utilization_entry,
     _seed_usd_currency,
 )
@@ -53,6 +55,47 @@ async def test_get_budget_utilization_converts_foreign_account_transactions(clie
     assert data["fx_status"] == {"state": "complete", "missing_pairs": [], "withheld_reason": None}
     by_id = {c["category_id"]: c["spent"] for c in data["categories"]}
     assert by_id[groceries] == 9500
+
+
+async def test_get_budget_utilization_looks_up_rates_only_around_its_spending(client, monkeypatch):
+    """A budget with periods 25 years apart converts each at its own dates' rates, without loading the rates between"""
+    from app.services.fx import FrankfurterProvider
+
+    calls = []
+
+    async def fake_get_rates(self, base, quote, start_date, end_date):
+        calls.append((base, quote, start_date, end_date))
+        rate = Decimal("2") if end_date.year == 2001 else Decimal("1.4")
+        return {end_date - timedelta(days=offset): rate for offset in range(4)}
+
+    monkeypatch.setattr(FrankfurterProvider, "get_rates", fake_get_rates)
+    headers = _get_auth_header(await _create_user(client))
+    await _seed_usd_currency()
+    account_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
+    groceries = await _create_category(client, headers, name="Test Groceries")
+    base_id, old_budget_id = await _create_base_with_instance(
+        client,
+        headers,
+        category_ids=[groceries],
+        instance_overrides={"period_start": "2001-03-01"},
+    )
+    new_budget = await _create_budget_instance(client, headers, base_id, period_start="2026-03-01")
+    assert new_budget.status_code == 201, new_budget.text
+    for dt in ("2001-03-05", "2001-03-08", "2026-03-12", "2026-03-15"):
+        await _create_transaction(client, headers, account_id, groceries, amount=-1_000, currency="USD", dt=dt)
+    calls.clear()
+
+    resp = await _get_base_budget_utilizations(client, headers, base_id)
+
+    assert resp.status_code == 200
+    assert {entry["budget_id"]: entry["total_spent"] for entry in resp.json()} == {
+        old_budget_id: 4_000,
+        new_budget.json()["id"]: 2_800,
+    }
+    assert calls == [
+        ("USD", "CAD", date(2026, 3, 5), date(2026, 3, 15)),
+        ("USD", "CAD", date(2001, 2, 26), date(2001, 3, 8)),
+    ]
 
 
 async def test_get_budget_utilization_reports_incomplete_fx(client, monkeypatch):

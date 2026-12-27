@@ -61,13 +61,7 @@ async def get_credit_widget(
         db,
         await get_currency_exponents(db, {base_currency, *(account.currency for account in credit_accounts)}),
     )
-    for currency in sorted({account.currency for account in credit_accounts if account.currency != base_currency}):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=rate_date,
-            end_date=rate_date,
-        )
+    await converter.prefetch_rates((account.currency, base_currency, rate_date) for account in credit_accounts)
 
     credit_limit_total = 0
     credit_used = 0

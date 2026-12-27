@@ -11,7 +11,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.fx import FxStatus
-from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx import build_user_fx_converter
 from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
@@ -24,9 +24,6 @@ async def get_converted_savings_rate_monthly_category_totals(
     base_currency: str,
     start_month: date,
     window_end: date,
-    *,
-    prefetch_start_date: date | None = None,
-    prefetch_end_date: date | None = None,
 ) -> tuple[SavingsRateMonthlyCategoryTotalsByKey, FxStatus]:
     """Return converted monthly category totals before sign classification
 
@@ -36,8 +33,6 @@ async def get_converted_savings_rate_monthly_category_totals(
         base_currency: User base currency used for converted values
         start_month: Inclusive month start for the savings-rate window
         window_end: Exclusive savings-rate window end date
-        prefetch_start_date: Optional inclusive rate prefetch start date
-        prefetch_end_date: Optional inclusive rate prefetch end date
 
     Returns:
         Converted monthly category totals and FX conversion status
@@ -77,13 +72,7 @@ async def get_converted_savings_rate_monthly_category_totals(
         db,
         await get_currency_exponents(db, {base_currency, *(account.currency for account in accounts)}),
     )
-    await _prefetch_savings_rate_rates(
-        converter,
-        monthly_category_rows=monthly_category_rows,
-        base_currency=base_currency,
-        prefetch_start_date=prefetch_start_date,
-        prefetch_end_date=prefetch_end_date,
-    )
+    await converter.prefetch_rates((row.account_currency, base_currency, row.date) for row in monthly_category_rows)
 
     totals: SavingsRateMonthlyCategoryTotalsByKey = {}
 
@@ -105,79 +94,3 @@ async def get_converted_savings_rate_monthly_category_totals(
 
     fx_status = converter.get_status()
     return totals, fx_status
-
-
-async def _prefetch_savings_rate_rates(
-    converter: FxConverter,
-    *,
-    monthly_category_rows,
-    base_currency: str,
-    prefetch_start_date: date | None,
-    prefetch_end_date: date | None,
-) -> None:
-    """Prefetch FX rates required by savings-rate monthly category totals
-
-    Args:
-        converter: FX converter used by the savings-rate calculation
-        monthly_category_rows: Grouped monthly category totals that may require FX conversion
-        base_currency: User base currency used for converted values
-        prefetch_start_date: Optional inclusive rate prefetch start date
-        prefetch_end_date: Optional inclusive rate prefetch end date
-
-    Returns:
-        None
-    """
-    if prefetch_start_date is not None and prefetch_end_date is not None:
-        await _prefetch_savings_rate_window_rates(
-            converter,
-            monthly_category_rows=monthly_category_rows,
-            base_currency=base_currency,
-            prefetch_start_date=prefetch_start_date,
-            prefetch_end_date=prefetch_end_date,
-        )
-        return
-
-    ranges: dict[str, tuple[date, date]] = {}
-
-    # Build one date range per foreign currency to avoid prefetching each row individually
-    for row in monthly_category_rows:
-        currency = row.account_currency
-        if currency == base_currency:
-            continue
-        start_date, end_date = ranges.get(currency, (row.date, row.date))
-        ranges[currency] = (min(start_date, row.date), max(end_date, row.date))
-
-    for currency, (start_date, end_date) in sorted(ranges.items()):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start_date,
-            end_date=end_date,
-        )
-
-
-async def _prefetch_savings_rate_window_rates(
-    converter: FxConverter,
-    *,
-    monthly_category_rows,
-    base_currency: str,
-    prefetch_start_date: date,
-    prefetch_end_date: date,
-) -> None:
-    """Prefetch one explicit FX rate window for savings-rate foreign currencies
-
-    Args:
-        converter: FX converter used by the savings-rate calculation
-        monthly_category_rows: Grouped monthly category totals that may require FX conversion
-        base_currency: User base currency used for converted values
-        prefetch_start_date: Inclusive rate prefetch start date
-        prefetch_end_date: Inclusive rate prefetch end date
-    """
-    foreign_currencies = {row.account_currency for row in monthly_category_rows if row.account_currency != base_currency}
-    for currency in sorted(foreign_currencies):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=prefetch_start_date,
-            end_date=prefetch_end_date,
-        )

@@ -1,4 +1,5 @@
 """Savings-rate dashboard widget service"""
+
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,8 +50,6 @@ async def get_savings_rate_history(
         base_currency,
         first_month,
         window_end,
-        prefetch_start_date=first_month,
-        prefetch_end_date=window_end - timedelta(days=1),
     )
     history = _build_savings_rate_history(months, monthly_category_totals)
     return history, fx_status

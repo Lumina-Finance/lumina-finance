@@ -6,10 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.budget import BaseBudget, Budget
 from app.schemas.budget import BudgetCategoryUtilization, BudgetUtilizationResponse, LatestBudgetUtilizationResponse
-from app.services.budgets.utilization.conversion_helpers import (
-    get_spend_rows_by_budget,
-    prefetch_budget_rates,
-)
+from app.services.budgets.utilization.conversion_helpers import get_spend_rows_by_budget
 from app.services.budgets.utilization.query_helpers import (
     get_budget_spend_rows,
     get_latest_budget_rows,
@@ -52,7 +49,7 @@ async def get_budget_utilization_responses(
     }
     currency_exponents = await get_currency_exponents(db, currencies)
     converter = build_user_fx_converter(db, currency_exponents)
-    await prefetch_budget_rates(converter, spend_rows)
+    await converter.prefetch_rates((row.account_currency, row.budget_currency, row.date) for row in spend_rows)
 
     spend_rows_by_budget = get_spend_rows_by_budget(spend_rows)
 

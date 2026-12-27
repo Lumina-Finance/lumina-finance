@@ -49,20 +49,10 @@ async def prefetch_net_worth_fx_rates(
     Returns:
         None
     """
-    if not buckets:
-        return
-
-    start_date = min(baseline_date, *(value_date for _label_date, value_date in buckets))
-    end_date = max(value_date for _label_date, value_date in buckets)
-
-    # Prefetch one date range per foreign account currency used by the chart
-    for currency in sorted({account.currency for account in accounts if account.currency != base_currency}):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start_date,
-            end_date=end_date,
-        )
+    rate_dates = {baseline_date, *(value_date for _label_date, value_date in buckets)}
+    await converter.prefetch_rates(
+        (currency, base_currency, rate_date) for currency in {account.currency for account in accounts} for rate_date in rate_dates
+    )
 
 
 async def get_grouped_net_worth_balance_values(
