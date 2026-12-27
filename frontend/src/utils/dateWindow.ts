@@ -41,7 +41,7 @@ export function getLatestAllowedYmd(todayYmd: string): string | null {
 /**
  * Says a date must not come before the given day, in the words every date field uses
  *
- * The day's name is kept on one line, so a narrow field's label row wraps before it rather than inside it
+ * The day's name is kept on one line, so a message too wide for its field wraps before it rather than inside it
  *
  * @param ymd - The earliest day allowed, as "YYYY-MM-DD"
  */

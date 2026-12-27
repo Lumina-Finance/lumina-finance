@@ -601,16 +601,18 @@ export function BulkEditModal({
                 label="Date"
                 error={refusal.errors.date}
                 errorId={DATE_ERROR_ID}
-              />
-              <DateField
-                id={BULK_EDIT_FIELD_IDS.date}
-                ariaLabel="Date"
-                value={date}
-                onChange={setDate}
-                onBlur={() => refusal.touch('date')}
-                error={Boolean(refusal.errors.date)}
-                describedById={DATE_ERROR_ID}
-              />
+                errorUnderField
+              >
+                <DateField
+                  id={BULK_EDIT_FIELD_IDS.date}
+                  ariaLabel="Date"
+                  value={date}
+                  onChange={setDate}
+                  onBlur={() => refusal.touch('date')}
+                  error={Boolean(refusal.errors.date)}
+                  describedById={DATE_ERROR_ID}
+                />
+              </CreateModalFieldLabelRow>
             </div>
 
             <div>
@@ -619,27 +621,30 @@ export function BulkEditModal({
                 label="Merchant"
                 error={refusal.errors.merchant}
                 errorId={MERCHANT_ERROR_ID}
-              />
-              <Dropdown
-                id={BULK_EDIT_FIELD_IDS.merchant}
-                hasError={Boolean(refusal.errors.merchant)}
-                describedBy={refusal.errors.merchant ? MERCHANT_ERROR_ID : undefined}
-                options={merchantDropdownOptions}
-                value={merchantId}
-                selectedOption={merchant ?? undefined}
-                onChange={(value) =>
-                  setMerchant(value === '' ? null : (merchantOptions.find((option) => option.value === value) ?? null))
-                }
-                placeholder={addsReviewItems ? 'Choose a merchant' : 'Leave as is'}
-                blankOptionIsPlaceholder
-                searchable
-                filterOptions={false}
-                searchValue={merchantSearch.search}
-                onSearchChange={merchantSearch.setSearch}
-                isLoading={merchantQuery.isFetching}
-                hasMore={merchantQuery.hasNextPage}
-                onLoadMore={merchantQuery.fetchNextPage}
-              />
+              >
+                <Dropdown
+                  id={BULK_EDIT_FIELD_IDS.merchant}
+                  hasError={Boolean(refusal.errors.merchant)}
+                  describedBy={refusal.errors.merchant ? MERCHANT_ERROR_ID : undefined}
+                  options={merchantDropdownOptions}
+                  value={merchantId}
+                  selectedOption={merchant ?? undefined}
+                  onChange={(value) =>
+                    setMerchant(
+                      value === '' ? null : (merchantOptions.find((option) => option.value === value) ?? null),
+                    )
+                  }
+                  placeholder={addsReviewItems ? 'Choose a merchant' : 'Leave as is'}
+                  blankOptionIsPlaceholder
+                  searchable
+                  filterOptions={false}
+                  searchValue={merchantSearch.search}
+                  onSearchChange={merchantSearch.setSearch}
+                  isLoading={merchantQuery.isFetching}
+                  hasMore={merchantQuery.hasNextPage}
+                  onLoadMore={merchantQuery.fetchNextPage}
+                />
+              </CreateModalFieldLabelRow>
             </div>
 
             <div>
@@ -648,18 +653,19 @@ export function BulkEditModal({
                 label="Category"
                 error={refusal.errors.category}
                 errorId={CATEGORY_ERROR_ID}
-              />
-              <Dropdown
-                id={BULK_EDIT_FIELD_IDS.category}
-                hasError={Boolean(refusal.errors.category)}
-                describedBy={refusal.errors.category ? CATEGORY_ERROR_ID : undefined}
-                options={categoryDropdownOptions}
-                value={categoryId}
-                onChange={setCategoryId}
-                placeholder={addsReviewItems ? 'Choose a category' : 'Leave as is'}
-                blankOptionIsPlaceholder
-                searchable
-              />
+              >
+                <Dropdown
+                  id={BULK_EDIT_FIELD_IDS.category}
+                  hasError={Boolean(refusal.errors.category)}
+                  describedBy={refusal.errors.category ? CATEGORY_ERROR_ID : undefined}
+                  options={categoryDropdownOptions}
+                  value={categoryId}
+                  onChange={setCategoryId}
+                  placeholder={addsReviewItems ? 'Choose a category' : 'Leave as is'}
+                  blankOptionIsPlaceholder
+                  searchable
+                />
+              </CreateModalFieldLabelRow>
             </div>
 
             <div>

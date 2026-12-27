@@ -68,7 +68,7 @@ type TransactionDetailsSectionProps = {
   dateError?: string | false
 
   // Why the date falls on days a linked account's bank supplies. It names the provider and a date,
-  // too long for the label row beside Date, so it goes under the date on a phone and under the whole
+  // too long for the width of Date alone, so it goes under the date on a phone and under the whole
   // row once the fields sit side by side, keeping Date, Currency and Amount level
   suppliedDaysError: string | null
 
@@ -249,23 +249,25 @@ export default function TransactionDetailsSection({
               }
               error={dateError}
               errorId={ids.errors.date}
-            />
-            <div onKeyDownCapture={handleDateKeyDown} onFocusCapture={handleDateFocus}>
-              <DateField
-                id={ids.date}
-                ariaLabel="Date"
-                keyShortcuts={getAriaFieldShortcut('date')}
-                value={date}
-                error={!!dateError || !!suppliedDaysError}
-                describedById={suppliedDaysError ? ids.suppliedDaysError : ids.errors.date}
-                disabled={readOnly || isPartLocked}
-                stepHighlight={stepHighlight}
-                onChange={onDateChange}
-                onBlur={onDateBlur}
-                isDateDisabled={isDateDisabled}
-                getDateDisabledReason={getDateDisabledReason}
-              />
-            </div>
+              errorUnderField
+            >
+              <div onKeyDownCapture={handleDateKeyDown} onFocusCapture={handleDateFocus}>
+                <DateField
+                  id={ids.date}
+                  ariaLabel="Date"
+                  keyShortcuts={getAriaFieldShortcut('date')}
+                  value={date}
+                  error={!!dateError || !!suppliedDaysError}
+                  describedById={suppliedDaysError ? ids.suppliedDaysError : ids.errors.date}
+                  disabled={readOnly || isPartLocked}
+                  stepHighlight={stepHighlight}
+                  onChange={onDateChange}
+                  onBlur={onDateBlur}
+                  isDateDisabled={isDateDisabled}
+                  getDateDisabledReason={getDateDisabledReason}
+                />
+              </div>
+            </CreateModalFieldLabelRow>
             {dateCaption}
           </div>
           <AnimatePresence initial={false}>
@@ -359,33 +361,34 @@ export default function TransactionDetailsSection({
               }
               error={amountError}
               errorId={ids.errors.amount}
-            />
-            <div className="relative">
-              {selectedCurrencySymbol && (
-                <span
-                  className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-                  style={{
-                    fontSize: '0.9375rem',
-                    lineHeight: 1,
-                  }}
-                  aria-hidden
-                >
-                  {selectedCurrencySymbol}
-                </span>
-              )}
-              <input
-                id={ids.amount}
-                className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${amountError ? 'app-input-error' : ''}`}
-                style={getSymbolInputStyle(selectedCurrencySymbol)}
-                aria-keyshortcuts={getAriaFieldShortcut('amount')}
-                aria-invalid={amountError ? true : undefined}
-                aria-describedby={amountDescribedBy || undefined}
-                placeholder={isAmountLocked ? undefined : getMoneyPlaceholder(currencyExponent)}
-                disabled={readOnly || isAmountLocked || isPartLocked}
-                data-modal-initial-focus={startsOnAmount || undefined}
-                {...amountInput}
-              />
-            </div>
+            >
+              <div className="relative">
+                {selectedCurrencySymbol && (
+                  <span
+                    className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                    style={{
+                      fontSize: '0.9375rem',
+                      lineHeight: 1,
+                    }}
+                    aria-hidden
+                  >
+                    {selectedCurrencySymbol}
+                  </span>
+                )}
+                <input
+                  id={ids.amount}
+                  className={`app-input w-full disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${amountError ? 'app-input-error' : ''}`}
+                  style={getSymbolInputStyle(selectedCurrencySymbol)}
+                  aria-keyshortcuts={getAriaFieldShortcut('amount')}
+                  aria-invalid={amountError ? true : undefined}
+                  aria-describedby={amountDescribedBy || undefined}
+                  placeholder={isAmountLocked ? undefined : getMoneyPlaceholder(currencyExponent)}
+                  disabled={readOnly || isAmountLocked || isPartLocked}
+                  data-modal-initial-focus={startsOnAmount || undefined}
+                  {...amountInput}
+                />
+              </div>
+            </CreateModalFieldLabelRow>
             {amountNote && !amountNoteSpansRow && (
               <p id={amountNoteId} className="py-0.5 text-xs leading-4" style={{ color: 'var(--app-text-muted)' }}>
                 {amountNote}
@@ -406,22 +409,23 @@ export default function TransactionDetailsSection({
         <AnimatePresence initial={false}>
           {split?.parts && (
             <RevealRow key="parts" spacingClassName="pt-3">
-              <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined} />
-              <PartsBox
-                parts={split.parts}
-                categoryOptions={split.partCategoryOptions}
-                currencySymbol={split.currencySymbol}
-                currencyExponent={split.currencyExponent}
-                error={split.error}
-                remainderText={split.remainderText}
-                isUnbalanced={split.isUnbalanced}
-                readOnly={readOnly}
-                onPartChange={split.onPartChange}
-                onAddPart={split.onAddPart}
-                onRemovePart={split.onRemovePart}
-                onRemoveSplit={split.onRemoveSplit}
-                onCreateCategory={split.onCreateCategory}
-              />
+              <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined}>
+                <PartsBox
+                  parts={split.parts}
+                  categoryOptions={split.partCategoryOptions}
+                  currencySymbol={split.currencySymbol}
+                  currencyExponent={split.currencyExponent}
+                  error={split.error}
+                  remainderText={split.remainderText}
+                  isUnbalanced={split.isUnbalanced}
+                  readOnly={readOnly}
+                  onPartChange={split.onPartChange}
+                  onAddPart={split.onAddPart}
+                  onRemovePart={split.onRemovePart}
+                  onRemoveSplit={split.onRemoveSplit}
+                  onCreateCategory={split.onCreateCategory}
+                />
+              </CreateModalFieldLabelRow>
             </RevealRow>
           )}
         </AnimatePresence>
@@ -440,20 +444,21 @@ export default function TransactionDetailsSection({
           }
           error={notesError}
           errorId={ids.errors.notes}
-        />
-        <input
-          id={ids.notes}
-          type="text"
-          aria-keyshortcuts={getAriaFieldShortcut('notes')}
-          aria-invalid={notesError ? true : undefined}
-          aria-describedby={notesError ? ids.errors.notes : undefined}
-          className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${notesError ? 'app-input-error' : ''}`}
-          placeholder="Optional"
-          value={notes}
-          disabled={readOnly}
-          onChange={(event) => onNotesChange(event.target.value)}
-          onBlur={onNotesBlur}
-        />
+        >
+          <input
+            id={ids.notes}
+            type="text"
+            aria-keyshortcuts={getAriaFieldShortcut('notes')}
+            aria-invalid={notesError ? true : undefined}
+            aria-describedby={notesError ? ids.errors.notes : undefined}
+            className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${notesError ? 'app-input-error' : ''}`}
+            placeholder="Optional"
+            value={notes}
+            disabled={readOnly}
+            onChange={(event) => onNotesChange(event.target.value)}
+            onBlur={onNotesBlur}
+          />
+        </CreateModalFieldLabelRow>
       </div>
     </CreateModalSectionFrame>
   )

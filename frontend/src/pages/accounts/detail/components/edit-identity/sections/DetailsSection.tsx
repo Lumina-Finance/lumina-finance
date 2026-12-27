@@ -97,27 +97,30 @@ export function AccountDetailsSection({
             }
             error={fieldErrors.credit_limit}
             errorId={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.creditLimitError}
-          />
-          <div className="relative">
-            {selectedCurrencySymbol && (
-              <span
-                className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
-                aria-hidden
-              >
-                {selectedCurrencySymbol}
-              </span>
-            )}
-            <input
-              id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.creditLimit}
-              className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${fieldErrors.credit_limit ? 'app-input-error' : ''}`}
-              style={getSymbolInputStyle(selectedCurrencySymbol)}
-              aria-invalid={fieldErrors.credit_limit ? true : undefined}
-              aria-describedby={fieldErrors.credit_limit ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.creditLimitError : undefined}
-              placeholder="Optional"
-              disabled={isCreditLimitLocked || readOnly}
-              {...creditLimitInput}
-            />
-          </div>
+          >
+            <div className="relative">
+              {selectedCurrencySymbol && (
+                <span
+                  className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+                  aria-hidden
+                >
+                  {selectedCurrencySymbol}
+                </span>
+              )}
+              <input
+                id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.creditLimit}
+                className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${selectedCurrencySymbol ? 'pl-8' : ''} ${fieldErrors.credit_limit ? 'app-input-error' : ''}`}
+                style={getSymbolInputStyle(selectedCurrencySymbol)}
+                aria-invalid={fieldErrors.credit_limit ? true : undefined}
+                aria-describedby={
+                  fieldErrors.credit_limit ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.creditLimitError : undefined
+                }
+                placeholder="Optional"
+                disabled={isCreditLimitLocked || readOnly}
+                {...creditLimitInput}
+              />
+            </div>
+          </AccountIdentityFieldLabelRow>
         </div>
       )}
     </EditModalSection>
