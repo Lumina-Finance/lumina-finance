@@ -38,17 +38,18 @@ export function AccountIdentitySection({
           label="Account name"
           error={fieldErrors.name}
           errorId={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.nameError}
-        />
-        <input
-          id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.name}
-          className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${fieldErrors.name ? 'app-input-error' : ''}`}
-          aria-invalid={fieldErrors.name ? true : undefined}
-          aria-describedby={fieldErrors.name ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.nameError : undefined}
-          disabled={readOnly}
-          value={form.name}
-          onChange={(event) => setField('name', event.target.value)}
-          maxLength={256}
-        />
+        >
+          <input
+            id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.name}
+            className={`app-input disabled:cursor-not-allowed disabled:opacity-60 ${fieldErrors.name ? 'app-input-error' : ''}`}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.nameError : undefined}
+            disabled={readOnly}
+            value={form.name}
+            onChange={(event) => setField('name', event.target.value)}
+            maxLength={256}
+          />
+        </AccountIdentityFieldLabelRow>
       </div>
 
       <div>
@@ -70,18 +71,19 @@ export function AccountIdentitySection({
           label="Notes"
           error={fieldErrors.notes}
           errorId={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.notesError}
-        />
-        <textarea
-          id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.notes}
-          className={`app-input h-auto resize-none py-2 disabled:cursor-not-allowed disabled:opacity-60 ${fieldErrors.notes ? 'app-input-error' : ''}`}
-          aria-invalid={fieldErrors.notes ? true : undefined}
-          aria-describedby={fieldErrors.notes ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.notesError : undefined}
-          disabled={readOnly}
-          placeholder="Optional"
-          rows={3}
-          value={form.notes}
-          onChange={(event) => setField('notes', event.target.value)}
-        />
+        >
+          <textarea
+            id={EDIT_ACCOUNT_IDENTITY_FIELD_IDS.notes}
+            className={`app-input h-auto resize-none py-2 disabled:cursor-not-allowed disabled:opacity-60 ${fieldErrors.notes ? 'app-input-error' : ''}`}
+            aria-invalid={fieldErrors.notes ? true : undefined}
+            aria-describedby={fieldErrors.notes ? EDIT_ACCOUNT_IDENTITY_FIELD_IDS.notesError : undefined}
+            disabled={readOnly}
+            placeholder="Optional"
+            rows={3}
+            value={form.notes}
+            onChange={(event) => setField('notes', event.target.value)}
+          />
+        </AccountIdentityFieldLabelRow>
       </div>
     </EditModalSection>
   )

@@ -268,37 +268,38 @@ export function MultiFactorModal({ open, onClose }: MultiFactorModalProps) {
                   error={addRefusal.errors.name}
                   errorId={PASSKEY_NAME_ERROR_ID}
                   compact
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    id={PASSKEY_NAME_ID}
-                    className={`app-input flex-1 ${addRefusal.errors.name ? 'app-input-error' : ''}`}
-                    placeholder="Name this passkey"
-                    value={passkeyName}
-                    onChange={(event) => setPasskeyName(event.target.value)}
-                    disabled={passkey.isRegistering}
-                    autoFocus
-                    aria-label="New passkey name"
-                    aria-invalid={addRefusal.errors.name ? true : undefined}
-                    aria-describedby={addRefusal.errors.name ? PASSKEY_NAME_ERROR_ID : undefined}
-                  />
-                  <DisabledReasonButton
-                    onClick={handleAddPasskey}
-                    disabled={passkey.isRegistering}
-                    disabledReason={passkey.isRegistering ? undefined : addRefusal.blockedReason}
-                    className="app-primary-button shrink-0"
-                  >
-                    {passkey.isRegistering ? 'Waiting…' : 'Add'}
-                  </DisabledReasonButton>
-                  <button
-                    type="button"
-                    onClick={resetAddForm}
-                    disabled={passkey.isRegistering}
-                    className="app-secondary-button shrink-0"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={PASSKEY_NAME_ID}
+                      className={`app-input flex-1 ${addRefusal.errors.name ? 'app-input-error' : ''}`}
+                      placeholder="Name this passkey"
+                      value={passkeyName}
+                      onChange={(event) => setPasskeyName(event.target.value)}
+                      disabled={passkey.isRegistering}
+                      autoFocus
+                      aria-label="New passkey name"
+                      aria-invalid={addRefusal.errors.name ? true : undefined}
+                      aria-describedby={addRefusal.errors.name ? PASSKEY_NAME_ERROR_ID : undefined}
+                    />
+                    <DisabledReasonButton
+                      onClick={handleAddPasskey}
+                      disabled={passkey.isRegistering}
+                      disabledReason={passkey.isRegistering ? undefined : addRefusal.blockedReason}
+                      className="app-primary-button shrink-0"
+                    >
+                      {passkey.isRegistering ? 'Waiting…' : 'Add'}
+                    </DisabledReasonButton>
+                    <button
+                      type="button"
+                      onClick={resetAddForm}
+                      disabled={passkey.isRegistering}
+                      className="app-secondary-button shrink-0"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </FieldLabelRow>
               </motion.div>
             )}
           </AnimatePresence>

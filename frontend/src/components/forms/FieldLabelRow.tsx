@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import { joinClassNames } from '@/utils/classNames'
 
 interface FieldLabelRowProps {
@@ -15,6 +15,8 @@ interface FieldLabelRowProps {
   compact?: boolean
   /** Replaces the room under the row, for a form whose labels sit closer to their fields */
   spacingClassName?: string
+  /** The field. An error too long for the label row goes under it */
+  children?: ReactNode
 }
 
 /**
@@ -29,17 +31,24 @@ export function FieldLabelRow({
   errorId,
   compact = false,
   spacingClassName = 'mb-1.5',
+  children,
 }: FieldLabelRowProps) {
   return (
-    <div className={joinClassNames('flex min-w-0 items-start justify-between gap-3', spacingClassName)}>
-      <label
-        id={labelId}
-        htmlFor={htmlFor}
-        className={joinClassNames('app-label block min-w-0 leading-5', compact && 'text-xs')}
-      >
-        {label}
-      </label>
-      <FieldError message={error} id={errorId} className="min-w-0 shrink" />
-    </div>
+    <FieldErrorLayout
+      label={
+        <label
+          id={labelId}
+          htmlFor={htmlFor}
+          className={joinClassNames('app-label block min-w-0 leading-5', compact && 'text-xs')}
+        >
+          {label}
+        </label>
+      }
+      error={error}
+      errorId={errorId}
+      rowClassName={joinClassNames('items-start', spacingClassName)}
+    >
+      {children}
+    </FieldErrorLayout>
   )
 }

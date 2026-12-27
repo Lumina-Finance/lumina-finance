@@ -168,25 +168,26 @@ export default function NewAccountPromptModal({ open, account, onClose, onExitCo
         label={isLiability ? 'Starting amount owed' : 'Starting balance'}
         error={balanceError}
         errorId={STARTING_BALANCE_ERROR_ID}
-      />
-      <div className="relative">
-        {symbol && (
-          <span className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" aria-hidden>
-            {symbol}
-          </span>
-        )}
-        <input
-          id={STARTING_BALANCE_INPUT_ID}
-          className={`app-input ${symbol ? 'pl-8' : ''} ${balanceError ? 'app-input-error' : ''}`}
-          style={getSymbolInputStyle(symbol)}
-          aria-invalid={balanceError ? true : undefined}
-          aria-describedby={balanceError ? STARTING_BALANCE_ERROR_ID : undefined}
-          placeholder="Optional"
-          disabled={recordStartingBalance.isPending}
-          {...balanceInput}
-          onKeyDown={handleBalanceKeyDown}
-        />
-      </div>
+      >
+        <div className="relative">
+          {symbol && (
+            <span className="app-input-prefix pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" aria-hidden>
+              {symbol}
+            </span>
+          )}
+          <input
+            id={STARTING_BALANCE_INPUT_ID}
+            className={`app-input ${symbol ? 'pl-8' : ''} ${balanceError ? 'app-input-error' : ''}`}
+            style={getSymbolInputStyle(symbol)}
+            aria-invalid={balanceError ? true : undefined}
+            aria-describedby={balanceError ? STARTING_BALANCE_ERROR_ID : undefined}
+            placeholder="Optional"
+            disabled={recordStartingBalance.isPending}
+            {...balanceInput}
+            onKeyDown={handleBalanceKeyDown}
+          />
+        </div>
+      </CreateModalFieldLabelRow>
       <p className="mt-1.5 text-xs italic" style={{ color: 'var(--app-text-muted)' }}>
         Your starting balance is recorded as a balance adjustment dated today.
       </p>

@@ -355,27 +355,23 @@ export function TotpEnrollment({
           )}
 
           <div>
-            <FieldLabelRow
-              label="One-time code"
-              htmlFor={codeId}
-              error={codeRefusal.errors.code}
-              errorId={codeErrorId}
-            />
-            <OtpInput
-              id={codeId}
-              value={code}
-              onChange={(value) => {
-                setCode(value)
-                if (codeError) {
-                  setCodeError('')
-                  codeRefusal.reset()
-                }
-              }}
-              disabled={confirming}
-              autoFocus
-              hasError={!!codeRefusal.errors.code}
-              errorId={codeErrorId}
-            />
+            <FieldLabelRow label="One-time code" htmlFor={codeId} error={codeRefusal.errors.code} errorId={codeErrorId}>
+              <OtpInput
+                id={codeId}
+                value={code}
+                onChange={(value) => {
+                  setCode(value)
+                  if (codeError) {
+                    setCodeError('')
+                    codeRefusal.reset()
+                  }
+                }}
+                disabled={confirming}
+                autoFocus
+                hasError={!!codeRefusal.errors.code}
+                errorId={codeErrorId}
+              />
+            </FieldLabelRow>
           </div>
 
           <FormError message={error} className="text-center" />

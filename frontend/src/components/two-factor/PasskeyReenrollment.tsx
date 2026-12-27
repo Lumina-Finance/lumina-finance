@@ -80,18 +80,19 @@ export function PasskeyReenrollment({ onComplete }: PasskeyReenrollmentProps) {
   return (
     <div className="space-y-4">
       <div>
-        <FieldLabelRow label="Passkey name" htmlFor={nameId} error={nameRefusal.errors.name} errorId={nameErrorId} />
-        <input
-          id={nameId}
-          className={`app-input w-full ${nameRefusal.errors.name ? 'app-input-error' : ''}`}
-          placeholder="Name this passkey"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          disabled={register.isPending}
-          aria-label="New passkey name"
-          aria-invalid={nameRefusal.errors.name ? true : undefined}
-          aria-describedby={nameRefusal.errors.name ? nameErrorId : undefined}
-        />
+        <FieldLabelRow label="Passkey name" htmlFor={nameId} error={nameRefusal.errors.name} errorId={nameErrorId}>
+          <input
+            id={nameId}
+            className={`app-input w-full ${nameRefusal.errors.name ? 'app-input-error' : ''}`}
+            placeholder="Name this passkey"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            disabled={register.isPending}
+            aria-label="New passkey name"
+            aria-invalid={nameRefusal.errors.name ? true : undefined}
+            aria-describedby={nameRefusal.errors.name ? nameErrorId : undefined}
+          />
+        </FieldLabelRow>
       </div>
 
       <div className="flex justify-center">
