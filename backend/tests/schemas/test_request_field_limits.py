@@ -14,9 +14,12 @@ BOUNDED_STRING_FORMATS = {"uuid", "date", "date-time", "time", "duration"}
 # are left to their own checks, since each is cut short by the server's header size limit
 SWEPT_PLACES = {"path", "query"}
 
+# How the listing words a list any length passes
+_UNBOUNDED_LIST = "is a list with no maxItems"
+
 
 def _unbounded_fields(schema: dict, components: dict, place: str, seen: frozenset[str] = frozenset()) -> list[str]:
-    """List the places under a schema where a string has no maximum length or a number no maximum
+    """List the places under a schema where a string has no maximum length, a number no maximum or a list no most items
 
     Args:
         schema: The schema to walk, following references into the components
@@ -38,6 +41,8 @@ def _unbounded_fields(schema: dict, components: dict, place: str, seen: frozense
     kind = schema.get("type")
     if kind == "string" and "maxLength" not in schema and schema.get("format") not in BOUNDED_STRING_FORMATS:
         found.append(f"{place} is a string with no maxLength")
+    if kind == "array" and "maxItems" not in schema:
+        found.append(f"{place} {_UNBOUNDED_LIST}")
     if kind in {"integer", "number"} and "maximum" not in schema and "exclusiveMaximum" not in schema:
         found.append(f"{place} is a number with no maximum")
     for key in ("anyOf", "oneOf", "allOf"):
@@ -61,14 +66,18 @@ def _unbounded_request_fields(document: dict) -> list[str]:
             where = f"{method.upper()} {path}"
             for parameter in operation.get("parameters", []):
                 if parameter["in"] in SWEPT_PLACES:
-                    found += _unbounded_fields(parameter["schema"], components, f"{where} {parameter['in']} {parameter['name']}")
+                    lines = _unbounded_fields(parameter["schema"], components, f"{where} {parameter['in']} {parameter['name']}")
+
+                    # The limit the server puts on the length of an address bounds these lists, and a person may
+                    # filter by as many accounts or tags as they own
+                    found += [line for line in lines if not line.endswith(_UNBOUNDED_LIST)]
             for media in operation.get("requestBody", {}).get("content", {}).values():
                 found += _unbounded_fields(media["schema"], components, f"{where} body")
     return sorted(set(found))
 
 
 def test_no_request_field_is_unbounded():
-    """A text field is capped in length and a number at its largest storable value, wherever a body, path or query string carries it"""
+    """A text field and a list are capped in length and a number at its largest storable value, wherever a request carries it"""
     unbounded = _unbounded_request_fields(app.openapi())
 
     assert not unbounded, "\n" + "\n".join(unbounded)
@@ -102,7 +111,7 @@ def test_the_sweep_reads_body_path_and_query_values_and_leaves_headers_alone():
 
 
 def test_the_walk_flags_what_it_is_meant_to_and_nothing_bounded():
-    """The sweep would pass on an empty document, so it is shown to find an unbounded text, number, and one nested in a union or a list"""
+    """The sweep would pass on an empty document, so it is shown to find each unbounded kind, nested in a union or a list too"""
     components = {
         "Inner": {"type": "object", "properties": {"note": {"type": "string"}}},
         "Fine": {"type": "object", "properties": {"note": {"type": "string", "maxLength": 5}, "n": {"type": "integer", "maximum": 9}}},
@@ -122,6 +131,7 @@ def test_the_walk_flags_what_it_is_meant_to_and_nothing_bounded():
     assert found == [
         "body.amount is a number with no maximum",
         "body.choice.note is a string with no maxLength",
+        "body.rows is a list with no maxItems",
         "body.rows[] is a string with no maxLength",
     ]
 

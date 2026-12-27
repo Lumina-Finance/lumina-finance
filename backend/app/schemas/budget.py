@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.models.base import RecurrenceFreq
 from app.schemas.fx import FxStatus
 from app.schemas.group import UnavailableGroupId
-from app.schemas.limits import PositiveMinorUnits
+from app.schemas.limits import MAX_LISTED_IDS, PositiveMinorUnits
 from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
@@ -80,7 +80,7 @@ class CreateBaseBudgetRequest(RequestModel):
     recurrence_dom: int | None = Field(None, ge=1, le=31)
     recurrence_month: int | None = Field(None, ge=1, le=12)
     recurs: bool = False
-    category_ids: list[uuid.UUID] = Field(min_length=1)
+    category_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_LISTED_IDS)
     period_start: WindowDate | None = None
     overall_limit: PositiveMinorUnits | None = None
 
@@ -105,7 +105,7 @@ class UpdateBaseBudgetRequest(RequestModel):
     name: str | None = Field(None, min_length=1, max_length=256)
     recurs: bool | None = None
     is_archived: bool | None = None
-    category_ids: list[uuid.UUID] | None = Field(None, min_length=1)
+    category_ids: list[uuid.UUID] | None = Field(None, min_length=1, max_length=MAX_LISTED_IDS)
 
 
 class BaseBudgetResponse(BaseModel):

@@ -1,7 +1,7 @@
 """Upper bounds shared by the request schemas
 
 A request field with no upper bound lets one request store or hash as much as the body limit
-allows, or reach the database with a number its column cannot hold. The sweep in
+allows, or reach the database with a number its column cannot hold or a list too long to send. The sweep in
 `tests/schemas/test_request_field_limits.py` fails for any body, path or query field that has none
 """
 
@@ -59,6 +59,10 @@ MAX_ENUM_TEXT_LENGTH = 32
 # The largest figure a request may carry for a count, an index or a version. Far past any real one
 # and the largest the 32-bit column that holds it can store
 MAX_COUNTER = 2**31 - 1
+
+# The most ids one list in a request body takes, far more than a screen sends. A list with a smaller limit
+# of its own, such as the categories of a budget, still answers with its own message up to here
+MAX_LISTED_IDS = 1_000
 
 # A signed token, a one-time code or a provider's state, sent in a body
 Token = Annotated[str, Field(max_length=MAX_TOKEN_LENGTH)]
