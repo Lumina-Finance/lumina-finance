@@ -1,7 +1,7 @@
 import { useId, useState, type Dispatch, type SetStateAction } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import DateField from '@/components/date-field/DateField'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 import type { OptionItem } from '@/components/filters/OptionList'
 import { ActiveFilterChips } from '@/components/filters/ActiveFilterChips'
 import { MultiSelectChecklist } from '@/components/filters/MultiSelectChecklist'
@@ -258,8 +258,7 @@ export function FilterPanelBody({
 
       <motion.div layout={blockLayout} transition={transition}>
         {/* An amount problem, a crossed range or a bound too large, takes this line rather than sitting in its
-            own editor. A crossed date range is said on the From field's label row, as the importer says it,
-            and takes this line only while another facet is open, so every reason Apply is unavailable stays
+            own editor. A crossed date range is said under the From field, as the importer says it, and takes this line only while another facet is open, so every reason Apply is unavailable stays
             on screen */}
         {draft.amountError || (hiddenDateProblem && activeFacet.kind !== 'date') ? (
           <>
@@ -315,26 +314,29 @@ function DateFacetInput({
 }: {
   label: string
   value: string
-  // What is wrong with this date, said on its label row while the field takes the error tint and points
-  // at the message. Only the From date carries the crossed range's, as the importer's dates do
+  // What is wrong with this date, said under the field while the field takes the error tint and points at the
+  // message. Only the From date carries the crossed range's, as the importer's dates do
   message?: string
   messageId?: string
   onValueChange: (value: string) => void
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs" style={{ color: 'var(--app-text-muted)' }}>
-      {/* Both label rows share the message's line height, so the fields stay level whichever one carries it */}
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="shrink-0 leading-5">{label}</span>
-        <FieldError message={message} id={messageId} className="text-balance" />
-      </div>
-      <DateField
-        ariaLabel={label}
-        value={value}
-        error={Boolean(message)}
-        describedById={messageId}
-        onChange={onValueChange}
-      />
+      <FieldErrorLayout
+        label={<span className="shrink-0 leading-5">{label}</span>}
+        error={message}
+        errorId={messageId}
+        errorUnderField
+        rowClassName="items-baseline"
+      >
+        <DateField
+          ariaLabel={label}
+          value={value}
+          error={Boolean(message)}
+          describedById={messageId}
+          onChange={onValueChange}
+        />
+      </FieldErrorLayout>
     </div>
   )
 }
@@ -365,9 +367,9 @@ type SectionEditorProps = {
   amountRangeMessageId: string
   // True while the from date sits after the to date, leaving a range no transaction can satisfy
   hasCrossedDateRange: boolean
-  // Why each typed date is outside the window every date must sit in, said on that date's label row
+  // Why each typed date is outside the window every date must sit in, said under that date
   dateWindowErrors: { from: string | null; to: string | null }
-  // Names the message explaining the crossed range. The From field shows that message on its label row. The
+  // Names the message explaining the crossed range. The From field shows that message under it. The
   // To field's own message takes this name with "-to" after it
   dateRangeMessageId: string
   // The currency the amount range matches, chosen inside the amount section
@@ -566,7 +568,7 @@ function SectionEditor({
 
   if (facet.kind === 'date') {
     return (
-      <div className={joinClassNames('flex gap-2', mobile ? 'flex-col' : 'items-end')}>
+      <div className={joinClassNames('flex gap-2', mobile ? 'flex-col' : 'items-start')}>
         <DateFacetInput
           label="From"
           value={dateRange.from}
@@ -575,9 +577,10 @@ function SectionEditor({
           onValueChange={(value) => onDateRangeChange({ ...dateRange, from: value })}
         />
         {/* Each field carries its own From or To label, so the joining word only reads as one while
-            the two sit side by side */}
+            the two sit side by side. It starts below their label rows and is as tall as the fields, so an
+            error under either field leaves it between them */}
         {!mobile && (
-          <span className="pb-2.5 text-sm" style={{ color: 'var(--app-text-subtle)' }}>
+          <span className="mt-6 flex h-10 items-center text-sm" style={{ color: 'var(--app-text-subtle)' }}>
             to
           </span>
         )}

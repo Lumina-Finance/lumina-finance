@@ -113,31 +113,34 @@ export default function TaxAdvantagedLimitDetailsModal({
                 error={problems.year}
                 errorId={getLimitErrorId(NEW_LIMIT_CONTROL_IDS.year)}
                 spacingClassName="mb-1"
-              />
-              <div
-                className="group flex h-9 w-full items-center gap-1.5 rounded-md border border-transparent px-2 transition-field hover:border-[var(--app-border)] app-field-focus"
-                style={getCompactFieldFrameStyle(!!problems.year)}
               >
-                <input
-                  aria-label="New tax year"
-                  aria-describedby={problems.year ? getLimitErrorId(NEW_LIMIT_CONTROL_IDS.year) : undefined}
-                  aria-invalid={problems.year ? true : undefined}
-                  id={NEW_LIMIT_CONTROL_IDS.year}
-                  className="block h-8 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-8 outline-none"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  type="text"
-                  value={newLimitForm.year}
-                  onChange={(event) => onNewLimitFieldChange('year', event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  style={{ color: 'var(--app-text)' }}
-                />
-                <Pencil
-                  size={13}
-                  className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
-                  style={{ color: 'var(--app-text-subtle)' }}
-                  aria-hidden
-                />
-              </div>
+                <div
+                  className="group flex h-9 w-full items-center gap-1.5 rounded-md border border-transparent px-2 transition-field hover:border-[var(--app-border)] app-field-focus"
+                  style={getCompactFieldFrameStyle(!!problems.year)}
+                >
+                  <input
+                    aria-label="New tax year"
+                    aria-describedby={problems.year ? getLimitErrorId(NEW_LIMIT_CONTROL_IDS.year) : undefined}
+                    aria-invalid={problems.year ? true : undefined}
+                    id={NEW_LIMIT_CONTROL_IDS.year}
+                    className="block h-8 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-8 outline-none"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    type="text"
+                    value={newLimitForm.year}
+                    onChange={(event) =>
+                      onNewLimitFieldChange('year', event.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
+                    style={{ color: 'var(--app-text)' }}
+                  />
+                  <Pencil
+                    size={13}
+                    className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
+                    style={{ color: 'var(--app-text-subtle)' }}
+                    aria-hidden
+                  />
+                </div>
+              </FieldLabelRow>
             </div>
             <div className="space-y-2">
               <p className="text-sm font-medium">Contribution</p>
@@ -344,25 +347,19 @@ function renderLimitEditorField(
 
   return (
     <div className="min-w-0">
-      <FieldLabelRow
-        compact
-        htmlFor={id}
-        label={label}
-        error={problems[key]}
-        errorId={errorId}
-        spacingClassName="mb-1"
-      />
-      <CompactCurrencyInput
-        ariaLabel={`${year} ${ariaLabel.toLowerCase()}`}
-        hasError={!!problems[key]}
-        errorId={errorId}
-        id={id}
-        currencies={currencies}
-        currency={plan.currency}
-        value={value}
-        onChange={(nextValue) => onLimitFieldChange(year, key, nextValue)}
-        placeholder={placeholder}
-      />
+      <FieldLabelRow compact htmlFor={id} label={label} error={problems[key]} errorId={errorId} spacingClassName="mb-1">
+        <CompactCurrencyInput
+          ariaLabel={`${year} ${ariaLabel.toLowerCase()}`}
+          hasError={!!problems[key]}
+          errorId={errorId}
+          id={id}
+          currencies={currencies}
+          currency={plan.currency}
+          value={value}
+          onChange={(nextValue) => onLimitFieldChange(year, key, nextValue)}
+          placeholder={placeholder}
+        />
+      </FieldLabelRow>
     </div>
   )
 }
@@ -386,25 +383,19 @@ function renderNewLimitEditorField(
 
   return (
     <div className="min-w-0">
-      <FieldLabelRow
-        compact
-        htmlFor={id}
-        label={label}
-        error={problems[key]}
-        errorId={errorId}
-        spacingClassName="mb-1"
-      />
-      <CompactCurrencyInput
-        ariaLabel={ariaLabel}
-        hasError={!!problems[key]}
-        errorId={errorId}
-        id={id}
-        currencies={currencies}
-        currency={plan.currency}
-        value={newLimitForm[key]}
-        onChange={(value) => onNewLimitFieldChange(key, value)}
-        placeholder={placeholder}
-      />
+      <FieldLabelRow compact htmlFor={id} label={label} error={problems[key]} errorId={errorId} spacingClassName="mb-1">
+        <CompactCurrencyInput
+          ariaLabel={ariaLabel}
+          hasError={!!problems[key]}
+          errorId={errorId}
+          id={id}
+          currencies={currencies}
+          currency={plan.currency}
+          value={newLimitForm[key]}
+          onChange={(value) => onNewLimitFieldChange(key, value)}
+          placeholder={placeholder}
+        />
+      </FieldLabelRow>
     </div>
   )
 }

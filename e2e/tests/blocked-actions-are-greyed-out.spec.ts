@@ -6,8 +6,9 @@ import {
   createTransaction,
   daysFromTodayInTestTimezone,
   signUpUser,
+  startOfDayInTestTimezone,
 } from '../support/api'
-import { logInViaApi, openPage } from '../support/app'
+import { logInViaApi, openPage, readSettledBox } from '../support/app'
 
 // Runs on desktop only: whether a held-off control looks and acts held off does not change with the width
 
@@ -80,12 +81,19 @@ test('holds the archive switch off with its reason in a tooltip, and a click or 
   })
 })
 
+// A today whose earliest allowed weekly start makes the widest message any earliest day can
+const WIDEST_EARLIEST_DAY_TODAY = '2023-05-28'
+const NOON_MS = 12 * 60 * 60 * 1000
+
 test('refuses a recurring start too far back in one line with the earliest day, and holds Create budget off', async ({
   page,
   request,
 }) => {
   const user = await signUpUser(request)
   await logInViaApi(page, user)
+  // The earliest day moves with today. From this day, 1,200 weekly periods reach back to May 29, 2000, and no
+  // earliest day makes a wider message
+  await page.clock.setFixedTime(startOfDayInTestTimezone(WIDEST_EARLIEST_DAY_TODAY).getTime() + NOON_MS)
   await openPage(page, '/budgets')
   await page.getByRole('button', { name: 'New budget', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Add budget', exact: true })
@@ -105,11 +113,11 @@ test('refuses a recurring start too far back in one line with the earliest day, 
   const message = dialog.getByRole('alert').filter({ hasText: /^Must be on or after / })
   await expect(message).toBeVisible()
   const earliest = ((await message.textContent()) ?? '').replace('Must be on or after ', '').replaceAll(' ', ' ')
-  expect(earliest).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
+  expect(earliest).toBe('May 29, 2000')
 
   await test.step('keeps the message on one line and the date field level with Period length', async () => {
     const lineHeight = await message.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight))
-    expect((await message.boundingBox())!.height).toBeLessThanOrEqual(lineHeight + 1)
+    expect((await readSettledBox(message)).height).toBeLessThanOrEqual(lineHeight + 1)
     const lengthBox = (await dialog.getByLabel('Period length').boundingBox())!
     const startBox = (await start.boundingBox())!
     expect(Math.abs(startBox.y - lengthBox.y)).toBeLessThanOrEqual(1)

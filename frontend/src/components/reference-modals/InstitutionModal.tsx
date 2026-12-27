@@ -153,18 +153,19 @@ export default function InstitutionModal({ open, initialName, institution, onClo
                 label="Name"
                 error={errors.name}
                 errorId={INSTITUTION_FIELD_IDS.nameError}
-              />
-              <input
-                id={INSTITUTION_FIELD_IDS.name}
-                type="text"
-                className={`app-input ${errors.name ? 'app-input-error' : ''}`}
-                aria-invalid={errors.name ? true : undefined}
-                aria-describedby={errors.name ? INSTITUTION_FIELD_IDS.nameError : undefined}
-                value={form.name}
-                onChange={(event) => handleChange('name', event.target.value)}
-                onBlur={() => refusal.touch('name')}
-                maxLength={256}
-              />
+              >
+                <input
+                  id={INSTITUTION_FIELD_IDS.name}
+                  type="text"
+                  className={`app-input ${errors.name ? 'app-input-error' : ''}`}
+                  aria-invalid={errors.name ? true : undefined}
+                  aria-describedby={errors.name ? INSTITUTION_FIELD_IDS.nameError : undefined}
+                  value={form.name}
+                  onChange={(event) => handleChange('name', event.target.value)}
+                  onBlur={() => refusal.touch('name')}
+                  maxLength={256}
+                />
+              </CreateModalFieldLabelRow>
             </div>
 
             <div>
@@ -173,18 +174,19 @@ export default function InstitutionModal({ open, initialName, institution, onClo
                 label="Country"
                 error={errors.country_code}
                 errorId={INSTITUTION_FIELD_IDS.countryError}
-              />
-              <Dropdown
-                id={INSTITUTION_FIELD_IDS.country}
-                options={COUNTRY_OPTIONS}
-                value={form.country_code}
-                onChange={(value) => handleChange('country_code', value)}
-                hasError={Boolean(errors.country_code)}
-                describedBy={errors.country_code ? INSTITUTION_FIELD_IDS.countryError : undefined}
-                placeholder="Select country..."
-                searchable
-                searchPlaceholder="Search countries..."
-              />
+              >
+                <Dropdown
+                  id={INSTITUTION_FIELD_IDS.country}
+                  options={COUNTRY_OPTIONS}
+                  value={form.country_code}
+                  onChange={(value) => handleChange('country_code', value)}
+                  hasError={Boolean(errors.country_code)}
+                  describedBy={errors.country_code ? INSTITUTION_FIELD_IDS.countryError : undefined}
+                  placeholder="Select country..."
+                  searchable
+                  searchPlaceholder="Search countries..."
+                />
+              </CreateModalFieldLabelRow>
             </div>
           </div>
         </CreateModalSectionFrame>
@@ -204,18 +206,19 @@ export default function InstitutionModal({ open, initialName, institution, onClo
                 label="Website"
                 error={errors.website}
                 errorId={INSTITUTION_FIELD_IDS.websiteError}
-              />
-              <input
-                id={INSTITUTION_FIELD_IDS.website}
-                type="url"
-                className={`app-input ${errors.website ? 'app-input-error' : ''}`}
-                aria-invalid={errors.website ? true : undefined}
-                aria-describedby={errors.website ? INSTITUTION_FIELD_IDS.websiteError : undefined}
-                placeholder="https://example.com"
-                value={form.website}
-                onChange={(event) => handleChange('website', event.target.value)}
-                onBlur={() => refusal.touch('website')}
-              />
+              >
+                <input
+                  id={INSTITUTION_FIELD_IDS.website}
+                  type="url"
+                  className={`app-input ${errors.website ? 'app-input-error' : ''}`}
+                  aria-invalid={errors.website ? true : undefined}
+                  aria-describedby={errors.website ? INSTITUTION_FIELD_IDS.websiteError : undefined}
+                  placeholder="https://example.com"
+                  value={form.website}
+                  onChange={(event) => handleChange('website', event.target.value)}
+                  onBlur={() => refusal.touch('website')}
+                />
+              </CreateModalFieldLabelRow>
             </div>
           </div>
         </CreateModalSectionFrame>

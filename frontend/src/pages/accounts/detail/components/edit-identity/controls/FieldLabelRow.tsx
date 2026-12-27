@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FieldError } from '@/components/forms/FieldError'
+import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 
 type AccountIdentityFieldLabelRowProps = {
   label: ReactNode
@@ -9,6 +9,8 @@ type AccountIdentityFieldLabelRowProps = {
 
   /** Fades one error out before the next fades in, since the row's width has room for only one */
   sequential?: boolean
+  /** The field. An error too long for the label row goes under it */
+  children?: ReactNode
 }
 
 /**
@@ -20,13 +22,21 @@ export function AccountIdentityFieldLabelRow({
   error,
   errorId,
   sequential,
+  children,
 }: AccountIdentityFieldLabelRowProps) {
   return (
-    <div className="mb-1.5 flex items-start justify-between gap-3">
-      <label htmlFor={htmlFor} className="app-label block shrink-0 text-[0.9375rem] leading-5">
-        {label}
-      </label>
-      <FieldError message={error} id={errorId} sequential={sequential} />
-    </div>
+    <FieldErrorLayout
+      label={
+        <label htmlFor={htmlFor} className="app-label block min-w-0 text-[0.9375rem] leading-5">
+          {label}
+        </label>
+      }
+      error={error}
+      errorId={errorId}
+      sequential={sequential}
+      rowClassName="mb-1.5 items-start"
+    >
+      {children}
+    </FieldErrorLayout>
   )
 }

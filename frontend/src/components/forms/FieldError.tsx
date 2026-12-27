@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { FIELD_ERROR_TEXT_CLASS_NAME } from '@/components/forms/fieldErrorText'
 import { joinClassNames } from '@/utils/classNames'
 
 interface FieldErrorProps {
@@ -7,7 +8,9 @@ interface FieldErrorProps {
   /** Lets the field point to the message as its description */
   id?: string
   className?: string
-  /** Grows and shrinks the message's own height as it comes and goes, without the sideways slide, for a heading row that gets taller when the message wraps */
+  /** Left for a message under its field, so it reads from the field's start */
+  align?: 'left' | 'right'
+  /** Grows and shrinks the message's own height as it comes and goes, without the sideways slide, for a heading row that gets taller when the message wraps or a message under its field */
   collapse?: boolean
   /** Fades a message out before the one replacing it fades in, so the two never share the row, since they would wrap it or cross */
   sequential?: boolean
@@ -16,12 +19,23 @@ interface FieldErrorProps {
 }
 
 /**
- * The message a field shows when its input is missing or wrong, drawn on the field's label row and
- * fading in from the right, which is the one look every dialog's field problems share
+ * The message a field shows when its input is missing or wrong. On the field's label row it fades in from
+ * the right, and under the field or on a heading row it opens in place
  */
-export function FieldError({ message, id, className, collapse, sequential, onExitComplete }: FieldErrorProps) {
+export function FieldError({
+  message,
+  id,
+  className,
+  align = 'right',
+  collapse,
+  sequential,
+  onExitComplete,
+}: FieldErrorProps) {
+  const shouldReduceMotion = useReducedMotion() ?? false
+
   // A heading row sits against the clipped edge of its column, so its message grows in place instead of sliding
-  const hidden = collapse ? { opacity: 0, height: 0 } : { opacity: 0, x: 4 }
+  const moved = collapse ? { height: 0 } : { x: 4 }
+  const hidden = shouldReduceMotion ? { opacity: 0 } : { opacity: 0, ...moved }
   const shown = collapse ? { opacity: 1, height: 'auto' } : { opacity: 1, x: 0 }
   return (
     <AnimatePresence initial={false} mode={sequential ? 'wait' : 'sync'} onExitComplete={onExitComplete}>
@@ -30,7 +44,11 @@ export function FieldError({ message, id, className, collapse, sequential, onExi
           key={message}
           id={id}
           role="alert"
-          className={joinClassNames('text-right text-xs font-medium leading-5', className)}
+          className={joinClassNames(
+            align === 'left' ? 'text-left' : 'text-right',
+            FIELD_ERROR_TEXT_CLASS_NAME,
+            className,
+          )}
           style={{ color: 'var(--app-negative)' }}
           initial={hidden}
           animate={shown}

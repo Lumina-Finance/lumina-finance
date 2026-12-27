@@ -165,18 +165,19 @@ export default function CreateCategoryModal({
                   label="Category name"
                   error={refusal.errors.name}
                   errorId={CREATE_CATEGORY_FIELD_IDS.nameError}
-                />
-                <input
-                  id={CREATE_CATEGORY_FIELD_IDS.name}
-                  className={`app-input ${refusal.errors.name ? 'app-input-error' : ''}`}
-                  aria-invalid={refusal.errors.name ? true : undefined}
-                  aria-describedby={refusal.errors.name ? CREATE_CATEGORY_FIELD_IDS.nameError : undefined}
-                  value={form.name}
-                  onChange={(event) => setField('name', event.target.value)}
-                  onBlur={() => refusal.touch('name')}
-                  placeholder="Groceries"
-                  required
-                />
+                >
+                  <input
+                    id={CREATE_CATEGORY_FIELD_IDS.name}
+                    className={`app-input ${refusal.errors.name ? 'app-input-error' : ''}`}
+                    aria-invalid={refusal.errors.name ? true : undefined}
+                    aria-describedby={refusal.errors.name ? CREATE_CATEGORY_FIELD_IDS.nameError : undefined}
+                    value={form.name}
+                    onChange={(event) => setField('name', event.target.value)}
+                    onBlur={() => refusal.touch('name')}
+                    placeholder="Groceries"
+                    required
+                  />
+                </CreateModalFieldLabelRow>
               </div>
             </div>
           </div>

@@ -1,5 +1,4 @@
 import type React from 'react'
-import { FieldError } from '@/components/forms/FieldError'
 import { PasswordRequirements } from '@/components/PasswordRequirements'
 import SettingsCard from '@/pages/settings/components/Card'
 import SettingsField from '@/pages/settings/components/Field'
@@ -64,11 +63,7 @@ export default function SecuritySection({
             </p>
           </div>
 
-          <SettingsField
-            label="Email"
-            htmlFor="security-email"
-            labelAccessory={<FieldError message={email.error} id={EMAIL_ERROR_ID} className="ml-auto min-w-0 shrink" />}
-          >
+          <SettingsField label="Email" htmlFor="security-email" error={email.error} errorId={EMAIL_ERROR_ID}>
             <input
               id="security-email"
               className={`app-input ${email.error ? 'app-input-error' : ''}`}
