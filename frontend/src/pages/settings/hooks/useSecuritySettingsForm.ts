@@ -36,6 +36,10 @@ function getChangePasswordErrorMessage(error: unknown): string {
     const incorrect = 'Your current password is incorrect'
     return remaining !== null ? `${incorrect}. ${buildLockoutWarning(remaining)}` : incorrect
   }
+  // Another change or a reset saved first, so the reason says which password to use now
+  if (error instanceof ApiError && error.status === 409 && error.detail) {
+    return error.detail
+  }
   if (error instanceof ApiError && error.status === 422) {
     return 'Your new password does not meet the requirements'
   }

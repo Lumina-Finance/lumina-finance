@@ -344,8 +344,8 @@ async def test_change_password_under_way_is_refused_once_the_password_was_replac
     replaced, refused = await _run_while_queueing(hold, replace_first, lambda: _change_password(client, changing, _NEW_PASSWORD))
 
     assert replaced.is_success
-    assert (refused.status_code, refused.json()["detail"]) == (401, "Invalid credentials")
-    assert "WWW-Authenticate" not in refused.headers, "the app doesn't renew its session and resend the change"
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Your password was changed while this was saving. Please try again with your current password"
     assert (await _sign_in(client, _OTHER_NEW_PASSWORD)).status_code == 200
 
 

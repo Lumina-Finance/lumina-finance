@@ -15,6 +15,9 @@ from app.services.auth.password_reset import void_unused_reset_links
 from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.step_up import verify_sensitive_action_step_up
 
+# Shown as it is in the dialogue or beside the form the change was sent from
+REPLACED_MEANWHILE_DETAIL = "Your password was changed while this was saving. Please try again with your current password"
+
 
 async def change_password(
     db: AsyncSession,
@@ -55,7 +58,7 @@ async def change_password(
     # longer the account's. The column is read on its own, since the loaded row keeps the hash it was read with
     stored_hash = await db.scalar(select(PasswordCredential.password_hash).where(PasswordCredential.user_id == user.id))
     if stored_hash != credential.password_hash:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=REPLACED_MEANWHILE_DETAIL)
     credential.password_hash = password_hash
     credential.password_algo = "argon2id"  # noqa: S105
 
