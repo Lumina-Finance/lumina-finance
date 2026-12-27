@@ -12,9 +12,7 @@ export interface OfxNode {
   children: OfxNode[]
 }
 
-type Token =
-  | { type: 'open' | 'close'; name: string }
-  | { type: 'text'; value: string }
+type Token = { type: 'open' | 'close'; name: string } | { type: 'text'; value: string }
 
 // A tag, a declaration, processing instruction or comment to skip, or the text up to the next one.
 // A lone angle bracket that starts none of them is skipped so it cannot stall the scan
@@ -49,8 +47,8 @@ const MAX_OFX_DEPTH = 64
 // The aggregates of the OFX schema. An SGML tag with nothing after it is an empty leaf unless it is
 // one of these, whose children follow it as tags
 const AGGREGATE_PATTERN = new RegExp(
-  '^(?:OFX|SONRS|STATUS|FI|MKTGINFO|STMTTRN|PAYEE|CURRENCY|ORIGCURRENCY|LEDGERBAL|AVAILBAL|BANKTRANLIST'
-  + '|[A-Z]*ACCT(?:FROM|TO)|[A-Z]*STMTRS|[A-Z]*MSGSR[SQ]V\\d+|[A-Z]*TRN(?:RS|RQ)|INV[A-Z]*|LOANTRANLIST|LOANSTMTTRN)$',
+  '^(?:OFX|SONRS|STATUS|FI|MKTGINFO|STMTTRN|PAYEE|CURRENCY|ORIGCURRENCY|LEDGERBAL|AVAILBAL|BANKTRANLIST' +
+    '|[A-Z]*ACCT(?:FROM|TO)|[A-Z]*STMTRS|[A-Z]*MSGSR[SQ]V\\d+|[A-Z]*TRN(?:RS|RQ)|INV[A-Z]*|LOANTRANLIST|LOANSTMTTRN)$',
 )
 
 function tokenize(markup: string): Token[] {
