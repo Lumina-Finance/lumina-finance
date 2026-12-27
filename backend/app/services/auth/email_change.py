@@ -322,7 +322,10 @@ async def delete_expired_email_change_requests(db: AsyncSession) -> None:
     Args:
         db: Active database session
     """
-    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.expires_at < datetime.now(UTC)))
+    # A request another flow holds is skipped, since that flow is deleting or replacing it. A server start
+    # ending the sessions of several accounts holds several, so waiting on one could deadlock with it
+    expired_ids = select(EmailChangeRequest.id).where(EmailChangeRequest.expires_at < datetime.now(UTC)).with_for_update(skip_locked=True)
+    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.id.in_(expired_ids)))
 
 
 async def delete_stale_email_change_request_records(db: AsyncSession) -> None:
