@@ -485,7 +485,7 @@ async def test_confirm_reused_or_guessed_link_refused(client):
 
 
 async def test_confirm_twice_at_once_changes_the_address_once(client, monkeypatch):
-    """The second opening of the link queues behind the first one's claim, then finds the link spent"""
+    """The second opening of the link queues behind the first, then finds the link spent"""
     _, _, token = await _signed_up_and_requested(client)
     hold = _hold_first_confirmation(monkeypatch)
 
@@ -698,6 +698,17 @@ async def test_password_change_during_a_confirmation_waits_and_both_finish(clien
     assert (await _sign_in(client, _NEW_EMAIL, _NEW_PASSWORD)).status_code == 200
 
 
+async def test_signing_out_other_devices_during_a_confirmation_waits_and_both_finish(client, monkeypatch):
+    """Ending sessions takes the user's row before it deletes the pending request, or it would deadlock with the confirmation"""
+    auth, _, token = await _signed_up_and_requested(client)
+    hold = _hold_after(monkeypatch, email_change, "lock_user_for_session_changes")
+
+    confirmed, ended = await _confirm_while_queueing(client, hold, token, lambda: _sign_out_other_devices(client, auth))
+
+    assert (confirmed.status_code, ended.status_code) == (200, 204)
+    assert (await _sign_in(client, _NEW_EMAIL)).status_code == 200
+
+
 async def test_request_under_way_during_a_password_change_refused_and_stores_nothing(client, monkeypatch):
     """A request that passed its step-up with the old password can't store its link once the change has dropped the pending one"""
     auth = _get_auth_header(await _create_user(client))
@@ -706,6 +717,7 @@ async def test_request_under_way_during_a_password_change_refused_and_stores_not
     changed, requested = await _run_while_queueing(hold, lambda: _change_password(client, auth), lambda: _request_change(client, auth))
 
     assert (changed.status_code, requested.status_code) == (204, 401)
+    assert requested.json()["detail"] == "Session is not active"
     assert requested.headers["WWW-Authenticate"] == "Bearer", "the app renews its session rather than reporting a wrong password"
     assert await _stored_requests() == []
     assert mailbox.sent_to(_NEW_EMAIL) == []

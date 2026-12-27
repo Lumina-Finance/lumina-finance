@@ -121,6 +121,7 @@ async def test_a_pending_email_change_ends_with_the_sessions_through_a_removed_p
 
     refused = await client.post("/auth/email/change/confirm", json={"token": mailbox.confirmation_token("moved@example.com")})
     assert refused.status_code == 400
+    assert refused.json()["detail"] == "Invalid or expired confirmation link"
 
 
 async def test_sessions_through_a_provider_that_stays_on_keep_working(client, provider_protocol, monkeypatch):
