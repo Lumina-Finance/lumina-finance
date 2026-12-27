@@ -389,6 +389,36 @@ describe('a file that crashes the reader', () => {
     expect(await readReason(markup)).toBe(OFX_NOT_READABLE_REASON)
   })
 
+  it('skips a comment before a value', async () => {
+    const plain = buildSgmlOfx([CHECKING])
+    const commented = plain.replace('<NAME>Corner', '<NAME><!-- card -->Corner')
+
+    expect(commented).not.toBe(plain)
+    expect(await readFile(commented)).toEqual(await readFile(plain))
+  })
+
+  it.each([
+    ['a plain value', 'Payr', 'Payr'],
+    ['a value starting like a declaration', '<!Payroll', '!Payroll'],
+  ])('keeps %s where the file is cut short', async (_, written, payee) => {
+    const plain = buildSgmlOfx([CHECKING])
+    const cut = `${plain.slice(0, plain.indexOf('<NAME>Payroll'))}<NAME>${written}`
+
+    expect((await readFile(cut)).statements[0].transactions.map((transaction) => transaction.payee)).toEqual([
+      'Corner Cafe',
+      payee,
+    ])
+  })
+
+  // Reading on to the end of the file from each opening would take minutes
+  it.each(['<!', '<?'])('gets through a 1 MB file of unclosed %s within seconds', async (opening) => {
+    const markup = `<OFX>${opening.repeat(500_000)}`
+    const startedAt = performance.now()
+
+    expect(await readReason(markup)).toBe(OFX_NO_STATEMENTS_REASON)
+    expect(performance.now() - startedAt).toBeLessThan(4000)
+  })
+
   it('refuses a file the reader throws on as not a statement', async () => {
     const hostile = {
       size: 1,

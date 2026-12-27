@@ -53,11 +53,20 @@ const AGGREGATE_PATTERN = new RegExp(
 
 function tokenize(markup: string): Token[] {
   const tokens: Token[] = []
-  for (const match of markup.matchAll(TOKEN_PATTERN)) {
+  const addText = (text: string | undefined) => {
+    if (text?.trim()) tokens.push({ type: 'text', value: text.trim() })
+  }
+
+  // Nothing past the last ">" is closed, so from the next "<" on there is only text. The pattern would
+  // look for the end of each declaration there, reading the rest of the file again every time
+  const cutAt = markup.indexOf('<', markup.lastIndexOf('>') + 1)
+  const closed = cutAt === -1 ? markup : markup.slice(0, cutAt)
+  for (const match of closed.matchAll(TOKEN_PATTERN)) {
     const [, slash, name, text] = match
     if (name) tokens.push({ type: slash ? 'close' : 'open', name: name.toUpperCase() })
-    else if (text?.trim()) tokens.push({ type: 'text', value: text.trim() })
+    else addText(text)
   }
+  if (cutAt !== -1) markup.slice(cutAt).split('<').forEach(addText)
   return tokens
 }
 
