@@ -289,6 +289,7 @@ async def _waiting_to_choose_again(client) -> tuple[dict, str, BankConnection, u
             last_failure_reason="Harbour Bank needs you to sign in again.",
             retry_count=2,
             signin_needed_since=_NOW - timedelta(days=11),
+            signin_needed_message="Harbour Bank needs you to sign in again.",
             importing=False,
         )
         link_id = link.id
@@ -323,13 +324,8 @@ async def test_choose_again_moves_the_link_to_the_new_bank_account_from_after_th
             select(func.count()).select_from(BankTransaction).where(BankTransaction.disposition == BankTransactionDisposition.AWAITING_REVIEW)
         )
         pending = await session.scalar(select(func.count()).select_from(BankPendingTransaction))
-    assert (link.signin_needed_since, link.last_success_at, link.last_failure_reason, link.retry_count, link.importing) == (
-        None,
-        None,
-        None,
-        0,
-        True,
-    )
+    assert (link.signin_needed_since, link.signin_needed_message) == (None, None)
+    assert (link.last_success_at, link.last_failure_reason, link.retry_count, link.importing) == (None, None, 0, True)
     assert (waiting, pending) == (4, 0)
     assert await _queued_jobs() == [(connection.id, "initial", False, "queued")]
 

@@ -97,6 +97,7 @@ class SimpleFinAdapter(ProviderAdapter):
     # SimpleFIN Bridge's quota counts accounts requests. A claim spends a one-time setup token instead
     claim_is_counted = False
     connects_from = ConnectsFrom.SETTINGS
+    passes_on_bank_messages = True
 
     @override
     @classmethod

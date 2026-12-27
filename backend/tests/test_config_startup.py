@@ -122,8 +122,8 @@ async def main():
     options = await build_passkey_registration_options(Session([], 0), uuid.uuid4(), "user@example.test")
     await senders.SmtpEmailSender().send("user@example.test", RenderedEmail(subject="Hi", text_body="Body"))
     connection = SimpleNamespace(id=uuid.uuid4(), provider="fake", owner_id=uuid.uuid4())
-    link = SimpleNamespace(id=uuid.uuid4(), signin_needed_since=None)
-    session = Session([("login", "Example Bank", "Everyday")], "user@example.test")
+    link = SimpleNamespace(id=uuid.uuid4(), signin_needed_since=None, signin_needed_message=None)
+    session = Session([("login", "Example Bank", "Everyday", None)], "user@example.test")
     [signin_email] = await flag_signin_needed(session, connection, [link], at=None)
     return json.loads(options)["rp"]["name"], signin_email.message.text_body
 

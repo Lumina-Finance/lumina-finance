@@ -510,6 +510,43 @@ async def test_attention_message_prefers_the_bank_listed_by_exactly_its_name():
     assert result.login_errors == {"CON-harbourline": ProviderError(_BANK_LOGIN_NEEDED, message)}
 
 
+async def test_attention_message_needs_every_login_listed_under_the_bank_in_any_letter_case():
+    """Two logins at one bank can't be told apart by its name, so a message naming it asks for both sign-ins"""
+    message = "Connection to HARBOURLINE card services may need attention"
+    answer = _two_bank_answer(errors=[message], errlist=[], harbour_name="Harbourline Card Services")
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.login_errors == {login: ProviderError(_BANK_LOGIN_NEEDED, message) for login in ("CON-harbour", "CON-harbourline")}
+
+
+async def test_account_problem_worded_as_attention_stays_on_the_account_it_names():
+    """An errlist entry for one bank account is read by its own ids, so its wording asks for no bank's sign-in"""
+    problem = {"code": "act.failed", "msg": _ATTENTION_MESSAGE, "conn_id": "CON-harbour", "account_id": "ACT-chequing"}
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(_two_bank_answer(errors=[], errlist=[problem])).transport))
+
+    assert result.login_errors == {}
+    assert result.account_errors["ACT-chequing"] == ProviderError(_UNKNOWN, _ATTENTION_MESSAGE)
+
+
+async def test_attention_message_naming_no_listed_bank_beside_no_data_leaves_the_errlist_problem_standing():
+    """With no account returned, a plain message matching no bank mustn't fail the whole request over the login errlist names"""
+    answer = _json_answer(
+        {
+            "errors": ["Connection to Harbour may need attention"],
+            "errlist": [{"code": "con.auth", "msg": "Sign in again.", "conn_id": "CON-harbour"}],
+            "connections": [{"conn_id": "CON-harbour", "name": "Harbour Bank", "org_id": "ORG-harbour"}],
+            "accounts": [],
+        }
+    )
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(answer).transport))
+
+    assert result.request_error is None
+    assert result.login_errors == {"CON-harbour": ProviderError(_BANK_LOGIN_NEEDED, "Sign in again.")}
+
+
 async def test_general_authentication_error_worded_as_attention_still_needs_reconnecting():
     """gen.auth refuses the whole credential, so naming one bank in its message doesn't narrow it to that bank's sign-in"""
     answer = _two_bank_answer(errors=[], errlist=[{"code": "gen.auth", "msg": _ATTENTION_MESSAGE}])

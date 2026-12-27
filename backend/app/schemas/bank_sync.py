@@ -187,6 +187,10 @@ class ConnectionBankAccountResponse(BaseModel):
     # its bank again at the provider. Never set on a rejected connection, since it needs reconnecting first
     signin_needed: bool
 
+    # What the provider said about that bank login, for a provider whose words the app passes on. None
+    # otherwise, and unless signin_needed is set
+    signin_needed_message: str | None
+
 
 class ChooseAgainLinkResponse(BaseModel):
     """A link through a connection whose bank account the provider no longer lists as before"""
@@ -480,6 +484,10 @@ class BankSyncStatusResponse(BaseModel):
 
     # The last attempt only when it failed, since a successful one is the last success
     last_failure: BankSyncFailureResponse | None
+
+    # What the provider said about the bank login while the state is bank_signin_needed, for a provider
+    # whose words the app passes on. None otherwise
+    signin_needed_message: str | None
 
     # When the next sync or retry runs, or for an import waiting on the request budget, when a request
     # frees up for its next part. None while the link is due at once, as while its import catches up,

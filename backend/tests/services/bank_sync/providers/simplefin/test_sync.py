@@ -58,32 +58,33 @@ async def _reach_everyday_chequing(connection: BankConnection, scenario: FakeBri
     connection.provider = PROVIDER_ID
 
 
-async def _sync_now(connection: BankConnection, link: BankAccountLink) -> str:
-    """Sync the link as Sync now does, returning the state every screen then shows for it"""
+async def _sync_now(connection: BankConnection, link: BankAccountLink) -> tuple[str, str | None]:
+    """Sync the link as Sync now does, returning the state every screen then shows for it and what SimpleFIN said about its bank"""
     await _seed_job(connection, BankSyncJobKind.MANUAL, requested_link_ids=[link.id])
     await _run_jobs_until_none_is_due()
     async with TestSession() as session:
         stored = await session.get(BankAccountLink, link.id)
-        return (await read_link_statuses(session, [stored], now=datetime.now(UTC)))[link.id].sync.state
+        sync = (await read_link_statuses(session, [stored], now=datetime.now(UTC)))[link.id].sync
+        return sync.state, sync.signin_needed_message
 
 
 async def test_bank_needing_attention_shows_until_the_bank_answers_again(
     connection, scenario: FakeBridgeScenario, simplefin_reaches_the_fake_bridge: SimpleFinAdapter
 ):
-    """A sign-in problem at Harbour Bank shows until it is gone, though its conn_id is no listed login's
+    """A sign-in problem at Harbour Bank shows in SimpleFIN's words until it is gone, though its conn_id is no listed login's
 
     The entry has the code, the wording and the unlisted conn_id SimpleFIN Bridge really sends, beside usable data
     """
     message = "Connection to Harbour Bank may need attention. Auth required"
     await _reach_everyday_chequing(connection, scenario, simplefin_reaches_the_fake_bridge)
     link = await _link(connection, "ACT-1", import_start=_TODAY - timedelta(days=30), checkpoint=_TODAY - timedelta(days=1))
-    assert await _sync_now(connection, link) == "synced"
+    assert await _sync_now(connection, link) == ("synced", None)
 
     await scenario.change("POST", "/errors", {"code": "con.auth", "msg": message, "conn_id": "CON-unlisted"})
-    assert await _sync_now(connection, link) == "bank_signin_needed"
+    assert await _sync_now(connection, link) == ("bank_signin_needed", message)
 
     await scenario.change("DELETE", "/errors")
-    assert await _sync_now(connection, link) == "synced"
+    assert await _sync_now(connection, link) == ("synced", None)
 
 
 async def test_job_keeps_records_from_the_import_start_on_for_a_user_far_east_of_utc(

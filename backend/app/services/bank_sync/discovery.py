@@ -276,6 +276,7 @@ async def _move_links(
                 moved.append(link)
             link.state = BankLinkState.CHOOSE_ACCOUNT
             link.signin_needed_since = None
+            link.signin_needed_message = None
             await replace_pending_transactions(db, link.account_id, [])
         elif bank_account is not None and link.state == BankLinkState.CHOOSE_ACCOUNT:
             link.state = BankLinkState.ACTIVE

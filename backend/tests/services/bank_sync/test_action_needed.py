@@ -11,6 +11,7 @@ import logging
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import select, update
 
 from app.models.bank_connection import BankAccountLink, BankConnection, BankLinkState
@@ -176,6 +177,43 @@ async def test_the_bank_sign_in_email_names_the_service_code_set(connections):
 
     assert emails[0].message.text_body.endswith("Example Service checks each day and resumes syncing after you sign in again.")
     assert "Lumina Finance" not in emails[0].message.text_body
+
+
+@pytest.mark.parametrize(
+    ("message", "lead"),
+    [
+        pytest.param(
+            "Connection to Chase may need attention",
+            "Connection to Chase may need attention. Syncing has stopped at Chase for:",
+            id="no-end-punctuation",
+        ),
+        pytest.param("Sign in again.", "Sign in again. Syncing has stopped at Chase for:", id="ends-with-a-full-stop"),
+        pytest.param("Did you change banks?", "Did you change banks? Syncing has stopped at Chase for:", id="ends-with-a-question-mark"),
+        pytest.param("Sign in again!", "Sign in again! Syncing has stopped at Chase for:", id="ends-with-an-exclamation-mark"),
+    ],
+)
+async def test_the_bank_sign_in_email_opens_with_what_the_provider_said_where_the_app_passes_it_on(
+    connections, bank_provider, monkeypatch, message, lead
+):
+    """The provider's message opens the email, whose own words name the bank and don't say to sign in, as the message may do neither"""
+    monkeypatch.setattr(bank_provider, "passes_on_bank_messages", True)
+    family = connections[0]
+    await _commit_links(family, Everyday={"last_failure_reason": message})
+    async with TestSession() as session:
+        listed = _build_external_account(family, "ACT-Everyday")
+        listed.login_key, listed.institution_name = "CON-chase", "Chase"
+        session.add(listed)
+        await session.commit()
+
+    async with _act_as(family.owner_id) as session:
+        connection = await session.get_one(BankConnection, family.id)
+        links = (await session.scalars(select(BankAccountLink).where(BankAccountLink.connection_id == family.id))).all()
+        [email] = await flag_signin_needed(session, connection, links, at=_SIGNIN_SINCE)
+
+    assert email.message.subject == "Your bank connection needs attention in Fake Bank Online"
+    assert email.message.text_body.startswith(lead)
+    assert "Everyday" in email.message.text_body
+    assert email.message.text_body.endswith("Lumina Finance checks each day and resumes syncing once the connection works again.")
 
 
 async def test_send_action_emails_logs_a_send_that_fails_by_its_connection_and_still_sends_the_next(connections, monkeypatch, caplog):

@@ -512,6 +512,7 @@ def _restart_for_new_bank_account(link: BankAccountLink) -> None:
     link.retry_count = 0
     link.next_attempt_at = None
     link.signin_needed_since = None
+    link.signin_needed_message = None
     link.catchup_requested_start = None
     link.earliest_booked_date = None
     link.history_reminder_start = None

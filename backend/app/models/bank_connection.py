@@ -323,6 +323,11 @@ class BankAccountLink(Base):
     importing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     signin_needed_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # What the provider said about the bank login while the link is marked, for a provider whose words the
+    # app passes on. None otherwise. Kept apart from the last failure's reason, since a later outage
+    # replaces that one and a reconnect clears it
+    signin_needed_message: Mapped[str | None] = mapped_column(Text)
+
     # The first day the running import or catch-up asked from: an import's start, or the first day a
     # catch-up over more than a week lacked. None while neither runs
     catchup_requested_start: Mapped[date | None] = mapped_column(Date)

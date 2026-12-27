@@ -98,6 +98,7 @@ async def test_account_bank_link_shows_its_imports_progress(client):
                 "state": "importing",
                 "last_success_at": None,
                 "last_failure": None,
+                "signin_needed_message": None,
                 "next_attempt_at": None,
                 "waiting_on_budget": False,
                 "held_by_provider": False,

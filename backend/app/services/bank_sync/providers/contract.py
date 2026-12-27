@@ -283,6 +283,11 @@ class ProviderAdapter(ABC):
     # what the app needs before the user leaves, such as an application's key, and may be empty
     authorizes_at_bank: ClassVar[bool] = False
 
+    # Whether a bank login that needs the user is shown in the provider's own words, in place of the
+    # app's. The reason of each BANK_LOGIN_NEEDED failure is then the message as the provider sent it,
+    # or a sentence of the adapter's where it sent none
+    passes_on_bank_messages: ClassVar[bool] = False
+
     @classmethod
     def on_startup(cls) -> None:
         """Run as the app and the bank sync worker start and before each scheduled run, such as to warn about a testing-only setting
