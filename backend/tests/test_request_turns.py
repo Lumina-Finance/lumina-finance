@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app import request_turns
 from app.config.database import DB_POOL_MAX_OVERFLOW, DB_POOL_SIZE
 from app.database import create_serving_engine, open_request_session
-from app.request_turns import RequestTurn, take_request_turn
+from app.request_turns import RequestTurn, share_of_connections, take_request_turn
 from app.statement_timeout import STATEMENT_TIMEOUT_DETAIL
 from tests.conftest import ScopedSession, scoped_engine
 
@@ -122,8 +122,12 @@ async def test_a_request_checked_twice_takes_one_turn():
     await _take(user_id)
 
 
-def test_one_user_may_hold_at_most_half_of_the_connections():
-    """The share leaves at least as many connections for everyone else, and is no smaller than it needs to be"""
-    left_for_others = DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - _SHARE_AS_SHIPPED
+@pytest.mark.parametrize(("connections", "share"), [(15, 7), (2, 1), (1, 1)])
+def test_one_user_may_hold_half_of_the_connections_and_never_none(connections, share):
+    """The share leaves at least as many connections for everyone else, unless the server has a single one"""
+    assert share_of_connections(connections) == share
 
-    assert left_for_others - _SHARE_AS_SHIPPED in {0, 1}
+
+def test_the_share_counts_every_connection_a_server_may_open():
+    """The connections opened only when the server is busy count too"""
+    assert _SHARE_AS_SHIPPED == share_of_connections(DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW)

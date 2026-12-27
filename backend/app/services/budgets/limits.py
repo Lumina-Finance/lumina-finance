@@ -25,7 +25,7 @@ _BUDGET_COUNT_LOCK_NAMESPACE = b"lumina:budget-count:"
 
 
 async def hold_budget_count(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Make every other request adding budgets for this person wait until this transaction ends
+    """Make every other request adding budgets for this person wait for this transaction to end, or give up waiting
 
     Each one then counts what the others saved. A lock of its own rather than the row of the user, since
     an import holds it until its save commits and signing in waits on that row. A caller that also marks

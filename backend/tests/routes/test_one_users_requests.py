@@ -107,17 +107,25 @@ async def test_every_signed_in_request_waits_for_its_users_turn(client, monkeypa
     assert answered.status_code != 503
 
 
-@pytest.mark.parametrize("kind", ["tags", "categories", "merchants", "insights/saved-ranges", "import-rules"])
+@pytest.mark.parametrize("kind", ["tags", "categories", "merchants", "insights/saved-ranges", "import-rules", "base-budgets"])
 async def test_a_create_gives_up_soon_on_a_save_holding_the_users_data(client, monkeypatch, kind):
     """An import that is saving holds the user's change marker until it ends, and a create doesn't wait for that"""
     signup = await _create_user(client)
     headers = _get_auth_header(signup)
     merchant_id = await _make_merchant(client, headers)
+    category = await client.post("/categories", json={"name": "Food", "kind": "expense"}, headers=headers)
     payloads = {
         "tags": {"name": "Trip"},
         "categories": {"name": "Trip", "kind": "expense"},
         "merchants": {"name": "Trip"},
         "insights/saved-ranges": {"name": "Trip", "amount": 6, "unit": "month"},
+        "base-budgets": {
+            "name": "Trip",
+            "currency": "CAD",
+            "recurrence_freq": "monthly",
+            "recurrence_dom": 1,
+            "category_ids": [category.json()["id"]],
+        },
     }
 
     async def create():

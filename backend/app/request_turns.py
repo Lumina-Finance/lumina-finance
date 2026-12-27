@@ -10,9 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config.database import DB_POOL_MAX_OVERFLOW, DB_POOL_SIZE, DB_POOL_TIMEOUT_SECONDS
 from app.statement_timeout import STATEMENT_TIMEOUT_DETAIL
 
-# Half the connections this server process may open. A page sends a handful of requests at once, and
-# however many one user sends, the rest are left for everyone else
-MAX_REQUESTS_PER_USER = max(1, (DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW) // 2)
+
+def share_of_connections(connections: int) -> int:
+    """Return how many of a server process's connections one user's requests may hold, half of them and at least one
+
+    A page sends a handful of requests at once, and however many one user sends, the rest are left for
+    everyone else
+    """
+    return max(1, connections // 2)
+
+
+MAX_REQUESTS_PER_USER = share_of_connections(DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW)
 
 # Key of a session's info holding the request's turn
 REQUEST_TURN_KEY = "request_turn"
