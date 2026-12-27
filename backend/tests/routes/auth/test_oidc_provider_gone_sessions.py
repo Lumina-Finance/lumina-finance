@@ -110,6 +110,19 @@ async def test_sessions_through_a_removed_provider_end_and_the_password_session_
     assert _saved_copy_key(renewed)[1] == key_version + 1, "the saved copy key moved on"
 
 
+async def test_a_pending_email_change_ends_with_the_sessions_through_a_removed_provider(client, provider_protocol, monkeypatch):
+    """The start that ends the sessions, with no one signed in, also stops the emailed link of the account's pending change"""
+    password, _, _ = await _password_account_linked_to_provider(client, provider_protocol)
+    step_up = {"password": SIGNUP_PAYLOAD["password"]}
+    asked = await client.post("/auth/email/change", headers=password[0], json={"new_email": "moved@example.com", "step_up": step_up})
+    assert asked.status_code == 204, asked.text
+
+    await _restart_with_provider(monkeypatch, ISSUER)
+
+    refused = await client.post("/auth/email/change/confirm", json={"token": mailbox.confirmation_token("moved@example.com")})
+    assert refused.status_code == 400
+
+
 async def test_sessions_through_a_provider_that_stays_on_keep_working(client, provider_protocol, monkeypatch):
     """A restart that keeps the provider, with a rotated secret, ends nothing and leaves the saved copy key"""
     password, provider, key_version = await _password_account_linked_to_provider(client, provider_protocol)

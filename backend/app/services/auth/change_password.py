@@ -9,7 +9,7 @@ from app.models.user import User
 from app.schemas.auth import ChangePasswordRequest
 from app.services.auth.account_lockout import get_password_credential, reset_all_failed_attempts
 from app.services.auth.password_helpers import hash_password
-from app.services.auth.sessions import delete_other_user_auth_sessions
+from app.services.auth.sessions import delete_other_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.step_up import verify_sensitive_action_step_up
 
 
@@ -42,13 +42,19 @@ async def change_password(
     await verify_sensitive_action_step_up(db, user, data.current_password, code=data.code, passkey=data.passkey)
 
     # The step-up has committed, so hashing before the writes below holds no connection while it waits its turn
-    credential.password_hash = await hash_password(data.new_password)
+    password_hash = await hash_password(data.new_password)
+
+    # The user's row comes before every other row this writes, as in an email change being confirmed, so the
+    # two at once wait for each other rather than deadlock
+    await lock_user_for_session_changes(db, user.id)
+    credential.password_hash = password_hash
     credential.password_algo = "argon2id"  # noqa: S105
 
     # The step-up only clears its own session's count, but a changed password proves its owner is here,
     # so no bucket of the email keeps a lock earned against the old one
     await reset_all_failed_attempts(db, user.email)
 
-    # Sign the user out of every other device so a leaked password cannot keep one authenticated
+    # Sign the user out of every other device and drop a pending email change, so a leaked password can
+    # neither keep a device authenticated nor move the account to another address
     await delete_other_user_auth_sessions(db, user.id, current_session_id)
     await db.commit()

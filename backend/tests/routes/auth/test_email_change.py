@@ -1,6 +1,7 @@
 """Changing the account's email: asked for while signed in, confirmed from the new address"""
 
 import asyncio
+import importlib
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -41,11 +42,15 @@ from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_wa
 from tests.routes.support.mailbox import mailbox
 from tests.routes.support.signup_check_helpers import allow_every_address, install_signup_check
 
+# The auth package exports a function under this module's name, so an import would give the function
+password_change_service = importlib.import_module("app.services.auth.change_password")
+
 _CHANGE = "/auth/email/change"
 _CONFIRM = "/auth/email/change/confirm"
 _OLD_EMAIL = SIGNUP_PAYLOAD["email"]
 _NEW_EMAIL = "new.address@example.com"
 _PASSWORD = SIGNUP_PAYLOAD["password"]
+_NEW_PASSWORD = "NewSecurePass456!"
 _WRONG_PASSWORD = "WrongPassword123!"
 _INVALID_LINK = "Invalid or expired confirmation link"
 
@@ -111,41 +116,46 @@ async def _live_reset_tokens(user_id: str) -> list[PasswordResetToken]:
 
 
 @dataclass
-class _HeldConfirmation:
-    """The first confirmation, paused once its writes are made and before its commit, until released"""
+class _HeldStep:
+    """The first request to reach a step, paused right after it until released"""
 
     held: asyncio.Event = field(default_factory=asyncio.Event)
     release: asyncio.Event = field(default_factory=asyncio.Event)
     pid: int | None = None
 
 
-def _hold_first_confirmation(monkeypatch) -> _HeldConfirmation:
-    """Pause the first confirmation as it ends the account's sessions, its last step before the commit
+def _hold_after(monkeypatch, module, step: str) -> _HeldStep:
+    """Pause the first request to run a service's step once that step is done, keeping every lock taken so far"""
+    hold = _HeldStep()
+    original = getattr(module, step)
 
-    By then it holds every lock it takes, so a request that must wait for the change queues behind it
-    """
-    hold = _HeldConfirmation()
-    end_sessions = email_change.delete_all_user_auth_sessions
-
-    async def pause_then_end_sessions(db, user_id):
+    async def run_then_pause(db, *args):
+        await original(db, *args)
         if hold.pid is None:
             hold.pid = await db.scalar(select(func.pg_backend_pid()))
             hold.held.set()
             await hold.release.wait()
-        await end_sessions(db, user_id)
 
-    monkeypatch.setattr(email_change, "delete_all_user_auth_sessions", pause_then_end_sessions)
+    monkeypatch.setattr(module, step, run_then_pause)
     return hold
 
 
-async def _confirm_while_queueing(client, hold: _HeldConfirmation, token: str, queued):
-    """Confirm the link, start the queued request once the confirmation is held, and release it once that request waits on it
+def _hold_first_confirmation(monkeypatch) -> _HeldStep:
+    """Pause the first confirmation once it has ended the account's sessions, its last step before the commit
+
+    By then it holds every lock it takes, so a request that must wait for the change queues behind it
+    """
+    return _hold_after(monkeypatch, email_change, "delete_all_user_auth_sessions")
+
+
+async def _run_while_queueing(hold: _HeldStep, first, queued):
+    """Start the first request, start the queued one once the first is held, and release it once the queued one waits on it
 
     Returns:
-        The confirmation's response and the queued request's response
+        The first request's response and the queued request's response
     """
-    confirming = asyncio.create_task(_confirm(client, token))
-    requests = [confirming]
+    holding = asyncio.create_task(first())
+    requests = [holding]
     try:
         async with asyncio.timeout(10):
             await hold.held.wait()
@@ -153,10 +163,41 @@ async def _confirm_while_queueing(client, hold: _HeldConfirmation, token: str, q
             requests.append(waiting)
             await _wait_until_waiting_on(hold.pid, waiting)
             hold.release.set()
-            return await confirming, await waiting
+            return await holding, await waiting
     finally:
         hold.release.set()
         await _cancel_unfinished(requests)
+
+
+async def _confirm_while_queueing(client, hold: _HeldStep, token: str, queued):
+    """Confirm the link and let the queued request wait on the held confirmation, returning both responses"""
+    return await _run_while_queueing(hold, lambda: _confirm(client, token), queued)
+
+
+async def _change_password(client, auth):
+    """Change the password from the signed-in device"""
+    return await client.patch("/auth/password", headers=auth, json={"current_password": _PASSWORD, "new_password": _NEW_PASSWORD})
+
+
+async def _sign_out_other_devices(client, auth):
+    """Sign out of every device but this one"""
+    return await client.post("/auth/sessions/end-others", headers=auth, json={"password": _PASSWORD})
+
+
+async def _reset_password(client, _auth):
+    """Reset the password through the link emailed to the account's address, as someone signed out does"""
+    assert (await client.post("/auth/password/forgot", json={"email": _OLD_EMAIL})).status_code == 204
+    [sent] = [sent for sent in mailbox.sent_to(_OLD_EMAIL) if "/reset-password?token=" in sent.message.text_body]
+    token = sent.message.text_body.split("/reset-password?token=")[1].split()[0]
+    return await client.post("/auth/password/reset", json={"token": token, "new_password": _NEW_PASSWORD})
+
+
+async def _assert_link_refused(client, token: str) -> None:
+    """Assert the emailed link is refused like a dead one, and nothing is pending any more"""
+    refused = await _confirm(client, token)
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"] == _INVALID_LINK
+    assert await _stored_requests() == []
 
 
 async def test_confirm_emailed_link_signs_in_and_shows_the_new_address(client):
@@ -575,6 +616,99 @@ async def test_confirm_leaves_another_users_pending_request_working(client):
     assert (await _confirm(client, token)).status_code == 200
 
     assert (await _confirm(client, bystander_token)).json() == {"email": "bystander.new@example.com"}
+
+
+@pytest.mark.parametrize(
+    ("end_sessions", "password"),
+    [(_change_password, _NEW_PASSWORD), (_sign_out_other_devices, _PASSWORD), (_reset_password, _NEW_PASSWORD)],
+    ids=["password change", "signing out other devices", "password reset"],
+)
+async def test_link_opened_after_the_owner_ends_sessions_refused_and_keeps_the_old_address(client, end_sessions, password):
+    """Someone who knew the old password asked for the change, so locking them out must also stop their link"""
+    auth, _, token = await _signed_up_and_requested(client)
+    assert len(await _stored_requests()) == 1
+
+    ended = await end_sessions(client, auth)
+
+    assert ended.status_code == 204, ended.text
+    await _assert_link_refused(client, token)
+    assert (await _sign_in(client, _OLD_EMAIL, password)).status_code == 200
+    assert (await _sign_in(client, _NEW_EMAIL, password)).status_code == 401
+
+
+async def test_link_opened_after_signing_out_still_changes_the_address(client):
+    """Signing out one device isn't locking anyone out, and the link is meant to open without a session"""
+    auth, _, token = await _signed_up_and_requested(client)
+    assert (await client.post("/auth/logout")).status_code == 200
+    assert (await client.get("/auth/2fa/status", headers=auth)).status_code == 401, "the session that asked is gone"
+
+    assert (await _confirm(client, token)).json() == {"email": _NEW_EMAIL}
+
+
+async def test_password_change_leaves_another_users_pending_request_working(client):
+    """Only the account whose sessions end loses its pending change"""
+    auth, _, _ = await _signed_up_and_requested(client)
+    bystander = await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "bystander@example.com"})
+    assert (await _request_change(client, _get_auth_header(bystander), "bystander.new@example.com")).status_code == 204
+
+    assert (await _change_password(client, auth)).status_code == 204
+
+    bystander_token = mailbox.confirmation_token("bystander.new@example.com")
+    assert (await _confirm(client, bystander_token)).json() == {"email": "bystander.new@example.com"}
+
+
+async def test_link_opened_during_a_password_change_waits_and_is_refused(client, monkeypatch):
+    """The confirmation takes the user's row before its request, as the password change does, so neither deadlocks"""
+    auth, _, token = await _signed_up_and_requested(client)
+    hold = _hold_after(monkeypatch, password_change_service, "lock_user_for_session_changes")
+
+    changed, confirmed = await _run_while_queueing(hold, lambda: _change_password(client, auth), lambda: _confirm(client, token))
+
+    assert (changed.status_code, confirmed.status_code) == (204, 400)
+    assert confirmed.json()["detail"] == _INVALID_LINK
+    assert (await _sign_in(client, _OLD_EMAIL, _NEW_PASSWORD)).status_code == 200
+
+
+async def test_password_reset_during_a_confirmation_waits_and_finds_its_link_used(client, monkeypatch):
+    """Both write the account's reset link, so the reset waits for the user's row before it claims the link"""
+    _, user_id, token = await _signed_up_and_requested(client)
+    reset_link = await _seed_reset_token(uuid.UUID(user_id))
+    hold = _hold_after(monkeypatch, email_change, "lock_user_for_session_changes")
+
+    async def reset():
+        return await client.post("/auth/password/reset", json={"token": reset_link, "new_password": _NEW_PASSWORD})
+
+    confirmed, refused = await _confirm_while_queueing(client, hold, token, reset)
+
+    assert (confirmed.status_code, refused.status_code) == (200, 400)
+    assert (await _sign_in(client, _NEW_EMAIL)).status_code == 200, "the password is unchanged"
+
+
+async def test_password_change_during_a_confirmation_waits_and_both_finish(client, monkeypatch):
+    """Both clear the address's sign-in lockouts, so the password change waits for the user's row before it clears them"""
+    auth, _, token = await _signed_up_and_requested(client)
+    client.cookies.clear()
+    await _sign_in(client, _OLD_EMAIL, _WRONG_PASSWORD)
+    assert await _get_login_lockout(_OLD_EMAIL) is not None, "a stranger's failure left a count for both to clear"
+    hold = _hold_after(monkeypatch, email_change, "lock_user_for_session_changes")
+
+    confirmed, changed = await _confirm_while_queueing(client, hold, token, lambda: _change_password(client, auth))
+
+    assert (confirmed.status_code, changed.status_code) == (200, 204)
+    assert (await _sign_in(client, _NEW_EMAIL, _NEW_PASSWORD)).status_code == 200
+
+
+async def test_request_under_way_during_a_password_change_refused_and_stores_nothing(client, monkeypatch):
+    """A request that passed its step-up with the old password can't store its link once the change has dropped the pending one"""
+    auth = _get_auth_header(await _create_user(client))
+    hold = _hold_after(monkeypatch, password_change_service, "delete_other_user_auth_sessions")
+
+    changed, requested = await _run_while_queueing(hold, lambda: _change_password(client, auth), lambda: _request_change(client, auth))
+
+    assert (changed.status_code, requested.status_code) == (204, 401)
+    assert requested.headers["WWW-Authenticate"] == "Bearer", "the app renews its session rather than reporting a wrong password"
+    assert await _stored_requests() == []
+    assert mailbox.sent_to(_NEW_EMAIL) == []
 
 
 async def test_confirm_clears_the_sign_in_lockout_of_both_addresses_in_every_bucket(client):

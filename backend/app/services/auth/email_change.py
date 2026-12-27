@@ -22,7 +22,7 @@ from app.models.auth import EmailChangeRequest, EmailChangeRequestRecord, Passwo
 from app.models.user import User
 from app.services.auth.account_lockout import reset_all_failed_attempts
 from app.services.auth.password_reset import hold_reset_issuance
-from app.services.auth.sessions import delete_all_user_auth_sessions
+from app.services.auth.sessions import delete_all_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.signup import INVALID_LINK_DETAIL
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.user_lookup import find_user_id_by_email
@@ -142,15 +142,18 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
         user: Account asking for the change
         new_email: Address the account asks for
         background_tasks: Runs the send once the response is out
+
+    Raises:
+        HTTPException: The account is at a cap on requests, or its sessions were ended while this request ran
     """
-    user_id = user.id
+    user_id, key_version = user.id, user.saved_copy_key_version
     # Asked before any query, as sign-up does. Every step-up commits before this action runs, so a
     # slow check holds no database connection while it waits. A refused request still runs and stores
     # everything an allowed one does, so it must never skip a record a cap on requests keeps
     allowed = await is_signup_allowed(new_email, SignupKind.EMAIL_CHANGE)
 
     # The account's requests queue on a lock of their own until the commit, so two at the cap cannot
-    # both pass. A confirmation never takes it, so it adds no lock order a confirmation could cross.
+    # both pass. Nothing else takes it, so it adds no lock order another flow could cross.
     # The check is repeated here because the one before the step-up held nothing. Only a request racing
     # another of the same account's is refused here, after its step-up was spent
     lock_digest = hashlib.blake2b(_REQUEST_LOCK_NAMESPACE + user_id.bytes, digest_size=8).digest()
@@ -159,6 +162,13 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
 
     raw_token = secrets.token_urlsafe(_TOKEN_BYTES)
     holder_id = await find_user_id_by_email(db, new_email)
+
+    # Ending the account's sessions drops its pending request and raises the saved copy key number. A
+    # password change committed while the check above waited had nothing to drop yet, so storing the
+    # request now would leave a link that still works after the new password. A raised number refuses it
+    await lock_user_for_session_changes(db, user_id)
+    if await db.scalar(select(User.saved_copy_key_version).where(User.id == user_id)) != key_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is not active", headers={"WWW-Authenticate": "Bearer"})
 
     # Every request is recorded, an address another account uses or the check refuses included, so the
     # caps count the same whatever was asked for
@@ -218,8 +228,8 @@ async def confirm_email_change(db: AsyncSession, token: str, background_tasks: B
         The address the account has now
 
     Raises:
-        HTTPException: The link is unknown, expired, replaced or already used, or another account has
-            taken the address since the request
+        HTTPException: The link is unknown, expired, replaced or already used, the account's sessions were
+            ended since the request, or another account has taken the address since
     """
     request_query = select(EmailChangeRequest.id, EmailChangeRequest.user_id).where(
         EmailChangeRequest.token_hash == hash_token(token),
@@ -234,6 +244,18 @@ async def confirm_email_change(db: AsyncSession, token: str, background_tasks: B
     current_user_id_ctx.set(live.user_id)
     await db.commit()
 
+    user_id = live.user_id
+    old_email = await db.scalar(select(User.email).where(User.id == user_id))
+
+    # Held to the commit, so a reset request for the old address either commits its link before this
+    # change marks the account's links used below, or waits and then finds no account under that address.
+    # Taken before the account's row, so this wait never holds a row lock a reset request could queue behind
+    await hold_reset_issuance(db, old_email)
+
+    # Every flow that ends the account's sessions takes the user's row and then deletes the pending request,
+    # so this takes them in the same order. Behind such a flow, the claim below finds no request
+    await lock_user_for_session_changes(db, user_id)
+
     # The claim is a single conditional delete, so of two simultaneous confirmations only one gets the row
     claim_query = (
         delete(EmailChangeRequest)
@@ -242,20 +264,11 @@ async def confirm_email_change(db: AsyncSession, token: str, background_tasks: B
             EmailChangeRequest.token_hash == hash_token(token),
             EmailChangeRequest.expires_at > sa_func.now(),
         )
-        .returning(EmailChangeRequest.user_id, EmailChangeRequest.new_email)
+        .returning(EmailChangeRequest.new_email)
     )
-    claimed = (await db.execute(claim_query)).first()
-    if claimed is None:
+    new_email = await db.scalar(claim_query)
+    if new_email is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL)
-
-    user_id, new_email = claimed
-    old_email = await db.scalar(select(User.email).where(User.id == user_id))
-
-    # Held to the commit, so a reset request for the old address either commits its link before this
-    # change marks the account's links used below, or waits and then finds no account under that address.
-    # Taken before any write to the account's row, so this wait never holds a row lock a reset request
-    # could queue behind
-    await hold_reset_issuance(db, old_email)
 
     # Another account can take the address between the request and now, and the unique index turns that
     # race into the same refusal as any other failed link
