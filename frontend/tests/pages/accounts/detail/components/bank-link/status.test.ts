@@ -187,6 +187,38 @@ describe('describeBankSync for a live link', () => {
       },
     ],
     [
+      "a bank needing the user, whose message is the last failure's",
+      {
+        sync: createSync({
+          state: 'bank_signin_needed',
+          signin_needed_message: FAILURE.reason,
+          last_failure: FAILURE,
+        }),
+      },
+      {
+        label: 'Needs attention',
+        tone: 'stopped',
+        pulse: false,
+        details: ['The app checks again each day', 'Last attempt failed 2 hours ago'],
+      },
+    ],
+    [
+      'a bank needing the user, before a sync that failed for another reason',
+      {
+        sync: createSync({
+          state: 'bank_signin_needed',
+          signin_needed_message: 'Connection to Harbour Bank may need attention',
+          last_failure: FAILURE,
+        }),
+      },
+      {
+        label: 'Needs attention',
+        tone: 'stopped',
+        pulse: false,
+        details: ['The app checks again each day', FAILURE_LINE],
+      },
+    ],
+    [
       'a refused sync, as a failure with its reason and nothing waiting',
       {
         sync: createSync({

@@ -9,6 +9,7 @@ import {
   type BankRangeImport,
 } from '@/api/bank-sync'
 import type { SyncStatusTone } from '@/components/display/SyncStatusDot'
+import { bankSignInLabel } from '@/utils/bankSync'
 import { DATE_FORMATS, formatDate, formatDateLabel, formatDateRangeLabel, getTodayYmd } from '@/utils/date'
 import { formatRelativeFutureTime, formatRelativeTime } from '@/utils/relativeTime'
 
@@ -100,9 +101,8 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
   const synced = sync.last_success_at ? `Synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet'
   // When the account last synced, for a state whose own label already says what happens now
   const lastSynced = sync.last_success_at ? `Last synced ${formatRelativeTime(sync.last_success_at)}` : 'Not synced yet'
-  const failure = sync.last_failure
-    ? `Last attempt failed ${formatRelativeTime(sync.last_failure.at)}: ${sync.last_failure.reason}`
-    : null
+  const failedAt = sync.last_failure ? `Last attempt failed ${formatRelativeTime(sync.last_failure.at)}` : null
+  const failure = sync.last_failure ? `${failedAt}: ${sync.last_failure.reason}` : null
   const next = sync.waiting_on_budget
     ? describeBudgetWait(link)
     : sync.next_attempt_at
@@ -118,8 +118,15 @@ function describeLinkSync(link: BankLink, timeZone: string | undefined): BankSyn
   switch (sync.state) {
     case 'reconnect_needed':
       return label('stopped', 'Needs reconnection', [`Please reconnect ${link.provider_name} in Settings`, failure])
-    case 'bank_signin_needed':
-      return label('stopped', 'Needs bank sign-in', ['The app checks again each day', failure])
+    // The section's notice gives the provider's message in full, so a failure with that same message
+    // says only when it happened
+    case 'bank_signin_needed': {
+      const message = sync.signin_needed_message
+      return label('stopped', bankSignInLabel(message !== null), [
+        'The app checks again each day',
+        message !== null && message === sync.last_failure?.reason ? failedAt : failure,
+      ])
+    }
     case 'two_factor_needed':
       return label('stopped', 'Needs two-factor sign-in', [
         'Please set up two-factor sign-in to sync again',

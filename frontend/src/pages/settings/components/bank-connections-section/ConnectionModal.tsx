@@ -266,7 +266,7 @@ export function ConnectionModal({
               label="Status details"
               placement="bottom"
               size={12}
-              widthClassName="w-max max-w-52"
+              widthClassName="w-max max-w-52 break-words"
               avoidsLoneWord
               picksSideOnPress
               staysInSurface

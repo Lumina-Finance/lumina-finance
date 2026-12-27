@@ -174,13 +174,16 @@ function BankAccountRow({ bankAccount, overLimit, heldReason, linking, accountNa
 }
 
 /**
- * A stopped state as its red dot and label, in the institution rows' small print
+ * A stopped state as its red dot and label, in the institution rows' small print. A provider's message
+ * can be long, so it wraps with the dot staying on its first line
  */
 function ProblemLine({ children }: { children: ReactNode }) {
   return (
-    <span className="mt-0.5 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--app-negative)' }}>
-      <SyncStatusDot tone="stopped" />
-      <span className="min-w-0 truncate">{children}</span>
+    <span className="mt-0.5 flex items-start gap-1.5 text-xs font-medium" style={{ color: 'var(--app-negative)' }}>
+      <span className="flex h-4 shrink-0 items-center">
+        <SyncStatusDot tone="stopped" />
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
     </span>
   )
 }
@@ -189,7 +192,7 @@ type InstitutionEntry = {
   key: string
   name: string
 
-  /** What the user has to do here, in red under the name. It also puts the row under Needs attention */
+  /** What the user has to do here, or what the provider said is wrong, in red under the name. It also puts the row under Needs attention */
   problem?: string
 
   /**
@@ -370,7 +373,7 @@ export function InstitutionList({
   const entries: InstitutionEntry[] = groups.map((group) => ({
     key: `institution:${group.name}`,
     name: group.name,
-    problem: group.signInNeeded ? `Sign in again in ${providerSiteName(connection)}` : undefined,
+    problem: group.signInProblem ?? undefined,
     note: group.overLimit && institutionLimit !== null ? describeOverLimit(institutionLimit) : undefined,
     linked: group.linked,
     total: group.bankAccounts.length,

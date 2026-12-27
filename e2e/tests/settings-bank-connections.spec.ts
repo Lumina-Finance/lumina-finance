@@ -172,7 +172,7 @@ async function holdRenamesUntilFailed(page: Page): Promise<() => void> {
 
 /**
  * Claims a connection to Harbour Bank whose bank login needs signing in again. The import a
- * link to Household queues finds this, so its status reads Needs bank sign-in with a note beside it
+ * link to Household queues finds this, so its status reads Needs attention with a note beside it
  */
 async function claimConnectionNeedingSignIn(request: APIRequestContext, user: TestUser): Promise<void> {
   const [household, scenario] = await Promise.all([
@@ -1084,24 +1084,34 @@ test('says to try again when Reconnect loses its answer, and shows the connectio
 test("shows a bank that needs signing in to, and keeps the facts column from scrolling sideways", NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
 
-  // Only the status's note, opening from after the longest status, reaches past the column's edge while closed
   await claimConnectionNeedingSignIn(request, user)
   const section = await openBankConnections(page, user)
 
   await test.step('shows a bank that needs signing in to on the connection and its institution', async () => {
-    await expect(connectionRow(section, 'SimpleFIN')).toContainText('Needs bank sign-in')
+    await expect(connectionRow(section, 'SimpleFIN')).toContainText('Needs attention')
     const dialog = await openConnection(page, section, 'SimpleFIN')
-    await expect(fact(dialog, 'Status')).toContainText('Needs bank sign-in')
+    await expect(fact(dialog, 'Status')).toContainText('Needs attention')
     await dialog.getByRole('button', { name: 'Status details' }).click()
-    await expect(dialog.getByText(`Sign in to ${SAMPLE_BANK} again`)).toBeVisible()
-    await expect(dialog.getByRole('region', { name: SAMPLE_BANK })).toContainText('Sign in again in SimpleFIN Bridge')
+    await expect(dialog.getByText(`${SAMPLE_BANK} needs attention. The app checks again each day.`)).toBeVisible()
+    await expect(dialog.getByRole('region', { name: SAMPLE_BANK })).toContainText('Sign in to your bank again')
   })
 
   await test.step("keeps a connection's facts column from scrolling sideways, so the status note's icon stays under the pointer", async () => {
+    // Stands for a bank the app holds no message for. Only that status is long enough for its closed note
+    // to reach past the column's edge
+    await page.route(isRead('/bank-sync/connections'), async (route) => {
+      const response = await route.fetch()
+      const connections = (await response.json() as SeededConnection[]).map((entry) => ({
+        ...entry,
+        accounts: entry.accounts.map((bankAccount) => ({ ...bankAccount, signin_needed_message: null })),
+      }))
+      await route.fulfill({ response, json: connections })
+    })
     await reloadPage(page)
     await expect(section.getByRole('status', { name: 'Loading bank connections' })).toHaveCount(0)
     const dialog = await openConnection(page, section, 'SimpleFIN')
     await expect(dialog).toHaveCSS('transform', 'none')
+    await expect(fact(dialog, 'Status')).toContainText('Needs bank sign-in')
     const column = dialog.getByRole('complementary')
     const icon = dialog.getByRole('button', { name: 'Status details' })
     const atRest = (await icon.boundingBox())!

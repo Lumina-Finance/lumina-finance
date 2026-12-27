@@ -39,6 +39,7 @@ function bankAccount(overrides: Partial<ConnectionBankAccount>): ConnectionBankA
     linked_account_id: null,
     eligible_account_ids: [],
     signin_needed: false,
+    signin_needed_message: null,
     ...overrides,
   }
 }
@@ -90,6 +91,9 @@ function provider(overrides: Partial<BankProvider> = {}): BankProvider {
 const accountNames: Record<string, string> = { everyday: 'Everyday', travel: 'Travel' }
 const accountNameFor = (accountId: string) => accountNames[accountId]
 
+// What SimpleFIN says about the Harbour login, as sent
+const HARBOUR_MESSAGE = 'Connection to Harbour Bank may need attention'
+
 // Two linked bank accounts behind one Harbour login, both waiting on its sign-in
 const HARBOUR = [
   bankAccount({ external_id: 'ACT-chequing', linked_account_id: 'everyday', signin_needed: true }),
@@ -122,6 +126,51 @@ describe('bank connection status', () => {
     expect(describeSignInDetail(signedOut)).toBe(
       'Please sign in to Harbour Bank and Tidewater Credit Union again in SimpleFIN Bridge. The app checks again each day.',
     )
+  })
+
+  it("asks for attention where it holds the provider's message, and says to sign in only where it holds none", () => {
+    const harbour = HARBOUR.map((account) => ({
+      ...account,
+      signin_needed_message: account.signin_needed ? HARBOUR_MESSAGE : null,
+    }))
+    const told = connection({ accounts: harbour })
+    const mixed = connection({ accounts: [...harbour, ...TIDEWATER] })
+
+    expect(describeConnectionStatus(told)).toEqual({ tone: 'stopped', label: 'Needs attention' })
+    expect(describeSignInDetail(told)).toBe('Harbour Bank needs attention. The app checks again each day.')
+    expect(describeConnectionStatus(mixed).label).toBe('Needs attention')
+    expect(describeSignInDetail(mixed)).toBe(
+      'Harbour Bank needs attention. Please sign in to Tidewater Credit Union again in SimpleFIN Bridge. The app checks again each day.',
+    )
+    expect(
+      groupInstitutions(mixed, { institutionLimit: null, institutionsInUse: [] }).map((group) => group.signInProblem),
+    ).toEqual([HARBOUR_MESSAGE, 'Sign in again in SimpleFIN Bridge'])
+  })
+
+  it('names every bank with a message in one sentence, leaving the messages to their rows', () => {
+    const accounts = ['Harbour Bank', 'Tidewater Credit Union'].map((institution_name, index) =>
+      bankAccount({
+        external_id: `ACT-${index}`,
+        institution_name,
+        signin_needed: true,
+        signin_needed_message: 'Authentication required.',
+      }),
+    )
+
+    expect(describeSignInDetail(connection({ accounts }))).toBe(
+      'Harbour Bank and Tidewater Credit Union need attention. The app checks again each day.',
+    )
+  })
+
+  it('shows both messages on the row of an institution whose logins got different ones', () => {
+    const accounts = [
+      bankAccount({ signin_needed: true, signin_needed_message: HARBOUR_MESSAGE }),
+      bankAccount({ external_id: 'ACT-visa', signin_needed: true, signin_needed_message: 'Sign in again.' }),
+    ]
+
+    const [harbour] = groupInstitutions(connection({ accounts }), { institutionLimit: null, institutionsInUse: [] })
+
+    expect(harbour.signInProblem).toBe(`${HARBOUR_MESSAGE}. Sign in again.`)
   })
 
   it('reads Reconnect needed for a rejected connection', () => {
@@ -246,9 +295,9 @@ describe('bank connection institutions', () => {
     })
 
     expect(
-      groups.map(({ name, signInNeeded, overLimit, linked, bankAccounts }) => [
+      groups.map(({ name, signInProblem, overLimit, linked, bankAccounts }) => [
         name,
-        signInNeeded,
+        signInProblem !== null,
         overLimit,
         linked,
         bankAccounts.length,
@@ -504,7 +553,7 @@ describe('a connection whose provider was removed from the server', () => {
 describe('describeLinkingHeld', () => {
   const group = (overLimit: boolean) => ({
     name: 'Harbour Bank',
-    signInNeeded: false,
+    signInProblem: null,
     overLimit,
     linked: 0,
     bankAccounts: [],

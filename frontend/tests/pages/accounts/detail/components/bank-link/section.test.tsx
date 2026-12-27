@@ -117,6 +117,7 @@ const RECONNECT_NOTICE =
 const CHOOSE_NOTICE =
   'SimpleFIN now lists Everyday Chequing differently. Please choose the bank account again to resume syncing.'
 const SIGN_IN_NOTICE = 'Please sign in to your bank again in SimpleFIN Bridge.'
+const ATTENTION_NOTICE = 'Connection to Harbour Bank may need attention.'
 const STOPPED_REASON = 'SimpleFIN refused the dates asked for. Use Sync now to try again'
 const STOPPED_NOTICE = `${STOPPED_REASON}.`
 const STOPPED_SYNC = createSync({
@@ -127,7 +128,15 @@ const STOPPED_SYNC = createSync({
 const PAUSED_NOTICE =
   'Sync is paused with 105 items waiting for review. Please review items until 50 or fewer are left to resume syncing.'
 const WARNING_NOTICE = '85 new to review. Sync pauses at 100.'
-const NOTICES = [RECONNECT_NOTICE, CHOOSE_NOTICE, SIGN_IN_NOTICE, STOPPED_NOTICE, PAUSED_NOTICE, WARNING_NOTICE]
+const NOTICES = [
+  RECONNECT_NOTICE,
+  CHOOSE_NOTICE,
+  SIGN_IN_NOTICE,
+  ATTENTION_NOTICE,
+  STOPPED_NOTICE,
+  PAUSED_NOTICE,
+  WARNING_NOTICE,
+]
 
 // Static rendering escapes apostrophes, so text is matched against the escaped form
 function escaped(text: string): string {
@@ -483,6 +492,15 @@ describe('BankLinkSection', () => {
       'Choose bank account',
     ],
     ['a bank asking for its sign-in again', createSync({ state: 'bank_signin_needed' }), SIGN_IN_NOTICE, null],
+    [
+      "a bank needing the user, in the provider's own words",
+      createSync({
+        state: 'bank_signin_needed',
+        signin_needed_message: 'Connection to Harbour Bank may need attention',
+      }),
+      ATTENTION_NOTICE,
+      null,
+    ],
     ['a sync the provider refused the dates of, with its reason', STOPPED_SYNC, STOPPED_NOTICE, null],
     [
       'a sync paused for review',

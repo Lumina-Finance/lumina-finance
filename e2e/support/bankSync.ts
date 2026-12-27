@@ -221,6 +221,7 @@ export function buildLinkAnswer(accountId: string, status: Partial<BankLinkSyncS
       state: sync_in_progress ? 'syncing' : 'synced',
       last_success_at,
       last_failure: null,
+      signin_needed_message: null,
       next_attempt_at: null,
       waiting_on_budget: false,
       held_by_provider: false,

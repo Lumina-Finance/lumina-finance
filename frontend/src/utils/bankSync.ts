@@ -46,6 +46,23 @@ export function providerSiteName(source: { provider_site: string | null; provide
 }
 
 /**
+ * The status label while a bank login needs the user. A provider's own message needn't be about
+ * signing in, so beside one the label only asks for attention
+ *
+ * @param hasMessage - Whether the provider's message shows with the label
+ */
+export function bankSignInLabel(hasMessage: boolean): string {
+  return hasMessage ? 'Needs attention' : 'Needs bank sign-in'
+}
+
+/**
+ * Shows a provider's message as a sentence, adding a full stop only where the provider ended it with nothing
+ */
+export function providerMessageSentence(message: string): string {
+  return /[.!?…]$/.test(message) ? message : `${message}.`
+}
+
+/**
  * Names a connection by the user's nickname for it, or by its provider when it has none
  */
 export function connectionName(connection: Pick<BankConnection, 'nickname' | 'provider_name'>): string {
