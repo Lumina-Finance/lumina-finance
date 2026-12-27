@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.allowance_hook import AllowanceKind
+from app.allowance_hook import AllowanceKind, is_allowance_check_installed
 from app.models.tag import Tag
 from app.schemas.import_run import MAX_IMPORT_TAG_NAME_LENGTH, TransactionImportTagMapping
 from app.services.allowance.require import require_allowance
@@ -16,6 +16,9 @@ from app.services.importers.shared.insertion_helpers import insert_import_record
 from app.services.importers.shared.name_keys import load_import_name_keys
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.validation_helpers import strip_import_text_or_raise
+
+# The fewest new tags asked about before their names are matched. A file with fewer is asked about once, as it is saved
+_FEWEST_TAGS_ASKED_ABOUT_EARLY = 5_000
 
 
 @dataclass
@@ -188,6 +191,8 @@ async def create_missing_import_tags(
             which takes another request creating it and then rolling back
     """
     names = [name for name in (raw_name.strip() for raw_name in raw_names) if name]
+    await _require_room_for_import_tags(db, user_id, names, mappings, tags)
+
     for name in set(names):
         _require_import_tag_name_fits(name)
 
@@ -260,6 +265,57 @@ async def create_missing_import_tags(
 
     for key, stored_key in stored_key_by_key.items():
         tags.resolved_by_key[key] = tags.existing_by_key[stored_key]
+
+
+async def _require_room_for_import_tags(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    names: list[str],
+    mappings: list[TransactionImportTagMapping],
+    tags: ImportTags,
+) -> None:
+    """Refuse a file with thousands of new tags the user has no room for, before its names are matched
+
+    Matching millions of names takes most of a minute and over a gigabyte of memory, so an installed
+    check is asked first from a count alone. Capitals are folded here without the database, in a way
+    that never holds apart two names it would match, so an import the check allows is not refused here.
+    Nothing is counted when no check is installed
+
+    Args:
+        db: Active database session
+        user_id: Identifier for the user running the import
+        names: Trimmed tag names from every row of the import, repeats included
+        mappings: The tag names the user answered by hand
+        tags: Tag lookup for this import, holding the user's existing tags
+
+    Raises:
+        HTTPException: Raised with 403 when the check refuses the tags
+    """
+    if not is_allowance_check_installed():
+        return
+
+    held = {_fold_tag_name(name) for name in tags.keys_by_name}
+    answers = {_fold_tag_name(mapping.source): mapping for mapping in mappings}
+    added: set[str] = set()
+    for name in names:
+        folded = _fold_tag_name(name)
+        answer = answers.get(folded)
+        if answer is not None:
+            # Skipping a name or pointing it at a tag adds none, and a corrected name adds the tag it was corrected to
+            if answer.create is None:
+                continue
+            folded = _fold_tag_name(answer.create.name)
+        if folded not in held:
+            added.add(folded)
+
+    if len(added) >= _FEWEST_TAGS_ASKED_ABOUT_EARLY:
+        await require_allowance(db, user_id, AllowanceKind.TAG, adding=len(added))
+
+
+def _fold_tag_name(name: str) -> str:
+    """Return a name trimmed and with its capitals folded, alike for any two names the database matches as one"""
+    # Python folds the Turkish dotted capital I to an i and a combining dot, and the database to a plain i
+    return name.strip().casefold().replace("\u0307", "")
 
 
 def _require_import_tag_name_fits(name: str) -> None:
