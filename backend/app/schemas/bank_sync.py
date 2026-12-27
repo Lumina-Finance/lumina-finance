@@ -16,6 +16,7 @@ from app.schemas.limits import (
     SignedMinorUnits,
 )
 from app.schemas.names import TrimmedName
+from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
 # Running while a sync is fetching the import's next part or could fetch it now. Waiting while a
@@ -49,7 +50,7 @@ BankSyncState = Literal[
 MAX_CREDENTIAL_FIELDS = 8
 
 
-class CredentialRequest(BaseModel):
+class CredentialRequest(RequestModel):
     """A request body carrying credentials the user supplied. No refusal of the body may repeat them"""
 
     # Each of the provider's credential fields by its key. Each value is a secret, such as a setup
@@ -61,21 +62,21 @@ class CredentialRequest(BaseModel):
     def _mask_credentials(cls, value: object) -> object:
         """Mask every credential before the fields are checked
 
-        A refusal repeats what it refused in the 422 response, such as the whole body for a missing
-        field. Anything but an object, such as a body sent as text, is replaced, since a credential
-        could be anywhere in it. Only the model's own fields are kept, since a credential could be
-        sent under another name. Credentials that aren't an object of text are replaced with null,
-        so they are still refused
+        A refusal holds what it refused, such as the whole body for a missing field, so anything that
+        printed the refusal would show it. Anything but an object, such as a body sent as text, is
+        replaced, since a credential could be anywhere in it. A field the model doesn't list keeps its
+        name, so it is refused, and loses its value, since a credential could be sent under another name.
+        Credentials that aren't an object of text are replaced with null, so they are still refused
 
         Args:
             value: The request body as sent
 
         Returns:
-            The model's fields with the credentials masked, or None for a body that isn't an object
+            The body's fields with the credentials masked, or None for a body that isn't an object
         """
         if not isinstance(value, dict):
             return None
-        fields = {name: value[name] for name in cls.model_fields if name in value}
+        fields = {name: sent if name in cls.model_fields else None for name, sent in value.items()}
         if "credentials" in fields:
             credentials = fields["credentials"]
             readable = isinstance(credentials, dict) and all(
@@ -128,7 +129,7 @@ class StartBankAuthorizationResponse(BaseModel):
     url: str
 
 
-class FinishBankAuthorizationRequest(BaseModel):
+class FinishBankAuthorizationRequest(RequestModel):
     """What the bank sent the user back with: the state the sign-in started with, and a code or a refusal"""
 
     state: str = Field(min_length=1, max_length=MAX_AUTHORIZATION_STATE_LENGTH)
@@ -143,7 +144,7 @@ class FinishBankAuthorizationRequest(BaseModel):
         return self
 
 
-class UpdateBankConnectionRequest(BaseModel):
+class UpdateBankConnectionRequest(RequestModel):
     """A connection's new nickname, and a blank or null one brings back the provider's name"""
 
     # Required, so an empty body can't clear it by accident
@@ -384,7 +385,7 @@ class DiscoveredBankAccountsResponse(BaseModel):
     discovery_pending: bool
 
 
-class LinkBankAccountRequest(BaseModel):
+class LinkBankAccountRequest(RequestModel):
     """A bank account on one of the user's connections to link, and where its import starts"""
 
     connection_id: uuid.UUID
@@ -399,7 +400,7 @@ class LinkBankAccountRequest(BaseModel):
     end_date: WindowDate | None = None
 
 
-class ImportBankRangeRequest(BaseModel):
+class ImportBankRangeRequest(RequestModel):
     """The days a linked account imports from its bank as a date range, both included, in the user's profile timezone"""
 
     first_day: WindowDate
@@ -559,7 +560,7 @@ class BankLinkResponse(BankAccountLinkResponse):
     range_outcome: str | None
 
 
-class DismissHistoryReminderRequest(BaseModel):
+class DismissHistoryReminderRequest(RequestModel):
     """The history reminder the user dismissed, as it showed, so a newer one raised meanwhile stays"""
 
     # The dates a dismissal sends back are the ones the server showed, compared with what the link
@@ -569,13 +570,13 @@ class DismissHistoryReminderRequest(BaseModel):
     earliest_returned: date | None
 
 
-class DismissCutOffDayRequest(BaseModel):
+class DismissCutOffDayRequest(RequestModel):
     """The day whose reminder the user dismissed, so a later day raised meanwhile stays"""
 
     day: date
 
 
-class UpdateBankLinkRequest(BaseModel):
+class UpdateBankLinkRequest(RequestModel):
     """What the user sets on a live link after linking"""
 
     # Never null, so a body that leaves it out or sends null is refused
@@ -641,7 +642,7 @@ class BalanceMatchResponse(BaseModel):
     adjustment_date: date
 
 
-class RecordBalanceMatchRequest(BaseModel):
+class RecordBalanceMatchRequest(RequestModel):
     """The balance match to record, named by the amount the user was shown, which is the amount recorded"""
 
     # Signed minor units, as the ledger keeps them, so a second submission or a tab showing an older

@@ -16,6 +16,7 @@ from app.schemas.import_run import (
 )
 from app.schemas.limits import MAX_TRANSACTION_NOTES_LENGTH, Counter
 from app.schemas.names import TrimmedName
+from app.schemas.request_model import RequestModel
 from app.utils.money import MAX_MINOR_UNITS
 
 # Conditions all of one person's rules may hold together, groups' conditions included. Every imported
@@ -99,10 +100,8 @@ ImportRuleConditionRequest = Annotated[
 ]
 
 
-class ImportRuleGroupRequest(BaseModel):
+class ImportRuleGroupRequest(RequestModel):
     """Conditions held together, matching when all or any of them hold. A group holds no group."""
-
-    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["group"]
     match: ImportRuleMatchValue
@@ -145,7 +144,7 @@ def _require_unique(tag_ids: list[uuid.UUID]) -> list[uuid.UUID]:
     return tag_ids
 
 
-class CreateImportRuleRequest(BaseModel):
+class CreateImportRuleRequest(RequestModel):
     """Create a rule at the bottom of the list."""
 
     name: RuleName
@@ -168,7 +167,7 @@ class CreateImportRuleRequest(BaseModel):
         return _require_unique(tag_ids)
 
 
-class UpdateImportRuleRequest(BaseModel):
+class UpdateImportRuleRequest(RequestModel):
     """Partial update for a rule. Only provided fields are changed, and a null merchant or category clears it."""
 
     # None represents omission internally, while explicit null is rejected where the field cannot be empty
@@ -210,7 +209,7 @@ class UpdateImportRuleRequest(BaseModel):
         return None if tag_ids is None else _require_unique(tag_ids)
 
 
-class MoveImportRuleRequest(BaseModel):
+class MoveImportRuleRequest(RequestModel):
     """The place a rule should take in the order they are checked, counted from zero."""
 
     position: Counter
@@ -270,10 +269,8 @@ ImportRuleItemResponse = Annotated[
 ]
 
 
-class MatchImportRuleRow(BaseModel):
+class MatchImportRuleRow(RequestModel):
     """One file row as the import page holds it, for the rules to be asked what they give it."""
-
-    model_config = ConfigDict(extra="forbid")
 
     # The merchant column of a file, or the payee of an OFX or QIF one
     description: str | None = Field(None, max_length=MAX_IMPORT_MERCHANT_NAME_LENGTH)
@@ -295,10 +292,8 @@ class MatchImportRuleRow(BaseModel):
     tag_names: list[ImportTagName] = Field(default=[], max_length=MAX_IMPORT_TAGS_PER_ROW)
 
 
-class MatchImportRulesRequest(BaseModel):
+class MatchImportRulesRequest(RequestModel):
     """File rows to ask the rules about, at most one batch of an import."""
-
-    model_config = ConfigDict(extra="forbid")
 
     rows: list[MatchImportRuleRow] = Field(min_length=1, max_length=MAX_IMPORT_BATCH_ROWS)
 

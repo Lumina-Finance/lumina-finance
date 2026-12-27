@@ -22,6 +22,7 @@ from app.schemas.limits import (
 )
 from app.schemas.names import UNSAFE_PERSON_NAME_CHARACTERS, TrimmedName
 from app.schemas.profile_preferences import ProfilePreferences
+from app.schemas.request_model import RequestModel
 
 _VALID_TIMEZONES = available_timezones()
 
@@ -63,7 +64,7 @@ def validate_password_strength(value: str) -> str:
     return value
 
 
-class NewPasswordRequest(BaseModel):
+class NewPasswordRequest(RequestModel):
     """Base for every payload that sets a replacement password under the shared policy"""
 
     new_password: PasswordText
@@ -75,7 +76,7 @@ class NewPasswordRequest(BaseModel):
         return validate_password_strength(v)
 
 
-class SignupRequest(BaseModel):
+class SignupRequest(RequestModel):
     """Signup request payload"""
 
     email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
@@ -99,7 +100,7 @@ class ConfirmSignupRequest(NewPasswordRequest):
     token: Token
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(RequestModel):
     """Login request payload"""
 
     email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
@@ -116,7 +117,7 @@ class ChangePasswordRequest(NewPasswordRequest):
     passkey: dict[str, Any] | None = None
 
 
-class ForgotPasswordRequest(BaseModel):
+class ForgotPasswordRequest(RequestModel):
     """Forgot-password request payload"""
 
     email: EmailStr = Field(max_length=MAX_EMAIL_LENGTH)
@@ -128,7 +129,7 @@ class ResetPasswordRequest(NewPasswordRequest):
     token: Token
 
 
-class ResetLinkRequest(BaseModel):
+class ResetLinkRequest(RequestModel):
     """The emailed reset token, checked before the new password is chosen"""
 
     token: Token
@@ -181,7 +182,7 @@ class AuthResponse(BaseModel):
     saved_copy_key_version: int | None = Field(default=None, exclude_if=lambda version: version is None)
 
 
-class NativeRefreshTokenRequest(BaseModel):
+class NativeRefreshTokenRequest(RequestModel):
     """A native app's refresh token, presented in the body since it has no cookie to carry it"""
 
     refresh_token: Token
@@ -193,7 +194,7 @@ class RegistrationStatusResponse(BaseModel):
     enabled: bool
 
 
-class NativeExchangeRequest(BaseModel):
+class NativeExchangeRequest(RequestModel):
     """The code a web sign-in handed to the app, with the PKCE verifier only the app holds"""
 
     code: Token
@@ -207,7 +208,7 @@ class TotpSetupResponse(BaseModel):
     provisioning_uri: str  # otpauth URI the client renders as a QR code
 
 
-class StepUpRequest(BaseModel):
+class StepUpRequest(RequestModel):
     """Password and a current second factor reauthorizing a sensitive two-factor change
 
     The factor is a passkey assertion or a TOTP code, never a recovery code, which is a login-only
@@ -227,7 +228,7 @@ class ProfileDeletionResponse(BaseModel):
     deletion_due_at: datetime | None
 
 
-class RequestEmailChangeRequest(BaseModel):
+class RequestEmailChangeRequest(RequestModel):
     """The address an account wants to sign in with, and the step-up proving who asks
 
     The step-up is sent by an account with a password. A passwordless account sends none and presents
@@ -238,7 +239,7 @@ class RequestEmailChangeRequest(BaseModel):
     step_up: StepUpRequest | None = None
 
 
-class ConfirmEmailChangeRequest(BaseModel):
+class ConfirmEmailChangeRequest(RequestModel):
     """The emailed token that confirms the new address"""
 
     token: Token
@@ -250,7 +251,7 @@ class ConfirmEmailChangeResponse(BaseModel):
     email: str
 
 
-class TotpSetupRequest(BaseModel):
+class TotpSetupRequest(RequestModel):
     """Reauthorization gating the start of a TOTP enrolment
 
     The step-up is checked before the secret is minted, so a wrong current factor is refused before the
@@ -261,7 +262,7 @@ class TotpSetupRequest(BaseModel):
     step_up: StepUpRequest | None = None
 
 
-class TotpConfirmRequest(BaseModel):
+class TotpConfirmRequest(RequestModel):
     """Authenticator code that confirms a pending TOTP enrolment"""
 
     code: SecondFactorCode
@@ -293,7 +294,7 @@ class PasswordResetResponse(BaseModel):
     sign_in_providers_removed: int = Field(ge=1)
 
 
-class MfaVerifyRequest(BaseModel):
+class MfaVerifyRequest(RequestModel):
     """Second-factor verification pairing the challenge token with a code"""
 
     mfa_token: Token
@@ -312,7 +313,7 @@ class PasskeyConfigResponse(BaseModel):
     rp_id: str  # relying party id the browser binds a passkey to, blank when passkeys are unconfigured
 
 
-class PasskeyRegistrationOptionsRequest(BaseModel):
+class PasskeyRegistrationOptionsRequest(RequestModel):
     """Reauthorization gating the start of a passkey registration ceremony
 
     The step-up is checked before the challenge is issued, so the browser never runs a registration
@@ -323,7 +324,7 @@ class PasskeyRegistrationOptionsRequest(BaseModel):
     step_up: StepUpRequest | None = None
 
 
-class PasskeyRegisterRequest(BaseModel):
+class PasskeyRegisterRequest(RequestModel):
     """A finished registration ceremony paired with the label to store it under"""
 
     name: TrimmedName = Field(min_length=1, max_length=MAX_PASSKEY_NAME_LENGTH)
@@ -332,20 +333,20 @@ class PasskeyRegisterRequest(BaseModel):
     credential: dict[str, Any]
 
 
-class PasskeyAuthenticationRequest(BaseModel):
+class PasskeyAuthenticationRequest(RequestModel):
     """A finished sign-in ceremony to verify"""
 
     # The authenticator's assertion response, passed straight to the WebAuthn library to verify
     credential: dict[str, Any]
 
 
-class PasskeyMfaOptionsRequest(BaseModel):
+class PasskeyMfaOptionsRequest(RequestModel):
     """The login challenge token whose user a passkey second-factor ceremony is scoped to"""
 
     mfa_token: Token
 
 
-class PasskeyMfaVerifyRequest(BaseModel):
+class PasskeyMfaVerifyRequest(RequestModel):
     """A passkey assertion answering the second-factor step of a password login"""
 
     mfa_token: Token
@@ -360,7 +361,7 @@ class PasskeyResetVerifyRequest(NewPasswordRequest):
     credential: dict[str, Any]
 
 
-class PasskeyRenameRequest(BaseModel):
+class PasskeyRenameRequest(RequestModel):
     """A new label for an existing passkey"""
 
     name: TrimmedName = Field(min_length=1, max_length=MAX_PASSKEY_NAME_LENGTH)
@@ -393,7 +394,7 @@ class OidcProvidersResponse(BaseModel):
     providers: list[OidcProviderInfo]
 
 
-class OidcAuthorizeRequest(BaseModel):
+class OidcAuthorizeRequest(RequestModel):
     """Optional body of a provider sign-in start, carrying the emailed sign-up link it finishes"""
 
     signup_token: Token | None = None
@@ -405,7 +406,7 @@ class OidcAuthorizeResponse(BaseModel):
     authorization_url: str
 
 
-class OidcCallbackRequest(BaseModel):
+class OidcCallbackRequest(RequestModel):
     """The code and state the provider sent back to the callback page"""
 
     code: Token
@@ -426,7 +427,7 @@ class OidcOnboardingResponse(BaseModel):
     last_name: str | None
 
 
-class OidcReauthRequest(BaseModel):
+class OidcReauthRequest(RequestModel):
     """The provider slug a passwordless account re-authenticates through to set a password"""
 
     slug: str = Field(max_length=MAX_OIDC_SLUG_LENGTH)
@@ -436,7 +437,7 @@ class SetPasswordRequest(NewPasswordRequest):
     """First-password payload for an account authorized by a provider reauth"""
 
 
-class OidcSignupRequest(BaseModel):
+class OidcSignupRequest(RequestModel):
     """Signup completion payload pairing the onboarding token with the collected profile fields"""
 
     onboarding_token: Token

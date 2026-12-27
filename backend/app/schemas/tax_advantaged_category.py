@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.group import UnavailableGroupId
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, NonNegativeMinorUnits
+from app.schemas.request_model import RequestModel
 
 # The years a yearly limit can be recorded for. The path that names one is held to the same range
 MIN_TAX_YEAR = 1900
@@ -26,7 +27,7 @@ class TaxAdvantagedCategoryLimitResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateTaxAdvantagedCategoryLimitRequest(BaseModel):
+class CreateTaxAdvantagedCategoryLimitRequest(RequestModel):
     """Validate per-year limit creation for a tax-advantaged category"""
 
     year: int = Field(ge=MIN_TAX_YEAR, le=MAX_TAX_YEAR)
@@ -36,7 +37,7 @@ class CreateTaxAdvantagedCategoryLimitRequest(BaseModel):
     accrued_withdrawals: NonNegativeMinorUnits = 0
 
 
-class UpdateTaxAdvantagedCategoryLimitRequest(BaseModel):
+class UpdateTaxAdvantagedCategoryLimitRequest(RequestModel):
     """Validate partial yearly TAC limit updates"""
 
     contribution_limit: NonNegativeMinorUnits | None = None
@@ -74,7 +75,7 @@ class TaxAdvantagedCategoryResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateTaxAdvantagedCategoryRequest(BaseModel):
+class CreateTaxAdvantagedCategoryRequest(RequestModel):
     """Validate tax-advantaged category creation"""
 
     name: str = Field(min_length=1, max_length=256)
@@ -86,7 +87,7 @@ class CreateTaxAdvantagedCategoryRequest(BaseModel):
     group_id: UnavailableGroupId = None
 
 
-class UpdateTaxAdvantagedCategoryRequest(BaseModel):
+class UpdateTaxAdvantagedCategoryRequest(RequestModel):
     """Validate partial tax-advantaged category updates"""
 
     name: str | None = Field(default=None, min_length=1, max_length=256)

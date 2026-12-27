@@ -268,29 +268,19 @@ async def test_patch_null_base_currency_returns_422(client):
     assert resp.status_code == 422
 
 
-async def test_patch_extra_fields_are_ignored(client):
-    """PATCH /me with unknown fields ignores them and doesn't change the profile."""
+async def test_patch_refuses_an_email(client):
+    """PATCH /me cannot change the email, so a request naming one is refused with the rest of it left unsaved"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
     before = await client.get("/me", headers=headers)
     with client.expecting_no_change():
-        resp = await client.patch("/me", json={"foo": "bar"}, headers=headers)
+        resp = await client.patch("/me", json={"first_name": "Changed", "email": "hacker@evil.com"}, headers=headers)
+    after = await client.get("/me", headers=headers)
 
-    assert resp.status_code == 200
-    assert resp.json() == before.json()
-
-
-async def test_patch_email_is_ignored(client):
-    """PATCH /me cannot change email even if included in the body."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    with client.expecting_no_change():
-        resp = await client.patch("/me", json={"email": "hacker@evil.com"}, headers=headers)
-
-    assert resp.status_code == 200
-    assert resp.json()["email"] == SIGNUP_PAYLOAD["email"]
+    assert resp.status_code == 422
+    assert [(error["type"], error["loc"]) for error in resp.json()["detail"]] == [("extra_forbidden", ["body", "email"])]
+    assert after.json() == before.json()
 
 
 async def test_patch_updates_profile_pic(client):

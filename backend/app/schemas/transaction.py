@@ -11,6 +11,7 @@ from app.schemas.bank_sync import TransactionBankSource
 from app.schemas.fx import FxStatus
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
 from app.schemas.limits import MAX_FX_RATE, MAX_TRANSACTION_NOTES_LENGTH, EnteredAmount
+from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
 # Transactions one bulk edit or bulk delete may carry, matching the import mapping cap, since each
@@ -141,13 +142,13 @@ class RefundLinkCandidateResponse(TransactionResponse):
     exact_amount: bool = False
 
 
-class LinkRefundRequest(BaseModel):
+class LinkRefundRequest(RequestModel):
     """Link an existing transaction as the refund of an expense."""
 
     original_transaction_id: uuid.UUID
 
 
-class TransactionPartEntry(BaseModel):
+class TransactionPartEntry(RequestModel):
     """One part of a split transaction, as the user enters it
 
     A part shares its split transaction's account, date and currency, so it names none of them
@@ -159,10 +160,10 @@ class TransactionPartEntry(BaseModel):
     merchant_id: uuid.UUID
     amount: EnteredAmount
     notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
-    tag_ids: list[uuid.UUID] = []
+    tag_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
-class TransactionEntry(BaseModel):
+class TransactionEntry(RequestModel):
     """The values a user enters for a new transaction, apart from its account, currency and FX rate"""
 
     dt: WindowDate
@@ -173,7 +174,7 @@ class TransactionEntry(BaseModel):
     # this rule and for the ones an import brings in without a merchant
     merchant_id: uuid.UUID
     notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
-    tag_ids: list[uuid.UUID] = []
+    tag_ids: list[uuid.UUID] = Field(default_factory=list)
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
 
@@ -192,7 +193,7 @@ class CreateTransactionRequest(TransactionEntry):
     parts: list[TransactionPartEntry] = Field(default=[], max_length=MAX_SPLIT_PARTS)
 
 
-class UpdateTransactionRequest(BaseModel):
+class UpdateTransactionRequest(RequestModel):
     """Partial update for a transaction."""
 
     account_id: uuid.UUID | None = None
@@ -211,7 +212,7 @@ class UpdateTransactionRequest(BaseModel):
     parts: list[TransactionPartEntry] | None = Field(None, max_length=MAX_SPLIT_PARTS)
 
 
-class TransferEnd(BaseModel):
+class TransferEnd(RequestModel):
     """One side of a transfer: an account tracked in this app, or outside it.
 
     Either end may answer outside, since this model does not know which end a row's own direction
@@ -264,7 +265,7 @@ _BULK_UPDATE_NON_NULLABLE_FIELDS = (
 )
 
 
-class BulkUpdateTransactionsRequest(BaseModel):
+class BulkUpdateTransactionsRequest(RequestModel):
     """Set shared details on several transactions at once.
 
     A field left out is left alone on every transaction. That is why the service reads which fields
@@ -376,7 +377,7 @@ class BulkUpdateTransactionsResponse(BaseModel):
     affected_account_ids: list[uuid.UUID]
 
 
-class BulkDeleteTransactionsRequest(BaseModel):
+class BulkDeleteTransactionsRequest(RequestModel):
     """Delete several transactions at once, all of them or none."""
 
     transaction_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK_UPDATE_TRANSACTIONS)
@@ -389,7 +390,7 @@ class BulkDeleteTransactionsResponse(BaseModel):
     affected_account_ids: list[uuid.UUID]
 
 
-class ExportSelectedTransactionsRequest(BaseModel):
+class ExportSelectedTransactionsRequest(RequestModel):
     """Export exactly the chosen transactions as a CSV file."""
 
     transaction_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK_UPDATE_TRANSACTIONS)

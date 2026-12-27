@@ -10,6 +10,7 @@ from app.schemas.fx import FxStatus
 from app.schemas.group import UnavailableGroupId
 from app.schemas.institution import InstitutionResponse
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, EnteredAmount, NonNegativeMinorUnits
+from app.schemas.request_model import RequestModel
 
 # Characters an account's notes may hold, equal to the column
 MAX_ACCOUNT_NOTES_LENGTH = 2000
@@ -78,7 +79,7 @@ class AccountResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class CreateAccountRequest(BaseModel):
+class CreateAccountRequest(RequestModel):
     """Create a new personal account. A group is refused until groups are served."""
 
     account_kind: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # AccountKind enum value, consistent with account_type
@@ -94,7 +95,7 @@ class CreateAccountRequest(BaseModel):
     group_id: UnavailableGroupId = None
 
 
-class RecordStartingBalanceRequest(BaseModel):
+class RecordStartingBalanceRequest(RequestModel):
     """Record the starting balance of an account that has no transactions yet"""
 
     # Minor units as the user states the balance, so a liability's is the amount owed. That is
@@ -103,7 +104,7 @@ class RecordStartingBalanceRequest(BaseModel):
     amount: EnteredAmount
 
 
-class UpdateAccountRequest(BaseModel):
+class UpdateAccountRequest(RequestModel):
     """Partial update for an account. Only provided fields are changed."""
 
     tax_advantaged_category_id: uuid.UUID | None = None
