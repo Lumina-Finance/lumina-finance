@@ -66,6 +66,18 @@ async def test_create_account_invalid_account_kind_returns_422(client):
     assert resp.json()["detail"] == "Invalid account kind"
 
 
+@pytest.mark.parametrize("name", ["Every\nday", "Every\tday", "Every\u2028day"], ids=["line break", "tab", "line separator"])
+async def test_create_account_puts_its_name_on_one_line(client, name):
+    """A name pasted with a line break or tab in it is saved with a space there, so it reads as one line wherever it is written."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+
+    resp = await _create_account(client, headers, name=name)
+
+    assert resp.status_code == 201
+    assert resp.json()["name"] == "Every day"
+
+
 async def test_create_account_kind_type_mismatch_returns_422(client):
     """Submitting kind=asset with a liability type (or vice versa) returns 422."""
     signup_resp = await _create_user(client)

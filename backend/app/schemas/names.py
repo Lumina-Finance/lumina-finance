@@ -3,7 +3,7 @@
 import re
 from typing import Annotated, Any
 
-from pydantic import BeforeValidator
+from pydantic import AfterValidator, BeforeValidator
 
 # Characters a person's name never holds: the control characters, and the marks that reverse or isolate the
 # direction of the text after them. Such a mark could make a name in an email or on a screen read as something else
@@ -30,3 +30,16 @@ def _trim_name(value: Any) -> Any:
 # the trimmed name, read them as one. Trimming here also runs before the length check, so a name
 # of nothing but spaces is refused rather than stored empty
 TrimmedName = Annotated[str, BeforeValidator(_trim_name)]
+
+# Line breaks, tabs and the other characters that control how text is shown rather than being part of it
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]")
+
+
+def put_on_one_line(value: str) -> str:
+    """Return a name with each control character in it as a space, since an account's name goes into emails and a server's log"""
+    return _CONTROL_CHARACTERS.sub(" ", value)
+
+
+# An account's name. A line break or tab pasted into it becomes a space rather than a refusal, so an
+# account stored with one before still saves
+AccountName = Annotated[str, AfterValidator(put_on_one_line)]
