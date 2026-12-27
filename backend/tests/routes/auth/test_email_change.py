@@ -4,7 +4,6 @@ import asyncio
 import importlib
 import logging
 import uuid
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import aiosmtplib
@@ -38,7 +37,7 @@ from tests.routes.support import (
     sign_up_confirmed,
 )
 from tests.routes.support.auth_helpers import _refresh_session
-from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
+from tests.routes.support.lock_helpers import _HeldStep, _hold_after, _run_while_queueing
 from tests.routes.support.mailbox import mailbox
 from tests.routes.support.signup_check_helpers import allow_every_address, install_signup_check
 
@@ -115,58 +114,12 @@ async def _live_reset_tokens(user_id: str) -> list[PasswordResetToken]:
         return list((await session.scalars(live)).all())
 
 
-@dataclass
-class _HeldStep:
-    """The first request to reach a step, paused right after it until released"""
-
-    held: asyncio.Event = field(default_factory=asyncio.Event)
-    release: asyncio.Event = field(default_factory=asyncio.Event)
-    pid: int | None = None
-
-
-def _hold_after(monkeypatch, module, step: str) -> _HeldStep:
-    """Pause the first request to run a service's step once that step is done, keeping every lock taken so far"""
-    hold = _HeldStep()
-    original = getattr(module, step)
-
-    async def run_then_pause(db, *args):
-        await original(db, *args)
-        if hold.pid is None:
-            hold.pid = await db.scalar(select(func.pg_backend_pid()))
-            hold.held.set()
-            await hold.release.wait()
-
-    monkeypatch.setattr(module, step, run_then_pause)
-    return hold
-
-
 def _hold_first_confirmation(monkeypatch) -> _HeldStep:
     """Pause the first confirmation once it has ended the account's sessions, its last step before the commit
 
     By then it holds every lock it takes, so a request that must wait for the change queues behind it
     """
     return _hold_after(monkeypatch, email_change, "delete_all_user_auth_sessions")
-
-
-async def _run_while_queueing(hold: _HeldStep, first, queued):
-    """Start the first request, start the queued one once the first is held, and release it once the queued one waits on it
-
-    Returns:
-        The first request's response and the queued request's response
-    """
-    holding = asyncio.create_task(first())
-    requests = [holding]
-    try:
-        async with asyncio.timeout(10):
-            await hold.held.wait()
-            waiting = asyncio.create_task(queued())
-            requests.append(waiting)
-            await _wait_until_waiting_on(hold.pid, waiting)
-            hold.release.set()
-            return await holding, await waiting
-    finally:
-        hold.release.set()
-        await _cancel_unfinished(requests)
 
 
 async def _confirm_while_queueing(client, hold: _HeldStep, token: str, queued):

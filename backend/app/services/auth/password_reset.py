@@ -128,6 +128,28 @@ async def hold_reset_issuance(db: AsyncSession, email: str) -> None:
     await db.execute(select(sa_func.pg_advisory_xact_lock(int.from_bytes(lock_digest, byteorder="big", signed=True))))
 
 
+async def void_unused_reset_links(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Mark the account's unused reset links used, so none emailed before a change to the account still works
+
+    The rows stay, since they count toward the daily email limit. An expired link works no more, so its row is
+    left alone, and the prune of old rows by a reset request never meets this in the other order. The caller
+    holds the row of the user and commits
+
+    Args:
+        db: Active database session
+        user_id: Account whose links stop working
+    """
+    await db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user_id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > sa_func.now(),
+        )
+        .values(used_at=datetime.now(UTC))
+    )
+
+
 @dataclass(frozen=True)
 class PendingResetEmail:
     """A reset link stored and waiting to be emailed"""

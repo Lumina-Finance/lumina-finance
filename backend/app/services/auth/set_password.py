@@ -10,6 +10,7 @@ from app.models.user import User
 from app.services.auth.account_lockout import get_password_credential
 from app.services.auth.password_credential import create_first_password_credential
 from app.services.auth.password_helpers import hash_password
+from app.services.auth.password_reset import void_unused_reset_links
 from app.services.auth.sessions import delete_other_user_auth_sessions
 
 
@@ -41,6 +42,9 @@ async def set_first_password(db: AsyncSession, user: User, current_session_id: u
     # deferred to the commit, where a parallel set-password is caught as a conflict rather than
     # autoflushing early
     await delete_other_user_auth_sessions(db, user.id, current_session_id)
+
+    # A link emailed before would otherwise still replace the new password
+    await void_unused_reset_links(db, user.id)
 
     create_first_password_credential(db, user.id, password_hash)
 

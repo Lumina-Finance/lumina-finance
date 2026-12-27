@@ -1,18 +1,27 @@
 """Change-password route tests"""
 
+import importlib
 import uuid
 
 import pyotp
+import pytest
 from sqlalchemy import select
 
 from app.models.auth import PasswordCredential
 from app.models.auth_session import AuthSession
+from app.services.auth import password_reset
 from app.services.auth.password_helpers import is_password_valid
 from tests.conftest import TestSession
 from tests.routes.auth.test_passkeys import _seed_passkey
 from tests.routes.support import SIGNUP_PAYLOAD, _create_user, _fresh_totp_code, _get_auth_header, _get_step_up_lockout
+from tests.routes.support.lock_helpers import _hold_after, _run_while_queueing
+from tests.routes.support.mailbox import mailbox
+
+# The auth package exports a function under this module's name, so an import would give the function
+change_password_service = importlib.import_module("app.services.auth.change_password")
 
 _NEW_PASSWORD = "NewSecurePass123!"
+_OTHER_NEW_PASSWORD = "OtherSecurePass123!"
 
 
 async def test_change_password_updates_credential(client):
@@ -298,3 +307,79 @@ async def test_invalid_access_token_401_carries_bearer_challenge(client):
 
     assert resp.status_code == 401
     assert resp.headers.get("www-authenticate") == "Bearer"
+
+
+async def test_change_password_voids_a_reset_link_sent_before_it(client):
+    """A link emailed before the change can no longer replace the new password, and a new one can be asked for at once"""
+    signup = await _create_user(client)
+    link_token = await _request_reset_link(client)
+    assert (await client.post("/auth/password/reset/check", json={"token": link_token})).status_code == 200
+
+    changed = await _change_password(client, _get_auth_header(signup), _NEW_PASSWORD)
+    opened = await client.post("/auth/password/reset", json={"token": link_token, "new_password": _OTHER_NEW_PASSWORD})
+
+    assert changed.status_code == 204
+    assert (opened.status_code, opened.json()["detail"]) == (400, "Invalid or expired reset token")
+    assert (await _sign_in(client, _NEW_PASSWORD)).status_code == 200
+    assert await _request_reset_link(client) != link_token
+
+
+@pytest.mark.parametrize("winner", ["reset", "second device"])
+async def test_change_password_under_way_is_refused_once_the_password_was_replaced(client, monkeypatch, winner):
+    """A change that passed its check with the old password waits for the one saving first, then leaves that one's password"""
+    changing = _get_auth_header(await _create_user(client))
+    if winner == "reset":
+        link_token = await _request_reset_link(client)
+        hold = _hold_after(monkeypatch, password_reset, "delete_all_user_auth_sessions")
+
+        async def replace_first():
+            return await client.post("/auth/password/reset", json={"token": link_token, "new_password": _OTHER_NEW_PASSWORD})
+    else:
+        other_device = _get_auth_header(await _sign_in(client, SIGNUP_PAYLOAD["password"]))
+        hold = _hold_after(monkeypatch, change_password_service, "delete_other_user_auth_sessions")
+
+        async def replace_first():
+            return await _change_password(client, other_device, _OTHER_NEW_PASSWORD)
+
+    replaced, refused = await _run_while_queueing(hold, replace_first, lambda: _change_password(client, changing, _NEW_PASSWORD))
+
+    assert replaced.is_success
+    assert (refused.status_code, refused.json()["detail"]) == (401, "Invalid credentials")
+    assert "WWW-Authenticate" not in refused.headers, "the app doesn't renew its session and resend the change"
+    assert (await _sign_in(client, _OTHER_NEW_PASSWORD)).status_code == 200
+
+
+async def test_a_reset_that_waits_for_a_password_change_finds_its_link_void(client, monkeypatch):
+    """A reset that opened its link before the change saved waits for the change, then leaves the changed password"""
+    headers = _get_auth_header(await _create_user(client))
+    link_token = await _request_reset_link(client)
+    hold = _hold_after(monkeypatch, change_password_service, "delete_other_user_auth_sessions")
+
+    changed, refused = await _run_while_queueing(
+        hold,
+        lambda: _change_password(client, headers, _NEW_PASSWORD),
+        lambda: client.post("/auth/password/reset", json={"token": link_token, "new_password": _OTHER_NEW_PASSWORD}),
+    )
+
+    assert changed.status_code == 204
+    assert (refused.status_code, refused.json()["detail"]) == (400, "Invalid or expired reset token")
+    assert (await _sign_in(client, _NEW_PASSWORD)).status_code == 200
+
+
+async def _change_password(client, headers, new_password: str):
+    """Change the password with the one the account signed up with"""
+    payload = {"current_password": SIGNUP_PAYLOAD["password"], "new_password": new_password}
+    return await client.patch("/auth/password", json=payload, headers=headers)
+
+
+async def _sign_in(client, password: str):
+    """Try to sign in with the password"""
+    return await client.post("/auth/login", json={"email": SIGNUP_PAYLOAD["email"], "password": password})
+
+
+async def _request_reset_link(client) -> str:
+    """Ask for a reset link and return the token in the email just sent"""
+    mailbox.sent.clear()
+    assert (await client.post("/auth/password/forgot", json={"email": SIGNUP_PAYLOAD["email"]})).status_code == 204
+    [sent] = mailbox.sent_to(SIGNUP_PAYLOAD["email"])
+    return sent.message.text_body.split("/reset-password?token=")[1].split()[0]

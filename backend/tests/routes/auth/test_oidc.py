@@ -31,6 +31,7 @@ from tests.routes.support import (
     _resend_cookie,
     _saved_copy_key,
     _seed_currency,
+    _seed_reset_token,
     _sign_in_again,
     _start_link,
     sign_up_confirmed,
@@ -1588,6 +1589,23 @@ async def test_set_password_after_reauth(client, provider_protocol):
     assert login.status_code == 200
     again = await client.post("/auth/oidc/reauth", headers=auth, json={"slug": "test-idp"})
     assert again.status_code == 409
+
+
+async def test_set_password_voids_a_reset_link_sent_before_it(client, provider_protocol):
+    """A link emailed while the account had no password can no longer replace the first one"""
+    await _seed_currency()
+    await _seed_provider()
+    auth, user_id = await _create_passwordless_user(client, provider_protocol)
+    link_token = await _seed_reset_token(uuid.UUID(user_id))
+    assert (await client.post("/auth/password/reset/check", json={"token": link_token})).status_code == 200
+    await _arm_reauth_proof(client, auth, provider_protocol)
+
+    assert (await client.post("/auth/password/set", headers=auth, json={"new_password": _NEW_PASSWORD})).status_code == 204
+    opened = await client.post("/auth/password/reset", json={"token": link_token, "new_password": "Other-Password-1!"})
+
+    assert (opened.status_code, opened.json()["detail"]) == (400, "Invalid or expired reset token")
+    login = await client.post("/auth/login", json={"email": "sso-user@example.com", "password": _NEW_PASSWORD})
+    assert login.status_code == 200
 
 
 async def _spend_proof_setting_a_password(client, auth, provider_protocol) -> str:
