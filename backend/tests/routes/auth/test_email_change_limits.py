@@ -211,8 +211,8 @@ async def test_two_requests_at_once_for_the_last_place_accept_only_one(client, f
     assert mailbox.sent_to("second.racer@example.com") == []
 
 
-async def test_confirm_while_a_new_request_is_under_way_both_finish(client, freeze_now, monkeypatch):
-    """Opening the pending link while the account asks again never waits on that request, so neither fails"""
+async def test_confirm_while_a_new_request_is_under_way_changes_the_address_and_refuses_the_request(client, freeze_now, monkeypatch):
+    """Opening the pending link never waits on a newer request, and that request is refused since the change ended its session"""
     freeze_now(email_change, _NINE_AM)
     auth = _get_auth_header(await _create_user(client))
     assert (await _request_change(client, auth, "pending@example.com")).status_code == 204
@@ -231,5 +231,6 @@ async def test_confirm_while_a_new_request_is_under_way_both_finish(client, free
 
     assert confirmed.status_code == 200
     assert confirmed.json() == {"email": "pending@example.com"}
-    assert asked.status_code == 204
-    assert len(mailbox.sent_to("newer@example.com")) == 1
+    assert asked.status_code == 401
+    assert asked.json()["detail"] == "Reauthentication required"
+    assert mailbox.sent_to("newer@example.com") == []
