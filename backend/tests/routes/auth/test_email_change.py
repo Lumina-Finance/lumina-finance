@@ -657,6 +657,17 @@ async def test_password_change_leaves_another_users_pending_request_working(clie
     assert (await _confirm(client, bystander_token)).json() == {"email": "bystander.new@example.com"}
 
 
+async def test_password_change_leaves_an_expired_request_to_the_cleanup(client):
+    """A server start ends sessions of many accounts at once, and deleting expired requests too could deadlock with the cleanup"""
+    auth, _, token = await _signed_up_and_requested(client)
+    await _set_link_expiry(-1)
+
+    assert (await _change_password(client, auth)).status_code == 204
+
+    assert len(await _stored_requests()) == 1
+    assert (await _confirm(client, token)).status_code == 400
+
+
 async def test_link_opened_during_a_password_change_waits_and_is_refused(client, monkeypatch):
     """The confirmation takes the user's row before its request, as the password change does, so neither deadlocks"""
     auth, _, token = await _signed_up_and_requested(client)
@@ -717,8 +728,8 @@ async def test_request_under_way_during_a_password_change_refused_and_stores_not
     changed, requested = await _run_while_queueing(hold, lambda: _change_password(client, auth), lambda: _request_change(client, auth))
 
     assert (changed.status_code, requested.status_code) == (204, 401)
-    assert requested.json()["detail"] == "Session is not active"
-    assert requested.headers["WWW-Authenticate"] == "Bearer", "the app renews its session rather than reporting a wrong password"
+    assert requested.json()["detail"] == "Reauthentication required"
+    assert "WWW-Authenticate" not in requested.headers, "the app doesn't resend the spent step-up"
     assert await _stored_requests() == []
     assert mailbox.sent_to(_NEW_EMAIL) == []
 

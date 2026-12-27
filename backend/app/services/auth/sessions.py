@@ -224,7 +224,10 @@ async def _end_lasting_access(db: AsyncSession, user_id: uuid.UUID) -> None:
     # The rotation's update takes the user's row, so it runs before the email change request is touched,
     # in the order a confirmation of that request takes them
     await db.execute(text(f"SELECT {ROTATE_SAVED_COPY_KEY}(:user_id)"), {"user_id": user_id})
-    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.user_id == user_id))
+
+    # An expired request is left to the scheduled cleanup, so a server start ending sessions of several
+    # accounts never waits on one the cleanup is deleting while the cleanup waits on another it holds
+    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.user_id == user_id, EmailChangeRequest.expires_at > sa_func.now()))
     user = await db.get(User, user_id)
     if user is not None:
         await db.refresh(user, ["saved_copy_key_version"])

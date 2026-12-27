@@ -144,7 +144,8 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
         background_tasks: Runs the send once the response is out
 
     Raises:
-        HTTPException: The account is at a cap on requests, or its sessions were ended while this request ran
+        HTTPException: The account is at a cap on requests, or a change that ends its sessions was saved while
+            this request ran
     """
     user_id, key_version = user.id, user.saved_copy_key_version
     # Asked before any query, as sign-up does. Every step-up commits before this action runs, so a
@@ -168,7 +169,8 @@ async def request_email_change(db: AsyncSession, user: User, new_email: str, bac
     # request now would leave a link that still works after the new password. A raised number refuses it
     await lock_user_for_session_changes(db, user_id)
     if await db.scalar(select(User.saved_copy_key_version).where(User.id == user_id)) != key_version:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is not active", headers={"WWW-Authenticate": "Bearer"})
+        # No bearer challenge, since the app would renew its session and resend a step-up already spent
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Reauthentication required")
 
     # Every request is recorded, an address another account uses or the check refuses included, so the
     # caps count the same whatever was asked for
