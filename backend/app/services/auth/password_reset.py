@@ -32,7 +32,7 @@ from app.services.auth.reset_send_limit import (
     try_start_send,
     wait_for_send_turn,
 )
-from app.services.auth.sessions import delete_all_user_auth_sessions
+from app.services.auth.sessions import delete_all_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.token_hashing import hash_token
 from app.services.auth.totp import is_totp_enabled
 from app.services.auth.user_lookup import find_login_account, fold_email
@@ -449,6 +449,10 @@ async def _apply_password_reset(db: AsyncSession, reset_token: PasswordResetToke
     """
     # Hashed before the first write, so the hash never waits its turn while this request holds row locks
     password_hash = await hash_password(new_password)
+
+    # The user's row comes before every other row this writes, as in an email change being confirmed, so the
+    # two at once wait for each other rather than deadlock
+    await lock_user_for_session_changes(db, reset_token.user_id)
 
     # Claim the token in one conditional update so concurrent redemptions cannot both succeed
     claim_query = (

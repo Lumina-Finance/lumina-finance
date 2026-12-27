@@ -14,7 +14,7 @@ from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database import acting_as, async_session
-from app.models.auth import EmailChangeRequest, PasswordResetToken
+from app.models.auth import PasswordResetToken
 from app.models.user import User
 from app.profile_deletion_hook import profile_deletion_wait
 from app.services.auth.sessions import delete_all_user_auth_sessions
@@ -119,7 +119,6 @@ async def _end_access(db: AsyncSession, user: User, now: datetime) -> None:
     user.deletion_requested_at = now
     await delete_all_user_auth_sessions(db, user.id)
     await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
-    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.user_id == user.id))
 
 
 def profile_deletion_wait_seconds() -> int:

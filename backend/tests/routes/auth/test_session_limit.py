@@ -25,7 +25,7 @@ import app.services.auth.webauthn as webauthn_service
 from app.main import app
 from app.models.auth_session import AuthSession
 from app.routes.auth import native as native_route
-from app.services.auth import sessions
+from app.services.auth import password_reset, sessions
 from tests.conftest import TestSession
 from tests.routes.support import (
     SIGNUP_PAYLOAD,
@@ -323,7 +323,7 @@ async def test_sign_in_and_signing_out_other_devices_at_once_at_ten_live_session
     caller = devices[-1]
     held, release, entered, pids = asyncio.Event(), asyncio.Event(), asyncio.Event(), []
     _hold_after_user_lock(monkeypatch, pids, held, release)
-    _record_pid(monkeypatch, sessions, "_rotate_saved_copy_key", pids, entered)
+    _record_pid(monkeypatch, sessions, "_end_lasting_access", pids, entered)
 
     async def sign_in():
         _held_request.set(True)
@@ -346,7 +346,7 @@ async def test_sign_in_and_password_reset_at_once_at_ten_live_sessions_both_succ
     token = await _seed_reset_token(user_id)
     held, release, entered, pids = asyncio.Event(), asyncio.Event(), asyncio.Event(), []
     _hold_after_user_lock(monkeypatch, pids, held, release)
-    _record_pid(monkeypatch, sessions, "_rotate_saved_copy_key", pids, entered)
+    _record_pid(monkeypatch, password_reset, "lock_user_for_session_changes", pids, entered)
 
     async def sign_in():
         _held_request.set(True)

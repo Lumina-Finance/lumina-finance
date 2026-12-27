@@ -330,6 +330,21 @@ async def test_an_account_with_a_password_loses_only_the_withdrawn_link_and_its_
     assert unlink_checks_asked == [], "the provider already withdrew the access, so the unlink check isn't asked"
 
 
+async def test_a_withdrawn_link_ends_the_accounts_pending_email_change(client, provider_protocol, provider_answers):
+    """Whoever lost their access through the provider can't move the account to their own address with a link they already have"""
+    password_session, [through_provider] = await _password_account_with_provider_sessions(client, provider_protocol, 1)
+    step_up = {"password": SIGNUP_PAYLOAD["password"]}
+    asked = await client.post("/auth/email/change", headers=password_session[0], json={"new_email": "moved@example.com", "step_up": step_up})
+    assert asked.status_code == 204, asked.text
+    await _age_last_check()
+    provider_answers.answers = [WITHDRAWN]
+
+    assert (await _refresh_session(client, through_provider.cookies["refresh_token"])).status_code == 403
+
+    refused = await client.post("/auth/email/change/confirm", json={"token": mailbox.confirmation_token("moved@example.com")})
+    assert refused.status_code == 400
+
+
 @pytest.mark.parametrize("way_in", ["password", "passkey", "another link"])
 async def test_an_account_with_another_way_in_keeps_its_profile_when_its_provider_withdraws(
     client, provider_protocol, provider_answers, profile_deletion_wait, profile_deletions, way_in

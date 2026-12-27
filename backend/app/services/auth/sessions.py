@@ -12,7 +12,7 @@ from sqlalchemy.sql import func as sa_func
 from app.config.jwt import SESSION_MAX_AGE_SECONDS
 from app.db.rls.functions import ROTATE_SAVED_COPY_KEY
 from app.encryption import encrypt
-from app.models.auth import PasswordCredential, WebauthnCredential
+from app.models.auth import EmailChangeRequest, PasswordCredential, WebauthnCredential
 from app.models.auth_session import AuthSession
 from app.models.auth_token import AuthToken
 from app.models.base import AuthTokenKind
@@ -55,13 +55,13 @@ def is_session_live() -> ColumnElement[bool]:
 
 
 async def lock_user_for_session_changes(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Hold the user's row until the transaction ends, before touching any of their session rows
+    """Hold the user's row until the transaction ends, before touching their session rows or pending email change
 
-    Every flow that adds a session, or ends sessions other than the caller's own, takes this row first,
-    here or through the saved copy key rotation's update, so two such flows wait for each other rather
-    than deadlock. A sign-out ending only its own session needs no order, since it never waits on a
-    lock a sign-in holds. The row is visible only once the request has adopted the user's identity, so
-    a missing one fails loudly
+    Every flow that adds a session, ends sessions other than the caller's own, or stores or confirms an
+    email change takes this row first, here or through the saved copy key rotation's update, so two such
+    flows wait for each other rather than deadlock. A sign-out ending only its own session needs no
+    order, since it never waits on a lock a sign-in holds. The row is visible only once the request has
+    adopted the user's identity, so a missing one fails loudly
 
     Args:
         db: Active database session
@@ -208,19 +208,23 @@ async def delete_auth_session(db: AsyncSession, session_id: uuid.UUID) -> None:
     await db.execute(session_delete_query)
 
 
-async def _rotate_saved_copy_key(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Raise the user's saved copy key number in the unit of work that ends their sessions
+async def _end_lasting_access(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """End what would outlive the user's sessions, in the unit of work that ends them
 
-    Every browser holding the old key then loses its saved copy. The key number is read again for
-    a user already loaded in this unit of work, so the response of the rotating request carries
-    the new key. An account locked out before sign-in has no loaded user, since the users policy
-    hides the row until an identity is set
+    Every browser holding the old saved copy key loses its saved copy, and the link of a pending email
+    change stops working, since it needs no session and would hand the account to whoever asked for it.
+    The key number is read again for a user already loaded in this unit of work, so the response of the
+    request ending the sessions carries the new key. An account locked out before sign-in has no loaded
+    user, since the users policy hides the row until an identity is set
 
     Args:
         db: Active database session
-        user_id: User whose saved copies stop being readable
+        user_id: User whose sessions are ending
     """
+    # The rotation's update takes the user's row, so it runs before the email change request is touched,
+    # in the order a confirmation of that request takes them
     await db.execute(text(f"SELECT {ROTATE_SAVED_COPY_KEY}(:user_id)"), {"user_id": user_id})
+    await db.execute(delete(EmailChangeRequest).where(EmailChangeRequest.user_id == user_id))
     user = await db.get(User, user_id)
     if user is not None:
         await db.refresh(user, ["saved_copy_key_version"])
@@ -231,7 +235,7 @@ async def delete_other_user_auth_sessions(
     user_id: uuid.UUID,
     keep_session_id: uuid.UUID,
 ) -> None:
-    """Delete a user's auth sessions except the one to keep, and rotate their saved copy key
+    """Delete a user's auth sessions except the one to keep, and end their saved copies and pending email change
 
     Args:
         db: Active database session
@@ -243,7 +247,7 @@ async def delete_other_user_auth_sessions(
     """
     # The rotation's update takes the user's row before any session row, in the order
     # lock_user_for_session_changes describes
-    await _rotate_saved_copy_key(db, user_id)
+    await _end_lasting_access(db, user_id)
 
     other_sessions_delete_query = delete(AuthSession).where(
         AuthSession.user_id == user_id,
@@ -255,7 +259,7 @@ async def delete_other_user_auth_sessions(
 
 
 async def end_sessions_without_a_way_in(db: AsyncSession) -> None:
-    """End the live sessions whose sign-in can no longer sign in, and rotate the saved copy key of each account
+    """End the live sessions whose sign-in can no longer sign in, and each account's saved copies and pending email change
 
     A session recorded as signed in through a linked sign-in ends once that link fails the way-in condition:
     its provider removed, switched off or under another issuer. A session from before the sign-in was
@@ -296,7 +300,7 @@ async def end_sessions_without_a_way_in(db: AsyncSession) -> None:
     if not ended_rows:
         return
     for user_id in dict.fromkeys(row.user_id for row in ended_rows):
-        await _rotate_saved_copy_key(db, user_id)
+        await _end_lasting_access(db, user_id)
 
     # Exactly the sessions read above are deleted, so a session stored while the keys rotated stays and no
     # account loses a session without its key rotating. The ids go in as one array parameter, so a start
@@ -306,7 +310,7 @@ async def end_sessions_without_a_way_in(db: AsyncSession) -> None:
 
 
 async def delete_sessions_through_link(db: AsyncSession, user_id: uuid.UUID, oidc_identity_id: uuid.UUID) -> None:
-    """Delete the user's sessions that signed in through one linked sign-in, and rotate their saved copy key
+    """Delete the user's sessions that signed in through one linked sign-in, and end their saved copies and pending email change
 
     The caller deletes the link afterwards in the same unit of work, since deleting it first clears each
     session's record of it
@@ -318,7 +322,7 @@ async def delete_sessions_through_link(db: AsyncSession, user_id: uuid.UUID, oid
     """
     # The rotation's update takes the user's row before any session row, in the order
     # lock_user_for_session_changes describes
-    await _rotate_saved_copy_key(db, user_id)
+    await _end_lasting_access(db, user_id)
 
     # Removing the sessions cascades to their token allowlist rows
     await db.execute(delete(AuthSession).where(AuthSession.user_id == user_id, AuthSession.oidc_identity_id == oidc_identity_id))
@@ -339,7 +343,7 @@ async def end_other_sessions(db: AsyncSession, user_id: uuid.UUID, current_sessi
 
 
 async def delete_all_user_auth_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Delete every auth session for a user, and rotate their saved copy key
+    """Delete every auth session for a user, and end their saved copies and pending email change
 
     Args:
         db: Active database session
@@ -351,7 +355,7 @@ async def delete_all_user_auth_sessions(db: AsyncSession, user_id: uuid.UUID) ->
     # The rotation's update takes the user's row before any session row, in the order
     # lock_user_for_session_changes describes. It also works before sign-in, when the
     # request has no identity yet and the row is hidden from a plain lock
-    await _rotate_saved_copy_key(db, user_id)
+    await _end_lasting_access(db, user_id)
 
     sessions_delete_query = delete(AuthSession).where(AuthSession.user_id == user_id)
 

@@ -271,13 +271,13 @@ async def test_a_rotation_failing_in_the_database_rolls_back_the_whole_password_
     signup = await _create_user(client)
     user_id = uuid.UUID(signup.json()["user"]["id"])
     other_session = await _login(client)
-    rotate = sessions._rotate_saved_copy_key
+    rotate = sessions._end_lasting_access
 
     async def rotate_then_fail(db, rotating_user_id):
         await rotate(db, rotating_user_id)
         await db.execute(text("SELECT 1 / 0"))
 
-    monkeypatch.setattr(sessions, "_rotate_saved_copy_key", rotate_then_fail)
+    monkeypatch.setattr(sessions, "_end_lasting_access", rotate_then_fail)
     with pytest.raises(DBAPIError, match="division by zero"):
         await client.patch(
             "/auth/password",
