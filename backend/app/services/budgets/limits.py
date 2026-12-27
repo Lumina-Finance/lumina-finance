@@ -1,5 +1,6 @@
 """Limits on how many budgets a person keeps, how many categories a budget tracks and how many periods it holds"""
 
+import hashlib
 import uuid
 from datetime import date
 from itertools import islice
@@ -19,11 +20,30 @@ SETUP_PAST_PERIOD_LIMIT_MESSAGE = f"A budget can go back at most {MAX_BUDGET_PER
 REPEAT_PAST_PERIOD_LIMIT_MESSAGE = f"This budget can't repeat: a budget can go back at most {MAX_BUDGET_PERIODS:,} periods"
 
 
+# The namespace separates this lock from other advisory lock protocols
+_BUDGET_COUNT_LOCK_NAMESPACE = b"lumina:budget-count:"
+
+
+async def hold_budget_count(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Make every other request adding budgets for this person wait until this transaction ends
+
+    Each one then counts what the others saved. A lock of its own rather than the row of the user, since
+    an import holds it until its save commits and signing in waits on that row. A caller that also marks
+    the cache of the person changed takes this first, so an import and a create never wait on each other
+
+    Args:
+        db: Active database session
+        user_id: Person whose budgets are about to be counted
+    """
+    digest = hashlib.blake2b(_BUDGET_COUNT_LOCK_NAMESPACE + user_id.bytes, digest_size=8).digest()
+    await db.execute(select(func.pg_advisory_xact_lock(int.from_bytes(digest, byteorder="big", signed=True))))
+
+
 async def ensure_room_for_base_budgets(db: AsyncSession, user_id: uuid.UUID, adding: int) -> None:
     """Raise when adding budgets would take a person past the most they keep
 
     Archived budgets count and group budgets do not. Someone already past the limit keeps
-    everything and adds nothing
+    everything and adds nothing. Requests adding at once take turns, so together they stay within the limit
 
     Args:
         db: Active database session
@@ -33,6 +53,7 @@ async def ensure_room_for_base_budgets(db: AsyncSession, user_id: uuid.UUID, add
     Raises:
         HTTPException: Raised with 422 when the person would keep more than the limit
     """
+    await hold_budget_count(db, user_id)
     owned_query = select(func.count()).select_from(BaseBudget).where(BaseBudget.owner_id == user_id, BaseBudget.group_id.is_(None))
     owned = (await db.execute(owned_query)).scalar_one()
     if owned + adding > MAX_BASE_BUDGETS:

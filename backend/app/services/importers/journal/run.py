@@ -29,6 +29,7 @@ from app.services.accounts.balance_adjustments import (
     validate_no_transactions_after_archive_date,
     zero_account_balance_for_archive,
 )
+from app.services.budgets.limits import hold_budget_count
 from app.services.cache_state import mark_cache_changed_for_scope
 from app.services.importers.journal.budgets import JournalBudgetImport, write_journal_budgets
 from app.services.importers.journal.constants import JOURNAL_RUN_SOURCES
@@ -264,6 +265,11 @@ async def _write_run(
     Returns:
         Summary of everything the commit wrote
     """
+    # Taken before the rows mark the cache of the person changed, as a budget create does, so the two never
+    # wait on each other
+    if run.budget_drafts:
+        await hold_budget_count(db, user.id)
+
     written = await write_journal_transactions(
         db,
         user,

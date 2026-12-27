@@ -1,8 +1,14 @@
 """Limits on the budgets and tracked categories an import may write"""
 
+import asyncio
+
+from sqlalchemy import func, select
+
 from app.schemas.budget import MAX_BASE_BUDGETS, MAX_BUDGET_CATEGORIES
+from app.services.importers.journal import service as journal_service
 from tests.routes.support import _create_user, _get_auth_header
 from tests.routes.support.budget_seed_helpers import seed_base_budgets
+from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.transactions._import_helpers import _GROCERIES, _commit_run, _firefly_batch, _open_run, _stage_batch
 
 
@@ -92,3 +98,44 @@ async def test_a_shorter_part_over_longer_staged_budgets_leaves_only_what_it_rep
     resp = await _commit_run(client, headers, run_id, "firefly")
     assert resp.status_code == 200, resp.text
     assert [budget["name"] for budget in resp.json()["budgets"]] == ["A", "Replacement"]
+
+
+async def test_an_import_and_a_create_at_once_stop_at_the_most_a_person_keeps(client, monkeypatch):
+    """With 99 budgets, a create sent while a run of one is saving waits for the run, then is refused."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+    await seed_base_budgets(signup_resp.json()["user"]["id"], MAX_BASE_BUDGETS - 1)
+    category = await client.post("/categories", json={"name": "Tracked", "kind": "expense"}, headers=headers)
+    run_id, resp = await _stage_run_with_budgets(client, headers, [_budget("Imported")])
+    assert resp.status_code == 204, resp.text
+
+    # Held once the rows of the import have marked the data of the user changed. A create does that last
+    marked = asyncio.Event()
+    release = asyncio.Event()
+    import_pid = None
+    mark_changed = journal_service.mark_import_caches_changed
+
+    async def mark_then_pause(db, *args):
+        nonlocal import_pid
+        await mark_changed(db, *args)
+        import_pid = await db.scalar(select(func.pg_backend_pid()))
+        marked.set()
+        await release.wait()
+
+    monkeypatch.setattr(journal_service, "mark_import_caches_changed", mark_then_pause)
+    budget = {"name": "By hand", "currency": "CAD", "recurrence_freq": "monthly", "recurrence_dom": 1, "category_ids": [category.json()["id"]]}
+    requests = [asyncio.create_task(_commit_run(client, headers, run_id, "firefly"))]
+    try:
+        async with asyncio.timeout(30):
+            await marked.wait()
+            requests.append(asyncio.create_task(client.post("/base-budgets", json=budget, headers=headers)))
+            await _wait_until_waiting_on(import_pid, requests[1])
+            release.set()
+            imported, created = await asyncio.gather(*requests)
+    finally:
+        release.set()
+        await _cancel_unfinished(requests)
+
+    assert imported.status_code == 200, imported.text
+    assert (created.status_code, created.json()["detail"]) == (422, f"You can keep up to {MAX_BASE_BUDGETS} budgets")
+    assert len((await client.get("/base-budgets", headers=headers)).json()) == MAX_BASE_BUDGETS
