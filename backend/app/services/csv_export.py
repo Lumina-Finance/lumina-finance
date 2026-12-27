@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 from decimal import Decimal
 
 from sqlalchemy import Select, func, select
@@ -19,19 +20,25 @@ CSV_MEDIA_TYPE = "text/csv; charset=utf-8"
 # get a leading apostrophe. The spreadsheet hides it and treats the rest as plain text
 FORMULA_TRIGGER_CHARACTERS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
+# A spreadsheet set to split on another separator than the comma starts a new cell at each of these, even
+# inside a quoted cell. A formula there gets an apostrophe of its own, past any spaces and quotes before it
+_FORMULA_AFTER_SEPARATOR = re.compile(r"""([;|\t\r\n][ "]*)(?=[=+\-@])""")
+
 
 def neutralize_spreadsheet_formula(text: str) -> str:
-    """Return text that a spreadsheet shows as written instead of running it as a formula
+    """Return text that a spreadsheet shows as text instead of running any part of it as a formula
 
     Args:
         text: Text typed by a user or brought in by an import
 
     Returns:
-        The text, with a leading apostrophe when its first character would start a formula
+        The text, with an apostrophe where the cell, or a part a spreadsheet may split off it, would start
+        a formula
     """
+    guarded = _FORMULA_AFTER_SEPARATOR.sub(r"\1'", text)
     if text.startswith(FORMULA_TRIGGER_CHARACTERS):
-        return "'" + text
-    return text
+        return "'" + guarded
+    return guarded
 
 
 def format_minor_units(amount: int, exponent: int) -> str:
