@@ -171,8 +171,8 @@ function describeRefusedFields(fieldErrors: ApiFieldError[]): string {
 
 /**
  * Whether a response is the server saying it is in maintenance: a 503 whose body says
- * `"maintenance": true`. A 503 without that marker is a cancelled statement or a gateway giving up,
- * and neither says anything of maintenance
+ * `"maintenance": true`. A 503 without that marker is a request that ran or waited too long, or a
+ * gateway giving up, and neither says anything of maintenance
  */
 export function isMaintenanceAnswer(status: number, body: unknown) {
   return status === MAINTENANCE_STATUS && hasMaintenanceMarker(body)

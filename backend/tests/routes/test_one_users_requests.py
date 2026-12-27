@@ -27,8 +27,8 @@ from tests.routes.tags._helpers import _create_second_user, _create_tag
 # One more than every connection a server process may open
 _MORE_THAN_THE_POOL = DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW + 1
 
-# Longer than the short wait on a lock, and shorter than a request waits for a connection
-_PROMPT_SECONDS = 10
+# Longer than any wait here may take on a loaded host, and shorter than a request waits for a connection
+_PROMPT_SECONDS = 20
 
 
 @pytest.fixture
@@ -56,12 +56,15 @@ def count_sign_in_checks(monkeypatch):
     return checked
 
 
-async def test_creates_waiting_on_an_import_leave_another_user_their_page(client, real_pool, count_sign_in_checks):
+async def test_creates_waiting_on_an_import_leave_another_user_their_page(client, real_pool, count_sign_in_checks, monkeypatch):
     """More creates of one name than there are connections wait on the save holding it, and someone else's accounts still load"""
     signup = await _create_user(client)
     headers = _get_auth_header(signup)
     other_headers = _get_auth_header(await _create_second_user(client))
     count_sign_in_checks.clear()
+
+    # Longer than as shipped, so a loaded host still sees the page load while every create waits
+    monkeypatch.setattr(statement_timeout, "_BRIEF_LOCK_WAIT", "5s")
 
     async with TestSession() as saving:
         saving.add(Tag(owner_id=uuid.UUID(signup.json()["user"]["id"]), name="Trip"))

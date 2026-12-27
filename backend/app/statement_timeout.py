@@ -17,10 +17,10 @@ logger = logging.getLogger(__name__)
 _QUERY_CANCELED_SQLSTATE = "57014"
 
 # What PostgreSQL reports for a statement that gave up waiting for a lock
-_LOCK_NOT_AVAILABLE_SQLSTATE = "55P03"
+LOCK_NOT_AVAILABLE_SQLSTATE = "55P03"
 
-# The most a create waits for one lock. An import that is saving holds the names it adds and the user's
-# change marker until it ends, and a create waiting that long would keep its database connection
+# The most a create waits for one lock. An import that is saving holds the names it adds, the count of budgets and the
+# change marker of the user until it ends, and a create waiting that long would keep its database connection
 _BRIEF_LOCK_WAIT = "2s"
 
 # The wording the app's screens show when the server takes too long, so both limits read the same
@@ -43,14 +43,14 @@ def is_statement_timeout(exc: DBAPIError) -> bool:
 
 def _is_lock_timeout(exc: DBAPIError) -> bool:
     """Whether the statement gave up waiting for a lock another transaction holds"""
-    return getattr(exc.orig, "sqlstate", None) == _LOCK_NOT_AVAILABLE_SQLSTATE
+    return getattr(exc.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE_SQLSTATE
 
 
 async def handle_statement_timeout(request: Request, exc: DBAPIError) -> JSONResponse:
-    """Answer 503 with a readable reason for a cancelled statement, leaving any other database error a server fault
+    """Answer 503 with a readable reason for a statement that took too long, and leave any other database error a server fault
 
     Raises:
-        DBAPIError: The error is not a cancelled statement
+        DBAPIError: The error is neither a cancelled statement nor a lock waited out
     """
     if is_statement_timeout(exc):
         limit = "statement timeout"

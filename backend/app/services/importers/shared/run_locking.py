@@ -10,9 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.cache_state import UserCacheState
 from app.models.import_run import ImportRun
-
-# Postgres raises this for a lock the caller waited out
-_LOCK_NOT_AVAILABLE_SQLSTATE = "55P03"
+from app.statement_timeout import LOCK_NOT_AVAILABLE_SQLSTATE
 
 # How long a request waits for the run before giving up on it. Long enough to sit through a batch
 # of rows being staged, which is what a request arriving behind another usually waits for, and
@@ -47,7 +45,7 @@ async def load_locked_run(db: AsyncSession, run_id: uuid.UUID) -> ImportRun | No
     try:
         run = (await db.execute(query)).scalar_one_or_none()
     except DBAPIError as exc:
-        if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE_SQLSTATE:
+        if getattr(exc.orig, "sqlstate", None) != LOCK_NOT_AVAILABLE_SQLSTATE:
             raise
         await db.rollback()
         raise HTTPException(
@@ -81,7 +79,7 @@ async def load_locked_change_marker(db: AsyncSession, user_id: uuid.UUID) -> dat
     try:
         changed_at = (await db.execute(query)).scalar_one_or_none()
     except DBAPIError as exc:
-        if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE_SQLSTATE:
+        if getattr(exc.orig, "sqlstate", None) != LOCK_NOT_AVAILABLE_SQLSTATE:
             raise
         await db.rollback()
         raise HTTPException(

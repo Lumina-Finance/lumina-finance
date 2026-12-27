@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import request_turns
+from app.config.database import DB_POOL_MAX_OVERFLOW, DB_POOL_SIZE
 from app.database import create_serving_engine, open_request_session
 from app.request_turns import RequestTurn, take_request_turn
 from app.statement_timeout import STATEMENT_TIMEOUT_DETAIL
@@ -16,6 +17,9 @@ from tests.conftest import ScopedSession, scoped_engine
 
 # How long a turn that should come free at once may take before the test fails
 _PROMPT_SECONDS = 5
+
+# Kept before the tests set it to 1
+_SHARE_AS_SHIPPED = request_turns.MAX_REQUESTS_PER_USER
 
 
 @pytest.fixture(autouse=True)
@@ -38,24 +42,35 @@ async def test_a_request_past_the_users_turns_is_answered_503_and_another_users_
     user_id = uuid.uuid4()
     held = await _take(user_id)
 
+    turned_away = RequestTurn()
     with pytest.raises(HTTPException) as refused:
-        await RequestTurn().take(user_id)
+        await turned_away.take(user_id)
 
     assert (refused.value.status_code, refused.value.detail) == (503, STATEMENT_TIMEOUT_DETAIL)
     await _take(uuid.uuid4())
+
+    # Ending a request that never got a turn gives none back
+    turned_away.end()
+    with pytest.raises(HTTPException):
+        await RequestTurn().take(user_id)
     held.end()
     await _take(user_id)
 
 
-async def test_a_waiting_request_that_is_cancelled_takes_no_turn():
+async def test_a_waiting_request_that_is_cancelled_takes_no_turn_and_gives_none_back(monkeypatch):
     """A person who closes the page while their request waits leaves the turn to their next one"""
+    monkeypatch.setattr(request_turns, "DB_POOL_TIMEOUT_SECONDS", 0.05)
     user_id = uuid.uuid4()
     held = await _take(user_id)
-    waiting = asyncio.create_task(RequestTurn().take(user_id))
+    cancelled = RequestTurn()
+    waiting = asyncio.create_task(cancelled.take(user_id))
     await asyncio.sleep(0)
 
     waiting.cancel()
     await asyncio.gather(waiting, return_exceptions=True)
+    cancelled.end()
+    with pytest.raises(HTTPException):
+        await RequestTurn().take(user_id)
     held.end()
 
     await _take(user_id)
@@ -93,3 +108,22 @@ async def test_a_session_of_no_request_never_waits_for_a_turn():
 
     async with asyncio.timeout(_PROMPT_SECONDS), ScopedSession() as session:
         await take_request_turn(session, user_id)
+
+
+async def test_a_request_checked_twice_takes_one_turn():
+    """A second sign-in check of one request finds the turn already taken, and its end gives that one back"""
+    user_id = uuid.uuid4()
+    turn = await _take(user_id)
+
+    async with asyncio.timeout(_PROMPT_SECONDS):
+        await turn.take(user_id)
+    turn.end()
+
+    await _take(user_id)
+
+
+def test_one_user_may_hold_at_most_half_of_the_connections():
+    """The share leaves at least as many connections for everyone else, and is no smaller than it needs to be"""
+    left_for_others = DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - _SHARE_AS_SHIPPED
+
+    assert left_for_others - _SHARE_AS_SHIPPED in {0, 1}

@@ -6,6 +6,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.auth import LoginRequest, SignupRequest
+from app.schemas.budget import CreateBaseBudgetRequest
 from app.schemas.import_run import ImportSourceName
 from app.schemas.limits import (
     MAX_FX_RATE,
@@ -164,19 +165,17 @@ async def test_a_password_past_the_limit_is_refused_without_being_repeated(clien
     assert password not in resp.text
 
 
-async def test_a_budget_with_200000_categories_is_refused_with_one_small_error(client):
-    """The request is refused for its size, before each of its values is checked and answered for"""
-    headers = _get_auth_header(await _create_user(client))
-    payload = {"name": "Huge", "currency": "CAD", "recurrence_freq": "monthly", "recurrence_dom": 1, "category_ids": [0] * 200_000}
+@pytest.mark.parametrize(("count", "error_types"), [(1_000, []), (1_001, ["too_long"])])
+def test_a_list_of_ids_in_a_body_is_held_to_1000(count, error_types):
+    """One id past the limit is refused once for the whole list, not once for each id in it"""
+    ids = [uuid.uuid4()] * count
+    budget = {"name": "Food", "currency": "CAD", "recurrence_freq": "monthly", "recurrence_dom": 1, "category_ids": ids}
 
-    refused = await client.post("/base-budgets", json=payload, headers=headers)
-
-    assert refused.status_code == 413
-    assert len(refused.content) < 1_000
+    assert _error_types(CreateBaseBudgetRequest, budget) == error_types
 
 
-async def test_a_transaction_with_one_tag_too_many_is_refused_naming_the_tags(client):
-    """The list is refused once for its length, not once for each id in it"""
+async def test_a_request_with_one_id_too_many_is_refused_naming_the_field(client):
+    """The size limit on the whole request lets the list through to the check of the field"""
     headers = _get_auth_header(await _create_user(client))
     entry = {"account_id": str(uuid.uuid4()), "category_id": str(uuid.uuid4()), "merchant_id": str(uuid.uuid4())}
     payload = {**entry, "dt": "2026-04-01", "amount": "-5.00", "currency": "CAD", "tag_ids": [str(uuid.uuid4()) for _ in range(1_001)]}
