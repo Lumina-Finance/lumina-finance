@@ -232,5 +232,5 @@ async def test_confirm_while_a_new_request_is_under_way_changes_the_address_and_
     assert confirmed.status_code == 200
     assert confirmed.json() == {"email": "pending@example.com"}
     assert asked.status_code == 401
-    assert asked.json()["detail"] == "Session is not active"
+    assert asked.json()["detail"] == "Reauthentication required"
     assert mailbox.sent_to("newer@example.com") == []
