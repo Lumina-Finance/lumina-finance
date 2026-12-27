@@ -657,15 +657,20 @@ async def test_password_change_leaves_another_users_pending_request_working(clie
     assert (await _confirm(client, bystander_token)).json() == {"email": "bystander.new@example.com"}
 
 
-async def test_password_change_leaves_an_expired_request_to_the_cleanup(client):
-    """A server start ends sessions of many accounts at once, and deleting expired requests too could deadlock with the cleanup"""
-    auth, _, token = await _signed_up_and_requested(client)
+async def test_cleanup_deletes_expired_requests_and_skips_one_another_flow_holds(client):
+    """A server start holds the requests of several accounts, so a cleanup waiting on one could deadlock with it"""
+    _, user_id, _ = await _signed_up_and_requested(client)
+    bystander = await sign_up_confirmed(client, {**SIGNUP_PAYLOAD, "email": "bystander@example.com"})
+    assert (await _request_change(client, _get_auth_header(bystander), "bystander.new@example.com")).status_code == 204
     await _set_link_expiry(-1)
 
-    assert (await _change_password(client, auth)).status_code == 204
+    async with TestSession() as holder, TestSession() as cleaner:
+        await holder.execute(select(EmailChangeRequest).where(EmailChangeRequest.user_id == uuid.UUID(user_id)).with_for_update())
+        async with asyncio.timeout(10):
+            await email_change.delete_expired_email_change_requests(cleaner)
+            await cleaner.commit()
 
-    assert len(await _stored_requests()) == 1
-    assert (await _confirm(client, token)).status_code == 400
+    assert [stored.user_id for stored in await _stored_requests()] == [uuid.UUID(user_id)]
 
 
 async def test_link_opened_during_a_password_change_waits_and_is_refused(client, monkeypatch):
