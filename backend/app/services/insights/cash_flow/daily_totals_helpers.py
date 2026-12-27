@@ -10,7 +10,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.schemas.fx import FxStatus
-from app.services.fx import FxConverter, build_user_fx_converter
+from app.services.fx import build_user_fx_converter
 from app.services.fx.conversion_date_helpers import conversion_account
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
 
@@ -82,11 +82,7 @@ async def get_cash_flow_daily_totals(
         db,
         await get_currency_exponents(db, {base_currency, *(account.currency for account in accounts)}),
     )
-    await _prefetch_cash_flow_rates(
-        converter,
-        rows=rows,
-        base_currency=base_currency,
-    )
+    await converter.prefetch_rates((row.account_currency, base_currency, row.date) for row in rows)
 
     daily_totals: DailyCashFlowTotalsByDate = {}
 
@@ -117,38 +113,3 @@ async def get_cash_flow_daily_totals(
 
     fx_status = converter.get_status()
     return daily_totals, fx_status
-
-
-async def _prefetch_cash_flow_rates(
-    converter: FxConverter,
-    *,
-    rows,
-    base_currency: str,
-) -> None:
-    """Prefetch FX rates required by cash-flow rows
-
-    Args:
-        converter: FX converter used by the cash-flow insight calculation
-        rows: Grouped cash-flow transaction rows that may require FX conversion
-        base_currency: User base currency used for converted values
-
-    Returns:
-        None
-    """
-    ranges: dict[str, tuple[date, date]] = {}
-
-    # Build one date range per foreign currency to avoid prefetching each row individually
-    for row in rows:
-        currency = row.account_currency
-        if currency == base_currency:
-            continue
-        start, end = ranges.get(currency, (row.date, row.date))
-        ranges[currency] = (min(start, row.date), max(end, row.date))
-
-    for currency, (start_date, end_date) in sorted(ranges.items()):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start_date,
-            end_date=end_date,
-        )

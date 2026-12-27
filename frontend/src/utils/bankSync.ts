@@ -150,7 +150,7 @@ export function describeReconnected(result: ReconnectConnectionResult): string {
 
 /**
  * What the bank's return did, as the confirmation to toast for a connection added or reconnected, or
- * as the failure to show when the bank didn't approve access and nothing was added
+ * as the failure to show when access wasn't approved, by the bank or by the user, and nothing was added
  */
 export function describeAuthorizationReturn(
   result: FinishBankAuthorizationResult,
@@ -161,7 +161,7 @@ export function describeAuthorizationReturn(
   if (result.outcome === 'reconnected' && result.reconnection) {
     return { toast: describeReconnected(result.reconnection) }
   }
-  return { failure: "Nothing was added: your bank didn't approve access." }
+  return { failure: "Nothing was added: access to your bank wasn't approved." }
 }
 
 /** What the return page says when it was opened without the bank's answer */

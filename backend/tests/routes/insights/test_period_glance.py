@@ -139,7 +139,10 @@ async def test_period_glance_converts_foreign_income_and_expenses_and_signs_liab
     """Income, expenses, and net-worth movement include converted foreign account values."""
     from app.services.fx import FrankfurterProvider
 
+    calls = []
+
     async def fake_get_rates(self, base, quote, start_date, end_date):
+        calls.append((base, quote, start_date, end_date))
         return {
             date(2026, 4, 30): Decimal("1.5"),
             date(2026, 5, 1): Decimal("1.5"),
@@ -216,6 +219,13 @@ async def test_period_glance_converts_foreign_income_and_expenses_and_signs_liab
     assert data["biggest_change_amount"] == 1_070_000
     assert data["biggest_change_fx_status"] == {"state": "complete", "missing_pairs": []}
     assert "biggest_change_basis" not in data
+
+    # Both transaction dates are looked up at once, and net worth's day before the period and last day apart
+    assert set(calls) == {
+        ("USD", "CAD", date(2026, 4, 25), date(2026, 5, 3)),
+        ("USD", "CAD", date(2026, 4, 23), date(2026, 4, 30)),
+        ("USD", "CAD", date(2026, 4, 30), date(2026, 5, 7)),
+    }
 
 
 async def test_period_glance_income_expenses_report_incomplete_fx(client, monkeypatch):

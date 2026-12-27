@@ -170,14 +170,17 @@ async def reconnect_connection(
         HTTPException 502: The provider couldn't be reached or gave no usable answer, so nothing
             is saved and the credential can be tried again
     """
-    adapter = await check_reconnectable(db, user, connection_id)
+    adapter, _ = await check_reconnectable(db, user, connection_id)
     _refuse_pasting(adapter)
     credential = await _claim_credential(adapter, request.credentials)
     return await save_reconnected_connection(db, user, adapter, connection_id=connection_id, credential=credential)
 
 
-async def check_reconnectable(db: AsyncSession, user: User, connection_id: uuid.UUID) -> ProviderAdapter:
-    """Return the adapter of a connection that may take a new credential, before any credential is claimed
+async def check_reconnectable(db: AsyncSession, user: User, connection_id: uuid.UUID) -> tuple[ProviderAdapter, str]:
+    """Check that a connection may take a new credential, before any credential is claimed
+
+    Returns:
+        The connection's adapter, and the rejected credential it holds, still encrypted
 
     Raises:
         HTTPException 403: The user may not link bank accounts
@@ -191,7 +194,7 @@ async def check_reconnectable(db: AsyncSession, user: User, connection_id: uuid.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PROVIDER_GONE_DETAIL)
     adapter = get_enabled_adapter(connection.provider)
     _refuse_working(connection)
-    return adapter
+    return adapter, connection.credential_encrypted
 
 
 async def save_reconnected_connection(
@@ -204,7 +207,8 @@ async def save_reconnected_connection(
 ) -> ReconnectBankConnectionResponse:
     """Replace a rejected connection's credential with a claimed one, and say which linked accounts resume
 
-    The credential it replaces is given back to the provider once the new one is committed
+    The credential it replaces is given back to the provider once the new one is committed, unless the
+    provider repaired it in place, which leaves the two the same
 
     Args:
         db: Active database session
@@ -252,7 +256,7 @@ async def save_reconnected_connection(
     )
 
     # After the response is built, since a failure here rolls back and expires what the response read
-    await release_stored_credential(adapter.provider_id, replaced)
+    await release_stored_credential(adapter.provider_id, replaced, still_held=credential)
     return response
 
 

@@ -34,8 +34,14 @@ async def release_credential(adapter: ProviderAdapter, credential: str) -> None:
         logger.warning("Could not release a credential held by the %s provider", adapter.provider_id, exc_info=True)
 
 
-async def release_stored_credential(provider_id: str, encrypted: str) -> None:
-    """Give back a credential as a connection stored it, unless the provider's folder is gone"""
+async def release_stored_credential(provider_id: str, encrypted: str, *, still_held: str | None = None) -> None:
+    """Give back a credential as a connection stored it, unless the provider's folder is gone
+
+    Args:
+        provider_id: The connection's provider
+        encrypted: The credential as stored
+        still_held: The credential the connection holds now, which isn't given back when it is the same one
+    """
     adapter = adapter_for(provider_id)
     if adapter is None:
         return
@@ -45,7 +51,8 @@ async def release_stored_credential(provider_id: str, encrypted: str) -> None:
         # Best-effort: a credential that can't be read can't be given back, and nothing else depends on it
         logger.warning("Could not read a stored credential to release it to the %s provider", provider_id, exc_info=True)
         return
-    await release_credential(adapter, credential)
+    if credential != still_held:
+        await release_credential(adapter, credential)
 
 
 async def release_stored_credentials(credentials: Sequence[tuple[str, str]]) -> None:

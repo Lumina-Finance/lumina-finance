@@ -1324,6 +1324,45 @@ test('disables Add a connection when no provider is open to new connections', NE
   await expect(section.getByText('No bank provider is open to new connections right now. Existing connections carry on as before.')).toBeVisible()
 })
 
+// None of the app's own providers connects with nothing to fill in, so this one is answered here
+test('starts a sign-in with a provider that has nothing to fill in, and shows why one was refused beside the actions', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const user = await signUpUser(request)
+  await changeProviders(page, (body) => {
+    body.providers.push({
+      ...body.providers[0],
+      id: 'harbour_connect',
+      name: 'Harbour Connect',
+      site: 'harbourconnect.example',
+      offered: true,
+      authorizes_at_bank: true,
+      credential_fields: [],
+      connect_steps: ['Sign in at your bank and choose the accounts to share.'],
+    })
+  })
+  const refusal = "Harbour Connect can't start a sign-in for this account"
+  const bankPage = 'https://bank.example/sign-in'
+  const sent: unknown[] = []
+  await page.route(`${API_BASE_URL}/bank-sync/authorizations`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await (sent.length === 1 ? route.fulfill({ status: 422, json: { detail: refusal } }) : route.fulfill({ json: { url: bankPage } }))
+  })
+  await page.route(bankPage, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Harbour Bank sign-in</h1>' }))
+
+  const section = await openBankConnections(page, user)
+  await section.getByRole('button', { name: 'Add a connection' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add a connection' })
+  await chooseFromDropdown(dialog, 'Provider', /^Harbour Connect/)
+  await expect(dialog.getByRole('listitem')).toHaveText(['Sign in at your bank and choose the accounts to share.'])
+  const goToBank = dialog.getByRole('button', { name: 'Go to your bank' })
+  await goToBank.click()
+  await expect(dialog.getByText(refusal)).toBeVisible()
+
+  await goToBank.click()
+  await expect(page.getByRole('heading', { name: 'Harbour Bank sign-in' })).toBeVisible()
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toMatchObject({ provider: 'harbour_connect', credentials: {} })
+})
+
 test('opens a link to the section with it at the top, though it shows only once the providers answer', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   // The providers' answer is held until the rest of settings shows, so the section appears after the link is followed

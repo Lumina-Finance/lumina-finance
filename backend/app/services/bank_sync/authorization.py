@@ -1,10 +1,11 @@
 """Connecting a bank by signing in at the bank and returning, for providers that connect that way
 
 Starting checks what the user supplied as a pasted claim does, asks the provider for the bank's address
-and keeps the checked fields in a sign-in record, found again by the hash of a random state. The bank
-sends the user back to the app with the state and a one-time code. Finishing takes the record by its
-state in one committed delete, so a return works once and only for the user who started it, and then
-claims the code and saves the connection through the steps a pasted claim or reconnect uses
+and keeps the checked fields, with anything the provider needs to claim it, in a sign-in record, found
+again by the hash of a random state. The bank sends the user back to the app with the state and a code.
+Finishing takes the record by its state in one committed delete, so a return works once and only for the
+user who started it, and then claims the code and saves the connection through the steps a pasted claim
+or reconnect uses
 """
 
 import hashlib
@@ -44,7 +45,13 @@ from app.services.bank_sync.claim import (
 )
 from app.services.bank_sync.connections import read_nickname
 from app.services.bank_sync.outbound import within_time_budget
-from app.services.bank_sync.providers.contract import REFUSED_FIELDS_HEADER, ClaimRefused, ProviderAdapter, ProviderUnreachable
+from app.services.bank_sync.providers.contract import (
+    REFUSED_FIELDS_HEADER,
+    AuthorizationCancelled,
+    ClaimRefused,
+    ProviderAdapter,
+    ProviderUnreachable,
+)
 from app.services.bank_sync.release import release_credential
 
 logger = logging.getLogger(__name__)
@@ -120,14 +127,14 @@ async def start_authorization(
         )
     await require_bank_linking(db, user.id)
     redirect_url = _build_redirect_url(origin)
-    nickname = await _check_target(db, user, adapter, request)
+    nickname, stored_credential = await _check_target(db, user, adapter, request)
     if request.return_account_id is not None:
         await get_own_personal_account(db, request.return_account_id, user.id, not_own_detail=LINK_NOT_OWN_DETAIL)
     credentials = read_credentials(adapter, request.credentials)
 
     state = secrets.token_urlsafe(STATE_BYTES)
     try:
-        url = await adapter.start_authorization(credentials, redirect_url=redirect_url, state=state)
+        started = await adapter.start_authorization(credentials, redirect_url=redirect_url, state=state, stored_credential=stored_credential)
     except ClaimRefused as refused:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -137,7 +144,7 @@ async def start_authorization(
     except ProviderUnreachable as unreachable:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(unreachable)) from None
     # The browser goes straight to this address, so one that isn't a web page, such as a javascript: one, never reaches it
-    if urlsplit(url).scheme not in _BANK_URL_SCHEMES:
+    if urlsplit(started.url).scheme not in _BANK_URL_SCHEMES:
         logger.warning("%s gave a bank address that isn't a web page", adapter.provider_id)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -152,7 +159,7 @@ async def start_authorization(
         connection_id=request.connection_id,
         nickname=nickname,
         return_account_id=request.return_account_id,
-        credentials_encrypted=encrypt(json.dumps(credentials)),
+        credentials_encrypted=encrypt(json.dumps({**credentials, **started.kept})),
         state_hash=hash_state(state),
         expires_at=datetime.now(UTC) + BANK_AUTHORIZATION_LIFETIME,
     )
@@ -163,12 +170,12 @@ async def start_authorization(
         )
     )
     await db.commit()
-    return StartBankAuthorizationResponse(url=url)
+    return StartBankAuthorizationResponse(url=started.url)
 
 
 @dataclass(frozen=True)
 class _TakenAuthorization:
-    """A sign-in record as the return took it, with its credential fields decrypted"""
+    """A sign-in record as the return took it, with its credential fields and what its start kept decrypted"""
 
     provider: str
     connection_id: uuid.UUID | None
@@ -184,7 +191,7 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
 
     The sign-in is spent first, in a committed transaction of its own, so a return link works once
     whatever follows. The code is claimed only after every check, and once claimed, any failure
-    gives the provider's access back before it is raised
+    gives the provider's access back before it is raised, unless the connection already holds it
 
     Args:
         db: Active database session
@@ -192,7 +199,7 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
         request: The state, and the bank's code or the error it returned in its place
 
     Returns:
-        The new or reconnected connection, or that the bank refused and nothing was added
+        The new or reconnected connection, or that the bank refused or the user stopped, and nothing was added
 
     Raises:
         HTTPException 403: The user may not link bank accounts, or the provider is no longer
@@ -207,11 +214,13 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
     taken = await _take_authorization(db, user.id, request.state)
     if taken.expires_at <= datetime.now(UTC):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=AUTHORIZATION_EXPIRED_DETAIL)
+    cancelled = FinishBankAuthorizationResponse(
+        outcome="cancelled", return_account_id=taken.return_account_id, connection=None, reconnection=None
+    )
     if request.error is not None or request.code is None:
-        return FinishBankAuthorizationResponse(
-            outcome="cancelled", return_account_id=taken.return_account_id, connection=None, reconnection=None
-        )
+        return cancelled
 
+    stored_credential = None
     if taken.connection_id is None:
         adapter = get_enabled_adapter(taken.provider)
         await require_bank_linking(db, user.id)
@@ -221,10 +230,13 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
         # before the one-time code is spent
         await require_allowance(db, user.id, AllowanceKind.BANK_CONNECTION)
     else:
-        adapter = await check_reconnectable(db, user, taken.connection_id)
+        adapter, encrypted = await check_reconnectable(db, user, taken.connection_id)
+        stored_credential = decrypt(encrypted)
 
     try:
-        credential = await adapter.claim_authorized(taken.credentials, code=request.code)
+        credential = await adapter.claim_authorized(taken.credentials, code=request.code, stored_credential=stored_credential)
+    except AuthorizationCancelled:
+        return cancelled
     except ClaimRefused as refused:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(refused)) from None
     except ProviderUnreachable:
@@ -237,9 +249,10 @@ async def finish_authorization(db: AsyncSession, user: User, request: FinishBank
         return await _save(db, user, adapter, taken, credential)
     except BaseException:
         # The code is spent and nothing keeps the access it yielded, so the provider is told to end it,
-        # and what failed is raised as it was
+        # and what failed is raised as it was. An access repaired in place is still the connection's own
         await db.rollback()
-        await release_credential(adapter, credential)
+        if credential != stored_credential:
+            await release_credential(adapter, credential)
         raise
 
 
@@ -296,8 +309,13 @@ async def _take_authorization(db: AsyncSession, user_id: uuid.UUID, state: str) 
     )
 
 
-async def _check_target(db: AsyncSession, user: User, adapter: ProviderAdapter, request: StartBankAuthorizationRequest) -> str | None:
-    """Check what the sign-in is for, and return the nickname to keep for a new connection
+async def _check_target(
+    db: AsyncSession, user: User, adapter: ProviderAdapter, request: StartBankAuthorizationRequest
+) -> tuple[str | None, str | None]:
+    """Check what the sign-in is for
+
+    Returns:
+        The nickname to keep for a new connection, and the rejected credential of one being reconnected
 
     Raises:
         HTTPException 403: The provider isn't offered for new connections
@@ -311,13 +329,13 @@ async def _check_target(db: AsyncSession, user: User, adapter: ProviderAdapter, 
 
         # Before the user is sent to their bank, so a refused connection spends nothing
         await require_allowance(db, user.id, AllowanceKind.BANK_CONNECTION)
-        return nickname
+        return nickname, None
     if request.nickname:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A reconnected connection keeps its nickname, so please leave this blank",
         )
-    reconnecting = await check_reconnectable(db, user, request.connection_id)
+    reconnecting, encrypted = await check_reconnectable(db, user, request.connection_id)
     if reconnecting.provider_id != adapter.provider_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -326,7 +344,7 @@ async def _check_target(db: AsyncSession, user: User, adapter: ProviderAdapter, 
                 f"Please reconnect it with {reconnecting.provider_name}"
             ),
         )
-    return None
+    return None, decrypt(encrypted)
 
 
 def _build_redirect_url(origin: str | None) -> str:

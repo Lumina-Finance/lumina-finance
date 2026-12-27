@@ -1,7 +1,7 @@
 """Runway FX route helpers"""
 
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,8 +46,6 @@ async def prefetch_runway_fx_rates(
     account_by_id: dict[uuid.UUID, Account],
     selected_accounts: list[Account],
     expense_rows: list[Any],
-    window_start: date,
-    window_end: date,
     today: date,
 ) -> None:
     """Prefetch FX rates needed for runway calculations
@@ -58,22 +56,15 @@ async def prefetch_runway_fx_rates(
         account_by_id: Readable accounts keyed by identifier
         selected_accounts: Accounts selected for liquid balance
         expense_rows: Grouped expense rows inside the runway history window
-        window_start: Inclusive start date for completed-month history
-        window_end: Exclusive end date for completed-month history
         today: Current date in the user's timezone
     """
-    expense_currencies = {account_by_id[row.account_id].currency for row in expense_rows}
-    selected_currencies = {account.currency for account in selected_accounts}
-    non_base_currencies = sorted((expense_currencies | selected_currencies) - {user.base_currency})
-
-    # Prefetch one FX range per non-base currency covering historical expenses and current selected balances
-    for currency in non_base_currencies:
-        await converter.prefetch_rates(
-            base=currency,
-            quote=user.base_currency,
-            start_date=window_start if currency in expense_currencies else today,
-            end_date=today if currency in selected_currencies else window_end - timedelta(days=1),
-        )
+    # Historical expenses convert on their own dates and the selected balances at today's rate
+    await converter.prefetch_rates(
+        [
+            *((account_by_id[row.account_id].currency, user.base_currency, row.dt) for row in expense_rows),
+            *((account.currency, user.base_currency, today) for account in selected_accounts),
+        ],
+    )
 
 
 async def get_converted_runway_account_balances(

@@ -12,7 +12,6 @@ from app.models.category import Category
 from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.services.fx import FxConverter
 from app.services.fx.conversion_date_helpers import conversion_date
-from app.services.insights.period_at_a_glance.conversion_helpers import prefetch_period_at_a_glance_rates
 
 CategoryNetTotals = dict[uuid.UUID, tuple[str, CategoryKind, int]]
 
@@ -76,11 +75,7 @@ async def get_period_at_a_glance_category_net_totals(
         ),
     )
     rows = result.all()
-    await prefetch_period_at_a_glance_rates(
-        converter,
-        rows=rows,
-        base_currency=base_currency,
-    )
+    await converter.prefetch_rates((row.account_currency, base_currency, row.date) for row in rows)
 
     raw_totals: dict[uuid.UUID, tuple[str, CategoryKind, int]] = {}
 

@@ -29,10 +29,10 @@ async def request_email_change_route(
     """Email a confirmation link to a new address for the authenticated user's account, after step-up
 
     An account with a password steps up with it and any current second factor. A passwordless account
-    instead presents the proof from a fresh provider reauth. An account under its caps always gets 204
-    once the step-up passes, so the endpoint never reveals whether another account uses the address or
-    the sign-up check refuses it, and the email goes out after it. The address on the account changes
-    only when the link is confirmed
+    instead presents the proof from a fresh provider reauth. Once the step-up passes, an account under its
+    caps gets 204 whatever the address, unless its sessions were ended meanwhile. So the endpoint never
+    reveals whether another account uses the address or the sign-up check refuses it, and the email goes
+    out after the answer. The address on the account changes only when the link is confirmed
 
     Args:
         data: The new address, and the step-up for an account that has a password
@@ -45,7 +45,8 @@ async def request_email_change_route(
 
     Raises:
         HTTPException: The address is the account's current one, the account has reached a cap on
-            requests, or the step-up is missing or fails
+            requests, the step-up is missing or fails, or the account's sessions were ended while the
+            request ran
     """
     # Checked before the step-up, since the step-up spends the proof or counts a password attempt
     reject_unchanged_email(user, data.new_email)
@@ -81,6 +82,7 @@ async def confirm_email_change_route(
         The address the account has now
 
     Raises:
-        HTTPException: The link is invalid, expired, replaced or used, or another account has taken the address
+        HTTPException: The link is invalid, expired, replaced or used, the account's sessions were ended since
+            the request, or another account has taken the address
     """
     return ConfirmEmailChangeResponse(email=await confirm_email_change(db, data.token, background_tasks))

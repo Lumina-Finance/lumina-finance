@@ -14,7 +14,6 @@ from app.schemas.fx import FxStatus
 from app.services.fx import build_user_fx_converter
 from app.services.fx.conversion_date_helpers import conversion_date
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
-from app.services.insights.period_at_a_glance.conversion_helpers import prefetch_period_at_a_glance_rates
 
 
 async def get_period_at_a_glance_income_expense_totals(
@@ -68,11 +67,7 @@ async def get_period_at_a_glance_income_expense_totals(
         db,
         await get_currency_exponents(db, {base_currency, *(account.currency for account in accounts)}),
     )
-    await prefetch_period_at_a_glance_rates(
-        converter,
-        rows=rows,
-        base_currency=base_currency,
-    )
+    await converter.prefetch_rates((row.account_currency, base_currency, row.date) for row in rows)
 
     category_totals: dict[uuid.UUID, int] = {}
 

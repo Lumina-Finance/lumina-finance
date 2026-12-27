@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.services.fx import FxConverter, build_user_fx_converter
 from app.services.fx.currency_exponent_helpers import get_currency_exponents
+from app.utils.dates import get_dates_in_range
 
 
 async def get_dashboard_net_worth_fx_converter(
@@ -45,14 +46,12 @@ async def prefetch_dashboard_net_worth_fx_rates(
         start_date: Inclusive rate start date
         end_date: Inclusive rate end date
     """
-    foreign_currencies = {account.currency for account in accounts if account.currency != base_currency}
-    for currency in sorted(foreign_currencies):
-        await converter.prefetch_rates(
-            base=currency,
-            quote=base_currency,
-            start_date=start_date,
-            end_date=end_date,
-        )
+    # The chart converts every account's balance on each day of its window
+    await converter.prefetch_rates(
+        (currency, base_currency, rate_date)
+        for currency in {account.currency for account in accounts}
+        for rate_date in get_dates_in_range(start_date, end_date)
+    )
 
 
 async def get_converted_net_worth_balance_total(

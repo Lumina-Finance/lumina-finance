@@ -171,7 +171,7 @@ async def test_start_for_an_origin_the_guard_refuses_says_which_host_and_sends_n
     adapter = _adapter_not_allowed_to_reach_enable_banking(api)
 
     with pytest.raises(ClaimRefused, match=r"api\.enablebanking\.com") as refused:
-        await adapter.start_authorization(SUPPLIED, redirect_url=REDIRECT_URL, state=STATE)
+        await adapter.start_authorization(SUPPLIED, redirect_url=REDIRECT_URL, state=STATE, stored_credential=None)
 
     assert refused.value.fields == ()
     assert api.requests == []
@@ -182,6 +182,6 @@ async def test_claim_authorized_for_an_origin_the_guard_refuses_says_which_host_
     api = EnableBankingApi().serve_session(session_account("uid-checking", CHECKING))
 
     with pytest.raises(ClaimRefused, match=r"api\.enablebanking\.com"):
-        await _adapter_not_allowed_to_reach_enable_banking(api).claim_authorized(SUPPLIED, code=CODE)
+        await _adapter_not_allowed_to_reach_enable_banking(api).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert api.requests == []

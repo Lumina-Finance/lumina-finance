@@ -48,7 +48,7 @@ async def test_withheld_conversion_leaves_the_amount_out_and_says_why():
     converter = _withholding(provider)
 
     converted = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE)
-    await converter.prefetch_rates(base="USD", quote="CAD", start_date=_RATE_DATE, end_date=_RATE_DATE)
+    await converter.prefetch_rates([("USD", "CAD", _RATE_DATE)])
 
     assert converted is None
     assert provider.calls == []
