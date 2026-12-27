@@ -15,6 +15,7 @@ import {
   describeInstitutionAllowance,
   describeLinkingHeld,
   describeMismatch,
+  describeReconnectSteps,
   describeRequestBudget,
   describeCredentialLength,
   getCredentialProblems,
@@ -448,6 +449,26 @@ describe('getCredentialProblems', () => {
     ).toEqual({
       account_id: 'Fill this in',
     })
+  })
+
+  it('finds nothing wrong in a form with no field, so a provider needing only the bank sign-in can be started', () => {
+    expect(getCredentialProblems([], {}, 'Bank')).toEqual({})
+  })
+})
+
+describe('describeReconnectSteps', () => {
+  const reconnect = { site: 'Harbour Connect', noun: 'key' }
+
+  it('asks for the fields only when the form has some, and for a new credential when one is pasted', () => {
+    expect(describeReconnectSteps({ ...reconnect, signsInAtBank: true, hasFields: false })).toBe(
+      'Harbour Connect no longer accepts this connection. Please sign in at your bank again.',
+    )
+    expect(describeReconnectSteps({ ...reconnect, signsInAtBank: true, hasFields: true })).toContain(
+      'Please fill in the details below, then sign in at your bank again.',
+    )
+    expect(describeReconnectSteps({ ...reconnect, signsInAtBank: false, hasFields: true })).toContain(
+      'Please create a new key in Harbour Connect and paste the key below.',
+    )
   })
 })
 

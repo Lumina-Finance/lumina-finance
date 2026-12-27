@@ -185,7 +185,7 @@ async def finish_bank_authorization(
         db: Active database session
 
     Returns:
-        The new or reconnected connection, or that the bank refused and nothing was added
+        The new or reconnected connection, or that access wasn't approved and nothing was added
     """
     return await finish_authorization(db, user, request)
 

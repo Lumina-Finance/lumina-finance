@@ -16,7 +16,7 @@ from app.allowance_hook import AllowanceKind
 from app.encryption import decrypt
 from app.services.bank_sync import release
 from app.services.bank_sync.availability import PROVIDER_GONE_DETAIL
-from app.services.bank_sync.providers.contract import ClaimRefused, ProviderUnreachable
+from app.services.bank_sync.providers.contract import AuthorizationCancelled, ClaimRefused, ProviderUnreachable
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
 from tests.routes.support.authorization_helpers import (
     CODE,
@@ -26,6 +26,7 @@ from tests.routes.support.authorization_helpers import (
     _expire_authorizations,
     _finish,
     _sign_up_other_user,
+    _start,
     _started_state,
     _stored_authorizations,
 )
@@ -280,7 +281,59 @@ async def test_finish_reconnects_a_rejected_connection_and_gives_back_the_access
     assert (body["reconnection"]["connection"]["id"], body["reconnection"]["connection"]["status"]) == (str(rejected.id), "active")
     [stored] = await _stored_connections()
     assert (decrypt(stored.credential_encrypted), stored.credential_rejected_at) == (STORED_ACCESS, None)
+    assert authorizing_provider.claimed_over == [OLD_ACCESS]
     assert authorizing_provider.released == [OLD_ACCESS]
+
+
+async def test_finish_reconnect_the_provider_repaired_in_place_keeps_the_access_it_holds(client, authorizing_provider):
+    """A provider that keeps the same access after a new sign-in is never told to end it, since the connection still uses it"""
+    headers, user_id = await _sign_up(client)
+    rejected = await _commit_rejected_connection(user_id)
+    authorizing_provider.outcomes = [_returned("ACT-1")]
+    state = await _started_state(client, headers, authorizing_provider, connection_id=str(rejected.id))
+    authorizing_provider.codes[CODE] = OLD_ACCESS
+
+    finished = await _finish(client, headers, state)
+
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["reconnection"]["connection"]["status"] == "active"
+    [stored] = await _stored_connections()
+    assert (decrypt(stored.credential_encrypted), stored.credential_rejected_at) == (OLD_ACCESS, None)
+    assert authorizing_provider.released == []
+
+
+async def test_finish_of_a_sign_in_that_asked_for_nothing_claims_with_what_its_start_kept(client, authorizing_provider, monkeypatch):
+    """A provider with no field to fill in still gets back what it kept from the start, and none of it was sent to the browser"""
+    monkeypatch.setattr(authorizing_provider, "credential_fields", ())
+    authorizing_provider.kept = {"session": "provider-session-1"}
+    authorizing_provider.outcomes = [_returned("ACT-1")]
+    headers, _ = await _sign_up(client)
+    started = await _start(client, headers, credentials={})
+    assert started.status_code == 201, started.text
+    assert "provider-session-1" not in started.text
+    authorizing_provider.codes[CODE] = STORED_ACCESS
+
+    finished = await _finish(client, headers, authorizing_provider.starts[-1].state)
+
+    assert finished.status_code == 200, finished.text
+    assert authorizing_provider.authorized == [({"session": "provider-session-1"}, CODE)]
+    assert authorizing_provider.claimed_over == [None]
+
+
+async def test_finish_the_provider_says_the_user_left_adds_nothing(client, authorizing_provider):
+    """A provider that sends every user back the same way learns only at the claim that this one approved nothing, which reads as cancelled"""
+    headers, _ = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    state = await _started_state(client, headers, authorizing_provider, return_account_id=account_id)
+    authorizing_provider.codes[CODE] = AuthorizationCancelled()
+
+    with client.expecting_no_change():
+        cancelled = await _finish(client, headers, state)
+
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json() == {"outcome": "cancelled", "return_account_id": account_id, "connection": None, "reconnection": None}
+    assert await _stored_connections() == []
+    assert authorizing_provider.released == []
 
 
 @pytest.mark.parametrize(("shared_again", "resumes"), [("ACT-1", True), ("ACT-2", False)], ids=["same bank account", "another"])
@@ -323,11 +376,15 @@ async def test_finish_reconnect_after_the_provider_folder_was_deleted_claims_not
     assert decrypt(stored.credential_encrypted) == OLD_ACCESS
 
 
-async def test_finish_reconnect_whose_save_fails_keeps_the_old_access_and_the_rejection(client, authorizing_provider, monkeypatch):
-    """A save that fails leaves the connection as it was, still rejected, and gives the new access back"""
+@pytest.mark.parametrize(("claimed", "released"), [(STORED_ACCESS, [STORED_ACCESS]), (OLD_ACCESS, [])], ids=["new access", "repaired in place"])
+async def test_finish_reconnect_whose_save_fails_keeps_the_old_access_and_the_rejection(
+    client, authorizing_provider, monkeypatch, claimed, released
+):
+    """A save that fails leaves the connection as it was, still rejected, and gives back a new access but never the one it holds"""
     headers, user_id = await _sign_up(client)
     rejected = await _commit_rejected_connection(user_id)
     state = await _started_state(client, headers, authorizing_provider, connection_id=str(rejected.id))
+    authorizing_provider.codes[CODE] = claimed
 
     def fail_to_say_the_host(credential: str) -> str:
         raise RuntimeError("the host could not be read")
@@ -340,7 +397,7 @@ async def test_finish_reconnect_whose_save_fails_keeps_the_old_access_and_the_re
     [stored] = await _stored_connections()
     assert decrypt(stored.credential_encrypted) == OLD_ACCESS
     assert stored.credential_rejected_at is not None
-    assert authorizing_provider.released == [STORED_ACCESS]
+    assert authorizing_provider.released == released
 
 
 async def test_finish_reconnect_of_a_provider_withdrawn_from_new_connections_still_works(client, authorizing_provider, monkeypatch):

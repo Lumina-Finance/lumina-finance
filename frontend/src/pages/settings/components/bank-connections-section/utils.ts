@@ -91,17 +91,43 @@ export function getCredentialProblems(
   values: Record<string, string>,
   site: string,
 ): Partial<Record<string, string>> {
-  const noun = credentialNoun(fields[0].label)
   return Object.fromEntries(
     fields.map((field) => [
       field.key,
       values[field.key]
         ? (describeCredentialLength(field, site, values[field.key]) ?? undefined)
         : fields.length === 1
-          ? `Paste the ${noun}`
+          ? `Paste the ${credentialNoun(field.label)}`
           : 'Fill this in',
     ]),
   )
+}
+
+/**
+ * Says why a rejected connection needs reconnecting and what to do, by how its provider connects: sign in
+ * at the bank, fill in the fields first where that sign-in has any, or paste a new credential
+ *
+ * @param site - The provider's site
+ * @param noun - What the provider calls its credential, mid-sentence
+ * @param signsInAtBank - Whether the user connects by signing in at their bank
+ * @param hasFields - Whether the form has any field to fill in
+ */
+export function describeReconnectSteps({
+  site,
+  noun,
+  signsInAtBank,
+  hasFields,
+}: {
+  site: string
+  noun: string
+  signsInAtBank: boolean
+  hasFields: boolean
+}): string {
+  const rejected = `${site} no longer accepts this connection.`
+  if (!signsInAtBank) return `${rejected} Please create a new ${noun} in ${site} and paste the ${noun} below.`
+  return hasFields
+    ? `${rejected} Please fill in the details below, then sign in at your bank again.`
+    : `${rejected} Please sign in at your bank again.`
 }
 
 /**

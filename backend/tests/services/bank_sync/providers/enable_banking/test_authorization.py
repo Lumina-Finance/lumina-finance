@@ -77,7 +77,10 @@ async def test_providers_masks_the_application_and_key_and_shows_the_country_and
 
 async def _start(api: EnableBankingApi, supplied=SUPPLIED) -> str:
     """Start a sign-in against the stand-in API"""
-    return await enable_banking_adapter(api.transport).start_authorization(supplied, redirect_url=REDIRECT_URL, state=STATE)
+    started = await enable_banking_adapter(api.transport).start_authorization(
+        supplied, redirect_url=REDIRECT_URL, state=STATE, stored_credential=None
+    )
+    return started.url
 
 
 async def test_start_signs_in_at_the_listed_bank_with_the_engines_state_and_address():
@@ -232,7 +235,7 @@ async def test_claim_authorized_stores_the_key_the_session_and_the_accounts_it_s
     """The code is exchanged once, and what is stored is enough to read the accounts and to end the session"""
     api = EnableBankingApi().serve_session(session_account("uid-1", "hash-1"), session_account("uid-2", "hash-2", details="Visa"))
 
-    stored = json.loads(await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE))
+    stored = json.loads(await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None))
 
     assert json.loads(api.requests[0].content) == {"code": CODE}
     assert (stored["application_id"], stored["session_id"], stored["bank"], stored["country"]) == (
@@ -257,7 +260,9 @@ async def test_a_second_sign_in_gives_a_bank_account_its_id_again_though_enable_
         api = EnableBankingApi().serve_session(session_account(uid, "hash-1"))
         api.serve("GET", f"/accounts/{uid}/balances", balances_body(balance("CLBD", "1.00")))
         adapter = enable_banking_adapter(api.transport)
-        discovered = await adapter.discover(await adapter.claim_authorized(SUPPLIED, code=CODE), currency_exponents=EXPONENTS)
+        discovered = await adapter.discover(
+            await adapter.claim_authorized(SUPPLIED, code=CODE, stored_credential=None), currency_exponents=EXPONENTS
+        )
         read.append(([account.external_id for account in discovered.accounts], api.paths()[-1]))
 
     assert read == [(["hash-1"], "GET /accounts/uid-1/balances"), (["hash-1"], "GET /accounts/uid-7/balances")]
@@ -267,7 +272,7 @@ async def test_claim_authorized_leaves_out_an_account_the_session_gives_no_uid()
     """Enable Banking gives no uid to an account it knows can't be read, such as a closed one, so only the readable ones are kept"""
     api = EnableBankingApi().serve_session(session_account(None, "hash-closed"), session_account("uid-1", "hash-1"))
 
-    stored = json.loads(await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE))
+    stored = json.loads(await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None))
 
     assert [account["identification_hash"] for account in stored["accounts"]] == ["hash-1"]
 
@@ -277,7 +282,7 @@ async def test_claim_authorized_when_no_account_has_a_uid_ends_the_session_and_s
     api = EnableBankingApi().serve_session(session_account(None, "hash-closed")).serve("DELETE", f"/sessions/{SESSION_ID}", "{}")
 
     with pytest.raises(ClaimRefused, match="shared no accounts"):
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert api.paths() == ["POST /sessions", f"DELETE /sessions/{SESSION_ID}"]
 
@@ -288,7 +293,7 @@ async def test_claim_authorized_with_a_code_that_cannot_be_used_says_to_connect_
     api = EnableBankingApi().serve("POST", "/sessions", error_response(code, 422))
 
     with pytest.raises(ClaimRefused, match=r"expired or was already used\. Please connect again"):
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
 
 async def test_claim_authorized_when_the_bank_needs_the_user_again_says_to_connect_again_not_to_check_the_bank():
@@ -296,7 +301,7 @@ async def test_claim_authorized_when_the_bank_needs_the_user_again_says_to_conne
     api = EnableBankingApi().serve("POST", "/sessions", error_response("ASPSP_PSU_ACTION_REQUIRED", 422))
 
     with pytest.raises(ClaimRefused) as refused:
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert "Please connect again" in str(refused.value)
     assert "name and country" not in str(refused.value)
@@ -310,7 +315,7 @@ async def test_claim_authorized_when_the_bank_shares_no_accounts_ends_the_sessio
     api = EnableBankingApi().serve_session().serve("DELETE", f"/sessions/{SESSION_ID}", "{}")
 
     with pytest.raises(ClaimRefused) as refused:
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
     assert str(refused.value) == (
         "Your bank shared no accounts. Please link the accounts you want on your Enable Banking application, "
@@ -324,7 +329,7 @@ async def test_claim_authorized_when_the_bank_shares_no_accounts_and_ending_the_
     api = EnableBankingApi().serve_session().serve("DELETE", f"/sessions/{SESSION_ID}", error_response("ASPSP_ERROR", 500))
 
     with pytest.raises(ClaimRefused, match="Your bank shared no accounts"):
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
 
 async def test_claim_authorized_with_enable_banking_out_of_reach_leaves_the_entry_to_be_tried_again():
@@ -332,7 +337,7 @@ async def test_claim_authorized_with_enable_banking_out_of_reach_leaves_the_entr
     api = EnableBankingApi().serve("POST", "/sessions", error_response("ASPSP_ERROR", 500))
 
     with pytest.raises(ProviderUnreachable):
-        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE)
+        await enable_banking_adapter(api.transport).claim_authorized(SUPPLIED, code=CODE, stored_credential=None)
 
 
 async def test_release_ends_the_session_and_treats_one_already_gone_as_done():

@@ -30,6 +30,7 @@ from app.http_client import ResponseTooLargeError
 from app.models.bank_connection import ConnectsFrom
 from app.services.bank_sync.outbound import AddressRefused, OriginRefused, OutboundGuard
 from app.services.bank_sync.providers.contract import (
+    AuthorizationStart,
     ClaimRefused,
     CredentialField,
     ExternalAccount,
@@ -270,7 +271,14 @@ class EnableBankingAdapter(ProviderAdapter):
         raise ClaimRefused(_CLAIM_REFUSED_MESSAGE)
 
     @override
-    async def start_authorization(self, supplied: Mapping[str, str], *, redirect_url: str, state: str) -> str:
+    async def start_authorization(
+        self,
+        supplied: Mapping[str, str],
+        *,
+        redirect_url: str,
+        state: str,
+        stored_credential: str | None,
+    ) -> AuthorizationStart:
         application_id, private_key, country, bank = _read_fields(supplied)
         token = _token(application_id, private_key)
         try:
@@ -289,7 +297,7 @@ class EnableBankingAdapter(ProviderAdapter):
                     "psu_type": "personal",
                 }
             ).encode()
-            return read_auth_url(await self._request("POST", "/auth", token, content=body))
+            return AuthorizationStart(read_auth_url(await self._request("POST", "/auth", token, content=body)))
         except UnreadableResponse:
             raise ProviderUnreachable(_CLAIM_UNREACHABLE_MESSAGE) from None
         except _Failed as failed:
@@ -298,7 +306,7 @@ class EnableBankingAdapter(ProviderAdapter):
             raise _refusal(failed, ClaimRefused(_START_REFUSED_MESSAGE, fields=_BANK_FIELDS)) from None
 
     @override
-    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str) -> str:
+    async def claim_authorized(self, supplied: Mapping[str, str], *, code: str, stored_credential: str | None) -> str:
         application_id, private_key, country, bank = _read_fields(supplied)
         token = _token(application_id, private_key)
         try:
