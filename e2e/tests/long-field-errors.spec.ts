@@ -29,19 +29,27 @@ async function errorOf(page: Page, control: Locator) {
   return page.locator(`[id="${await control.getAttribute('aria-describedby')}"]`)
 }
 
+/**
+ * Waits for the error to be drawn in one place only. It is aligned left under its field and right beside its
+ * label. A count of one alone would pass just after a resize, before the error has started to move, and it is
+ * then drawn in both places until it has left the old one
+ */
+async function expectDrawnOnce(error: Locator, textAlign: 'left' | 'right') {
+  const alignments = () => error.evaluateAll((copies) => copies.map((copy) => getComputedStyle(copy).textAlign))
+  await expect.poll(alignments).toEqual([textAlign])
+}
+
 async function expectUnderField(error: Locator, field: Locator) {
-  // An error moving between its two places is drawn in both until it has left the old one
-  await expect(error).toHaveCount(1)
+  await expectDrawnOnce(error, 'left')
   const [errorBox, fieldBox] = [await readSettledBox(error), await readSettledBox(field)]
   expect(errorBox.height, 'the error is on one line').toBeLessThanOrEqual(ONE_LINE_PX)
   expect(errorBox.y, 'the error starts below the field').toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1)
   expect(errorBox.x, 'the error starts where the field does').toBeCloseTo(fieldBox.x, 0)
   expect(errorBox.width, 'the error takes the width of the field').toBeCloseTo(fieldBox.width, 0)
-  await expect(error).toHaveCSS('text-align', 'left')
 }
 
 async function expectBesideLabel(error: Locator, label: Locator, field: Locator) {
-  await expect(error).toHaveCount(1)
+  await expectDrawnOnce(error, 'right')
   const [errorBox, labelBox, fieldBox] = [await readSettledBox(error), await readSettledBox(label), await readSettledBox(field)]
   expect(errorBox.height, 'the error is on one line').toBeLessThanOrEqual(ONE_LINE_PX)
   expect(errorBox.y + errorBox.height, 'the error ends above the field').toBeLessThanOrEqual(fieldBox.y)
