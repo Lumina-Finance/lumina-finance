@@ -73,10 +73,16 @@ describe('reading a bank statement', () => {
 
   // The server hashes the account key and the bank ID it is sent, and its tests pin the hash of this
   // pair, so the account key must be built from the routing ID and the account number as it is here
-  it('reads the bank account key and the bank\'s transaction ID as the file wrote them, keeps the file each transaction is in, and null for an ID the file leaves out', async () => {
+  it("reads the bank account key and the bank's transaction ID as the file wrote them, keeps the file each transaction is in, and null for an ID the file leaves out", async () => {
     const file = await readFile(buildSgmlOfx([{ transactions: [{ fitId: 'A1' }, { fitId: null }] }]), '2024-01.qfx')
 
-    expect(file.statements[0].transactions.map(({ bankAccountKey, bankTransactionId, fileName }) => ({ bankAccountKey, bankTransactionId, fileName }))).toEqual([
+    expect(
+      file.statements[0].transactions.map(({ bankAccountKey, bankTransactionId, fileName }) => ({
+        bankAccountKey,
+        bankTransactionId,
+        fileName,
+      })),
+    ).toEqual([
       { bankAccountKey: 'bank:123000456:000123456789', bankTransactionId: 'A1', fileName: '2024-01.qfx' },
       { bankAccountKey: 'bank:123000456:000123456789', bankTransactionId: null, fileName: '2024-01.qfx' },
     ])
@@ -87,7 +93,10 @@ describe('reading a bank statement', () => {
     try {
       // The stub must really take these away, or this proves nothing about a page on plain HTTP
       expect([crypto.randomUUID, (crypto as { subtle?: unknown }).subtle]).toEqual([undefined, undefined])
-      const reads = await Promise.all([readOfxFile(toOfxFile(buildSgmlOfx([CHECKING]))), readOfxFile(toOfxFile(buildSgmlOfx([CHECKING])))])
+      const reads = await Promise.all([
+        readOfxFile(toOfxFile(buildSgmlOfx([CHECKING]))),
+        readOfxFile(toOfxFile(buildSgmlOfx([CHECKING]))),
+      ])
 
       const origins = reads.map((read) => (read.status === 'read' ? read.file.statements[0].transactions[0] : null))
       expect(origins.map((transaction) => transaction?.bankTransactionId)).toEqual(['A1', 'A1'])
@@ -107,37 +116,54 @@ describe('reading a bank statement', () => {
   })
 
   it('reads a bank statement and a credit card statement of one file as two statements', async () => {
-    const file = await readFile(buildSgmlOfx([
-      CHECKING,
-      { kind: 'creditCard', currency: 'USD', transactions: [{ amount: '-30.00', name: 'Hardware' }] },
-    ]))
+    const file = await readFile(
+      buildSgmlOfx([
+        CHECKING,
+        { kind: 'creditCard', currency: 'USD', transactions: [{ amount: '-30.00', name: 'Hardware' }] },
+      ]),
+    )
 
-    expect(file.statements.map(({ kind, name, currency, proposedType }) => ({ kind, name, currency, proposedType }))).toEqual([
+    expect(
+      file.statements.map(({ kind, name, currency, proposedType }) => ({ kind, name, currency, proposedType })),
+    ).toEqual([
       { kind: 'bank', name: 'Checking ending 6789', currency: 'CAD', proposedType: 'checking' },
       { kind: 'creditCard', name: 'Credit card ending 1111', currency: 'USD', proposedType: 'credit_card' },
     ])
   })
 
   it('reads a loan statement like a bank statement, with a payment as a positive amount', async () => {
-    const loan: FixtureStatement = { kind: 'loan', transactions: [{ amount: '450.00', name: 'Payment', fitId: 'L1' }, { amount: '-35.00', name: 'Interest' }] }
+    const loan: FixtureStatement = {
+      kind: 'loan',
+      transactions: [
+        { amount: '450.00', name: 'Payment', fitId: 'L1' },
+        { amount: '-35.00', name: 'Interest' },
+      ],
+    }
     const sgml = await readFile(buildSgmlOfx([loan]))
 
     expect(await readFile(buildXmlOfx([loan]))).toEqual(sgml)
     expect(sgml.leftOut).toEqual({ investment: 0 })
-    expect(sgml.statements.map(({ kind, name, currency, proposedType }) => ({ kind, name, currency, proposedType }))).toEqual([
-      { kind: 'loan', name: 'Loan ending 6777', currency: 'CAD', proposedType: 'loan' },
-    ])
+    expect(
+      sgml.statements.map(({ kind, name, currency, proposedType }) => ({ kind, name, currency, proposedType })),
+    ).toEqual([{ kind: 'loan', name: 'Loan ending 6777', currency: 'CAD', proposedType: 'loan' }])
     expect(sgml.statements[0].transactions).toEqual([
-      expect.objectContaining({ bankAccountKey: 'loan:000555666777', bankTransactionId: 'L1', amount: '450.00', payee: 'Payment' }),
+      expect.objectContaining({
+        bankAccountKey: 'loan:000555666777',
+        bankTransactionId: 'L1',
+        amount: '450.00',
+        payee: 'Payment',
+      }),
       expect.objectContaining({ amount: '-35.00', payee: 'Interest' }),
     ])
   })
 
   it('proposes a mortgage for a mortgage loan statement and a loan for any other', async () => {
-    const file = await readFile(buildSgmlOfx([
-      { kind: 'loan', accountType: 'MORTGAGE', transactions: [{}] },
-      { kind: 'loan', accountType: 'STUDENT', accountId: '000999888', transactions: [{}] },
-    ]))
+    const file = await readFile(
+      buildSgmlOfx([
+        { kind: 'loan', accountType: 'MORTGAGE', transactions: [{}] },
+        { kind: 'loan', accountType: 'STUDENT', accountId: '000999888', transactions: [{}] },
+      ]),
+    )
 
     expect(file.statements.map(({ name, proposedType }) => ({ name, proposedType }))).toEqual([
       { name: 'Mortgage ending 6777', proposedType: 'mortgage' },
@@ -146,7 +172,9 @@ describe('reading a bank statement', () => {
   })
 
   it('refuses a loan statement with no account number', async () => {
-    expect(await readReason(buildSgmlOfx([{ kind: 'loan', accountId: null, transactions: [{}] }]))).toBe(OFX_STATEMENT_INCOMPLETE_REASON)
+    expect(await readReason(buildSgmlOfx([{ kind: 'loan', accountId: null, transactions: [{}] }]))).toBe(
+      OFX_STATEMENT_INCOMPLETE_REASON,
+    )
   })
 
   // One account's statement split over two date ranges is one statement to answer, so an account's
@@ -157,7 +185,9 @@ describe('reading a bank statement', () => {
 
     expect(file.statements).toHaveLength(1)
     expect(file.statements[0].name).toBe('Checking ending 6789')
-    expect(file.statements[0].transactions.map(({ index, bankTransactionId, payee }) => [index, bankTransactionId, payee])).toEqual([
+    expect(
+      file.statements[0].transactions.map(({ index, bankTransactionId, payee }) => [index, bankTransactionId, payee]),
+    ).toEqual([
       [1, 'A1', 'Corner Cafe'],
       [2, 'A2', 'Payroll'],
       [3, 'X', 'Late'],
@@ -176,8 +206,10 @@ describe('reading a bank statement', () => {
   })
 
   it('decodes a 2.x file that declares ISO-8859-1 in its XML declaration', async () => {
-    const markup = buildXmlOfx([{ transactions: [{ name: 'Dépanneur', memo: 'Crème', amount: '-3.00' }] }])
-      .replace('encoding="UTF-8"', 'encoding="ISO-8859-1"')
+    const markup = buildXmlOfx([{ transactions: [{ name: 'Dépanneur', memo: 'Crème', amount: '-3.00' }] }]).replace(
+      'encoding="UTF-8"',
+      'encoding="ISO-8859-1"',
+    )
     const bytes = Uint8Array.from(markup, (character) => character.charCodeAt(0))
 
     expect(bytes.includes(0xe9)).toBe(true)
@@ -186,10 +218,15 @@ describe('reading a bank statement', () => {
 
   // An empty tag starting with LOAN is a leaf like any other, so the fields after it stay its siblings
   it('reads the fields after an empty loan transaction type', async () => {
-    const markup = buildSgmlOfx([{ kind: 'loan', transactions: [{ name: 'Loan payment', amount: '450.00', posted: '20240115120000' }] }])
-      .replace('<LOANTRNTYPE>PAYMENT', '<LOANTRNTYPE>')
+    const markup = buildSgmlOfx([
+      { kind: 'loan', transactions: [{ name: 'Loan payment', amount: '450.00', posted: '20240115120000' }] },
+    ]).replace('<LOANTRNTYPE>PAYMENT', '<LOANTRNTYPE>')
 
-    expect((await readFile(markup)).statements[0].transactions[0]).toMatchObject({ date: '2024-01-15', amount: '450.00', payee: 'Loan payment' })
+    expect((await readFile(markup)).statements[0].transactions[0]).toMatchObject({
+      date: '2024-01-15',
+      amount: '450.00',
+      payee: 'Loan payment',
+    })
   })
 
   // A lone surrogate is no character, and the server refuses text holding one
@@ -202,9 +239,20 @@ describe('reading a bank statement', () => {
   })
 
   it('reads the date a stamp starts with, the amount with a comma decimal, and entities in names', async () => {
-    const file = await readFile(buildSgmlOfx([{
-      transactions: [{ posted: '20240229235959.000[-5:EST]', amount: '-1234,50', name: 'Fish &amp; Chips &amp;lt;', memo: 'Table &#35;4' }],
-    }]))
+    const file = await readFile(
+      buildSgmlOfx([
+        {
+          transactions: [
+            {
+              posted: '20240229235959.000[-5:EST]',
+              amount: '-1234,50',
+              name: 'Fish &amp; Chips &amp;lt;',
+              memo: 'Table &#35;4',
+            },
+          ],
+        },
+      ]),
+    )
 
     expect(file.statements[0].transactions[0]).toMatchObject({
       date: '2024-02-29',
@@ -236,13 +284,17 @@ describe('reading a bank statement', () => {
   })
 
   it('keeps a transaction with an unreadable date or amount, with that value left null', async () => {
-    const file = await readFile(buildSgmlOfx([{
-      transactions: [
-        { posted: '20240230', amount: '-5.00' },
-        { posted: '20240110', amount: 'twelve' },
-        { posted: '20240110', amount: '-5.00', name: 'Fine' },
-      ],
-    }]))
+    const file = await readFile(
+      buildSgmlOfx([
+        {
+          transactions: [
+            { posted: '20240230', amount: '-5.00' },
+            { posted: '20240110', amount: 'twelve' },
+            { posted: '20240110', amount: '-5.00', name: 'Fine' },
+          ],
+        },
+      ]),
+    )
 
     expect(file.statements[0].transactions.map(({ date, amount }) => ({ date, amount }))).toEqual([
       { date: null, amount: '-5.00' },
@@ -277,19 +329,26 @@ describe('reading a bank statement', () => {
   })
 
   it('decodes UTF-8 where the header declares no legacy charset', async () => {
-    const text = wrapMessageSets([buildMessageSet({ transactions: [{ name: 'Dépanneur', amount: '-3.00' }] }, false)], SGML_HEADER.replace('CHARSET:1252', 'CHARSET:NONE'))
+    const text = wrapMessageSets(
+      [buildMessageSet({ transactions: [{ name: 'Dépanneur', amount: '-3.00' }] }, false)],
+      SGML_HEADER.replace('CHARSET:1252', 'CHARSET:NONE'),
+    )
 
     expect((await readFile(new TextEncoder().encode(text))).statements[0].transactions[0].payee).toBe('Dépanneur')
   })
 
   // An SGML tag with nothing after it is an empty value, so the tags that follow stay siblings
   it('keeps the payee and memo that follow an empty tag in a 1.x transaction', async () => {
-    const file = await readFile(buildSgmlOfx([{
-      transactions: [
-        { extra: '<CHECKNUM>\n', name: 'Cafe', memo: 'Rent', amount: '-3.00' },
-        { name: '', memo: 'Only a memo', amount: '-4.00' },
-      ],
-    }]))
+    const file = await readFile(
+      buildSgmlOfx([
+        {
+          transactions: [
+            { extra: '<CHECKNUM>\n', name: 'Cafe', memo: 'Rent', amount: '-3.00' },
+            { name: '', memo: 'Only a memo', amount: '-4.00' },
+          ],
+        },
+      ]),
+    )
 
     expect(file.statements[0].transactions).toEqual([
       expect.objectContaining({ payee: 'Cafe', memo: 'Rent', amount: '-3.00' }),
@@ -301,16 +360,25 @@ describe('reading a bank statement', () => {
   // foreign amount the statement-currency amount was converted from
   it('reads only a CURRENCY block naming another currency as an amount in it', async () => {
     const block = (tag: string, code: string) => `<${tag}>\n<CURRATE>0.75\n<CURSYM>${code}\n</${tag}>\n`
-    const file = await readFile(buildSgmlOfx([{
-      transactions: [
-        { extra: block('CURRENCY', 'USD'), amount: '-1.00' },
-        { extra: block('ORIGCURRENCY', 'eur'), amount: '-2.00' },
-        { extra: block('CURRENCY', 'CAD'), amount: '-3.00' },
-        { amount: '-4.00' },
-      ],
-    }]))
+    const file = await readFile(
+      buildSgmlOfx([
+        {
+          transactions: [
+            { extra: block('CURRENCY', 'USD'), amount: '-1.00' },
+            { extra: block('ORIGCURRENCY', 'eur'), amount: '-2.00' },
+            { extra: block('CURRENCY', 'CAD'), amount: '-3.00' },
+            { amount: '-4.00' },
+          ],
+        },
+      ]),
+    )
 
-    expect(file.statements[0].transactions.map((transaction) => transaction.otherCurrency)).toEqual(['USD', null, null, null])
+    expect(file.statements[0].transactions.map((transaction) => transaction.otherCurrency)).toEqual([
+      'USD',
+      null,
+      null,
+      null,
+    ])
   })
 })
 
@@ -321,8 +389,42 @@ describe('a file that crashes the reader', () => {
     expect(await readReason(markup)).toBe(OFX_NOT_READABLE_REASON)
   })
 
+  it('skips a comment before a value', async () => {
+    const plain = buildSgmlOfx([CHECKING])
+    const commented = plain.replace('<NAME>Corner', '<NAME><!-- card -->Corner')
+
+    expect(commented).not.toBe(plain)
+    expect(await readFile(commented)).toEqual(await readFile(plain))
+  })
+
+  it.each([
+    ['a plain value', 'Payr', 'Payr'],
+    ['a value starting like a declaration', '<!Payroll', '!Payroll'],
+  ])('keeps %s where the file is cut short', async (_, written, payee) => {
+    const plain = buildSgmlOfx([CHECKING])
+    const cut = `${plain.slice(0, plain.indexOf('<NAME>Payroll'))}<NAME>${written}`
+
+    expect((await readFile(cut)).statements[0].transactions.map((transaction) => transaction.payee)).toEqual([
+      'Corner Cafe',
+      payee,
+    ])
+  })
+
+  // Reading on to the end of the file from each opening would take minutes
+  it.each(['<!', '<?'])('gets through a 1 MB file of unclosed %s within seconds', async (opening) => {
+    const markup = `<OFX>${opening.repeat(500_000)}`
+    const startedAt = performance.now()
+
+    expect(await readReason(markup)).toBe(OFX_NO_STATEMENTS_REASON)
+    expect(performance.now() - startedAt).toBeLessThan(4000)
+  })
+
   it('refuses a file the reader throws on as not a statement', async () => {
-    const hostile = { size: 1, name: 'statement.ofx', arrayBuffer: () => Promise.reject(new Error('boom')) } as unknown as File
+    const hostile = {
+      size: 1,
+      name: 'statement.ofx',
+      arrayBuffer: () => Promise.reject(new Error('boom')),
+    } as unknown as File
 
     expect(await readOfxFile(hostile)).toEqual({ status: 'refused', reason: OFX_NOT_READABLE_REASON })
   })
