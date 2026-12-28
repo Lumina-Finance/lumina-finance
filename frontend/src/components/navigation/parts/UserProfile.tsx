@@ -1,4 +1,5 @@
 import { LogOut } from 'lucide-react'
+import { ProfilePicture } from '@/components/display/ProfilePicture'
 import { UserRowLine } from '@/slots/userRowLine'
 
 interface NavigationUserProfileProps {
@@ -13,15 +14,7 @@ interface NavigationUserProfileProps {
 export function NavigationUserProfile({ displayName, initials, logout }: NavigationUserProfileProps) {
   return (
     <div className="app-nav-user">
-      <span
-        className="app-nav-user-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-        style={{
-          background: 'linear-gradient(135deg, var(--app-avatar-start) 0%, var(--app-avatar-end) 100%)',
-          color: 'var(--app-avatar-text)',
-        }}
-      >
-        {initials}
-      </span>
+      <ProfilePicture initials={initials} className="app-nav-user-avatar h-7 w-7 text-xs" />
       <div className="app-nav-user-meta min-w-0 overflow-hidden">
         <p className="truncate text-sm font-medium" style={{ color: 'var(--app-text)' }}>
           {displayName}

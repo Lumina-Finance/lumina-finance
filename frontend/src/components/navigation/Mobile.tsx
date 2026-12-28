@@ -8,6 +8,7 @@ import {
   MOBILE_NAVIGATION_TOGGLE_TOP_PX,
 } from '@/components/navigation/constants/data'
 import { NavigationBrand } from '@/components/navigation/parts/Brand'
+import { NavigationHolidayEffectsToggle } from '@/components/navigation/parts/HolidayEffectsToggle'
 import { NavigationLinks } from '@/components/navigation/parts/Links'
 import { NavigationThemeToggle } from '@/components/navigation/parts/ThemeToggle'
 import { NavigationUserProfile } from '@/components/navigation/parts/UserProfile'
@@ -25,13 +26,7 @@ interface MobileNavigationProps {
 /**
  * Renders the mobile navigation toggle and full-screen navigation surface
  */
-export function MobileNavigation({
-  displayName,
-  initials,
-  logout,
-  setTheme,
-  theme,
-}: MobileNavigationProps) {
+export function MobileNavigation({ displayName, initials, logout, setTheme, theme }: MobileNavigationProps) {
   const [isOpen, setIsOpen] = useState(false)
   const shouldReduceMotion = useReducedMotion()
   const closeMobileNavigation = useCallback(() => setIsOpen(false), [])
@@ -92,12 +87,9 @@ export function MobileNavigation({
                 <NavigationLinks onNavigate={closeMobileNavigation} />
               </div>
 
-              <div className="mt-auto pt-8">
-                <NavigationThemeToggle
-                  theme={theme}
-                  setTheme={setTheme}
-                  onThemeChange={closeMobileNavigation}
-                />
+              <div className="mt-auto flex flex-col gap-3 pt-8">
+                <NavigationHolidayEffectsToggle />
+                <NavigationThemeToggle theme={theme} setTheme={setTheme} onThemeChange={closeMobileNavigation} />
               </div>
 
               <div className="pt-3">

@@ -16,6 +16,7 @@ import { useServerNotice } from '@/api/version'
 import { providerSlugFromConfirmationToken } from '@/pages/auth/utils/authForm'
 import { AuthProvider } from '@/contexts/AuthProvider'
 import { DateFormatProvider } from '@/contexts/DateFormatProvider'
+import { HolidayEffectsProvider } from '@/contexts/HolidayEffectsProvider'
 import { NavCollapseProvider } from '@/contexts/NavCollapseProvider'
 import { ToastProvider } from '@/contexts/ToastProvider'
 import { useNavCollapse } from '@/hooks/useNavCollapse'
@@ -31,6 +32,7 @@ import { FeatureCover } from '@/components/feature-cover/Cover'
 import { MaintenanceScreen } from '@/components/errors/MaintenanceScreen'
 import { ReadOnlyNotice } from '@/components/feedback/ReadOnlyNotice'
 import { ServerNotice } from '@/components/feedback/ServerNotice'
+import { Snowfall } from '@/components/holiday-effects/Snowfall'
 import LoadingScreen from '@/components/loading/Screen'
 import ScheduledDeletionScreen from '@/components/profile-deletion/ScheduledDeletionScreen'
 import ForcedReenrollScreen from '@/components/two-factor/ForcedReenrollScreen'
@@ -462,7 +464,14 @@ function AnimatedRoutes() {
         !user.second_factor_reenrollment_required &&
         !user.deletion_due_at &&
         isProtectedPath(displayLocation.pathname) &&
-        hasRevealedApp && <Navigation />}
+        hasRevealedApp && (
+          <>
+            {/* The page content below is a stacking context drawn later, so it paints over the snow, and
+                out here the flakes carry on falling across page changes */}
+            <Snowfall />
+            <Navigation />
+          </>
+        )}
       {/* Login, sign-up and forgot-password share one key, so moving between them morphs the form in
           place and keeps what the user typed */}
       <Routes
@@ -560,7 +569,9 @@ function AppShell() {
   useLabelFocus()
   return (
     <NavCollapseProvider>
-      <AnimatedRoutes />
+      <HolidayEffectsProvider>
+        <AnimatedRoutes />
+      </HolidayEffectsProvider>
     </NavCollapseProvider>
   )
 }

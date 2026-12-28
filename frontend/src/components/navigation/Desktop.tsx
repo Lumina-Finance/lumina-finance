@@ -5,6 +5,7 @@ import type { Theme } from '@/types'
 import { useNavCollapse } from '@/hooks/useNavCollapse'
 import { joinClassNames } from '@/utils/classNames'
 import { NavigationBrand } from '@/components/navigation/parts/Brand'
+import { NavigationHolidayEffectsToggle } from '@/components/navigation/parts/HolidayEffectsToggle'
 import { NavigationLinks } from '@/components/navigation/parts/Links'
 import { NavigationThemeToggle } from '@/components/navigation/parts/ThemeToggle'
 import { NavigationUserProfile } from '@/components/navigation/parts/UserProfile'
@@ -33,13 +34,7 @@ interface DesktopNavigationProps {
  * drives the page offset, while hover or keyboard focus expands the rail as a frosted-glass overlay
  * without reflowing the page
  */
-export function DesktopNavigation({
-  displayName,
-  initials,
-  logout,
-  setTheme,
-  theme,
-}: DesktopNavigationProps) {
+export function DesktopNavigation({ displayName, initials, logout, setTheme, theme }: DesktopNavigationProps) {
   const { navExpanded, toggleNavExpanded } = useNavCollapse()
   const [previewing, setPreviewing] = useState(false)
   const shouldReduceMotion = useReducedMotion()
@@ -100,6 +95,7 @@ export function DesktopNavigation({
       <NavigationLinks />
 
       <div className="mt-auto flex flex-col gap-3 pt-4">
+        <NavigationHolidayEffectsToggle />
         <div className="app-nav-theme-wrap">
           <NavigationThemeToggle theme={theme} setTheme={setTheme} />
         </div>

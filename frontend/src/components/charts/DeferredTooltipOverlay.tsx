@@ -212,7 +212,7 @@ function DeferredChartTooltipOverlayInner<T>(
         {showGuide && (
           <div
             ref={guideRef}
-            className="absolute top-0 h-full"
+            className="app-chart-guide absolute top-0 h-full"
             style={{
               background: guideVariant === 'bar' ? 'var(--app-border)' : 'var(--app-border-strong)',
               borderRadius: guideVariant === 'bar' ? 4 : undefined,

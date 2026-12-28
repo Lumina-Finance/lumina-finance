@@ -9,6 +9,7 @@ import { SpendingComparisonWidget } from '@/pages/dashboard/widgets/spending-com
 import { TopBudgetsWidget } from '@/pages/dashboard/widgets/top-budgets/Widget'
 import { useDashboardGreeting } from '@/pages/dashboard/hooks/useDashboardGreeting'
 import { DashboardGreetingHeader } from '@/pages/dashboard/components/GreetingHeader'
+import { NewYearFireworks } from '@/pages/dashboard/components/NewYearFireworks'
 
 /**
  * Composes the dashboard greeting and financial overview widgets
@@ -20,6 +21,7 @@ export default function DashboardPage() {
 
   return (
     <div>
+      <NewYearFireworks />
       <DashboardGreetingHeader greeting={greeting} subtitle={subtitle} />
 
       <div className="space-y-5">
