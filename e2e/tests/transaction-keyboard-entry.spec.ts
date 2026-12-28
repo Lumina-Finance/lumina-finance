@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { addDays, asUser, createAccount, createTransaction, signUpUser, todayInTestTimezone } from '../support/api'
 import { logInViaApi, nextFrame, openModal, openPage, readSettled } from '../support/app'
+import { runClockUntil, stopClock } from '../support/bankSync'
 import { faintestText } from '../support/contrast'
 import { AT_EVERY_SIZE } from '../support/sizes'
 import { API_BASE_URL } from '../support/target'
@@ -30,6 +31,9 @@ function daysFromToday(days: number): string {
 
 // How long the action key is held before the key caps show, as the app sets it
 const HINT_LONG_PRESS_MS = 300
+
+// The time between two presses in a row. The app keeps the date lit for 180 ms after the last one
+const STEP_GAP_MS = 100
 
 type SavedTransaction = {
   id: string
@@ -460,20 +464,29 @@ test('lights the date field once when [ or ] steps it from another field, keepin
 
   const readHistory = await watchDateHighlight(dateField)
 
+  // The light holds for less time than a slow machine can take between two presses, so the clock is stopped and
+  // the test sets the gap. Each gap is shorter than the hold and the two together are longer, so the light
+  // lasts through them only if every press starts the hold again
+  await stopClock(page)
   await page.keyboard.press('BracketRight')
+  await page.clock.runFor(STEP_GAP_MS)
   await page.keyboard.press('BracketRight')
+  await page.clock.runFor(STEP_GAP_MS)
   await page.keyboard.press('BracketLeft')
+
+  // Presses in a row light it once rather than blinking it, and then it fades
+  await expect(dateField).toHaveAttribute('data-step-highlight', 'lit')
+  await runClockUntil(page, async () => (await dateField.getAttribute('data-step-highlight')) === null)
+  expect((await readHistory()).map((entry) => entry.value)).toEqual(['lit', 'fading', null])
+  await page.clock.resume()
 
   // The cursor never left Notes and typed nothing
   await expect(notes).toBeFocused()
   await expect(notes).toHaveValue('')
   expect(await readDate(dialog)).toBe(daysFromToday(1))
 
-  // Then it goes back to how it rests, and the presses in a row lit it once rather than blinking it
+  // Then it goes back to how it rests
   await expect.poll(() => readDateBorder(dateField), { timeout: 5_000 }).toBe(rest)
-  await expect(dateField).not.toHaveAttribute('data-step-highlight', /.+/)
-  const history = await readHistory()
-  expect(history.map((entry) => entry.value)).toEqual(['lit', 'fading', null])
   await expect(notes).toBeFocused()
 })
 
