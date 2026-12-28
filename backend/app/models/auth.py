@@ -124,7 +124,7 @@ class PasswordResetToken(Base):
     # Only the hash is stored so a leaked table cannot be used to reset accounts
     token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Non-null once redeemed
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Non-null once redeemed or voided
 
     # Set as the link's send starts. A live link still null after the send's grace is one whose request
     # was cut off, so the next request deletes it and it never blocks or counts toward the limit, unless

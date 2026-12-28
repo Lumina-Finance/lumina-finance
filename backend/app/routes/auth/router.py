@@ -219,7 +219,7 @@ async def change_password_route(
         db: Active database session
 
     Raises:
-        HTTPException: The current password is incorrect
+        HTTPException: The current password is incorrect, or was replaced while the change was saving
     """
     # get_current_user has already resolved, so the session id is set for this request
     current_session_id = current_session_id_ctx.get()

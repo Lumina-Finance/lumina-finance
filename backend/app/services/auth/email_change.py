@@ -18,10 +18,10 @@ from app.config.email_change import EMAIL_CHANGE_DAILY_LIMIT, EMAIL_CHANGE_MONTH
 from app.config.runtime import APP_URL
 from app.database import current_user_id_ctx
 from app.email_change_hook import EmailChange, notify_email_change
-from app.models.auth import EmailChangeRequest, EmailChangeRequestRecord, PasswordResetToken
+from app.models.auth import EmailChangeRequest, EmailChangeRequestRecord
 from app.models.user import User
 from app.services.auth.account_lockout import reset_all_failed_attempts
-from app.services.auth.password_reset import hold_reset_issuance
+from app.services.auth.password_reset import hold_reset_issuance, void_unused_reset_links
 from app.services.auth.sessions import delete_all_user_auth_sessions, lock_user_for_session_changes
 from app.services.auth.signup import INVALID_LINK_DETAIL
 from app.services.auth.token_hashing import hash_token
@@ -287,11 +287,7 @@ async def confirm_email_change(db: AsyncSession, token: str, background_tasks: B
     # A reset link is tied to the account rather than the address, so one sent to the old mailbox would
     # still sign someone in after the change. The lock above means every link issued for the old address
     # has committed by now, so this reaches them all
-    await db.execute(
-        update(PasswordResetToken)
-        .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
-        .values(used_at=datetime.now(UTC))
-    )
+    await void_unused_reset_links(db, user_id)
     await delete_all_user_auth_sessions(db, user_id)
     await db.commit()
 

@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 from sqlalchemy import text
 
@@ -57,6 +58,52 @@ async def _cancel_unfinished(requests: Sequence[asyncio.Task]) -> None:
     for request in requests:
         request.cancel()
     await asyncio.gather(*requests, return_exceptions=True)
+
+
+@dataclass
+class _HeldStep:
+    """The first request to reach a step, paused right after it until released"""
+
+    held: asyncio.Event = field(default_factory=asyncio.Event)
+    release: asyncio.Event = field(default_factory=asyncio.Event)
+    pid: int | None = None
+
+
+def _hold_after(monkeypatch, module, step: str) -> _HeldStep:
+    """Pause the first request to run a service's step once that step is done, keeping every lock taken so far"""
+    hold = _HeldStep()
+    original = getattr(module, step)
+
+    async def run_then_pause(db, *args):
+        await original(db, *args)
+        if hold.pid is None:
+            hold.pid = await _pid(db)
+            hold.held.set()
+            await hold.release.wait()
+
+    monkeypatch.setattr(module, step, run_then_pause)
+    return hold
+
+
+async def _run_while_queueing(hold: _HeldStep, first, queued):
+    """Start the first request, start the queued one once the first is held, and release it once the queued one waits on it
+
+    Returns:
+        The first request's response and the queued request's response
+    """
+    holding = asyncio.create_task(first())
+    requests = [holding]
+    try:
+        async with asyncio.timeout(10):
+            await hold.held.wait()
+            waiting = asyncio.create_task(queued())
+            requests.append(waiting)
+            await _wait_until_waiting_on(hold.pid, waiting)
+            hold.release.set()
+            return await holding, await waiting
+    finally:
+        hold.release.set()
+        await _cancel_unfinished(requests)
 
 
 async def _wait_until_blocked(blocker_pid: int, blocked_pid: int) -> None:
