@@ -10,6 +10,7 @@ from app.schemas.fx import FxStatus
 from app.schemas.group import UnavailableGroupId
 from app.schemas.institution import InstitutionResponse
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, EnteredAmount, NonNegativeMinorUnits
+from app.schemas.names import AccountName
 from app.schemas.request_model import RequestModel
 
 # Characters an account's notes may hold, equal to the column
@@ -85,7 +86,7 @@ class CreateAccountRequest(RequestModel):
     account_kind: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # AccountKind enum value, consistent with account_type
     account_type: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)  # AccountType enum value
     tax_advantaged_category_id: uuid.UUID | None = None
-    name: str = Field(min_length=1, max_length=256)
+    name: AccountName = Field(min_length=1, max_length=256)
     institution_id: uuid.UUID | None = None
     currency: str = Field(min_length=3, max_length=3)
     credit_limit: NonNegativeMinorUnits | None = None  # Only valid on liability accounts
@@ -108,7 +109,7 @@ class UpdateAccountRequest(RequestModel):
     """Partial update for an account. Only provided fields are changed."""
 
     tax_advantaged_category_id: uuid.UUID | None = None
-    name: str | None = Field(None, min_length=1, max_length=256)
+    name: AccountName | None = Field(None, min_length=1, max_length=256)
     institution_id: uuid.UUID | None = None
     credit_limit: NonNegativeMinorUnits | None = None  # Only valid on liability accounts
     notes: str | None = Field(None, max_length=MAX_ACCOUNT_NOTES_LENGTH)  # Null clears the notes

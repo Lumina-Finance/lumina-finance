@@ -285,6 +285,40 @@ async def test_import_transactions_records_an_account_it_creates_as_the_counterp
     assert transaction["counterparty_account_scope"] == "tracked"
 
 
+async def test_import_transactions_creates_an_account_named_on_one_line(client):
+    """A file's account name holding a line break becomes one line, rather than stopping the import."""
+    headers, account_id, _ = await _setup_user_with_deps(client)
+    transfer_category_id = await _get_system_category_id(client, headers, "Transfer")
+
+    resp = await _import_run(
+        client,
+        headers,
+        {
+            "accounts": [
+                {"source": "Chequing", "account_id": account_id},
+                {
+                    "source": "Rainy\nday",
+                    "create": {"name": "Rainy\nday", "account_type": "savings", "currency": "CAD"},
+                },
+            ],
+            "categories": [{"source": "Transfer", "category_id": transfer_category_id}],
+            "rows": [
+                {
+                    "account_source": "Chequing",
+                    "category_source": "Transfer",
+                    "dt": "2026-04-11",
+                    "amount": "-500.00",
+                    "counterparty_account_source": "Rainy\nday",
+                }
+            ],
+        },
+    )
+
+    assert resp.status_code == 200
+    created_id = resp.json()["account_source_ids"]["Rainy\nday"]
+    assert (await client.get(f"/accounts/{created_id}", headers=headers)).json()["name"] == "Rainy day"
+
+
 async def test_import_transactions_records_a_transfer_leaving_the_tracked_accounts(client):
     """A source mapped as outside records that the money left, without pointing at an account."""
     headers, account_id, _ = await _setup_user_with_deps(client)

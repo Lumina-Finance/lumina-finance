@@ -30,6 +30,18 @@ async def test_patch_account_updates_name(client):
     assert resp.json()["can_write"] is True
 
 
+async def test_patch_account_puts_its_name_on_one_line(client):
+    """An edit that sends back a stored name holding a line break still saves, with a space in its place."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+    account = (await _create_account(client, headers)).json()
+
+    resp = await client.patch(f"/accounts/{account['id']}", json={"name": "Every\nday"}, headers=headers)
+
+    assert resp.status_code == 200
+    assert (await client.get(f"/accounts/{account['id']}", headers=headers)).json()["name"] == "Every day"
+
+
 async def test_patch_account_updates_is_archived(client):
     """PATCH toggles is_archived."""
     signup_resp = await _create_user(client)

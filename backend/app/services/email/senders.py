@@ -1,5 +1,6 @@
 """Concrete email senders and the configured selection"""
 
+import json
 import logging
 from email.headerregistry import Address
 from email.message import EmailMessage
@@ -76,6 +77,15 @@ class SmtpEmailSender:
         )
 
 
+def _escape_for_log(text: str) -> str:
+    """Return email text with each line indented, and its quotes and control characters escaped
+
+    An email can hold text a user typed or a bank sent, which could otherwise start a log line of its own or
+    read as one of the lines a fail2ban filter matches
+    """
+    return "\n".join(f"  {json.dumps(line)[1:-1]}" for line in text.split("\n"))
+
+
 class LoggingEmailSender:
     """Logs email instead of delivering it, for development and tests"""
 
@@ -87,12 +97,8 @@ class LoggingEmailSender:
             message: Rendered subject and bodies to log
         """
         # Logged at warning level so a missing real sender is visible in production too
-        logger.warning(
-            "Email not sent (logging backend)\nTo: %s\nSubject: %s\n\n%s",
-            recipient,
-            message.subject,
-            message.text_body,
-        )
+        email_text = f"To: {recipient}\nSubject: {message.subject}\n\n{message.text_body}"
+        logger.warning("Email not sent (logging backend)\n%s", _escape_for_log(email_text))
 
 
 def build_email_sender() -> EmailSender:

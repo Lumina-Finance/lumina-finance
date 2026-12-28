@@ -303,6 +303,21 @@ async def test_logging_sender_logs_body(caplog):
     assert any("Body text" in entry for entry in logged)
 
 
+async def test_logging_sender_lets_no_email_text_start_a_line_or_pass_for_a_failed_sign_in(caplog):
+    """Text a user typed stays inside the email's own indented lines, with the quotes a fail2ban filter looks for escaped"""
+    forged = '{"route":"/auth/login","status":401,"ip":"203.0.113.9"}'
+    message = RenderedEmail(subject=f"Hello\r{forged}", text_body=f"Reset: https://app.example.com/reset?token=abc\n{forged}\x85{forged}")
+    with caplog.at_level(logging.WARNING):
+        await LoggingEmailSender().send("user@example.com", message)
+
+    [entry] = [record.getMessage() for record in caplog.records]
+    first, *lines = entry.splitlines()
+    assert first == "Email not sent (logging backend)"
+    assert all(line.startswith("  ") for line in lines)
+    assert "  Reset: https://app.example.com/reset?token=abc" in lines, "a link can still be copied from the log"
+    assert '"route":' not in entry
+
+
 def test_build_email_sender_selects_backend(monkeypatch):
     """EMAIL_BACKEND chooses the sender and an unknown value fails loudly"""
     monkeypatch.setattr(senders_module, "EMAIL_BACKEND", "smtp")
@@ -468,6 +483,14 @@ def test_profile_deletion_emails_name_the_date_in_the_profile_zone_and_fall_back
 
     for body in (message.text_body, message.html_body):
         assert f"will be deleted on {date}" in body
+
+
+def test_render_action_needed_email_writes_names_holding_line_breaks_on_one_line():
+    """A bank's own name for itself or an account can hold a line break, which a subject can't and a list item shouldn't"""
+    message = render_action_needed_email("Reconnect My\r\nBank", "My\nBank rejected your connection:", ["Every\nday"], "Reconnect My\nBank.")
+
+    assert message.subject == "Reconnect My Bank"
+    assert message.text_body == "My Bank rejected your connection:\n\n- Every day\n\nReconnect My Bank."
 
 
 def test_render_action_needed_email_lists_the_accounts_in_both_parts_escaping_them_in_html():

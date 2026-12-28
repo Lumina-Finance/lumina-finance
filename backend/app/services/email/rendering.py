@@ -109,6 +109,11 @@ def render_email_change_notice_email(new_email: str) -> RenderedEmail:
     return RenderedEmail(subject=_EMAIL_CHANGE_NOTICE_SUBJECT, text_body=text_body, html_body=html_body)
 
 
+def _on_one_line(text: str) -> str:
+    """Return text with each run of spaces and line breaks in it as one space"""
+    return " ".join(text.split())
+
+
 def render_action_needed_email(subject: str, lead: str, accounts: Sequence[str], closing: str) -> RenderedEmail:
     """Render an email saying what only the user can do for bank sync to resume, with its HTML and plain-text parts
 
@@ -121,6 +126,9 @@ def render_action_needed_email(subject: str, lead: str, accounts: Sequence[str],
     Returns:
         The rendered subject and both body parts
     """
+    # A name a bank sends may hold line breaks. They would split the text, and a subject can't hold one
+    subject, lead, closing = (_on_one_line(text) for text in (subject, lead, closing))
+    accounts = [_on_one_line(account) for account in accounts]
     context = {"app_name": email_service_name(), "lead": lead, "accounts": accounts, "closing": closing}
     html_body = _environment.get_template("bank_sync_action_needed.html").render(context)
     text_body = _environment.get_template("bank_sync_action_needed.txt").render(context)

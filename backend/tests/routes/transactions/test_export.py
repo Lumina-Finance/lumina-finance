@@ -443,6 +443,24 @@ def test_neutralize_spreadsheet_formula_leaves_other_text_alone():
     assert neutralize_spreadsheet_formula("Costco") == "Costco"
     assert neutralize_spreadsheet_formula("") == ""
     assert neutralize_spreadsheet_formula("a=b") == "a=b"
+    assert neutralize_spreadsheet_formula("rent; March") == "rent; March"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Acme;=1+1;x", "Acme;'=1+1;x"),
+        ("Acme|+1", "Acme|'+1"),
+        ("Acme\t-1", "Acme\t'-1"),
+        ("Acme\r\n@sum", "Acme\r\n'@sum"),
+        ('Acme; "=1+1"', 'Acme; "\'=1+1"'),
+        ("=1;=2", "'=1;'=2"),
+    ],
+    ids=["semicolon", "bar", "tab", "line break", "space and quote first", "start and middle"],
+)
+def test_neutralize_spreadsheet_formula_guards_each_part_another_separator_would_split_off(text, expected):
+    """A spreadsheet splitting on another separator than the comma starts a cell mid-text, where a formula would run."""
+    assert neutralize_spreadsheet_formula(text) == expected
 
 
 async def _seed_one_a_year(client, headers, account_id, category_id, years: range) -> None:

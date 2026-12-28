@@ -17,7 +17,7 @@ from app.schemas.budget import (
 )
 from app.schemas.category import MAX_CATEGORY_ICON_LENGTH, MAX_CATEGORY_NAME_LENGTH
 from app.schemas.limits import MAX_ENUM_TEXT_LENGTH, MAX_TRANSACTION_NOTES_LENGTH
-from app.schemas.names import TrimmedName
+from app.schemas.names import AccountName, TrimmedName
 from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
@@ -269,7 +269,7 @@ class ImportRunSaveResponse(BaseModel):
 class TransactionImportCreateAccount(RequestModel):
     """New personal account to create during a transaction import."""
 
-    name: str = Field(min_length=1, max_length=256)
+    name: AccountName = Field(min_length=1, max_length=256)
     account_type: str = Field(max_length=MAX_ENUM_TEXT_LENGTH)
     currency: str = Field(min_length=3, max_length=3)
     institution_id: uuid.UUID | None = None
