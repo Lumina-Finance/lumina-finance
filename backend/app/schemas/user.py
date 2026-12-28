@@ -11,7 +11,7 @@ from app.models.user import ImportRulesMode
 from app.preferences import DateFormat
 from app.schemas.auth import validate_iana_timezone
 from app.schemas.fx import FxStatus
-from app.schemas.limits import MAX_PERSON_NAME_LENGTH, MAX_PROFILE_PICTURE_LENGTH, MAX_TIMEZONE_LENGTH
+from app.schemas.limits import MAX_LISTED_IDS, MAX_PERSON_NAME_LENGTH, MAX_PROFILE_PICTURE_LENGTH, MAX_TIMEZONE_LENGTH
 from app.schemas.profile_preferences import ProfilePreferences
 from app.schemas.request_model import RequestModel
 
@@ -140,7 +140,7 @@ class UpdateProfileRequest(RequestModel):
 class RunwayAccountsRequest(RequestModel):
     """Replacement set for active accounts in the user's runway selection."""
 
-    account_ids: list[uuid.UUID]
+    account_ids: list[uuid.UUID] = Field(max_length=MAX_LISTED_IDS)
 
 
 class RunwayThresholds(BaseModel):
@@ -185,6 +185,8 @@ class RunwayThresholdsRequest(RunwayThresholds, RequestModel):
 class RunwaySettingsRequest(RunwaySettings, RequestModel):
     """The runway settings as the settings page sends them"""
 
+    account_ids: list[uuid.UUID] = Field(max_length=MAX_LISTED_IDS)
+    archived_account_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_LISTED_IDS)
     thresholds: RunwayThresholdsRequest
 
 

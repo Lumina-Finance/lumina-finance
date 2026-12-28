@@ -27,6 +27,7 @@ from app.services.budgets.limits import (
 from app.services.budgets.periods import validate_period_start
 from app.services.budgets.tracked_categories import get_valid_tracked_category_ids
 from app.services.cache_state import mark_cache_changed_for_scope
+from app.statement_timeout import limit_lock_waits
 
 
 async def create_base_budget_and_get_response(
@@ -65,6 +66,7 @@ async def create_base_budget_and_get_response(
             detail=SETUP_PAST_PERIOD_LIMIT_MESSAGE,
         )
     ensure_category_count_within_limit(len(valid_tracked_category_ids))
+    await limit_lock_waits(db)
     if group_id is None:
         await ensure_room_for_base_budgets(db, user.id, 1)
     await require_currency(user.id, user.base_currency, data.currency, group_id=group_id)

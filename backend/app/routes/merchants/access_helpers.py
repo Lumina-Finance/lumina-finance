@@ -1,4 +1,5 @@
 """Merchant access route helpers"""
+
 import uuid
 
 from fastapi import HTTPException, status
@@ -12,6 +13,8 @@ from app.routes.merchants.scope_filter_helpers import (
     get_accessible_merchant_filter,
     get_default_category_scope_filter,
 )
+
+NAME_TAKEN_DETAIL = "Merchant with this name already exists"
 
 
 async def get_accessible_merchant_or_404(db: AsyncSession, merchant_id: uuid.UUID, user_id: uuid.UUID) -> Merchant:
@@ -155,7 +158,7 @@ async def require_merchant_name_available(
     # its own, so one match settles it rather than being the only result allowed
     has_duplicate = (await db.execute(duplicate_query.limit(1))).first() is not None
     if has_duplicate:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Merchant with this name already exists")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NAME_TAKEN_DETAIL)
 
 
 async def require_default_category_available(

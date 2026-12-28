@@ -4,10 +4,11 @@ import uuid
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.fx import FxStatus
 from app.schemas.institution import InstitutionResponse
+from app.schemas.limits import MAX_LISTED_IDS
 from app.schemas.request_model import RequestModel
 from app.schemas.transaction import TransactionResponse
 
@@ -151,7 +152,7 @@ class CreditUtilizationResponse(CreditWidgetResponse):
 class ReplaceCreditExcludedAccountsRequest(RequestModel):
     """The credit accounts the user leaves out of the widget's utilization"""
 
-    account_ids: list[uuid.UUID]
+    account_ids: list[uuid.UUID] = Field(max_length=MAX_LISTED_IDS)
 
 
 class NetWorthWidgetResponse(BaseModel):

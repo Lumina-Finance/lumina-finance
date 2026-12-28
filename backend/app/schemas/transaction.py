@@ -10,7 +10,7 @@ from app.models.base import TransferCounterpartyScope
 from app.schemas.bank_sync import TransactionBankSource
 from app.schemas.fx import FxStatus
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
-from app.schemas.limits import MAX_FX_RATE, MAX_TRANSACTION_NOTES_LENGTH, EnteredAmount
+from app.schemas.limits import MAX_FX_RATE, MAX_LISTED_IDS, MAX_TRANSACTION_NOTES_LENGTH, EnteredAmount
 from app.schemas.request_model import RequestModel
 from app.utils.date_window import WindowDate
 
@@ -160,7 +160,7 @@ class TransactionPartEntry(RequestModel):
     merchant_id: uuid.UUID
     amount: EnteredAmount
     notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
-    tag_ids: list[uuid.UUID] = Field(default_factory=list)
+    tag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_LISTED_IDS)
 
 
 class TransactionEntry(RequestModel):
@@ -174,7 +174,7 @@ class TransactionEntry(RequestModel):
     # this rule and for the ones an import brings in without a merchant
     merchant_id: uuid.UUID
     notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
-    tag_ids: list[uuid.UUID] = Field(default_factory=list)
+    tag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_LISTED_IDS)
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
 
@@ -203,7 +203,7 @@ class UpdateTransactionRequest(RequestModel):
     amount: EnteredAmount | None = None
     fx_rate: float | None = Field(None, gt=0, le=MAX_FX_RATE)
     notes: str | None = Field(None, max_length=MAX_TRANSACTION_NOTES_LENGTH)
-    tag_ids: list[uuid.UUID] | None = None
+    tag_ids: list[uuid.UUID] | None = Field(None, max_length=MAX_LISTED_IDS)
     counterparty_account_id: uuid.UUID | None = None
     counterparty_account_scope: TransferCounterpartyScope | None = None
 

@@ -16,6 +16,7 @@ from app.routes.categories.access_helpers import (
 from app.schemas.category import CreateCategoryRequest
 from app.services.allowance.require import require_allowance
 from app.services.cache_state import mark_cache_changed_for_scope
+from app.statement_timeout import limit_lock_waits
 
 
 async def create_category_for_user(
@@ -39,6 +40,7 @@ async def create_category_for_user(
     if not is_valid_category_kind(data.kind):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid category kind")
 
+    await limit_lock_waits(db)
     group_id = data.group_id
     if group_id is not None:
         await require_group_member(db, group_id, user_id)

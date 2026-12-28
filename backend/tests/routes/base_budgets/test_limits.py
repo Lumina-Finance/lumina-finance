@@ -1,5 +1,6 @@
 """Limits on the budgets a person keeps and the categories a budget tracks"""
 
+import asyncio
 import uuid
 from datetime import date
 
@@ -150,3 +151,18 @@ def test_the_limits_are_the_figures_the_app_states():
     """Every budget and category cap is 100, whatever they derive from."""
     assert (MAX_BASE_BUDGETS, MAX_BUDGET_CATEGORIES) == (100, 100)
     assert (MAX_JOURNAL_BUDGETS, MAX_JOURNAL_BUDGET_CATEGORIES) == (100, 100)
+
+
+async def test_budgets_created_at_once_stop_at_the_limit(client):
+    """With 98 budgets, 30 creates sent together save exactly 2 and refuse the rest with the limit's message."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+    await seed_base_budgets(signup_resp.json()["user"]["id"], MAX_BASE_BUDGETS - 2)
+    category_id = await _create_category(client, headers)
+
+    answers = await asyncio.gather(*(_create_base_budget(client, headers, category_ids=[category_id], name=f"At once {n}") for n in range(30)))
+
+    refused = [answer for answer in answers if answer.status_code != 201]
+    assert {(answer.status_code, answer.json()["detail"]) for answer in refused} == {(422, BUDGET_LIMIT_DETAIL)}
+    assert len(refused) == 28
+    assert len((await client.get("/base-budgets", headers=headers)).json()) == MAX_BASE_BUDGETS

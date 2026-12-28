@@ -6,6 +6,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.schemas.auth import LoginRequest, SignupRequest
+from app.schemas.budget import CreateBaseBudgetRequest
 from app.schemas.import_run import ImportSourceName
 from app.schemas.limits import (
     MAX_FX_RATE,
@@ -162,3 +163,24 @@ async def test_a_password_past_the_limit_is_refused_without_being_repeated(clien
     assert resp.status_code == 422
     assert resp.json()["detail"][0]["loc"] == ["body", "password"]
     assert password not in resp.text
+
+
+@pytest.mark.parametrize(("count", "error_types"), [(1_000, []), (1_001, ["too_long"])])
+def test_a_list_of_ids_in_a_body_is_held_to_1000(count, error_types):
+    """One id past the limit is refused once for the whole list, not once for each id in it"""
+    ids = [uuid.uuid4()] * count
+    budget = {"name": "Food", "currency": "CAD", "recurrence_freq": "monthly", "recurrence_dom": 1, "category_ids": ids}
+
+    assert _error_types(CreateBaseBudgetRequest, budget) == error_types
+
+
+async def test_a_request_with_one_id_too_many_is_refused_naming_the_field(client):
+    """The size limit on the whole request lets the list through to the check of the field"""
+    headers = _get_auth_header(await _create_user(client))
+    entry = {"account_id": str(uuid.uuid4()), "category_id": str(uuid.uuid4()), "merchant_id": str(uuid.uuid4())}
+    payload = {**entry, "dt": "2026-04-01", "amount": "-5.00", "currency": "CAD", "tag_ids": [str(uuid.uuid4()) for _ in range(1_001)]}
+
+    refused = await client.post("/transactions", json=payload, headers=headers)
+
+    assert refused.status_code == 422
+    assert [(error["type"], error["loc"]) for error in refused.json()["detail"]] == [("too_long", ["body", "tag_ids"])]
