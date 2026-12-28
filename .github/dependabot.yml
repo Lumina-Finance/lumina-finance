@@ -37,9 +37,6 @@ updates:
       - /e2e
     cooldown:
       default-days: 14
-      semver-patch-days: 7
-      semver-minor-days: 14
-      semver-major-days: 14
     schedule:
       interval: weekly
       day: monday
