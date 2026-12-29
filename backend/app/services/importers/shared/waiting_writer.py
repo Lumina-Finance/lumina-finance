@@ -19,7 +19,7 @@ from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.tags import create_missing_import_tags, get_import_row_tags
 
 # Rows sent per flush, for the reason a ledger import flushes in chunks
-WAITING_WRITE_CHUNK = 1000
+WAITING_WRITE_CHUNK = 250
 
 # What a row's review item says it came from, by the file the import read
 FILE_KIND_CSV = "csv"

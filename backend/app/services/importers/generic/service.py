@@ -13,6 +13,7 @@ from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.importers.generic.row_resolution import resolve_import_rows, resolve_waiting_rows
 from app.services.importers.generic.rule_fill import apply_import_rules
 from app.services.importers.shared.lookups import ImportLookups, load_import_lookups
+from app.services.importers.shared.row_turns import take_turns
 from app.services.importers.shared.save_results import build_import_summary, mark_import_caches_changed
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.transaction_writer import ImportedTransaction, write_imported_transactions
@@ -72,13 +73,13 @@ async def import_transactions(
     if waiting_file_kind is not None:
         return await _hold_rows_for_review(db, user, data, import_run_id, waiting_file_kind, import_lookups, stats)
 
-    resolved = resolve_import_rows(data.rows, import_lookups, user.id)
+    resolved = await resolve_import_rows(data.rows, import_lookups, user.id)
     transactions = await _leave_out_held_bank_transactions(db, resolved)
 
     # Checked once every row has resolved to an account, so a row refused for its mapping says so
     # first, and before anything is written. A row the account already holds is left out, so its day
     # refuses nothing
-    await refuse_days_a_bank_supplies(db, [(transaction.account.id, transaction.dt) for transaction in transactions], name_accounts=True)
+    await refuse_days_a_bank_supplies(db, ((transaction.account.id, transaction.dt) for transaction in transactions), name_accounts=True)
 
     # Read here, so a file refused for the days it holds pays for no matching, and before anything is
     # written, so a row refused for its tags writes nothing. The rules are the ones now in force,
@@ -148,19 +149,22 @@ async def _leave_out_held_bank_transactions[Row: (ImportedTransaction, WaitingRo
             account, so the save would write nothing and take away the earlier import's undo
     """
     keys: set[BankTransactionKey] = set()
-    for transaction in transactions:
-        key = _get_bank_transaction_key(transaction)
-        if key is None:
-            continue
-        if key in keys:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"This import repeats a bank ID in {transaction.account.name}",
-            )
-        keys.add(key)
+    async for turn in take_turns(transactions):
+        for transaction in turn:
+            key = _get_bank_transaction_key(transaction)
+            if key is None:
+                continue
+            if key in keys:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"This import repeats a bank ID in {transaction.account.name}",
+                )
+            keys.add(key)
 
     held = await find_held_bank_transactions(db, keys) | await find_waiting_file_rows(db, keys)
-    remaining = [transaction for transaction in transactions if _get_bank_transaction_key(transaction) not in held]
+    remaining = [
+        transaction async for turn in take_turns(transactions) for transaction in turn if _get_bank_transaction_key(transaction) not in held
+    ]
     if not remaining:
         account_names = sorted({transaction.account.name for transaction in transactions})
         where = account_names[0] if len(account_names) == 1 else "the accounts it goes to"
@@ -222,9 +226,9 @@ async def _hold_rows_for_review(
             one account, every row is already in its account, a row falls on the days a linked
             account's bank supplies, or a row is for an account that is not the user's own
     """
-    resolved = resolve_waiting_rows(data.rows, import_lookups, user.id)
+    resolved = await resolve_waiting_rows(data.rows, import_lookups, user.id)
     rows = await _leave_out_held_bank_transactions(db, resolved)
-    await refuse_days_a_bank_supplies(db, [(row.account.id, row.dt) for row in rows], name_accounts=True)
+    await refuse_days_a_bank_supplies(db, ((row.account.id, row.dt) for row in rows), name_accounts=True)
     try:
         first_date_by_account_id = await write_waiting_rows(
             db,

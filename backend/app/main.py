@@ -1,5 +1,6 @@
 """Application entrypoint"""
 
+import gc
 import logging
 from contextlib import asynccontextmanager
 
@@ -82,6 +83,11 @@ async def _lifespan(_app: FastAPI):
     await verify_database_keys()
     await sync_sign_in_providers()
     run_startup_checks()
+
+    # What the app has loaded by now lives as long as it does, so garbage collection leaves it out. A full
+    # collection stops every request while it runs, and walking all of this each time makes one much longer
+    gc.collect()
+    gc.freeze()
 
     # The cache's pool lives as long as the app, and a server without ValKey starts as usual
     async with use_valkey(), run_cleanup_timer(), run_in_app_saves():

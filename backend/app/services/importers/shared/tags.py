@@ -190,10 +190,11 @@ async def create_missing_import_tags(
             import cannot use. Raised with 500 when a name the insert skipped cannot then be found,
             which takes another request creating it and then rolling back
     """
-    names = [name for name in (raw_name.strip() for raw_name in raw_names) if name]
+    # Repeats are dropped, in the order the names first appear, since a file names few tags over many rows
+    names = list(dict.fromkeys(name for name in (raw_name.strip() for raw_name in raw_names) if name))
     await _require_room_for_import_tags(db, user_id, names, mappings, tags)
 
-    for name in set(names):
+    for name in names:
         _require_import_tag_name_fits(name)
 
     # Every key comes from one query, so none is worked out in Python
@@ -284,7 +285,7 @@ async def _require_room_for_import_tags(
     Args:
         db: Active database session
         user_id: Identifier for the user running the import
-        names: Trimmed tag names from every row of the import, repeats included
+        names: Trimmed tag names from every row of the import, each once
         mappings: The tag names the user answered by hand
         tags: Tag lookup for this import, holding the user's existing tags
 

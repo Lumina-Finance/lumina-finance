@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import CategoryKind
 from app.schemas.import_run import MAX_IMPORT_TAGS_PER_ROW
-from app.services.import_rules.file_rows import NO_KEYS, FileRow, fill_rows, load_fill_targets
+from app.services.import_rules.file_rows import NO_KEYS, FileRow, FileRowFill, fill_rows, load_fill_targets
 from app.services.import_rules.loading import load_import_rules, tag_key
 from app.services.import_rules.matching import MatchCandidate
+from app.services.importers.shared.row_turns import take_turns
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.transaction_writer import ImportedTransaction
 
@@ -50,21 +51,24 @@ async def apply_import_rules(
     if not loaded.rules:
         return transactions
 
-    rows = [
-        FileRow(
-            MatchCandidate(
-                description=transaction.merchant_name,
-                note=transaction.notes,
-                amount=transaction.amount,
-                currency=transaction.account.currency,
-                account_id=transaction.account.id,
-                is_transfer=transaction.category.kind == CategoryKind.TRANSFER,
-            ),
-            frozenset(tag_key(name) for name in transaction.tag_names if name.strip()) if transaction.tag_names else NO_KEYS,
-        )
-        for transaction in transactions
-    ]
-    fills = await asyncio.to_thread(fill_rows, loaded.build_matcher(), rows)
+    matcher = loaded.build_matcher()
+    fills: list[FileRowFill] = []
+    async for turn in take_turns(transactions):
+        rows = [
+            FileRow(
+                MatchCandidate(
+                    description=transaction.merchant_name,
+                    note=transaction.notes,
+                    amount=transaction.amount,
+                    currency=transaction.account.currency,
+                    account_id=transaction.account.id,
+                    is_transfer=transaction.category.kind == CategoryKind.TRANSFER,
+                ),
+                frozenset(tag_key(name) for name in transaction.tag_names if name.strip()) if transaction.tag_names else NO_KEYS,
+            )
+            for transaction in turn
+        ]
+        fills.extend(await asyncio.to_thread(fill_rows, matcher, rows))
     for fill in fills:
         if fill.tag_count > MAX_IMPORT_TAGS_PER_ROW:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=too_many_tags_detail(fill.tag_count))
@@ -82,5 +86,6 @@ async def apply_import_rules(
             rule_merchant=None if fill.merchant is None else targets.merchants[fill.merchant.value],
             rule_tags=tuple(targets.tags[tag.value] for tag in fill.tags),
         )
-        for transaction, fill in zip(transactions, fills, strict=True)
+        async for turn in take_turns(list(zip(transactions, fills, strict=True)))
+        for transaction, fill in turn
     ]

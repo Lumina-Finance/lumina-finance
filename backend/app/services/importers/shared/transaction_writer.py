@@ -25,9 +25,9 @@ from app.services.importers.shared.tags import create_missing_import_tags, get_i
 
 # Transactions sent per flush. A whole import is one transaction, so flushing per row would be one
 # round trip per row, and flushing once at the end would hold every row of a large file in the
-# session before any of it moves. A chunk this size goes out as one insert, since SQLAlchemy pages
-# a multi-row insert at 1000 rows by default
-IMPORT_WRITE_CHUNK = 1000
+# session before any of it moves. Preparing a chunk holds up every request the app is answering, so
+# it stays well under the 1000 rows SQLAlchemy would still send as one insert
+IMPORT_WRITE_CHUNK = 250
 
 
 @dataclass(frozen=True)

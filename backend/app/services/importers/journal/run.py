@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.base import PermissionLevel
 from app.models.category import Category
-from app.models.import_run import ImportRun, ImportRunSource, ImportStagedRow
+from app.models.import_run import ImportRun, ImportRunSource
 from app.models.user import User
 from app.permissions import check_account_access
 from app.schemas.import_run import (
@@ -204,8 +204,9 @@ async def commit_journal_run(db: AsyncSession, user: User, run_id: uuid.UUID) ->
         db,
         run_id,
         JOURNAL_RUN_SOURCES,
+        JournalTransactionRow,
         JournalImportRunResponse,
-        lambda run, staged_rows: _write_run(db, user, run, staged_rows),
+        lambda run, rows: _write_run(db, user, run, rows),
     )
 
 
@@ -252,7 +253,7 @@ async def _write_run(
     db: AsyncSession,
     user: User,
     run: ImportRun,
-    staged_rows: list[ImportStagedRow],
+    rows: list[JournalTransactionRow],
 ) -> JournalImportRunResponse:
     """Write a journal run's rows, then its budgets, then its archiving, without committing
 
@@ -260,7 +261,7 @@ async def _write_run(
         db: Active database session
         user: Authenticated user running the import
         run: Run holding the merged mappings, budget drafts and accounts to archive
-        staged_rows: Staged rows in export order
+        rows: Journal rows in export order
 
     Returns:
         Summary of everything the commit wrote
@@ -278,7 +279,7 @@ async def _write_run(
         [TransactionImportAccountMapping.model_validate(mapping) for mapping in run.account_mappings.values()],
         [TransactionImportCategoryMapping.model_validate(mapping) for mapping in run.category_mappings.values()],
         [TransactionImportTagMapping.model_validate(mapping) for mapping in run.tag_mappings.values()],
-        [JournalTransactionRow.model_validate(row.payload) for row in staged_rows],
+        rows,
     )
 
     budgets = [
@@ -294,7 +295,7 @@ async def _write_run(
         stats=written.stats,
         import_lookups=written.import_lookups,
         first_import_date_by_account_id=written.first_import_date_by_account_id,
-        rows_imported=len(staged_rows),
+        rows_imported=len(rows),
         budgets_created=len(budget_results),
         budgets=budget_results,
         accounts_archived=archived_count,

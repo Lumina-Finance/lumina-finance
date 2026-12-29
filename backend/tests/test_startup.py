@@ -7,6 +7,7 @@ recorders, since those tests are about what is run, in which order and when
 """
 
 import asyncio
+import gc
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
@@ -79,6 +80,7 @@ async def test_the_default_start_up_runs_every_step_in_order_and_cleans_up_at_on
 
     async with main._lifespan(main.app):
         assert isinstance(get_valkey(), ValkeyStore), "the cache is open while the app runs"
+        assert gc.get_freeze_count(), "garbage collection leaves out what the app loaded to start"
 
         # One turn of the loop lets the timer task the lifespan created start
         await asyncio.sleep(0)
