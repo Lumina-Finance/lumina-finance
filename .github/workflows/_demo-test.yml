@@ -2,6 +2,11 @@ name: Browser demo
 
 on:
   workflow_call:
+    inputs:
+      release-tag:
+        description: Release to build the demo of, whose build is kept for publishing. Without one, the run's own commit is checked and its build isn't kept
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +20,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Empty checks out the run's own commit
+          ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) }}
           # The build names the newest release tag as the app's version in the navigation
           fetch-depth: 0
 
@@ -75,6 +82,16 @@ jobs:
       - name: Check the demo
         working-directory: demo
         run: npm run test:e2e
+
+      # Kept for as long as the repository keeps artifacts, since publishing waits for an approval. After
+      # that the whole run has to go again
+      - name: Keep the built demo for publishing
+        if: ${{ inputs.release-tag }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo
+          path: demo/dist
+          if-no-files-found: error
 
       - name: Keep the failure traces
         if: ${{ failure() }}
