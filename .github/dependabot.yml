@@ -35,6 +35,7 @@ updates:
     directories:
       - /frontend
       - /e2e
+      - /demo
     cooldown:
       default-days: 14
     schedule:
