@@ -178,9 +178,18 @@ async def test_discovery_passes_on_the_message_of_an_items_error_and_none_of_the
     assert outage == ProviderError(ProviderErrorKind.TEMPORARY, said, is_quoted=True)
 
 
-@pytest.mark.parametrize("error", ['"INVALID_CREDENTIALS"', '{"code": "INVALID_CREDENTIALS"}', '{"message": {"en": "Sign in"}}'])
-async def test_discovery_of_an_item_whose_error_holds_no_message_still_sends_the_user_to_reconnect(error):
-    """An error in a shape Pluggy doesn't document leaves the item readable, with the app's own sentence"""
+@pytest.mark.parametrize(
+    "error",
+    [
+        '"INVALID_CREDENTIALS"',
+        '{"code": "INVALID_CREDENTIALS"}',
+        '{"message": {"en": "Sign in"}}',
+        f'{{"message": "Item {ITEM_ID} needs a new sign-in"}}',
+    ],
+    ids=["text", "no-message", "message-not-text", "message-repeating-the-item-id"],
+)
+async def test_discovery_of_an_item_whose_error_holds_no_message_to_show_still_sends_the_user_to_reconnect(error):
+    """An error in a shape Pluggy doesn't document, or one naming the stored item ID, leaves the item readable, with the app's own sentence"""
     api = PluggyApi().serve_sign_in().serve_item(item(status="LOGIN_ERROR", error=error), account("acc-chk"))
 
     result = await _discover(api)

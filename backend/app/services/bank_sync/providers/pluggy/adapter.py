@@ -693,7 +693,7 @@ def _login_errors(reads: Sequence[_ItemRead]) -> dict[str, ProviderError]:
 
 def _item_error(item: WireItem, kind: ProviderErrorKind, otherwise: str) -> ProviderError:
     """Return the failure of an item that can't be read, in the words of the error Pluggy lists on it"""
-    return reported_error(kind, PluggyAdapter.provider_name, item.error_message, otherwise=otherwise)
+    return reported_error(kind, PluggyAdapter.provider_name, item.error_message, otherwise=otherwise, secrets=(item.id,))
 
 
 def _status_failure(response: httpx.Response, secrets: tuple[str, ...]) -> _Failed:

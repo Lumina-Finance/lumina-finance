@@ -188,6 +188,8 @@ async def flag_signin_needed(
     Returns:
         The emails to send once the save commits, one for each login whose state started
     """
+    if not links:
+        return []
     said = {link.id: failures[link.id].reason for link in links if failures[link.id].is_quoted}
     await _keep_messages(db, connection, links, said)
     marking = [link for link in links if link.signin_needed_since is None]
