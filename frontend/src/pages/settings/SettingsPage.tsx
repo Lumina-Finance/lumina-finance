@@ -13,6 +13,7 @@ import MerchantSettingsSection from '@/pages/settings/components/merchant-settin
 import TagSettingsSection from '@/pages/settings/components/tag-settings-section/Section'
 import ProfileSection from '@/pages/settings/components/ProfileSection'
 import RunwaySection from '@/pages/settings/components/runway-section/Section'
+import { StepTransition } from '@/components/two-factor/StepTransition'
 import { StepUpModal } from '@/components/two-factor/StepUpModal'
 import { ExportProgressModal, ExportProgressStep } from '@/components/export/ExportProgressModal'
 import { Download } from 'lucide-react'
@@ -195,119 +196,122 @@ export default function SettingsPage() {
         {/* The sections fill the whole width under the group tabs, one under another, so a wide screen
             stretches their fields instead of leaving empty space on the right. Opening another group, or
               another section or the list on a narrow screen, fades the new content in as it rises a few
-              pixels, at once for a reader who asks for less motion. A link to a section of the shown group
-              keeps its content in place */}
-        <motion.div
-          key={contentKey}
-          className="settings-sections flex flex-col gap-12"
-          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {showsSectionList && (
-            <SettingsSectionIndex
-              sections={sections}
-              cameFrom={cameFrom}
-              onSectionSelect={sectionNavigation.openSectionFromList}
-              onMigrateSelect={sectionNavigation.navigateToMigrate}
-              exporting={dataExport.isExporting}
-              onExportSelect={() => dataExport.openDialogue('page')}
-            />
-          )}
-          {shows('profile') && (
-            <ProfileSection
-              form={profileForm}
-              onFieldChange={setProfileField}
-              firstNameValid={firstNameValid}
-              baseCurrencyError={baseCurrencyError}
-              userInformationActions={profileActions}
-            />
-          )}
-          {shows('security') && (
-            <SecuritySection
-              email={{
-                value: email.value,
-                saved: user?.email ?? '',
-                error: email.error,
-                onChange: email.setEmail,
-                onBlur: email.touch,
-              }}
-              form={passwordForm}
-              onFieldChange={setPasswordField}
-              newPasswordValid={newPasswordValid}
-              confirmMatches={confirmMatches}
-              hasPassword={hasPassword}
-              openRows={openRows}
-              onToggleRow={toggleRow}
-              editing={isSecurityDirty || isSecurityPending}
-              actions={securityActions}
-            />
-          )}
-          <StepUpModal
-            open={isStepUpOpen}
-            title="Confirm it's you"
-            description="Confirm it's you to change your password."
-            allowPasskey
-            onClose={closeStepUp}
-            onVerify={verifyPasswordStepUp}
-          />
-          <StepUpModal
-            open={email.stepUp.isOpen}
-            title="Confirm it's you"
-            description="Please confirm it's you to change your email."
-            requirePassword
-            confirmLabel="Send email"
-            allowPasskey
-            onClose={email.stepUp.close}
-            onVerify={email.stepUp.verify}
-          />
-          <ProviderReauthModal
-            open={email.reauth.chooserOpen}
-            providers={email.reauth.linkedProviders}
-            busySlug={email.reauth.busySlug}
-            onChoose={email.reauth.chooseProvider}
-            onClose={email.reauth.closeChooser}
-          />
-          {shows('runway') && (
-            <RunwaySection
-              loading={runwayLoading}
-              accounts={selectableAccounts}
-              archivedAccounts={archivedRunwayAccounts}
-              selection={runwaySelection}
-              onToggle={toggleRunwayAccount}
-              thresholds={runwayThresholdValues}
-              onThresholdChange={setRunwayThreshold}
-              actions={runwayActions}
-            />
-          )}
-          {shows('import-rules') && <ImportRulesSettingsSection />}
-          {shows('bank-connections') && (
-            <FeatureCover feature="bank_sync" id="bank-connections">
-              <BankConnectionsSection />
-            </FeatureCover>
-          )}
-          {shows('categories') && <CategorySettingsSection />}
-          {shows('merchants') && <MerchantSettingsSection />}
-          {shows('tags') && <TagSettingsSection />}
-          {shows('tax-advantaged-categories') && (
-            <TaxAdvantagedCategoriesSection
-              accounts={accounts ?? []}
-              userBaseCurrency={user?.base_currency}
-              userTimezone={user?.tz}
-            />
-          )}
-          {shows(ADDED_SETTINGS_SECTION_ID) && AddedSettingsSection && <AddedSection section={AddedSettingsSection} />}
-          {shows('delete-profile') && (
-            <DeleteProfileCard
-              onDelete={deleteProfile.open}
-              blockedReason={deleteProfile.blockedReason}
-              isWaitingForProviders={deleteProfile.isWaitingForProviders}
-              leaving={deleteProfile.leaving}
-              resuming={deleteProfile.resuming}
-              error={deleteProfile.error}
-            />
-          )}
-        </motion.div>
+              pixels while the page eases to its new height, at once for a reader who asks for less motion. A link
+              to a section of the shown group keeps its content in place */}
+        <StepTransition stepKey={contentKey} easeContentChanges={false} respectsReducedMotion>
+          <motion.div
+            className="settings-sections flex flex-col gap-12"
+            initial={reducedMotion ? false : { y: 8 }}
+            animate={{ y: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {showsSectionList && (
+              <SettingsSectionIndex
+                sections={sections}
+                cameFrom={cameFrom}
+                onSectionSelect={sectionNavigation.openSectionFromList}
+                onMigrateSelect={sectionNavigation.navigateToMigrate}
+                exporting={dataExport.isExporting}
+                onExportSelect={() => dataExport.openDialogue('page')}
+              />
+            )}
+            {shows('profile') && (
+              <ProfileSection
+                form={profileForm}
+                onFieldChange={setProfileField}
+                firstNameValid={firstNameValid}
+                baseCurrencyError={baseCurrencyError}
+                userInformationActions={profileActions}
+              />
+            )}
+            {shows('security') && (
+              <SecuritySection
+                email={{
+                  value: email.value,
+                  saved: user?.email ?? '',
+                  error: email.error,
+                  onChange: email.setEmail,
+                  onBlur: email.touch,
+                }}
+                form={passwordForm}
+                onFieldChange={setPasswordField}
+                newPasswordValid={newPasswordValid}
+                confirmMatches={confirmMatches}
+                hasPassword={hasPassword}
+                openRows={openRows}
+                onToggleRow={toggleRow}
+                editing={isSecurityDirty || isSecurityPending}
+                actions={securityActions}
+              />
+            )}
+            {shows('runway') && (
+              <RunwaySection
+                loading={runwayLoading}
+                accounts={selectableAccounts}
+                archivedAccounts={archivedRunwayAccounts}
+                selection={runwaySelection}
+                onToggle={toggleRunwayAccount}
+                thresholds={runwayThresholdValues}
+                onThresholdChange={setRunwayThreshold}
+                actions={runwayActions}
+              />
+            )}
+            {shows('import-rules') && <ImportRulesSettingsSection />}
+            {shows('bank-connections') && (
+              <FeatureCover feature="bank_sync" id="bank-connections">
+                <BankConnectionsSection />
+              </FeatureCover>
+            )}
+            {shows('categories') && <CategorySettingsSection />}
+            {shows('merchants') && <MerchantSettingsSection />}
+            {shows('tags') && <TagSettingsSection />}
+            {shows('tax-advantaged-categories') && (
+              <TaxAdvantagedCategoriesSection
+                accounts={accounts ?? []}
+                userBaseCurrency={user?.base_currency}
+                userTimezone={user?.tz}
+              />
+            )}
+            {shows(ADDED_SETTINGS_SECTION_ID) && AddedSettingsSection && (
+              <AddedSection section={AddedSettingsSection} />
+            )}
+            {shows('delete-profile') && (
+              <DeleteProfileCard
+                onDelete={deleteProfile.open}
+                blockedReason={deleteProfile.blockedReason}
+                isWaitingForProviders={deleteProfile.isWaitingForProviders}
+                leaving={deleteProfile.leaving}
+                resuming={deleteProfile.resuming}
+                error={deleteProfile.error}
+              />
+            )}
+          </motion.div>
+        </StepTransition>
+        <StepUpModal
+          open={isStepUpOpen}
+          title="Confirm it's you"
+          description="Confirm it's you to change your password."
+          allowPasskey
+          onClose={closeStepUp}
+          onVerify={verifyPasswordStepUp}
+        />
+        <StepUpModal
+          open={email.stepUp.isOpen}
+          title="Confirm it's you"
+          description="Please confirm it's you to change your email."
+          requirePassword
+          confirmLabel="Send email"
+          allowPasskey
+          onClose={email.stepUp.close}
+          onVerify={email.stepUp.verify}
+        />
+        <ProviderReauthModal
+          open={email.reauth.chooserOpen}
+          providers={email.reauth.linkedProviders}
+          busySlug={email.reauth.busySlug}
+          onChoose={email.reauth.chooseProvider}
+          onClose={email.reauth.closeChooser}
+        />
         {/* Siblings share one key space, so each key names its dialogue. Two bare counts that matched would make
               React rebuild one dialogue in place of the other and leave copies of it behind */}
         <DeleteProfileDialogue

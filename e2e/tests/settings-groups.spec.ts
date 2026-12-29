@@ -1,7 +1,8 @@
 /**
  * Guards moving around Settings: the tabs of a wide window, the list of sections of a narrow one, and the
- * browser's Back between them. Also guards what is open against a window that changes width, since turning a
- * tablet once swapped the page's layout and lost the dialogue and the edits on it
+ * browser's Back between them. The page once jumped to a new tab's height in one frame. Also guards what is
+ * open against a window that changes width, since turning a tablet once swapped the page's layout and lost
+ * the dialogue and the edits on it
  */
 import { expect, test } from '@playwright/test'
 
@@ -31,6 +32,51 @@ test('opens a group from its tab, and goes back to the one before', async ({ pag
   await page.goBack()
   await expect(getSettingsTab(page, 'Account')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('#profile')).toBeVisible()
+})
+
+test('draws Delete profile as the last row of the Security list, with one line above it', async ({ page, request }) => {
+  await page.setViewportSize(WIDE)
+  await logInViaApi(page, await signUpUser(request))
+  await openPage(page, '/settings')
+  const deleteProfile = page.locator('#delete-profile')
+  await expect(deleteProfile).toBeVisible()
+
+  // The section once kept the strong line and wide space that part two sections, above the row's own line
+  await expect(deleteProfile).toHaveCSS('border-top-width', '0px')
+  const gap = await deleteProfile.locator('.settings-summary-row').first().evaluate((row) =>
+    row.getBoundingClientRect().top - document.querySelector('#security')!.getBoundingClientRect().bottom)
+  expect(Math.abs(gap), 'the space between the Security list and Delete profile').toBeLessThanOrEqual(1)
+})
+
+test('eases the page to the height of the tab it opens', async ({ page, request }) => {
+  await page.setViewportSize(WIDE)
+  await logInViaApi(page, await signUpUser(request))
+  await openPage(page, '/settings')
+  await expect(page.locator('#delete-profile')).toBeVisible()
+
+  // Records the page's height on every frame from before the press, since the easing is over in a quarter second
+  await page.evaluate(() => {
+    const heights: number[] = []
+    Object.assign(window, { heights })
+    const record = () => {
+      heights.push(document.querySelector('#app-page-content')!.getBoundingClientRect().height)
+      requestAnimationFrame(record)
+    }
+    record()
+  })
+  await getSettingsTab(page, 'Planning').click()
+  await expect(page.locator('#runway')).toBeVisible()
+  await expect(page.locator('#profile')).toHaveCount(0)
+  const readHeights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights)
+  await expect.poll(async () => new Set((await readHeights()).slice(-10)).size, 'the height settles').toBe(1)
+
+  const heights = await readHeights()
+  const start = heights[0]
+  const end = heights[heights.length - 1]
+  expect(end).toBeLessThan(start)
+  // Counts different heights, since a loading state could hold one height between the two for several frames
+  const between = new Set(heights.filter((height) => height < start - 5 && height > end + 5))
+  expect(between.size).toBeGreaterThan(3)
 })
 
 test('opens one section from the list on a phone, and goes back to the list', async ({ page, request }) => {
