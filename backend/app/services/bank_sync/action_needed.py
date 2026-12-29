@@ -30,7 +30,7 @@ account's sync status. Choose bank account shows as the link's own state
 import enum
 import logging
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -40,7 +40,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection, BankExternalAccount, BankLinkState
 from app.models.user import User
-from app.services.bank_sync.availability import LINK_LISTING, LIVE_LINK, adapter_for, provider_label, provider_site_label
+from app.services.bank_sync.availability import LINK_LISTING, LIVE_LINK, provider_label, provider_site_label
+from app.services.bank_sync.providers.contract import ProviderError
+from app.services.bank_sync.providers.reported import as_sentence
 from app.services.email import RenderedEmail, get_email_sender, render_action_needed_email
 from app.services.service_name import resolve_service_name
 
@@ -60,7 +62,7 @@ _SIGNIN_SUBJECT = "Sign in to your bank again in {site}"
 _SIGNIN_LEAD = "Please sign in to {institution} again in {site}. Syncing has stopped for:"
 _SIGNIN_CLOSING = "{service} checks each day and resumes syncing after you sign in again."
 
-# The same email where the app passes on the provider's words. They may be about something other than
+# The same email where the provider sent a message to pass on. Its words may be about something other than
 # signing in, so nothing around them says to sign in, and the subject leaves them out. They needn't
 # name the bank either, so the email does
 _MESSAGE_SUBJECT = "Your bank connection needs attention in {site}"
@@ -166,6 +168,7 @@ async def flag_signin_needed(
     db: AsyncSession,
     connection: BankConnection,
     links: Sequence[BankAccountLink],
+    failures: Mapping[uuid.UUID, ProviderError],
     *,
     at: datetime,
 ) -> list[ActionEmail]:
@@ -173,21 +176,21 @@ async def flag_signin_needed(
 
     A link already marked keeps when its mark started. A login's state starts when none of its
     active links was marked before, so the mark an unlinked account was left with doesn't keep it going.
-    Where the app passes on the provider's words, each login's marked links take the message this attempt
-    failed with
+    Where the provider sent a message, each login's marked links take the one this attempt failed with
 
     Args:
         db: The owner's session, committed by the caller, with the connection and the links locked
         connection: The connection, as locked
-        links: The links the attempt failed for with a bank sign-in problem, as locked, with that failure recorded on each
+        links: The links the attempt failed for with a bank sign-in problem, as locked
+        failures: Why it failed for each of them, by link id
         at: When the attempt's request was sent. The marks start at that time
 
     Returns:
         The emails to send once the save commits, one for each login whose state started
     """
-    adapter = adapter_for(connection.provider)
-    if links and adapter is not None and adapter.passes_on_bank_messages:
-        await _keep_messages(db, connection, links)
+    said = {link.id: failures[link.id].reason for link in links if failures[link.id].is_quoted}
+    if said or any(link.signin_needed_message is not None for link in links):
+        await _keep_messages(db, connection, links, said)
     marking = [link for link in links if link.signin_needed_since is None]
     if not marking:
         return []
@@ -235,15 +238,17 @@ async def flag_signin_needed(
     ]
 
 
-async def _keep_messages(db: AsyncSession, connection: BankConnection, links: Sequence[BankAccountLink]) -> None:
-    """Keep the message each link just failed with on it, and on the marked links of the same bank login
+async def _keep_messages(
+    db: AsyncSession, connection: BankConnection, links: Sequence[BankAccountLink], messages: Mapping[uuid.UUID, str]
+) -> None:
+    """Keep the message each link just failed with on it, or none where the provider sent none, and on the marked links of the same bank login
 
     The message is about the login, and an attempt may ask for only some of its accounts, as Sync now
     does, so the others would go on showing an older one beside it. They are locked, so one whose account
     is deleted meanwhile is left out rather than failing the save
     """
     for link in links:
-        link.signin_needed_message = link.last_failure_reason
+        link.signin_needed_message = messages.get(link.id)
     attempted = {link.id for link in links}
     rows = await db.execute(
         select(BankExternalAccount.login_key, BankAccountLink)
@@ -264,15 +269,13 @@ async def _keep_messages(db: AsyncSession, connection: BankConnection, links: Se
 
 
 def _render_signin_email(site: str | None, institution: str, message: str | None, accounts: Sequence[str]) -> RenderedEmail:
-    """Render the Bank sign-in needed email for one bank login, opening with the provider's message where the app passes it on"""
+    """Render the Bank sign-in needed email for one bank login, opening with the provider's message where it sent one"""
     service = resolve_service_name(_DEFAULT_SERVICE_NAME)
     if message is None:
         lead = _SIGNIN_LEAD.format(institution=institution, site=site)
         return render_action_needed_email(_SIGNIN_SUBJECT.format(site=site), lead, accounts, _SIGNIN_CLOSING.format(service=service))
 
-    # Another sentence follows the message, and a provider may or may not have ended the words quoted in it
-    sentence = message if message.removesuffix('"').endswith((".", "!", "?", "…")) else f"{message}."
-    lead = _MESSAGE_LEAD.format(message=sentence, institution=institution)
+    lead = _MESSAGE_LEAD.format(message=as_sentence(message), institution=institution)
     return render_action_needed_email(_MESSAGE_SUBJECT.format(site=site), lead, accounts, _MESSAGE_CLOSING.format(service=service))
 
 

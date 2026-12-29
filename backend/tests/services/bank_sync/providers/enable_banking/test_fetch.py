@@ -392,9 +392,18 @@ async def test_a_bank_that_limits_reads_fails_only_that_account():
     assert result.request_error is None
 
 
-async def test_a_bank_that_needs_the_user_to_sign_in_again_rejects_the_credential_so_a_reconnect_sends_them_back_to_the_bank():
+@pytest.mark.parametrize(
+    ("message", "reason"),
+    [
+        ("PSU action is required", 'Reported by Enable Banking: "PSU action is required"'),
+        ("", "The bank needs you to sign in again. Please reconnect this connection"),
+    ],
+    ids=["message", "no-message"],
+)
+async def test_a_bank_that_needs_the_user_to_sign_in_again_rejects_the_credential_so_a_reconnect_sends_them_back_to_the_bank(message, reason):
     """Signing in again is a new bank sign-in here, which only a reconnect starts, so the connection is flagged for one"""
-    api = _api().serve("GET", "/accounts/uid-checking/transactions", error_response("ASPSP_PSU_ACTION_REQUIRED", 400))
+    answer = httpx.Response(400, json={"message": message, "code": 400, "error": "ASPSP_PSU_ACTION_REQUIRED", "detail": None})
+    api = _api().serve("GET", "/accounts/uid-checking/transactions", answer)
 
     result = await fetch(enable_banking_adapter(api.transport), CHECKING, CARD)
 
@@ -402,7 +411,7 @@ async def test_a_bank_that_needs_the_user_to_sign_in_again_rejects_the_credentia
     assert result.login_errors == {}
     assert result.request_error is not None
     assert result.request_error.kind is ProviderErrorKind.CREDENTIAL_REJECTED
-    assert "reconnect" in result.request_error.reason.lower()
+    assert result.request_error.reason == reason
 
 
 @pytest.mark.parametrize("status", [401, 403])

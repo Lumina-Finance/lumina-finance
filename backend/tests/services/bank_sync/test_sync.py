@@ -1304,6 +1304,11 @@ def _signin_needed() -> ProviderError:
     return ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, _SIGNIN_REASON)
 
 
+def _said(message: str) -> ProviderError:
+    """Return the same problem with a message of Fake Bank Online's for the user, as the adapter passes one on"""
+    return ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, message, is_quoted=True)
+
+
 async def _list_under(connection: BankConnection, login_key: str, institution: str, *external_ids: str) -> None:
     """Commit the bank accounts as the connection's last listing showed them, under one bank login at the institution"""
     async with TestSession() as session:
@@ -1391,39 +1396,39 @@ async def test_job_finding_two_bank_logins_need_a_sign_in_emails_only_for_the_on
     assert _emailed(sent_action_emails, "ACT-amex", "ACT-chase-checking") == [_email(_SIGNIN_SUBJECT, "ACT-amex")]
 
 
-async def test_job_keeps_what_the_provider_last_said_about_a_bank_login_through_an_outage(
-    connection, provider, monkeypatch, sent_action_emails
-):
-    """Fake Bank Online says Harbour Bank may need attention, then that it needs a new code, and then can't be reached
+async def test_job_keeps_what_the_provider_last_said_about_a_bank_login_through_an_outage(connection, provider, sent_action_emails):
+    """Fake Bank Online says Harbour Bank may need attention, then that it needs a new code, can't be reached, and then sends no message
 
-    The account keeps the latest message about its bank while its last failure is the outage, and only the first is emailed
+    The account keeps the latest message about its bank while its last failure is the outage, and drops it once the bank
+    still needs the user with nothing said, so the app's own words show. Only the first is emailed
     """
-    monkeypatch.setattr(provider, "passes_on_bank_messages", True)
     await _list_under(connection, "CON-harbour", "Harbour Bank", "ACT-everyday")
     everyday = await _link(connection, "ACT-everyday", **_synced_through_yesterday())
     attention, code = "Connection to Harbour Bank may need attention", "Harbour Bank needs a new code"
     provider.outcomes = [
-        FetchResult(login_errors={"CON-harbour": ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, message)}) for message in (attention, code)
-    ] + [_outage()]
+        FetchResult(login_errors={"CON-harbour": _said(attention)}),
+        FetchResult(login_errors={"CON-harbour": _said(code)}),
+        _outage(),
+        FetchResult(login_errors={"CON-harbour": _signin_needed()}),
+    ]
 
     said = []
-    for _ in range(3):
+    for _ in range(4):
         await _seed_job(connection, BankSyncJobKind.MANUAL, requested_link_ids=[everyday.id])
         await _run_jobs_until_none_is_due()
         async with TestSession() as session:
             link = await session.get_one(BankAccountLink, everyday.id)
         said.append((link.signin_needed_message, link.last_failure_reason))
 
-    assert said == [(attention, attention), (code, code), (code, "Fake Bank Online couldn't be reached")]
+    assert said == [(attention, attention), (code, code), (code, "Fake Bank Online couldn't be reached"), (None, _SIGNIN_REASON)]
     assert [message.subject for _, message in sent_action_emails] == ["Your bank connection needs attention in Fake Bank Online"]
 
 
-async def test_job_gives_the_latest_message_about_a_bank_login_to_its_accounts_the_job_left_out(connection, provider, monkeypatch, frozen_now):
+async def test_job_gives_the_latest_message_about_a_bank_login_to_its_accounts_the_job_left_out(connection, provider, frozen_now):
     """Sync now on Chase Checking hears that Chase needs a new code, so Chase Card, left out of that job, says it too
 
     Savings at Chase last failed over its dates alone and Amex waits on a message of its own, so neither takes Chase's
     """
-    monkeypatch.setattr(provider, "passes_on_bank_messages", True)
     await _list_under(connection, "CON-chase", "Chase", "ACT-chase-checking", "ACT-chase-card", "ACT-chase-savings")
     await _list_under(connection, "CON-amex", "American Express", "ACT-amex")
 
@@ -1438,7 +1443,7 @@ async def test_job_gives_the_latest_message_about_a_bank_login_to_its_accounts_t
     card = await _link(connection, "ACT-chase-card", **waiting(chase))
     savings = await _link(connection, "ACT-chase-savings", **failed(_REFUSED))
     other = await _link(connection, "ACT-amex", **waiting(amex))
-    provider.outcomes = [FetchResult(login_errors={"CON-chase": ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, "Chase needs a new code")})]
+    provider.outcomes = [FetchResult(login_errors={"CON-chase": _said("Chase needs a new code")})]
     await _seed_job(connection, BankSyncJobKind.MANUAL, requested_link_ids=[checking.id])
 
     await _run_jobs_until_none_is_due()
@@ -1449,9 +1454,8 @@ async def test_job_gives_the_latest_message_about_a_bank_login_to_its_accounts_t
     assert said == ["Chase needs a new code", "Chase needs a new code", None, amex]
 
 
-async def test_job_keeps_a_message_while_another_account_of_the_bank_login_is_deleted(connection, provider, monkeypatch, frozen_now):
+async def test_job_keeps_a_message_while_another_account_of_the_bank_login_is_deleted(connection, provider, frozen_now):
     """Chase Card's link is deleted as Sync now on Chase Checking saves the login's latest message, and the save goes through without it"""
-    monkeypatch.setattr(provider, "passes_on_bank_messages", True)
     await _list_under(connection, "CON-chase", "Chase", "ACT-chase-checking", "ACT-chase-card")
     message = "Connection to Chase may need attention"
     waiting = _synced_through_yesterday(
@@ -1462,7 +1466,7 @@ async def test_job_keeps_a_message_while_another_account_of_the_bank_login_is_de
     )
     checking = await _link(connection, "ACT-chase-checking", **waiting)
     card = await _link(connection, "ACT-chase-card", **waiting)
-    provider.outcomes = [FetchResult(login_errors={"CON-chase": ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, "Chase needs a new code")})]
+    provider.outcomes = [FetchResult(login_errors={"CON-chase": _said("Chase needs a new code")})]
     job = await _seed_job(connection, BankSyncJobKind.MANUAL, requested_link_ids=[checking.id])
 
     async with asyncio.timeout(_WAIT_SECONDS), TestSession() as deleting:
@@ -1478,17 +1482,14 @@ async def test_job_keeps_a_message_while_another_account_of_the_bank_login_is_de
     assert (await _job_states())[job.id] == ("succeeded", 1)
 
 
-async def test_job_emails_each_bank_login_what_the_provider_said_about_it(connection, provider, monkeypatch, sent_action_emails):
+async def test_job_emails_each_bank_login_what_the_provider_said_about_it(connection, provider, sent_action_emails):
     """Fake Bank Online reports Chase and Amex at once with a message each, so each email opens with its own bank's"""
-    monkeypatch.setattr(provider, "passes_on_bank_messages", True)
     said = {"CON-amex": "Amex needs a new code.", "CON-chase": "Connection to Chase may need attention."}
     await _list_under(connection, "CON-chase", "Chase", "ACT-chase-checking")
     await _list_under(connection, "CON-amex", "American Express", "ACT-amex")
     await _link(connection, "ACT-chase-checking", **_synced_through_yesterday())
     await _link(connection, "ACT-amex", **_synced_through_yesterday())
-    provider.outcomes = [
-        FetchResult(login_errors={login: ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, message) for login, message in said.items()})
-    ]
+    provider.outcomes = [FetchResult(login_errors={login: _said(message) for login, message in said.items()})]
     await _seed_job(connection, BankSyncJobKind.SCHEDULED)
 
     await _run_jobs_until_none_is_due()

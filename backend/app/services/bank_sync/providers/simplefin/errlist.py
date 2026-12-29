@@ -2,19 +2,14 @@
 
 Each errlist code has a prefix: gen for the whole request, con for a bank login and act for an
 account, and an entry may name the login or account it affects. A message SimpleFIN sends is meant
-for the user, so the failure's reason quotes it and says who it came from
+for the user, so the failure passes it on
 """
 
 import re
 from collections.abc import Sequence
 
-from app.services.bank_sync.providers.contract import (
-    MAX_ERROR_REASON_LENGTH,
-    ExternalAccount,
-    FetchResult,
-    ProviderError,
-    ProviderErrorKind,
-)
+from app.services.bank_sync.providers.contract import ExternalAccount, FetchResult, ProviderError, ProviderErrorKind
+from app.services.bank_sync.providers.reported import reported_error
 from app.services.bank_sync.providers.simplefin.account_set import AccountSet, Problem, is_possibly_cut_off
 
 CREDENTIAL_REJECTED_MESSAGE = "SimpleFIN Bridge rejected the stored access credential"
@@ -23,9 +18,7 @@ _BANK_LOGIN_MESSAGE = "SimpleFIN Bridge says your bank needs you to sign in agai
 _REPORTED_MESSAGE = "SimpleFIN Bridge reported a problem"
 _MISSING_ACCOUNT_MESSAGE = "SimpleFIN Bridge didn't return this account"
 
-# The reason for a problem SimpleFIN sends with a message. The quotation marks tell the user which words
-# are SimpleFIN's and not the app's
-_QUOTED_MESSAGE = 'SimpleFIN Bridge says "{message}"'
+PROVIDER_NAME = "SimpleFIN"
 
 # The reason for a problem SimpleFIN sends without a message
 _FALLBACK_REASONS = {
@@ -97,7 +90,7 @@ def fetch_result(
         if (is_general or is_for_unlisted_login) and _flag_attention(account_set, problem.msg, login_errors):
             continue
         kind, is_warning = _classify(problem, has_data=has_data)
-        error = ProviderError(kind, _quote(problem.msg) if problem.msg.strip() else _FALLBACK_REASONS[kind])
+        error = _reported(kind, problem.msg)
         names_range = problem.code == "gen.api" and _RANGE_NOTE.search(problem.msg)
         if kind is ProviderErrorKind.UNKNOWN and (problem.code.startswith("act.") or names_range):
             refusals.append(error)
@@ -132,7 +125,7 @@ def fetch_result(
             kind = ProviderErrorKind.UNKNOWN
         else:
             continue
-        (warnings if has_data else request_errors).append(ProviderError(kind, _quote(text)))
+        (warnings if has_data else request_errors).append(_reported(kind, text))
 
     if request_errors:
         error = min(request_errors, key=_seriousness)
@@ -174,20 +167,13 @@ def _flag_attention(account_set: AccountSet, message: str, login_errors: dict[st
     logins = [login for login, name in names.items() if name == bank]
     logins = logins or [login for login, name in names.items() if name.startswith(f"{bank} - ")]
     for login in logins:
-        _keep_most_serious(login_errors, login, ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, _quote(message)))
+        _keep_most_serious(login_errors, login, _reported(ProviderErrorKind.BANK_LOGIN_NEEDED, message))
     return bool(logins)
 
 
-def _quote(message: str) -> str:
-    """Return the reason that passes a message on in quotation marks as SimpleFIN's
-
-    A message too long for the reason cap is cut inside the quotation marks, so the closing one stays
-    """
-    text = message.strip()
-    room = MAX_ERROR_REASON_LENGTH - len(_QUOTED_MESSAGE.format(message=""))
-    if len(text) > room:
-        text = text[: room - 1] + "…"
-    return _QUOTED_MESSAGE.format(message=text)
+def _reported(kind: ProviderErrorKind, message: str) -> ProviderError:
+    """Return the failure that passes on a message of SimpleFIN's, or says what it can where the message is blank"""
+    return reported_error(kind, PROVIDER_NAME, message, otherwise=_FALLBACK_REASONS[kind])
 
 
 def _classify(problem: Problem, *, has_data: bool) -> tuple[ProviderErrorKind, bool]:

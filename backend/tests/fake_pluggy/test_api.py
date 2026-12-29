@@ -100,7 +100,7 @@ async def test_a_revoked_secret_is_refused_at_sign_in_and_for_keys_already_hande
     assert old_key.status_code == 403
 
 
-async def test_an_item_put_into_login_error_shows_its_status_and_execution_status(pluggy):
+async def test_an_item_put_into_login_error_shows_its_status_execution_status_and_error(pluggy):
     """The control call a test uses to make a bank ask for the user again reaches the next read of the item"""
     scenario = await _new_scenario(pluggy)
     item_id, _ = await _add_item_with_account(pluggy, scenario)
@@ -112,6 +112,7 @@ async def test_an_item_put_into_login_error_shows_its_status_and_execution_statu
     read = (await pluggy.get(f"/items/{item_id}", headers=headers)).json()
 
     assert (read["status"], read["executionStatus"]) == ("LOGIN_ERROR", "INVALID_CREDENTIALS")
+    assert read["error"] == {"code": "INVALID_CREDENTIALS", "message": "Invalid credentials."}
 
 
 async def test_transactions_include_both_days_of_the_range_and_follow_a_cursor(pluggy):

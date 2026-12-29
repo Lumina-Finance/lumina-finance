@@ -52,6 +52,7 @@ def item(
     connector_id: int = 612,
     connector_name: str | None = "Banco Aurora",
     last_updated: str | None = "2026-10-03T21:00:00.000Z",
+    error: str = "null",
 ) -> str:
     """Return one item as GET /items/{id} sends it, with the extra fields the adapter must not keep, and no connector name when None"""
     updated = "null" if last_updated is None else f'"{last_updated}"'
@@ -60,7 +61,8 @@ def item(
         f'{{"id": "{item_id}", "connector": {{"id": {connector_id}, {named}'
         '"institutionUrl": "https://aurora.example", "imageUrl": "https://cdn.example/aurora.png", "isSandbox": false}, '
         f'"status": "{status}", "executionStatus": "{execution_status}", "lastUpdatedAt": {updated}, '
-        '"createdAt": "2026-09-01T00:00:00.000Z", "error": null, "parameter": {"cpf": "123.456.789-09"}, '
+        f'"createdAt": "2026-09-01T00:00:00.000Z", "error": {error}, '
+        '"parameter": {"cpf": "123.456.789-09"}, '
         '"consentExpiresAt": "2027-09-01T00:00:00.000Z", "clientUserId": "user-77"}'
     )
 

@@ -92,7 +92,7 @@ const accountNames: Record<string, string> = { everyday: 'Everyday', travel: 'Tr
 const accountNameFor = (accountId: string) => accountNames[accountId]
 
 // What SimpleFIN says about the Harbour login, as the server quotes it
-const HARBOUR_MESSAGE = 'SimpleFIN Bridge says "Connection to Harbour Bank may need attention"'
+const HARBOUR_MESSAGE = 'Reported by SimpleFIN: "Connection to Harbour Bank may need attention"'
 
 // Two linked bank accounts behind one Harbour login, both waiting on its sign-in
 const HARBOUR = [
@@ -168,13 +168,13 @@ describe('bank connection status', () => {
       bankAccount({
         external_id: 'ACT-visa',
         signin_needed: true,
-        signin_needed_message: 'SimpleFIN Bridge says "Sign in again."',
+        signin_needed_message: 'Reported by SimpleFIN: "Sign in again."',
       }),
     ]
 
     const [harbour] = groupInstitutions(connection({ accounts }), { institutionLimit: null, institutionsInUse: [] })
 
-    expect(harbour.signInProblem).toBe(`${HARBOUR_MESSAGE}. SimpleFIN Bridge says "Sign in again."`)
+    expect(harbour.signInProblem).toBe(`${HARBOUR_MESSAGE}. Reported by SimpleFIN: "Sign in again."`)
   })
 
   it('reads Reconnect needed for a rejected connection', () => {

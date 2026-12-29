@@ -81,7 +81,7 @@ async def test_bank_needing_attention_shows_until_the_bank_answers_again(
     assert await _sync_now(connection, link) == ("synced", None)
 
     await scenario.change("POST", "/errors", {"code": "con.auth", "msg": message, "conn_id": "CON-unlisted"})
-    assert await _sync_now(connection, link) == ("bank_signin_needed", f'SimpleFIN Bridge says "{message}"')
+    assert await _sync_now(connection, link) == ("bank_signin_needed", f'Reported by SimpleFIN: "{message}"')
 
     await scenario.change("DELETE", "/errors")
     assert await _sync_now(connection, link) == ("synced", None)

@@ -79,6 +79,7 @@ import app.main
 from app.services import app_version
 from app.services.auth.webauthn import build_passkey_registration_options
 from app.services.bank_sync.action_needed import flag_signin_needed
+from app.services.bank_sync.providers.contract import ProviderError, ProviderErrorKind
 from app.services.email import RenderedEmail, render_reset_email, senders
 
 class Result:
@@ -124,7 +125,8 @@ async def main():
     connection = SimpleNamespace(id=uuid.uuid4(), provider="fake", owner_id=uuid.uuid4())
     link = SimpleNamespace(id=uuid.uuid4(), signin_needed_since=None, signin_needed_message=None)
     session = Session([("login", "Example Bank", "Everyday", None)], "user@example.test")
-    [signin_email] = await flag_signin_needed(session, connection, [link], at=None)
+    failures = {link.id: ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, "Sign in again")}
+    [signin_email] = await flag_signin_needed(session, connection, [link], failures, at=None)
     return json.loads(options)["rp"]["name"], signin_email.message.text_body
 
 senders.aiosmtplib.send = record

@@ -40,7 +40,7 @@ from app.services.bank_sync.providers.simplefin.config import (
     SIMPLEFIN_TEST_ORIGIN,
     warn_if_test_origin_set,
 )
-from app.services.bank_sync.providers.simplefin.errlist import CREDENTIAL_REJECTED_MESSAGE, RATE_LIMITED_MESSAGE, fetch_result
+from app.services.bank_sync.providers.simplefin.errlist import CREDENTIAL_REJECTED_MESSAGE, PROVIDER_NAME, RATE_LIMITED_MESSAGE, fetch_result
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class SimpleFinAdapter(ProviderAdapter):
     """SimpleFIN, reached through SimpleFIN Bridge"""
 
     provider_id = PROVIDER_ID
-    provider_name = "SimpleFIN"
+    provider_name = PROVIDER_NAME
     display_order = 10
     provider_site = "SimpleFIN Bridge"
     provider_description = "One setup token reaches every bank you add in SimpleFIN Bridge."
@@ -97,7 +97,6 @@ class SimpleFinAdapter(ProviderAdapter):
     # SimpleFIN Bridge's quota counts accounts requests. A claim spends a one-time setup token instead
     claim_is_counted = False
     connects_from = ConnectsFrom.SETTINGS
-    passes_on_bank_messages = True
 
     @override
     @classmethod

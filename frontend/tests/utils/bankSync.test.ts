@@ -46,16 +46,12 @@ function bankAccount(external_id: string): ConnectionBankAccount {
 describe('providerMessageSentence', () => {
   it.each([
     [
-      'SimpleFIN Bridge says "Connection to Harbour Bank may need attention"',
-      'SimpleFIN Bridge says "Connection to Harbour Bank may need attention".',
+      'Reported by SimpleFIN: "Connection to Harbour Bank may need attention"',
+      'Reported by SimpleFIN: "Connection to Harbour Bank may need attention".',
     ],
-    ['SimpleFIN Bridge says "Sign in again."', 'SimpleFIN Bridge says "Sign in again."'],
-    ['SimpleFIN Bridge says "Did you change banks?"', 'SimpleFIN Bridge says "Did you change banks?"'],
-    ['SimpleFIN Bridge says "Sign in again!"', 'SimpleFIN Bridge says "Sign in again!"'],
-    [
-      'SimpleFIN Bridge says your bank needs you to sign in again',
-      'SimpleFIN Bridge says your bank needs you to sign in again.',
-    ],
+    ['Reported by SimpleFIN: "Sign in again."', 'Reported by SimpleFIN: "Sign in again."'],
+    ['Reported by SimpleFIN: "Did you change banks?"', 'Reported by SimpleFIN: "Did you change banks?"'],
+    ['Reported by SimpleFIN: "Sign in again!"', 'Reported by SimpleFIN: "Sign in again!"'],
   ])('shows %s as %s', (message, sentence) => {
     expect(providerMessageSentence(message)).toBe(sentence)
   })

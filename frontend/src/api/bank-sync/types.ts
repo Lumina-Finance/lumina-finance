@@ -198,8 +198,8 @@ export type ConnectionBankAccount = {
   signin_needed: boolean
 
   /**
-   * What the provider said about that bank login, for a provider whose words the app passes on. Null
-   * otherwise, and unless signin_needed is set
+   * What the provider said about that bank login, quoted under its name. Null where it sent no message,
+   * and unless signin_needed is set
    */
   signin_needed_message: string | null
 }
@@ -406,8 +406,8 @@ export type BankSyncStatus = {
   last_failure: BankSyncFailure | null
 
   /**
-   * What the provider said about the bank login while the state is bank_signin_needed, for a provider
-   * whose words the app passes on. Null otherwise
+   * What the provider said about the bank login while the state is bank_signin_needed, quoted under its
+   * name. Null in any other state, and where it sent no message
    */
   signin_needed_message: string | null
 

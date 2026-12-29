@@ -43,7 +43,7 @@ _FAKE_QUOTA_WARNING = "You are making too many requests. Make fewer requests or 
 
 def _quoted(kind: ProviderErrorKind, message: str) -> ProviderError:
     """The failure for a message SimpleFIN Bridge sent, quoted so the user can tell its words from the app's"""
-    return ProviderError(kind, f'SimpleFIN Bridge says "{message}"')
+    return ProviderError(kind, f'Reported by SimpleFIN: "{message}"', is_quoted=True)
 
 
 async def _fetch(adapter: SimpleFinAdapter, access_url: str = ACCESS_URL) -> FetchResult:

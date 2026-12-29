@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from app.models.bank_sync_job import ProviderErrorKind
+from app.services.bank_sync.providers.contract import ProviderError
 from tests.services.bank_sync.providers.pluggy.stand_ins import (
     API_KEY,
     CLIENT_SECRET,
@@ -160,6 +161,36 @@ async def test_discovery_of_an_item_that_is_behind_is_an_outage_and_not_a_reconn
     assert result.account_errors["acc-chk"].kind is ProviderErrorKind.TEMPORARY
 
 
+async def test_discovery_passes_on_the_message_of_an_items_error_and_none_of_the_banks_own_text():
+    """Pluggy's message is quoted for an item waiting on its user and for one that is behind, without the bank's text or the device's name"""
+    error = (
+        '{"code": "ACCOUNT_NEEDS_ACTION", "message": "Account needs a manual user action.", '
+        '"providerMessage": "SECRET MARIA S SOUZA", "attributes": {"deviceNickname": "SECRET 123456789"}}'
+    )
+    waiting = PluggyApi().serve_sign_in().serve_item(item(status="LOGIN_ERROR", error=error), account("acc-chk"))
+    behind = PluggyApi().serve_sign_in().serve_item(item(status="OUTDATED", execution_status="ERROR", error=error), account("acc-chk"))
+
+    needs_user = (await _discover(waiting)).login_errors[ITEM_ID]
+    outage = (await _discover(behind)).account_errors["acc-chk"]
+
+    said = 'Reported by Pluggy: "Account needs a manual user action."'
+    assert needs_user == ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, said, is_quoted=True)
+    assert outage == ProviderError(ProviderErrorKind.TEMPORARY, said, is_quoted=True)
+
+
+@pytest.mark.parametrize("error", ['"INVALID_CREDENTIALS"', '{"code": "INVALID_CREDENTIALS"}', '{"message": {"en": "Sign in"}}'])
+async def test_discovery_of_an_item_whose_error_holds_no_message_still_sends_the_user_to_reconnect(error):
+    """An error in a shape Pluggy doesn't document leaves the item readable, with the app's own sentence"""
+    api = PluggyApi().serve_sign_in().serve_item(item(status="LOGIN_ERROR", error=error), account("acc-chk"))
+
+    result = await _discover(api)
+
+    assert result.request_error is None
+    assert result.login_errors[ITEM_ID] == ProviderError(
+        ProviderErrorKind.BANK_LOGIN_NEEDED, "Pluggy says this bank needs a reconnection. Please reconnect it in Meu Pluggy, then sync again"
+    )
+
+
 @pytest.mark.parametrize(("status", "execution"), [("UPDATING", "CREATING"), ("MERGING", "SUCCESS")], ids=["updating", "merging"])
 async def test_discovery_of_an_item_that_is_refreshing_still_reads_the_data_it_holds(status, execution):
     """UPDATING and MERGING are a refresh in progress, and the figures from before it are good"""
@@ -218,7 +249,7 @@ async def test_discovery_with_one_item_missing_lists_the_others_and_warns():
     assert result.request_error is None
     assert [found.external_id for found in result.accounts] == ["acc-chk"]
     assert [(warning.kind, warning.reason) for warning in result.warnings] == [
-        (ProviderErrorKind.UNKNOWN, "Pluggy didn't return one of this connection's items")
+        (ProviderErrorKind.UNKNOWN, 'Reported by Pluggy: "Not found"')
     ]
 
 

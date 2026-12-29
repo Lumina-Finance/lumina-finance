@@ -95,13 +95,21 @@ _NO_ANSWER = "There was no answer from Lunch Flow. Please try again in a few min
 @pytest.mark.parametrize(
     ("respond", "message"),
     [
-        (json_response('{"error": "Unavailable", "message": "Try later"}', 503), _NO_ANSWER),
+        (json_response("{}", 503), _NO_ANSWER),
+        (
+            json_response('{"error": "Unavailable", "message": "Lunch Flow is down for maintenance"}', 503),
+            'Reported by Lunch Flow: "Lunch Flow is down for maintenance". Please try again in a few minutes',
+        ),
+        (
+            json_response('{"error": "Internal", "message": "An unexpected error occurred."}', 500),
+            'Reported by Lunch Flow: "An unexpected error occurred." Please try again in a few minutes',
+        ),
         (json_response("{}", 429), "Lunch Flow asked Lumina Finance to make fewer requests. Please try again in a few minutes"),
         (httpx.Response(403, content=b"<html>Blocked</html>", headers={"Content-Type": "text/html"}), _NO_ANSWER),
         (json_response("not json"), "Lunch Flow sent an unreadable response. Please try again in a few minutes"),
         (fail_with(httpx.ConnectError), _NO_ANSWER),
     ],
-    ids=["503", "429", "edge-page-403", "unreadable", "connection-failed"],
+    ids=["503", "message", "message-ending-in-a-full-stop", "429", "edge-page-403", "unreadable", "connection-failed"],
 )
 async def test_claim_without_a_usable_answer_leaves_the_key_to_try_again_saying_why(respond, message):
     """A busy Lunch Flow, an edge page or a lost connection says nothing about the key, so it isn't refused"""

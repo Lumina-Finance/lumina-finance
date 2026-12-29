@@ -139,5 +139,7 @@ async def test_the_adapter_sees_a_login_error_and_a_revoked_secret_the_fake_sets
         revoked = await adapter.discover(stored, currency_exponents={"BRL": 2})
 
     assert set(waiting.login_errors) == set(scenario["item_ids"])
+    assert {error.reason for error in waiting.login_errors.values()} == {'Reported by Pluggy: "Invalid credentials."'}
     assert revoked.request_error is not None
     assert revoked.request_error.kind.name == "CREDENTIAL_REJECTED"
+    assert revoked.request_error.reason == 'Reported by Pluggy: "client keys are invalid"'

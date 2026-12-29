@@ -117,7 +117,7 @@ const RECONNECT_NOTICE =
 const CHOOSE_NOTICE =
   'SimpleFIN now lists Everyday Chequing differently. Please choose the bank account again to resume syncing.'
 const SIGN_IN_NOTICE = 'Please sign in to your bank again in SimpleFIN Bridge.'
-const ATTENTION_NOTICE = 'SimpleFIN Bridge says "Connection to Harbour Bank may need attention".'
+const ATTENTION_NOTICE = 'Reported by SimpleFIN: "Connection to Harbour Bank may need attention".'
 const STOPPED_REASON = 'SimpleFIN refused the dates asked for. Use Sync now to try again'
 const STOPPED_NOTICE = `${STOPPED_REASON}.`
 const STOPPED_SYNC = createSync({
@@ -496,7 +496,7 @@ describe('BankLinkSection', () => {
       "a bank needing the user, in the provider's own words",
       createSync({
         state: 'bank_signin_needed',
-        signin_needed_message: 'SimpleFIN Bridge says "Connection to Harbour Bank may need attention"',
+        signin_needed_message: 'Reported by SimpleFIN: "Connection to Harbour Bank may need attention"',
       }),
       ATTENTION_NOTICE,
       null,
@@ -524,7 +524,7 @@ describe('BankLinkSection', () => {
   })
 
   it("adds no second full stop to a stopped sync's notice where the provider's quoted words end in one", () => {
-    const reason = 'SimpleFIN Bridge says "Please ask for fewer days."'
+    const reason = 'Reported by SimpleFIN: "Please ask for fewer days."'
     read.status = createStatus({
       link: createLink({
         sync: createSync({
