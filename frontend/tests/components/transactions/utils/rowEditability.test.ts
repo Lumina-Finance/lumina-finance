@@ -9,13 +9,14 @@ import type { Transaction } from '@/api/transactions'
 import type { TransactionListAccount } from '@/components/transactions/types/transactionList'
 import { getTransactionReadOnlyReason } from '@/components/transactions/utils/rowEditability'
 
-const openAccount: TransactionListAccount = { id: 'chequing', is_archived: false, can_write: true, group_id: null }
-const archivedAccount: TransactionListAccount = {
-  id: 'old_account',
-  is_archived: true,
+const openAccount: TransactionListAccount = {
+  id: 'chequing',
+  account_type: 'checking',
+  is_archived: false,
   can_write: true,
   group_id: null,
 }
+const archivedAccount: TransactionListAccount = { ...openAccount, id: 'old_account', is_archived: true }
 const accountMap = new Map([
   [openAccount.id, openAccount],
   [archivedAccount.id, archivedAccount],

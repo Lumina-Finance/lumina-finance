@@ -5,6 +5,9 @@ import {
   type UpdateAccountPayload,
 } from '@/api/accounts'
 import type { Currency } from '@/api/currency'
+import type { TaxAdvantagedCategory } from '@/api/tax-advantaged-categories'
+import type { DropdownOption } from '@/components/dropdown/Dropdown'
+import { isValueAccount } from '@/utils/accountValue'
 import { findCurrencyExponent, fromMinorUnits, isValidMoneyInput, toMinorUnits } from '@/utils/moneyInput'
 
 export interface IdentityFormValues {
@@ -17,6 +20,24 @@ export interface IdentityFormValues {
 }
 
 export type IdentityFieldErrors = Partial<Record<keyof IdentityFormValues, string>>
+
+/**
+ * The tax-advantaged categories an individually owned account can be linked to, in its own currency
+ *
+ * A property or vehicle takes no new link, so one linked before that was refused is offered only the link it has
+ */
+export function buildTaxAdvantagedCategoryOptions(
+  account: Pick<Account, 'account_type' | 'currency' | 'tax_advantaged_category_id'>,
+  taxAdvantagedCategories: readonly Pick<TaxAdvantagedCategory, 'id' | 'name' | 'group_id' | 'currency'>[],
+): DropdownOption[] {
+  const linkable = taxAdvantagedCategories.filter(
+    (plan) =>
+      plan.group_id === null &&
+      plan.currency === account.currency &&
+      (!isValueAccount(account) || plan.id === account.tax_advantaged_category_id),
+  )
+  return [{ value: '', label: 'None' }, ...linkable.map((plan) => ({ value: plan.id, label: plan.name }))]
+}
 
 /**
  * Creates form state from the backend account shape while keeping optional links editable as blank fields

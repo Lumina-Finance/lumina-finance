@@ -9,7 +9,7 @@ import {
   buildBulkEditFields,
   doesAnyResultingCategoryRecordTransferTarget,
   doesChosenCategoryRecordTransferTarget,
-  getBulkMoveTargets,
+  getBulkMoveOptions,
   getTransferEndTargets,
   bulkSelectionReducer,
   countTransferEndEffects,
@@ -70,9 +70,7 @@ function click(state: BulkSelectionState, id: string, withShift = false, over = 
   return bulkSelectionReducer(state, { type: withShift ? 'extend' : 'toggle', id, rows: over })
 }
 
-const withReadOnlyC: SelectableRow[] = rows.map((row) =>
-  row.id === 'c' ? { ...row, isReadOnly: true } : row,
-)
+const withReadOnlyC: SelectableRow[] = rows.map((row) => (row.id === 'c' ? { ...row, isReadOnly: true } : row))
 
 describe('the range a shift-click takes', () => {
   it('takes every row between the two, both ends included', () => {
@@ -306,7 +304,6 @@ describe('the preview shown while the pointer rests on a day heading', () => {
     expect(afterShiftRelease.hoveredGroupIds).toEqual(dayOne)
   })
 
-
   it('takes a pending range with it when a day is ticked', () => {
     const pendingRange = hoverRow(click(emptyBulkSelection, 'b', false, withReadOnlyC), 'e')
     const state = clickDay(pendingRange, dayTwo)
@@ -386,14 +383,16 @@ describe('the details the panel sends', () => {
   })
 
   it('sends every control the user did fill in', () => {
-    const fields = buildBulkEditFields(untouched({
-      categoryId: 'cat_1',
-      merchantId: 'mer_1',
-      tagIds: ['tag_1'],
-      accountId: 'acc_1',
-      date: '2026-08-14',
-      note: 'Corrected',
-    }))
+    const fields = buildBulkEditFields(
+      untouched({
+        categoryId: 'cat_1',
+        merchantId: 'mer_1',
+        tagIds: ['tag_1'],
+        accountId: 'acc_1',
+        date: '2026-08-14',
+        note: 'Corrected',
+      }),
+    )
 
     expect(fields).toEqual({
       category_id: 'cat_1',
@@ -432,28 +431,34 @@ describe('the details the panel sends', () => {
   })
 
   it('sends a tracked end as an account, dropping the currency it carries', () => {
-    const fields = buildBulkEditFields(untouched({
-      endsAreOffered: true,
-      transferFrom: { scope: 'tracked', accountId: 'acc_2', currency: 'CAD' },
-    }))
+    const fields = buildBulkEditFields(
+      untouched({
+        endsAreOffered: true,
+        transferFrom: { scope: 'tracked', accountId: 'acc_2', currency: 'CAD' },
+      }),
+    )
 
     expect(fields).toEqual({ transfer_from: { scope: 'tracked', account_id: 'acc_2' } })
   })
 
   it('sends the other end the same way', () => {
-    const fields = buildBulkEditFields(untouched({
-      endsAreOffered: true,
-      transferTo: { scope: 'tracked', accountId: 'acc_3', currency: 'USD' },
-    }))
+    const fields = buildBulkEditFields(
+      untouched({
+        endsAreOffered: true,
+        transferTo: { scope: 'tracked', accountId: 'acc_3', currency: 'USD' },
+      }),
+    )
 
     expect(fields).toEqual({ transfer_to: { scope: 'tracked', account_id: 'acc_3' } })
   })
 
   it('sends an end set to outside this app with no account', () => {
-    const fields = buildBulkEditFields(untouched({
-      endsAreOffered: true,
-      transferTo: { scope: 'outside' },
-    }))
+    const fields = buildBulkEditFields(
+      untouched({
+        endsAreOffered: true,
+        transferTo: { scope: 'outside' },
+      }),
+    )
 
     expect(fields).toEqual({ transfer_to: { scope: 'outside' } })
   })
@@ -502,26 +507,32 @@ describe('what a bulk edit may do to the rows it covers', () => {
   it('allows 32 selected tags and retains a 33rd choice while blocking Apply', () => {
     const tags = Array.from({ length: 33 }, (_, index) => `tag-${index}`)
     const allowed = untouched({ tagIds: tags.slice(0, 32), overrideTags: true })
-    expect(whyApplyIsBlocked([groceries], allowed, getBulkEditBlockers([groceries], allowed, undefined))).toBeUndefined()
+    expect(
+      whyApplyIsBlocked([groceries], allowed, getBulkEditBlockers([groceries], allowed, undefined)),
+    ).toBeUndefined()
     const oversized = untouched({ tagIds: tags, overrideTags: true })
-    expect(whyApplyIsBlocked([groceries], oversized, getBulkEditBlockers([groceries], oversized, undefined))).toBe(WARNINGS_FIRST)
+    expect(whyApplyIsBlocked([groceries], oversized, getBulkEditBlockers([groceries], oversized, undefined))).toBe(
+      WARNINGS_FIRST,
+    )
   })
 
   it('names what is wrong with the change as a problem of the edit, and nothing while it can be written', () => {
     const nothing = untouched({})
-    expect(getBulkEditChangeProblem(nothing, getBulkEditBlockers([groceries], nothing, undefined)))
-      .toBe('Choose a change to apply')
+    expect(getBulkEditChangeProblem(nothing, getBulkEditBlockers([groceries], nothing, undefined))).toBe(
+      'Choose a change to apply',
+    )
     const tags = Array.from({ length: 33 }, (_, index) => `tag-${index}`)
     const oversized = untouched({ tagIds: tags, overrideTags: true })
-    expect(getBulkEditChangeProblem(oversized, getBulkEditBlockers([groceries], oversized, undefined)))
-      .toBe('Fix the warnings under What changes first')
+    expect(getBulkEditChangeProblem(oversized, getBulkEditBlockers([groceries], oversized, undefined))).toBe(
+      'Fix the warnings under What changes first',
+    )
     const clearing = untouched({ overrideTags: true })
-    expect(getBulkEditChangeProblem(clearing, getBulkEditBlockers([groceries], clearing, undefined)))
-      .toBeUndefined()
+    expect(getBulkEditChangeProblem(clearing, getBulkEditBlockers([groceries], clearing, undefined))).toBeUndefined()
     // A row that would be refused is a warning too, not only the tag limit
     const noteOnly = untouched({ note: 'Corrected' })
-    expect(getBulkEditChangeProblem(noteOnly, getBulkEditBlockers([oldImport], noteOnly, undefined)))
-      .toBe('Fix the warnings under What changes first')
+    expect(getBulkEditChangeProblem(noteOnly, getBulkEditBlockers([oldImport], noteOnly, undefined))).toBe(
+      'Fix the warnings under What changes first',
+    )
   })
 
   it('holds Apply off from the start only for a selection that cannot be edited', () => {
@@ -531,15 +542,21 @@ describe('what a bulk edit may do to the rows it covers', () => {
     const atCap = Array.from({ length: MAX_BULK_EDIT_TRANSACTIONS }, () => groceries)
     expect(getBulkEditSelectionBlockReason(atCap)).toBeUndefined()
     const tooMany = Array.from({ length: MAX_BULK_EDIT_TRANSACTIONS + 1 }, () => groceries)
-    expect(getBulkEditSelectionBlockReason(tooMany))
-      .toBe(`Up to ${MAX_BULK_EDIT_TRANSACTIONS} transactions can be edited at once`)
+    expect(getBulkEditSelectionBlockReason(tooMany)).toBe(
+      `Up to ${MAX_BULK_EDIT_TRANSACTIONS} transactions can be edited at once`,
+    )
   })
 
   it('distinguishes clearing, replacing, appending and leaving tags unchanged', () => {
     const clearing = untouched({ overrideTags: true })
     expect(buildBulkEditFields(clearing)).toEqual({ override_tags: true })
-    expect(whyApplyIsBlocked([groceries], clearing, getBulkEditBlockers([groceries], clearing, undefined))).toBeUndefined()
-    expect(buildBulkEditFields(untouched({ tagIds: ['work'], overrideTags: true }))).toEqual({ add_tag_ids: ['work'], override_tags: true })
+    expect(
+      whyApplyIsBlocked([groceries], clearing, getBulkEditBlockers([groceries], clearing, undefined)),
+    ).toBeUndefined()
+    expect(buildBulkEditFields(untouched({ tagIds: ['work'], overrideTags: true }))).toEqual({
+      add_tag_ids: ['work'],
+      override_tags: true,
+    })
     expect(buildBulkEditFields(untouched({ tagIds: ['work'] }))).toEqual({ add_tag_ids: ['work'] })
     expect(hasBulkEditChoice(untouched({ overrideTags: false }))).toBe(false)
   })
@@ -547,7 +564,11 @@ describe('what a bulk edit may do to the rows it covers', () => {
   const noteOnly = untouched({ note: 'Corrected' })
   const noBlockers = {
     tooManyTags: false,
-    withoutMerchant: [], unansweredFarSide: [], ownAccountFarSide: [], sitsOutside: [], ownSideInAnotherCurrency: [],
+    withoutMerchant: [],
+    unansweredFarSide: [],
+    ownAccountFarSide: [],
+    sitsOutside: [],
+    ownSideInAnotherCurrency: [],
     unavailableOwnAccount: [],
   }
 
@@ -665,7 +686,8 @@ describe('what a bulk edit may do to the rows it covers', () => {
       })
 
       expect(getBulkEditBlockers(pair, choice, undefined).ownAccountFarSide.sort()).toEqual([
-        'chequing_half', 'savings_half',
+        'chequing_half',
+        'savings_half',
       ])
     })
 
@@ -790,12 +812,14 @@ describe('what a bulk edit may do to the rows it covers', () => {
       )
 
       expect(getBulkEditBlockers([groceries], choice, undefined, readOnlyCash).unavailableOwnAccount).toEqual(['a'])
-      expect(getBulkEditBlockers(
-        [groceries],
-        choice,
-        undefined,
-        writableAccounts.filter((account) => account.id !== 'cash'),
-      ).unavailableOwnAccount).toEqual(['a'])
+      expect(
+        getBulkEditBlockers(
+          [groceries],
+          choice,
+          undefined,
+          writableAccounts.filter((account) => account.id !== 'cash'),
+        ).unavailableOwnAccount,
+      ).toEqual(['a'])
     })
 
     it('allows a read-only account only while From resolves to the far side', () => {
@@ -810,10 +834,12 @@ describe('what a bulk edit may do to the rows it covers', () => {
       const farSideOnly = getBulkEditBlockers([savingsHalf], choice, undefined, readOnlyCash)
       expect(farSideOnly.unavailableOwnAccount).toEqual([])
       expect(whyApplyIsBlocked([savingsHalf], choice, farSideOnly)).toBeUndefined()
-      expect(getBulkEditBlockers([chequingHalf], choice, undefined, readOnlyCash).unavailableOwnAccount)
-        .toEqual(['chequing_half'])
-      expect(getBulkEditBlockers(pair, choice, undefined, readOnlyCash).unavailableOwnAccount)
-        .toEqual(['chequing_half'])
+      expect(getBulkEditBlockers([chequingHalf], choice, undefined, readOnlyCash).unavailableOwnAccount).toEqual([
+        'chequing_half',
+      ])
+      expect(getBulkEditBlockers(pair, choice, undefined, readOnlyCash).unavailableOwnAccount).toEqual([
+        'chequing_half',
+      ])
     })
 
     it('recomputes a read-only transfer end after Reverse and category conversion', () => {
@@ -825,8 +851,9 @@ describe('what a bulk edit may do to the rows it covers', () => {
         transferFrom: { scope: 'tracked', accountId: 'cash', currency: 'CAD' },
         endsAreOffered: true,
       })
-      expect(getBulkEditBlockers([savingsHalf], reversed, undefined, readOnlyCash).unavailableOwnAccount)
-        .toEqual(['savings_half'])
+      expect(getBulkEditBlockers([savingsHalf], reversed, undefined, readOnlyCash).unavailableOwnAccount).toEqual([
+        'savings_half',
+      ])
 
       const converted = untouched({
         categoryId: transferCategory.id,
@@ -946,7 +973,8 @@ describe('what a bulk edit may do to the rows it covers', () => {
       })
 
       expect(countTransferEndEffects([chequingHalf, chequingHalf2], choice, undefined).to).toEqual({
-        moves: 0, recordsOnly: 0,
+        moves: 0,
+        recordsOnly: 0,
       })
     })
 
@@ -1025,19 +1053,25 @@ describe('what a bulk edit may do to the rows it covers', () => {
       const outside = { scope: 'outside' as const }
       const cash = { scope: 'tracked' as const, accountId: 'cash', currency: 'CAD' }
 
-      expect(endsAfterDirectionClick('debit', outside, cash, [chequingHalf, chequingHalf2], undefined))
-        .toEqual({ from: null, to: cash })
-      expect(endsAfterDirectionClick('credit', cash, outside, [chequingHalf, chequingHalf2], undefined))
-        .toEqual({ from: cash, to: null })
+      expect(endsAfterDirectionClick('debit', outside, cash, [chequingHalf, chequingHalf2], undefined)).toEqual({
+        from: null,
+        to: cash,
+      })
+      expect(endsAfterDirectionClick('credit', cash, outside, [chequingHalf, chequingHalf2], undefined)).toEqual({
+        from: cash,
+        to: null,
+      })
     })
 
     it('keeps an outside end through Reverse while every transfer row reverses onto the other side', () => {
       const outside = { scope: 'outside' as const }
-      expect(endsAfterDirectionClick('reverse', outside, null, [chequingHalf, chequingHalf2], undefined))
-        .toEqual({ from: outside, to: null })
+      expect(endsAfterDirectionClick('reverse', outside, null, [chequingHalf, chequingHalf2], undefined)).toEqual({
+        from: outside,
+        to: null,
+      })
     })
 
-    it('reverts an outside end once a mixed-direction selection puts it on some row\'s own side', () => {
+    it("reverts an outside end once a mixed-direction selection puts it on some row's own side", () => {
       const outside = { scope: 'outside' as const }
       expect(endsAfterDirectionClick('reverse', outside, null, pair, undefined)).toEqual({ from: null, to: null })
       expect(endsAfterDirectionClick(null, outside, null, pair, undefined)).toEqual({ from: null, to: null })
@@ -1045,12 +1079,18 @@ describe('what a bulk edit may do to the rows it covers', () => {
 
     it('keeps an outside end while leaving it as is over a selection that resolves it to the far side alone', () => {
       const outside = { scope: 'outside' as const }
-      expect(endsAfterDirectionClick(null, outside, null, [savingsHalf], undefined)).toEqual({ from: outside, to: null })
+      expect(endsAfterDirectionClick(null, outside, null, [savingsHalf], undefined)).toEqual({
+        from: outside,
+        to: null,
+      })
     })
 
     it('reverts an outside end once the chosen category turns another row into a transfer resolving money out', () => {
       const outside = { scope: 'outside' as const }
-      expect(endsAfterDirectionClick(null, outside, null, [savingsHalf, groceries], true)).toEqual({ from: null, to: null })
+      expect(endsAfterDirectionClick(null, outside, null, [savingsHalf, groceries], true)).toEqual({
+        from: null,
+        to: null,
+      })
     })
   })
 
@@ -1106,7 +1146,7 @@ describe('what a bulk edit may do to the rows it covers', () => {
       expect(rowFactsKey([toSavings])).not.toBe(rowFactsKey([{ ...toSavings, currency: 'USD' }]))
     })
 
-    it("differs once whether a row records a far side changes", () => {
+    it('differs once whether a row records a far side changes', () => {
       expect(rowFactsKey([toSavings])).not.toBe(rowFactsKey([{ ...toSavings, recordsFarSide: false }]))
     })
 
@@ -1135,10 +1175,12 @@ describe('what a bulk edit may do to the rows it covers', () => {
     })
 
     it('sends transfer_direction rather than direction once the source is implied', () => {
-      expect(buildBulkEditFields(untouched({ direction: 'credit', directionIsImplied: true })))
-        .toEqual({ transfer_direction: 'credit' })
-      expect(buildBulkEditFields(untouched({ direction: 'credit', directionIsImplied: false })))
-        .toEqual({ direction: 'credit' })
+      expect(buildBulkEditFields(untouched({ direction: 'credit', directionIsImplied: true }))).toEqual({
+        transfer_direction: 'credit',
+      })
+      expect(buildBulkEditFields(untouched({ direction: 'credit', directionIsImplied: false }))).toEqual({
+        direction: 'credit',
+      })
     })
   })
 
@@ -1157,8 +1199,9 @@ describe('what a bulk edit may do to the rows it covers', () => {
         id: `row_${index}`,
       }))
 
-      expect(whyApplyIsBlocked(overCap, noteOnly, noBlockers))
-        .toBe(`Up to ${MAX_BULK_EDIT_TRANSACTIONS} transactions can be edited at once`)
+      expect(whyApplyIsBlocked(overCap, noteOnly, noBlockers)).toBe(
+        `Up to ${MAX_BULK_EDIT_TRANSACTIONS} transactions can be edited at once`,
+      )
     })
 
     it('allows a selection sitting exactly on the cap', () => {
@@ -1236,16 +1279,17 @@ describe('what a bulk edit may do to the rows it covers', () => {
 })
 
 describe('whether a chosen category records the other side of a transfer', () => {
-  const category = (overrides: Partial<Category>): Category => ({
-    id: 'cat_1',
-    name: 'Groceries',
-    kind: 'expense',
-    icon: null,
-    is_system: true,
-    owner_id: null,
-    group_id: null,
-    ...overrides,
-  } as Category)
+  const category = (overrides: Partial<Category>): Category =>
+    ({
+      id: 'cat_1',
+      name: 'Groceries',
+      kind: 'expense',
+      icon: null,
+      is_system: true,
+      owner_id: null,
+      group_id: null,
+      ...overrides,
+    }) as Category
 
   it('says no while nothing is chosen', () => {
     expect(doesChosenCategoryRecordTransferTarget(undefined)).toBe(false)
@@ -1260,9 +1304,9 @@ describe('whether a chosen category records the other side of a transfer', () =>
   })
 
   it('says no for a balance adjustment, which corrects a balance rather than moving money', () => {
-    expect(
-      doesChosenCategoryRecordTransferTarget(category({ kind: 'transfer', name: 'Balance Adjustment' })),
-    ).toBe(false)
+    expect(doesChosenCategoryRecordTransferTarget(category({ kind: 'transfer', name: 'Balance Adjustment' }))).toBe(
+      false,
+    )
   })
 
   it('reads the name alone, so one the user made themselves counts the same', () => {
@@ -1281,18 +1325,18 @@ describe('the accounts a selection can move to', () => {
     { id: 'acc_4', currency: 'USD', can_write: true },
     { id: 'acc_5', currency: 'CAD', can_write: false },
     { id: 'acc_6', currency: 'CAD' },
-  ]
+  ].map((account) => ({ ...account, account_type: 'checking' as const }))
 
   it('offers the unarchived accounts the user can write to in the currency the selection uses', () => {
-    expect(getBulkMoveTargets(accounts, ['CAD']).map((account) => account.id)).toEqual(['acc_1'])
+    expect(getBulkMoveOptions(accounts, ['CAD']).map((option) => option.value)).toEqual(['acc_1'])
   })
 
   it('offers nothing when the selection spans currencies', () => {
-    expect(getBulkMoveTargets(accounts, ['CAD', 'USD'])).toEqual([])
+    expect(getBulkMoveOptions(accounts, ['CAD', 'USD'])).toEqual([])
   })
 
   it('offers nothing before anything is selected', () => {
-    expect(getBulkMoveTargets(accounts, [])).toEqual([])
+    expect(getBulkMoveOptions(accounts, [])).toEqual([])
   })
 })
 
@@ -1368,7 +1412,7 @@ describe('what empties the selection', () => {
   it('prunes selected ids, the baseline and the anchor after capability changes', () => {
     let state = click(emptyBulkSelection, 'b')
     state = click(state, 'd')
-    const refreshedRows = rows.map((row) => row.id === 'd' ? { ...row, isReadOnly: true } : row)
+    const refreshedRows = rows.map((row) => (row.id === 'd' ? { ...row, isReadOnly: true } : row))
 
     expect(eligibleSelectionIds(rows)).toContain('d')
     expect(eligibleSelectionIds(refreshedRows)).not.toContain('d')
@@ -1428,11 +1472,7 @@ describe('the selection limit', () => {
     const withOneElsewhere: BulkSelectionState = { ...emptyBulkSelection, selectedIds: new Set(['elsewhere']) }
     const day = ['a', 'b', 'c', 'd']
 
-    const joined = bulkSelectionReducer(
-      withOneElsewhere,
-      { type: 'toggleGroup', ids: day, rows: limitedRows },
-      3,
-    )
+    const joined = bulkSelectionReducer(withOneElsewhere, { type: 'toggleGroup', ids: day, rows: limitedRows }, 3)
     expect([...joined.selectedIds].sort()).toEqual(['a', 'b', 'elsewhere'])
     expect(groupSelectionMark(day, limitedRows, joined.selectedIds, 3)).toBe('some')
 

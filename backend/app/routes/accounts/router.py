@@ -20,6 +20,7 @@ from app.routes.accounts.snapshots import router as snapshots_router
 from app.routes.accounts.spending_breakdown_helpers import get_account_spending_breakdown_for_user
 from app.routes.accounts.starting_balance_helpers import record_starting_balance_response
 from app.routes.accounts.update_helpers import update_account_for_user
+from app.routes.accounts.value_helpers import update_account_value_response
 from app.schemas.account import (
     AccountResponse,
     AccountsOverview,
@@ -27,6 +28,7 @@ from app.schemas.account import (
     CreateAccountRequest,
     RecordStartingBalanceRequest,
     UpdateAccountRequest,
+    UpdateAccountValueRequest,
 )
 from app.schemas.dashboard import MonthlyIncomeExpense, RangeKind
 from app.utils.dates import resolve_timezone
@@ -190,6 +192,31 @@ async def record_starting_balance(
             not resolve
     """
     return await record_starting_balance_response(db, account_id, data, user)
+
+
+@router.post("/{account_id}/value", response_model=AccountResponse)
+async def update_account_value(
+    account_id: uuid.UUID,
+    data: UpdateAccountValueRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set what a property or vehicle account is worth today
+
+    Args:
+        account_id: Account identifier from the route path
+        data: What the account is worth today
+        user: Authenticated user updating the value
+        db: Active database session
+
+    Returns:
+        Account with derived balance fields
+
+    Raises:
+        HTTPException: The account isn't visible to the user, isn't their own personal account, isn't a
+            property or vehicle, or is archived or read-only, or the stored timezone does not resolve
+    """
+    return await update_account_value_response(db, account_id, data, user)
 
 
 @router.patch("/{account_id}", response_model=AccountResponse)

@@ -12,6 +12,7 @@ import { SyncFact } from '@/pages/accounts/detail/components/bank-link/SyncFact'
 import { SyncNowIconButton } from '@/pages/accounts/detail/components/bank-link/SyncNowIconButton'
 import { useAccountBankLink } from '@/pages/accounts/detail/components/bank-link/useAccountBankLink'
 import { ACCOUNT_KIND_LABEL } from '@/pages/accounts/detail/constants/accountDetail'
+import { isValueAccount } from '@/utils/accountValue'
 import { humanizeAccountType } from '@/utils/formatAccountType'
 import { IdentityFacts } from './Facts'
 import { IdentityNotes } from './Notes'
@@ -56,11 +57,14 @@ export default function AccountIdentityCard({
     { label: 'Kind', value: ACCOUNT_KIND_LABEL[account.account_kind] ?? account.account_kind },
     { label: 'Type', value: humanizeAccountType(account.account_type) },
     { label: 'Currency', value: account.currency },
-    {
+  ]
+  // Nothing is borrowed on a property or vehicle account, so a limit means nothing there
+  if (!isValueAccount(account)) {
+    identityFacts.push({
       label: 'Credit limit',
       value: account.credit_limit === null ? 'Not set' : formatCurrency(account.credit_limit, account.currency),
-    },
-  ]
+    })
+  }
 
   return (
     // A read-only account is greyed out with its reason. Its edit button stays, since archiving and

@@ -1,6 +1,7 @@
 import type { AccountsOverview } from '@/api/accounts'
 import type { RefundLinkCandidate, Transaction } from '@/api/transactions'
 import { getAccountWriteBlockReason } from '@/components/transactions/utils/createBlockReason'
+import { isValueAccount } from '@/utils/accountValue'
 
 /**
  * Whether a transaction can be refunded: money that left, in a category the app counts as an expense.
@@ -81,32 +82,43 @@ export function orderRefundsByDate<T>(refunds: readonly T[], dateOf: (refund: T)
 }
 
 /**
- * The accounts a refund of an expense can go to: those in the expense's currency, individually owned, since the
- * server refuses any other
+ * The accounts a refund of an expense can go to: those in the expense's currency, individually owned and holding
+ * money rather than being a property or vehicle, since the server refuses any other
  */
-export function getRefundAccounts<T extends Pick<AccountsOverview, 'currency' | 'group_id'>>(
+export function getRefundAccounts<T extends Pick<AccountsOverview, 'account_type' | 'currency' | 'group_id'>>(
   accounts: readonly T[],
   currency: string,
 ): T[] {
-  return accounts.filter((account) => account.currency === currency && account.group_id === null)
+  return accounts.filter((account) => isOwnInCurrency(account, currency) && !isValueAccount(account))
+}
+
+/** Whether the account is individually owned and in the currency given */
+function isOwnInCurrency(account: Pick<AccountsOverview, 'currency' | 'group_id'>, currency: string): boolean {
+  return account.currency === currency && account.group_id === null
 }
 
 /**
- * The accounts the transaction form's Account dropdown offers. An archived account takes no new transaction,
+ * The accounts the transaction form's Account dropdown lists. An archived account takes no new transaction,
  * and neither does one the server keeps read-only. A bank item's own account stays, so its review names it
- * while Add to ledger waits, and a refund keeps to the accounts its expense's refund can go to
+ * while Add to ledger waits, and a refund keeps to individually owned accounts in its expense's currency. A
+ * property or vehicle stays in every list, for the dropdown to grey out with its reason
  *
  * @param accounts Every account the form knows
  * @param reviewAccountId The account of the bank item under review, if any
  * @param refundCurrency The currency of the expense a refund is for, if the form records one
  */
 export function getSelectableAccounts<
-  T extends Pick<AccountsOverview, 'id' | 'currency' | 'group_id' | 'is_archived' | 'read_only_reason'>,
+  T extends Pick<
+    AccountsOverview,
+    'id' | 'account_type' | 'currency' | 'group_id' | 'is_archived' | 'read_only_reason'
+  >,
 >(accounts: readonly T[], reviewAccountId?: string, refundCurrency?: string): T[] {
   const writable = accounts.filter(
     (account) => account.id === reviewAccountId || getAccountWriteBlockReason(account) === undefined,
   )
-  return refundCurrency === undefined ? writable : getRefundAccounts(writable, refundCurrency)
+  return refundCurrency === undefined
+    ? writable
+    : writable.filter((account) => isOwnInCurrency(account, refundCurrency))
 }
 
 /**

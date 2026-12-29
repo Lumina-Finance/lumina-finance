@@ -15,6 +15,7 @@ import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import { MODAL_BODY_CLASS_NAME } from '@/components/modal/inset'
 import { ModalShell } from '@/components/modal/Shell'
 import { ReadOnlyReasonPill } from '@/components/tooltips/ReadOnlyReasonPill'
+import { getAccountFigure, isValueAccount } from '@/utils/accountValue'
 import { DEFAULT_MINOR_UNIT_EXPONENT, findCurrencyExponent, fromMinorUnits } from '@/utils/moneyInput'
 import { formatCurrencySymbol } from '@/utils/formatCurrency'
 import { ACTION_LOADING_MIN_MS, LOADING_ANIMATION_MIN_MS, waitForMilliseconds } from '@/utils/timing'
@@ -31,6 +32,7 @@ import {
 import { BankLinkSection } from '@/pages/accounts/detail/components/bank-link/Section'
 import { useAccountBankLink } from '@/pages/accounts/detail/components/bank-link/useAccountBankLink'
 import {
+  buildTaxAdvantagedCategoryOptions,
   createIdentityFormValues,
   getIdentityFieldErrors,
   getIdentityUpdatePayload,
@@ -129,8 +131,12 @@ export default function EditAccountIdentityModal({
   }, [open, showBankLink, prefersReducedMotion])
 
   const isRevolving = account.account_kind === 'revolving'
+  // A property or vehicle can't be linked, and one linked before that was so keeps the field to unlink it by
   const canLinkTaxAdvantagedCategory =
-    account.account_kind === 'asset' && account.group_id === null && !account.is_archived
+    account.account_kind === 'asset' &&
+    account.group_id === null &&
+    !account.is_archived &&
+    (!isValueAccount(account) || account.tax_advantaged_category_id !== null)
   const selectedCurrencySymbol = currencies.some((currency) => currency.id === account.currency)
     ? formatCurrencySymbol(account.currency)
     : ''
@@ -192,13 +198,8 @@ export default function EditAccountIdentityModal({
   }
 
   const taxAdvantagedCategoryOptions = useMemo<DropdownOption[]>(
-    () => [
-      { value: '', label: 'None' },
-      ...taxAdvantagedCategories
-        .filter((plan) => plan.group_id === null && plan.currency === account.currency)
-        .map((plan) => ({ value: plan.id, label: plan.name })),
-    ],
-    [account.currency, taxAdvantagedCategories],
+    () => buildTaxAdvantagedCategoryOptions(account, taxAdvantagedCategories),
+    [account, taxAdvantagedCategories],
   )
 
   /**
@@ -424,6 +425,7 @@ export default function EditAccountIdentityModal({
                 archiveReason={archiveReason}
                 currentBalance={account.current_balance}
                 currency={account.currency}
+                figure={getAccountFigure(account)}
                 onToggle={handleArchiveToggle}
               />
 

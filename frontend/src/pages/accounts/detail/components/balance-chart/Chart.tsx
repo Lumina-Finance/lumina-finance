@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import {
-  Area,
-  AreaChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Area, AreaChart, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import {
   DeferredChartTooltipOverlay,
   type DeferredChartTooltipOverlayHandle,
@@ -20,10 +13,8 @@ import {
 } from '@/components/charts/rechartsTooltip'
 import { formatUtcAxisDate } from '@/pages/accounts/detail/utils/balanceChartAxis'
 import type { BalanceChartPoint } from '@/pages/accounts/detail/utils/balanceChartSeries'
-import type {
-  BalanceChartDataPoint,
-  BalanceChartSnapshot,
-} from '@/pages/accounts/detail/utils/balanceChartViewModel'
+import type { BalanceChartDataPoint, BalanceChartSnapshot } from '@/pages/accounts/detail/utils/balanceChartViewModel'
+import type { AccountFigure } from '@/utils/accountValue'
 import { BalanceChartTooltipContent } from './TooltipContent'
 
 const BALANCE_AXIS_EDGE_PADDING_PX = 4
@@ -34,6 +25,9 @@ const BALANCE_REVEAL_EASING = [0.37, 0, 0.63, 1] as const
 
 type BalanceChartProps = {
   accountId: string
+
+  /** What the account's figure is called, a balance or a value */
+  figure: AccountFigure
   snapshot: BalanceChartSnapshot
 }
 
@@ -66,14 +60,7 @@ function BalanceXAxisTick({
   const tickY = Number(y)
 
   return (
-    <text
-      x={tickX}
-      y={tickY}
-      dy={12}
-      textAnchor={textAnchor}
-      fill="var(--app-text-subtle)"
-      fontSize={11}
-    >
+    <text x={tickX} y={tickY} dy={12} textAnchor={textAnchor} fill="var(--app-text-subtle)" fontSize={11}>
       {seriesByDateMs.get(value)?.dateLabel ?? formatUtcAxisDate(value)}
     </text>
   )
@@ -82,7 +69,7 @@ function BalanceXAxisTick({
 /**
  * Renders the account balance area chart and owns its cursor tooltip wiring
  */
-export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
+export function BalanceChart({ accountId, figure, snapshot }: BalanceChartProps) {
   const chartRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<DeferredChartTooltipOverlayHandle<BalanceChartDataPoint>>(null)
 
@@ -95,20 +82,18 @@ export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
   // can interrupt. The series carries one point per day in the range whether or not any balances
   // have arrived, so the key holds the plot steady until the real ones land and then reveals once
   const revealKey = useMemo(
-    () => `${snapshot.chartDataKey}:${getChartDataSignature(
-      snapshot.chartSeries,
-      (point) => point[snapshot.chartDataKey],
-    )}`,
+    () =>
+      `${snapshot.chartDataKey}:${getChartDataSignature(
+        snapshot.chartSeries,
+        (point) => point[snapshot.chartDataKey],
+      )}`,
     [snapshot.chartDataKey, snapshot.chartSeries],
   )
 
   /**
    * Shows the active balance point from Recharts payload, index, or date label fallback
    */
-  function showTooltip(
-    state: RechartsTooltipState<BalanceChartDataPoint>,
-    event: ReactMouseEvent<SVGGraphicsElement>,
-  ) {
+  function showTooltip(state: RechartsTooltipState<BalanceChartDataPoint>, event: ReactMouseEvent<SVGGraphicsElement>) {
     const point = getRechartsTooltipPoint({
       state,
       data: snapshot.chartSeries,
@@ -136,11 +121,7 @@ export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
   }, [snapshot.chartMode, snapshot.range])
 
   return (
-    <div
-      ref={chartRef}
-      className="relative flex-1 min-h-[240px] w-full"
-      onMouseLeave={hideTooltip}
-    >
+    <div ref={chartRef} className="relative flex-1 min-h-[240px] w-full" onMouseLeave={hideTooltip}>
       {snapshot.chartSeries.length < 2 ? (
         <div
           className="h-full w-full rounded-lg flex items-center justify-center text-sm"
@@ -155,80 +136,78 @@ export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
           initial={prefersReducedMotion ? false : { clipPath: 'inset(0 100% 0 0)' }}
           animate={{ clipPath: 'inset(0 0% 0 0)' }}
           transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: BALANCE_REVEAL_SECONDS, ease: BALANCE_REVEAL_EASING }
+            prefersReducedMotion ? { duration: 0 } : { duration: BALANCE_REVEAL_SECONDS, ease: BALANCE_REVEAL_EASING }
           }
         >
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart
-            data={snapshot.chartSeries}
-            margin={{
-              top: 18,
-              right: BALANCE_AXIS_EDGE_PADDING_PX,
-              bottom: 0,
-              left: BALANCE_AXIS_EDGE_PADDING_PX,
-            }}
-            onMouseMove={(state, event) => showTooltip(state, event)}
-            onMouseLeave={hideTooltip}
-          >
-            <defs>
-              <linearGradient id={`balanceFill-${accountId}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={snapshot.chartLineColor} stopOpacity={0.22} />
-                <stop offset="100%" stopColor={snapshot.chartLineColor} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <XAxis
-              dataKey="dateMs"
-              type="number"
-              scale="time"
-              domain={[snapshot.axisStartMs, snapshot.axisEndMs]}
-              ticks={snapshot.xAxisTicks}
-              interval={0}
-              axisLine={false}
-              tickLine={false}
-              tick={(props) => (
-                <BalanceXAxisTick
-                  {...props}
-                  axisStartMs={snapshot.axisStartMs}
-                  axisEndMs={snapshot.axisEndMs}
-                  seriesByDateMs={snapshot.seriesByDateMs}
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={snapshot.chartSeries}
+              margin={{
+                top: 18,
+                right: BALANCE_AXIS_EDGE_PADDING_PX,
+                bottom: 0,
+                left: BALANCE_AXIS_EDGE_PADDING_PX,
+              }}
+              onMouseMove={(state, event) => showTooltip(state, event)}
+              onMouseLeave={hideTooltip}
+            >
+              <defs>
+                <linearGradient id={`balanceFill-${accountId}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={snapshot.chartLineColor} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={snapshot.chartLineColor} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <XAxis
+                dataKey="dateMs"
+                type="number"
+                scale="time"
+                domain={[snapshot.axisStartMs, snapshot.axisEndMs]}
+                ticks={snapshot.xAxisTicks}
+                interval={0}
+                axisLine={false}
+                tickLine={false}
+                tick={(props) => (
+                  <BalanceXAxisTick
+                    {...props}
+                    axisStartMs={snapshot.axisStartMs}
+                    axisEndMs={snapshot.axisEndMs}
+                    seriesByDateMs={snapshot.seriesByDateMs}
+                  />
+                )}
+                tickMargin={4}
+              />
+              <YAxis hide domain={['dataMin', 'dataMax']} />
+              <ReferenceLine
+                y={0}
+                stroke="var(--app-text-subtle)"
+                strokeDasharray="4 3"
+                strokeWidth={2}
+                ifOverflow="extendDomain"
+              />
+              <Area
+                type="monotone"
+                dataKey={snapshot.chartDataKey}
+                stroke={snapshot.chartLineColor}
+                strokeWidth={2}
+                fill={`url(#balanceFill-${accountId})`}
+                isAnimationActive={false}
+              />
+              {snapshot.yearBoundary && (
+                <ReferenceLine
+                  x={snapshot.yearBoundary.dateMs}
+                  stroke="var(--app-text-muted)"
+                  strokeDasharray="4 3"
+                  strokeWidth={1}
+                  label={{
+                    value: snapshot.yearBoundary.year,
+                    position: 'top',
+                    fill: 'var(--app-text-muted)',
+                    fontSize: 11,
+                  }}
                 />
               )}
-              tickMargin={4}
-            />
-            <YAxis hide domain={['dataMin', 'dataMax']} />
-            <ReferenceLine
-              y={0}
-              stroke="var(--app-text-subtle)"
-              strokeDasharray="4 3"
-              strokeWidth={2}
-              ifOverflow="extendDomain"
-            />
-            <Area
-              type="monotone"
-              dataKey={snapshot.chartDataKey}
-              stroke={snapshot.chartLineColor}
-              strokeWidth={2}
-              fill={`url(#balanceFill-${accountId})`}
-              isAnimationActive={false}
-            />
-            {snapshot.yearBoundary && (
-              <ReferenceLine
-                x={snapshot.yearBoundary.dateMs}
-                stroke="var(--app-text-muted)"
-                strokeDasharray="4 3"
-                strokeWidth={1}
-                label={{
-                  value: snapshot.yearBoundary.year,
-                  position: 'top',
-                  fill: 'var(--app-text-muted)',
-                  fontSize: 11,
-                }}
-              />
-            )}
-          </AreaChart>
-        </ResponsiveContainer>
+            </AreaChart>
+          </ResponsiveContainer>
         </motion.div>
       )}
       {snapshot.chartSeries.length >= 2 && (
@@ -241,6 +220,7 @@ export function BalanceChart({ accountId, snapshot }: BalanceChartProps) {
             <BalanceChartTooltipContent
               point={point}
               chartMode={snapshot.chartMode}
+              figure={figure}
               currency={snapshot.currency}
             />
           )}

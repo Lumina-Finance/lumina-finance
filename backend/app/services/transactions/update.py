@@ -38,11 +38,13 @@ from app.services.transactions.splits import (
     refuse_split_folder_edit,
     write_split,
 )
+from app.services.transactions.stated_values import keep_stated_values, lock_stated_values, read_stated_values
 from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     COUNTERPARTY_NOT_ALLOWED_DETAIL,
     get_valid_transaction_tag_ids,
     refuse_unless_balance_adjustment,
+    refuse_value_change_after_today,
     validate_transaction_category_access,
     validate_transaction_counterparty_account,
     validate_transaction_merchant_access,
@@ -70,6 +72,12 @@ async def update_transaction_and_get_response(
     Returns:
         Updated transaction response with related display data
     """
+    await lock_stated_values(
+        db,
+        transaction_ids=[transaction_id],
+        account_ids=[data.account_id] if data.account_id is not None else [],
+    )
+
     # A move takes a bank-imported transaction's bank transaction with it, and that bank transaction is locked first
     if "account_id" in data.model_fields_set:
         await lock_bank_imports(db, [transaction_id])
@@ -185,6 +193,8 @@ async def apply_transaction_update(
         # category is still loaded
         category = await db.get(Category, txn.category_id)
     refuse_unless_balance_adjustment(new_account or current_account, category)
+    if (edit.new_account_id, edit.new_dt) != (edit.account_id, edit.dt):
+        refuse_value_change_after_today(new_account or current_account, edit.new_dt, user)
     if txn.split_parent_id is not None and category.kind == CategoryKind.TRANSFER:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TRANSFER_PART_DETAIL)
     # Editing brings the transaction onto the current rule, so one recorded before a merchant was
@@ -229,6 +239,7 @@ async def apply_transaction_update(
     # Handle tags outside the model field loop because they live in a junction table
     new_tag_ids = changed_fields.pop("tag_ids", None)
 
+    stated_values = await read_stated_values(db, [current_account, new_account or current_account])
     for field, value in changed_fields.items():
         setattr(txn, field, value)
 
@@ -262,6 +273,8 @@ async def apply_transaction_update(
         await mirror_first_part(db, txn, validated_tag_ids)
 
     # Flush row and tag changes before rebuilding any affected balance snapshots
+    await db.flush()
+    await keep_stated_values(db, stated_values)
     await recompute_snapshots_after_transaction_update(
         db,
         txn,

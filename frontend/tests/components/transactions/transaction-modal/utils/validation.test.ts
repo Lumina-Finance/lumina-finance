@@ -265,4 +265,34 @@ describe('transaction problems', () => {
       }),
     ).toEqual({})
   })
+
+  describe("the date of a property's value", () => {
+    const today = '2026-06-11'
+    const tomorrow = '2026-06-12'
+    const house = createAccount({ id: 'house', account_type: 'property' })
+    const readDateProblem = (date: string, selectedAccount = house, stored?: { account_id: string; dt: string }) =>
+      getTransactionProblems(
+        { ...pairForm, account_id: selectedAccount.id, symmetric_transfer: false, counterparty_account_id: '', date },
+        {
+          editing: stored !== undefined,
+          stored,
+          today,
+          isBalanceAdjustmentCategory: true,
+          selectedAccount,
+          selectedCounterpartyAccount: undefined,
+        },
+      ).date
+
+    it('can be today at the latest, where other accounts take a later one', () => {
+      expect(readDateProblem(today)).toBeUndefined()
+      expect(readDateProblem(tomorrow)).toBe("Can't be after today")
+      expect(readDateProblem(tomorrow, from)).toBeUndefined()
+    })
+
+    it('keeps a later date it was already saved with, and takes no other', () => {
+      expect(readDateProblem(tomorrow, house, { account_id: 'house', dt: tomorrow })).toBeUndefined()
+      expect(readDateProblem(tomorrow, house, { account_id: 'house', dt: today })).toBe("Can't be after today")
+      expect(readDateProblem(tomorrow, house, { account_id: 'from', dt: tomorrow })).toBe("Can't be after today")
+    })
+  })
 })

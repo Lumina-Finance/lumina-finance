@@ -10,6 +10,7 @@ from app.allowance_hook import AllowanceKind, AllowanceRequest
 from app.models.account import Account
 from app.models.import_run import ImportRun
 from app.models.saved_insights_range import SavedInsightsRange
+from app.models.user import UserRunwayAccount
 from app.services import export_parts
 from app.services.data_export import archive
 from tests.conftest import TestSession
@@ -484,6 +485,23 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
     assert "not-a-real-token" not in text, "the stored sign-in credential"
     for left_out in ("Joint", "Shared", "shared", "Theirs", "Abandoned", "Leaked"):
         assert left_out not in text, f"{left_out} belongs to a group or to someone else"
+
+
+async def test_data_export_says_a_vehicle_does_not_count_toward_runway(client):
+    """A car picked before runway left vehicles out reads No, while the savings picked beside it read Yes."""
+    signup = await _create_user(client)
+    headers = _get_auth_header(signup)
+    user_id = uuid.UUID(signup.json()["user"]["id"])
+    async with TestSession() as session:
+        for name, account_type in (("Car", "vehicle"), ("Savings", "savings")):
+            account = await _create_account(client, headers, name=name, account_type=account_type)
+            session.add(UserRunwayAccount(user_id=user_id, account_id=uuid.UUID(account.json()["id"])))
+        await session.commit()
+
+    resp = await client.get("/me/export", headers=headers)
+
+    header, *rows = _read_archive(resp)["accounts.csv"]
+    assert {row[header.index("Name")]: row[header.index("Counts toward runway")] for row in rows} == {"Car": "No", "Savings": "Yes"}
 
 
 async def test_data_export_of_a_user_with_nothing_still_has_every_file(client):

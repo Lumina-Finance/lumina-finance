@@ -18,10 +18,12 @@ from app.services.transactions.accounts import require_writable_account
 from app.services.transactions.links import validate_refund_original
 from app.services.transactions.response_helpers import get_transaction_response
 from app.services.transactions.splits import write_split
+from app.services.transactions.stated_values import keep_stated_values, lock_stated_values, read_stated_values
 from app.services.transactions.tags import replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
     refuse_unless_balance_adjustment,
+    refuse_value_change_after_today,
     validate_transaction_category_access,
     validate_transaction_counterparty_account,
     validate_transaction_currency_exists,
@@ -48,6 +50,8 @@ async def create_transaction_and_get_response(
     Returns:
         Newly created transaction response with related display data
     """
+    await lock_stated_values(db, account_ids=[data.account_id])
+
     # Load the target account and verify the user can write new transactions to it
     account = await check_account_access(
         db,
@@ -113,6 +117,7 @@ async def insert_transaction(
     # Confirm related records belong to the same accessible group as the account
     category = await validate_transaction_category_access(db, data.category_id, user.id, account.group_id)
     refuse_unless_balance_adjustment(account, category)
+    refuse_value_change_after_today(account, data.dt, user)
 
     # A transfer records its counterparty account as it is entered, since the receiving side is
     # added days later and the two cannot be matched up afterwards
@@ -160,8 +165,10 @@ async def insert_transaction(
         counterparty_account_id=data.counterparty_account_id,
         counterparty_account_scope=data.counterparty_account_scope,
     )
+    stated_values = await read_stated_values(db, [account])
     db.add(txn)
     await db.flush()
+    await keep_stated_values(db, stated_values)
 
     # Write optional tag assignments after the transaction id and tag ids are known
     if validated_tag_ids:

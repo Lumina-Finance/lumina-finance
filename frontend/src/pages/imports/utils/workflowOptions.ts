@@ -34,6 +34,8 @@ import type {
   ImportRowFilter,
   ImportUploadBlock,
 } from '@/pages/imports/types'
+import { VALUE_ACCOUNT_REASON } from '@/utils/accountValue'
+import { getImportBlockReason, isImportableAccount } from '@/utils/importableAccount'
 import { getFileAccountSourceId, getImportAccountName } from './accountMapping'
 import { DEFAULT_IMPORT_AMOUNT_FORMAT, type ImportAmountFormat } from './amountFormats'
 import { getActionGroupLabel, IMPORT_WORDING, type FlowWording } from './flowWording'
@@ -69,6 +71,29 @@ export function buildImportAccountOptions(
         badge: account.is_archived ? ARCHIVED_ACCOUNT_BADGE : undefined,
       })),
   ]
+}
+
+/**
+ * Builds the account options for a source rows are written to
+ *
+ * An archived account or one shared with the user at read level takes no rows, so it is left out. A property or
+ * vehicle takes none either, but the user may look for it, so it is listed greyed out with the reason
+ *
+ * @param accounts - Every account the source could name, whether or not rows can be written to it
+ */
+export function buildImportRowAccountOptions(
+  accounts: AccountsOverview[],
+  wording: FlowWording = IMPORT_WORDING,
+): DropdownOption[] {
+  const listed = accounts.filter((account) => isImportableAccount(account) || isRefusedForValueOnly(account))
+  const refusedIds = new Set(listed.filter(isRefusedForValueOnly).map((account) => account.id))
+  return buildImportAccountOptions(listed, wording).map((option) =>
+    refusedIds.has(option.value) ? { ...option, disabled: true, description: VALUE_ACCOUNT_REASON } : option,
+  )
+}
+
+function isRefusedForValueOnly(account: AccountsOverview): boolean {
+  return getImportBlockReason(account) === VALUE_ACCOUNT_REASON
 }
 
 /**

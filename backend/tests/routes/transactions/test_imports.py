@@ -711,6 +711,61 @@ async def test_import_transactions_rejects_archived_account_mapping(client):
     assert resp.json()["detail"] == "Account is archived"
 
 
+async def _import_purchase(client, headers, asset_mapping, *, lands_on):
+    """Import a transfer from checking to an asset, with the row written to the account source named"""
+    transfer_category_id = await _get_system_category_id(client, headers, "Transfer")
+    checking = {"source": "Chequing", "create": {"name": "Chequing", "account_type": "checking", "currency": "CAD"}}
+    counterparty = {"Chequing": "Asset", "Asset": "Chequing"}[lands_on]
+    row = {
+        "account_source": lands_on,
+        "category_source": "Transfer",
+        "dt": "2026-04-11",
+        "amount": "-500.00",
+        "counterparty_account_source": counterparty,
+    }
+    payload = {
+        "accounts": [checking, {"source": "Asset", **asset_mapping}],
+        "categories": [{"source": "Transfer", "category_id": transfer_category_id}],
+        "rows": [row],
+    }
+    return await _import_run(client, headers, payload)
+
+
+@pytest.mark.parametrize("account_type", ["property", "vehicle"])
+async def test_import_transactions_refuses_adding_to_a_property_or_vehicle(client, account_type):
+    """These accounts change only by their value being updated, so the import is refused and saves nothing."""
+    headers, _, _ = await _setup_user_with_deps(client)
+    asset_id = (await _create_account(client, headers, name="Asset", account_type=account_type)).json()["id"]
+
+    resp = await _import_purchase(client, headers, {"account_id": asset_id}, lands_on="Asset")
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Imports can't add transactions to property or vehicle accounts"
+    assert (await client.get("/transactions", headers=headers)).json() == []
+
+
+async def test_import_transactions_refuses_creating_a_property(client):
+    """An import can't make a house for its rows."""
+    headers, _, _ = await _setup_user_with_deps(client)
+    create = {"name": "House", "account_type": "property", "currency": "CAD"}
+
+    resp = await _import_purchase(client, headers, {"create": create}, lands_on="Asset")
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Imports can't create property or vehicle accounts"
+
+
+async def test_import_transactions_records_a_property_as_the_counterparty(client):
+    """A transfer can say the money went to a house, since no row is written to it."""
+    headers, _, _ = await _setup_user_with_deps(client)
+    house_id = (await _create_account(client, headers, name="House", account_type="property")).json()["id"]
+
+    resp = await _import_purchase(client, headers, {"account_id": house_id}, lands_on="Chequing")
+
+    assert resp.status_code == 200
+    assert [txn["counterparty_account_id"] for txn in (await client.get("/transactions", headers=headers)).json()] == [house_id]
+
+
 async def test_import_transactions_records_an_archived_account_as_the_counterparty(client):
     """A transfer can point at an archived account, because no row is written to it."""
     headers, account_id, _ = await _setup_user_with_deps(client)

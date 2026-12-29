@@ -13,12 +13,18 @@ import {
 const READ_ONLY = 'Records in other currencies are read-only. They can be archived or deleted'
 
 describe('why Add transaction is unavailable on the list of every account', () => {
+  const chequing = { account_type: 'checking' as const }
+  const archived = { ...chequing, is_archived: true }
+  const readOnly = { ...chequing, is_archived: false, read_only_reason: READ_ONLY }
+  const house = { account_type: 'property' as const }
+  const car = { account_type: 'vehicle' as const }
+
   it('gives no reason while the accounts are loading', () => {
     expect(getCreateBlockReason(undefined)).toBeUndefined()
   })
 
   it('explains that every account is archived', () => {
-    expect(getCreateBlockReason([{ is_archived: true }, { is_archived: true }])).toBe(
+    expect(getCreateBlockReason([archived, archived])).toBe(
       'All your accounts are archived: unarchive one or create an account first',
     )
   })
@@ -28,19 +34,24 @@ describe('why Add transaction is unavailable on the list of every account', () =
   })
 
   it('gives no reason while one account is unarchived', () => {
-    expect(getCreateBlockReason([{ is_archived: true }, { is_archived: false }])).toBeUndefined()
-    expect(getCreateBlockReason([{}])).toBeUndefined()
+    expect(getCreateBlockReason([archived, { ...chequing, is_archived: false }])).toBeUndefined()
+    expect(getCreateBlockReason([chequing])).toBeUndefined()
   })
 
   // The form offers no read-only account, so these would leave it with none to offer
   it('gives the read-only sentence when every unarchived account is kept read-only', () => {
-    expect(getCreateBlockReason([{ is_archived: true }, { is_archived: false, read_only_reason: READ_ONLY }])).toBe(
-      READ_ONLY,
-    )
+    expect(getCreateBlockReason([archived, readOnly])).toBe(READ_ONLY)
   })
 
   it('gives no reason while one unarchived account takes writes beside a read-only one', () => {
-    expect(getCreateBlockReason([{ read_only_reason: READ_ONLY }, { read_only_reason: null }])).toBeUndefined()
+    expect(getCreateBlockReason([readOnly, { ...chequing, read_only_reason: null }])).toBeUndefined()
+  })
+
+  it('asks for another account when a property and a vehicle are the only ones, and not beside chequing', () => {
+    expect(getCreateBlockReason([house, car, archived])).toBe(
+      'Please create another account first. Property and vehicle accounts only take updates to their value.',
+    )
+    expect(getCreateBlockReason([house, chequing])).toBeUndefined()
   })
 })
 

@@ -1,6 +1,7 @@
 """Transaction related-entity validation services"""
 
 import uuid
+from datetime import date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -12,11 +13,13 @@ from app.models.category import Category
 from app.models.currency import Currency
 from app.models.merchant import Merchant
 from app.models.tag import Tag
+from app.models.user import User
 from app.permissions import check_account_access
 from app.services.categories.transfer_rules import (
     BALANCE_ADJUSTMENT_CATEGORY_NAME,
     does_category_record_counterparty_account,
 )
+from app.utils.dates import resolve_timezone
 
 _FX_RATE_REQUIRED_DETAIL = "fx_rate is required when transaction currency differs from account currency"
 
@@ -46,6 +49,29 @@ def refuse_unless_balance_adjustment(account: Account, category: Category) -> No
         return
 
     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=ADJUSTMENT_ONLY_DETAIL)
+
+
+def refuse_value_change_after_today(account: Account, dt: date, user: User) -> None:
+    """Refuse dating a property or vehicle's value change after the user's today
+
+    The account shows its value as of today, so a later change is left out of the value the user sees
+    and updates, then counts on top of it once its day comes
+
+    Args:
+        account: Account the transaction ends up in
+        dt: Date the transaction ends up with
+        user: The user making the change
+
+    Raises:
+        HTTPException: The account is a property or vehicle and the date is after the user's today
+    """
+    if account.account_type not in ADJUSTMENT_ONLY_ACCOUNT_TYPES or dt <= datetime.now(resolve_timezone(user.tz)).date():
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail="A property or vehicle's value can't change on a date after today",
+    )
 
 
 async def validate_transaction_currency_exists(db: AsyncSession, currency: str) -> None:

@@ -20,6 +20,7 @@ from app.services.accounts.snapshots import (
 )
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.merchants.defaults import SELF_MERCHANT_NAME
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 _BALANCE_ADJUSTMENT_CATEGORY_NAME = "Balance Adjustment"
 _STARTING_BALANCE_NOTE = "Starting balance"
@@ -96,9 +97,12 @@ async def add_account_starting_balance_adjustment(
         adjustment_date: Date used for the adjustment transaction
 
     Raises:
-        HTTPException: The amount is outside the range an account balance can hold, or the Balance
-            Adjustment category or the Myself merchant is not configured
+        HTTPException: The amount is outside the range an account balance can hold, or below zero for a
+            property or vehicle, or the Balance Adjustment category or the Myself merchant is not
+            configured
     """
+    if amount < 0 and account.account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{account.name} would be worth less than zero")
     await add_balance_adjustment(
         db,
         account,

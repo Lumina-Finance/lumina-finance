@@ -166,27 +166,27 @@ export function invalidateCreatedAccountData(
 }
 
 /**
- * Shows the balance an account's starting balance gave it, and refreshes the transaction lists that
- * now hold the starting balance and every view built on balances. A starting balance is never cash
- * flow, so income, expense and budget views are left alone
+ * Shows the balance a starting balance or a new value gave an account, and refreshes the transaction
+ * lists that now hold its balance adjustment and every view built on balances. A balance adjustment is
+ * never cash flow, so income, expense and budget views are left alone
  */
-export function applyRecordedStartingBalance(queryClient: QueryClient, account: Account) {
+export function applyBalanceAdjustment(queryClient: QueryClient, account: Account) {
   queryClient.setQueryData(accountKeys.detail(account.id), account)
   updateCachedAccountList(queryClient, account)
   invalidateAccountBalances(queryClient, [account.id])
-  invalidateViewsBuiltOnStartingBalance(queryClient, account)
+  invalidateViewsBuiltOnBalances(queryClient, account)
 }
 
 /**
- * Reads an account and every view a starting balance changes again after a save that ended with no
- * answer and wasn't settled as saved, since it may still land, so they don't keep showing zero
+ * Reads an account and every view a balance adjustment changes again after a save that failed, since one
+ * that ended with no answer may still land, so they don't keep showing the balance from before it
  */
-export function refreshAfterInterruptedStartingBalance(queryClient: QueryClient, accountId: string) {
+export function refreshAfterFailedBalanceAdjustment(queryClient: QueryClient, accountId: string) {
   invalidateAccountData(queryClient, [accountId])
-  invalidateViewsBuiltOnStartingBalance(queryClient, getCachedAccount(queryClient, accountId))
+  invalidateViewsBuiltOnBalances(queryClient, getCachedAccount(queryClient, accountId))
 }
 
-function invalidateViewsBuiltOnStartingBalance(
+function invalidateViewsBuiltOnBalances(
   queryClient: QueryClient,
   account: Pick<AccountsOverview, 'account_kind'> | undefined,
 ) {

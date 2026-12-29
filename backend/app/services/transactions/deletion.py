@@ -1,6 +1,7 @@
 """Transaction deletion service"""
 
 import uuid
+from collections.abc import Iterable
 from datetime import date
 
 from fastapi import HTTPException, status
@@ -23,6 +24,12 @@ from app.services.transactions.accounts import (
 )
 from app.services.transactions.bulk_access import load_locked_transactions, load_writable_accounts
 from app.services.transactions.splits import part_tags_condition, refuse_deleting_parts
+from app.services.transactions.stated_values import (
+    AccountStatedValues,
+    keep_stated_values,
+    lock_stated_values,
+    read_stated_values,
+)
 from app.services.transactions.tags import delete_transaction_tag_assignments
 
 
@@ -49,6 +56,8 @@ async def delete_transaction_for_user(
     Raises:
         HTTPException 422: The transaction is bank-imported and its account is linked
     """
+    await lock_stated_values(db, transaction_ids=[transaction_id])
+
     # The delete takes a bank-imported transaction's bank transaction with it, and that is locked first
     await lock_bank_imports(db, [transaction_id])
 
@@ -99,8 +108,10 @@ async def delete_transaction(db: AsyncSession, txn: Transaction) -> Account:
     await db.execute(delete(TransactionTag).where(part_tags_condition(Transaction.id == txn.id)))
 
     # Delete the transaction row and flush before rebuilding dependent snapshots
+    stated_values = await read_stated_values(db, [account])
     await db.delete(txn)
     await db.flush()
+    await keep_stated_values(db, stated_values)
 
     # Rebuild balance snapshots from the deleted transaction's day forward
     await recompute_account_snapshots(db, {account_id: deleted_dt})
@@ -134,6 +145,7 @@ async def bulk_delete_transactions(
             reached one of the transactions first
     """
     requested_ids = list(dict.fromkeys(data.transaction_ids))
+    await lock_stated_values(db, transaction_ids=requested_ids)
     await lock_bank_imports(db, requested_ids)
     transactions = await load_locked_transactions(db, user, requested_ids)
     accounts = await load_writable_accounts(db, user, {t.account_id for t in transactions})
@@ -145,6 +157,7 @@ async def bulk_delete_transactions(
         db,
         Transaction.id.in_(requested_ids),
         [(transaction.account_id, transaction.dt) for transaction in transactions],
+        stated_values=await read_stated_values(db, accounts),
     )
     await mark_accounts_changed(db, accounts)
     await db.commit()
@@ -159,6 +172,8 @@ async def delete_locked_transactions(
     db: AsyncSession,
     condition: ColumnElement[bool],
     deleted_days: list[tuple[uuid.UUID, date]],
+    *,
+    stated_values: Iterable[AccountStatedValues] = (),
 ) -> None:
     """Delete transactions the caller has already locked and checked, without committing or marking the cache
 
@@ -171,6 +186,8 @@ async def delete_locked_transactions(
         db: Active database session
         condition: Selects exactly the locked transactions
         deleted_days: The account and date of each deleted transaction
+        stated_values: The values stated on the property and vehicle accounts among them, which the
+            transactions left there keep. Undoing an import passes none, since it only takes back what it saved
 
     Returns:
         None
@@ -188,6 +205,7 @@ async def delete_locked_transactions(
     await db.execute(delete(Transaction).where(condition))
     await db.flush()
 
+    await keep_stated_values(db, stated_values)
     await recompute_account_snapshots(db, snapshot_starts)
 
 

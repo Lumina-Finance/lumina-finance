@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, type LucideIcon } from 'lucide-react'
 import { IconLabel } from '@/components/IconLabel'
 import { getDesktopControlsClearanceClassName } from '@/components/list-controls/toolbarStyles'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
@@ -21,6 +21,9 @@ type DesktopToolbarControlsProps = {
   // hook reads the filter group's own children
   filterPanel: ReactNode
   createLabel: string
+
+  // A plus unless the action does something other than add
+  CreateIcon?: LucideIcon
   onCreate: () => void
   createDisabled?: boolean
   createDisabledReason?: string
@@ -40,10 +43,15 @@ export function DesktopToolbarControls({
   isTopRowAtMenuButton,
   filterPanel,
   createLabel,
+  CreateIcon = Plus,
   onCreate,
   createDisabled = false,
   createDisabledReason,
 }: DesktopToolbarControlsProps) {
+  // A plus fills only two thirds of its box, where most icons fill nearly all of theirs. Any other icon
+  // takes a smaller box, so its drawing is about as tall as the plus and does not outweigh the word
+  const createIconSize = CreateIcon === Plus ? 18 : 14
+
   return (
     <div
       ref={controlsRef}
@@ -71,7 +79,7 @@ export function DesktopToolbarControls({
         disabledReason={createDisabled ? createDisabledReason : undefined}
       >
         <IconLabel>
-          <Plus size={18} aria-hidden />
+          <CreateIcon size={createIconSize} aria-hidden />
           <span>{createLabel}</span>
         </IconLabel>
       </DisabledReasonButton>
@@ -83,7 +91,7 @@ export function DesktopToolbarControls({
         aria-hidden
       >
         <IconLabel>
-          <Plus size={18} aria-hidden />
+          <CreateIcon size={createIconSize} aria-hidden />
           <span>{createLabel}</span>
         </IconLabel>
       </button>

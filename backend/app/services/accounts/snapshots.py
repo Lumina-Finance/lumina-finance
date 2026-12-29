@@ -106,14 +106,26 @@ async def recompute_account_snapshots(
         return
 
     await db.flush()
-    lock_keys = sorted({_snapshot_lock_key(account_id) for account_id in snapshot_starts})
 
     # Serialize every affected account before any anchor read so a rebuild sees earlier commits
-    for lock_key in lock_keys:
-        await db.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    await lock_account_snapshots(db, snapshot_starts)
 
     for account_id, from_dt in snapshot_starts.items():
         await _recompute_account_snapshots_from(db, account_id, from_dt)
+
+
+async def lock_account_snapshots(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -> None:
+    """Hold back every other balance rebuild of these accounts until the caller commits or rolls back
+
+    Deleting a transaction or changing only its amount locks no account row, so a write worked out
+    from an account's balance takes this lock before reading that balance
+
+    Args:
+        db: Active database session
+        account_ids: Accounts whose balances are about to be read or rebuilt
+    """
+    for lock_key in sorted({_snapshot_lock_key(account_id) for account_id in account_ids}):
+        await db.execute(select(func.pg_advisory_xact_lock(lock_key)))
 
 
 def sort_by_snapshot_lock(account_ids: Iterable[uuid.UUID]) -> list[uuid.UUID]:
@@ -134,12 +146,13 @@ def _snapshot_lock_key(account_id: uuid.UUID) -> int:
     return int.from_bytes(digest, byteorder="big", signed=True)
 
 
-def refuse_unstorable_balance(account_name: str, balance: int) -> None:
+def refuse_unstorable_balance(account_name: str, balance: int, *, figure: str = "balance") -> None:
     """Refuse a balance, or a single amount, outside the range the column holds
 
     Args:
         account_name: Account the balance belongs to, named in the refusal
         balance: Balance or amount in minor units
+        figure: What the refusal calls the figure, such as the value of a property
 
     Raises:
         HTTPException: The value is outside the signed 64-bit range
@@ -149,7 +162,9 @@ def refuse_unstorable_balance(account_name: str, balance: int) -> None:
 
     # A hugely negative balance is not a "larger" one, so each direction gets its own wording
     limit_wording = (
-        "a larger balance than an account can hold" if balance > MAX_MINOR_UNITS else "a balance further below zero than an account can hold"
+        f"a larger {figure} than an account can hold"
+        if balance > MAX_MINOR_UNITS
+        else f"a {figure} further below zero than an account can hold"
     )
     raise HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -1,5 +1,6 @@
 import type { AccountsOverview } from '@/api/accounts'
-import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE } from '@/api/transactions'
+import { TRANSACTION_NOTES_MAX_LENGTH, TRANSACTION_NOTES_TOO_LONG_MESSAGE, type Transaction } from '@/api/transactions'
+import { isValueAccount } from '@/utils/accountValue'
 import { doesTransferRecordCounterpartyAccount } from '@/utils/transfers'
 import { getDateWindowError } from '@/utils/dateWindow'
 import { amountInputToMinorUnits } from '@/components/transactions/transaction-modal/utils/money'
@@ -8,6 +9,9 @@ import type {
   TransactionFormFieldErrors,
   TransactionFormValues,
 } from '@/components/transactions/transaction-modal/types'
+
+/** Why a property or vehicle's value takes no date after today, under the field and on the calendar's days */
+export const VALUE_DATE_AFTER_TODAY_MESSAGE = "Can't be after today"
 
 /**
  * Reports whether the form is recording a transfer into both accounts at once
@@ -117,6 +121,9 @@ export function validateTransactionForm(
 
 interface TransactionProblemsOptions extends ValidateTransactionFormOptions {
   editing: boolean
+
+  /** The transaction being edited as it is saved, absent when creating */
+  stored?: Pick<Transaction, 'account_id' | 'dt'>
   selectedAccount: AccountsOverview | undefined
   selectedCounterpartyAccount: AccountsOverview | undefined
 }
@@ -125,14 +132,22 @@ interface TransactionProblemsOptions extends ValidateTransactionFormOptions {
  * Everything wrong with the form right now: its required fields, and for a new paired transfer
  * whether the two accounts can hold the same amount
  *
+ * A property or vehicle's value is entered as of today at the latest, so it takes no later date. A
+ * transaction already saved with one keeps it, as the server lets it
+ *
  * Ticking the checkbox creates a real transaction in the recorded account, so that account has to be
  * one the amount is valid in. Both accounts have to be loaded to compare them
  */
 export function getTransactionProblems(
   form: TransactionFormValues,
-  { editing, selectedAccount, selectedCounterpartyAccount, ...options }: TransactionProblemsOptions,
+  { editing, stored, selectedAccount, selectedCounterpartyAccount, ...options }: TransactionProblemsOptions,
 ): TransactionFormFieldErrors {
   const problems = validateTransactionForm(form, options)
+  const keepsItsPlace = stored?.account_id === form.account_id && stored.dt === form.date
+  const isAfterToday = options.today !== undefined && form.date > options.today
+  if (!problems.date && isAfterToday && isValueAccount(selectedAccount) && !keepsItsPlace) {
+    problems.date = VALUE_DATE_AFTER_TODAY_MESSAGE
+  }
   if (!editing && isSymmetricTransferForm(form) && !problems.counterparty_account_id) {
     const accountError = getSymmetricTransferAccountError(selectedAccount, selectedCounterpartyAccount)
     if (accountError) problems.counterparty_account_id = accountError

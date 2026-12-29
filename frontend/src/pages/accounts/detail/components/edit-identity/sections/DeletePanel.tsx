@@ -10,6 +10,7 @@ import { useRevealWhenGrown } from '@/pages/accounts/detail/hooks/useRevealWhenG
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 import { EDIT_ACCOUNT_IDENTITY_FIELD_IDS, EASE } from '@/pages/accounts/detail/constants/accountDetail'
 import type { DeleteStage } from '@/pages/accounts/detail/components/edit-identity/types'
+import { getAccountFigure } from '@/utils/accountValue'
 
 type DeleteAccountPanelProps = {
   account: Account
@@ -100,8 +101,8 @@ export function DeleteAccountPanel({
                   Delete {account.name}?
                 </p>
                 <p className="mt-0.5 text-sm leading-5" style={{ color: 'var(--app-text-muted)' }}>
-                  Permanent deletion removes its transactions, budgets, and balance history. Archive it instead if you
-                  only want it out of view.
+                  Permanent deletion removes its transactions, budgets, and {getAccountFigure(account)} history. Archive
+                  it instead if you only want it out of view.
                 </p>
 
                 <div className="-mx-3 mt-2 overflow-hidden px-3 py-1">

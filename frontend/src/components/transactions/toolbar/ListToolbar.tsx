@@ -80,6 +80,8 @@ export default function TransactionListToolbar({
   checksSummarySpan,
   lockedCurrency,
   onCreateTransaction,
+  createLabel = 'Add transaction',
+  CreateIcon,
   createDisabled = false,
   createDisabledReason,
   onImport,
@@ -217,7 +219,7 @@ export default function TransactionListToolbar({
   // word once Edit has its own; the named container leaves the desktop layout independent.
   //
   // The icon and the word rise out and the next pair rises in, so pressing it reads as one control
-  // changing state. On desktop, the label reserves the longer word's width at both states, so
+  // changing state. On desktop, Done sits over an unseen copy of Select's longer label, so
   // the button itself never resizes: the desktop toolbar measures its children to decide when the
   // create button stacks, and a width easing under it could flip that decision mid-animation
   const selectAction = onToggleSelecting ? (
@@ -231,18 +233,24 @@ export default function TransactionListToolbar({
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={isSelecting ? 'done' : 'select'}
-          className="flex items-center"
+          className="grid justify-items-center"
           initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 7 }}
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -7 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: TRANSACTION_LIST_EASE }}
         >
-          <IconLabel>
+          <IconLabel className="[grid-area:1/1]">
             {isSelecting ? <Check size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}
-            <span className={`hidden text-center ${phoneRow.doneWord} min-[750px]:inline min-[750px]:w-10`}>
-              {isSelecting ? 'Done' : 'Select'}
-            </span>
+            <span className={`hidden ${phoneRow.doneWord} min-[750px]:inline`}>{isSelecting ? 'Done' : 'Select'}</span>
           </IconLabel>
+          {isSelecting && (
+            <span aria-hidden className="invisible hidden [grid-area:1/1] min-[750px]:block">
+              <IconLabel>
+                <ListChecks size={18} />
+                <span>Select</span>
+              </IconLabel>
+            </span>
+          )}
         </motion.span>
       </AnimatePresence>
     </button>
@@ -400,7 +408,8 @@ export default function TransactionListToolbar({
             activeFilterCount={activeFilterCount}
             onOpenFilters={shell.openMobileSheet}
             onPrimaryAction={onCreateTransaction}
-            primaryLabel="Add transaction"
+            primaryLabel={createLabel}
+            PrimaryIcon={CreateIcon}
             primaryDisabled={createDisabled || isReadOnly}
             primaryDisabledReason={readOnlyReason ?? createDisabledReason}
             secondaryAction={
@@ -460,7 +469,8 @@ export default function TransactionListToolbar({
               </div>
             </div>
           }
-          createLabel="Add transaction"
+          createLabel={createLabel}
+          CreateIcon={CreateIcon}
           onCreate={onCreateTransaction}
           createDisabled={createDisabled || isReadOnly}
           createDisabledReason={readOnlyReason ?? createDisabledReason}

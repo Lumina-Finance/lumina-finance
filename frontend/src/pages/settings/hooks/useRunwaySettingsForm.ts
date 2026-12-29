@@ -1,15 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AccountsOverview } from '@/api/accounts'
-import {
-  useRunwaySettings,
-  useUpdateRunwaySettings,
-  type RunwayThresholds,
-} from '@/api/user'
+import { useRunwaySettings, useUpdateRunwaySettings, type RunwayThresholds } from '@/api/user'
 import { useActionFeedback } from '@/hooks/useActionFeedback'
-import {
-  DEFAULT_RUNWAY_THRESHOLDS,
-  normalizeRunwayThresholds,
-} from '@/utils/runway'
+import { isValueAccount } from '@/utils/accountValue'
+import { DEFAULT_RUNWAY_THRESHOLDS, normalizeRunwayThresholds } from '@/utils/runway'
 
 type UseRunwaySettingsFormParams = {
   accounts: AccountsOverview[] | undefined
@@ -24,21 +18,18 @@ function runwayThresholdsEqual(a: RunwayThresholds, b: RunwayThresholds) {
 }
 
 /**
- * Filters accounts that can contribute real liquid runway
+ * Filters accounts that can contribute real liquid runway. A house or a car can't
  */
-function getSelectableRunwayAccounts(accounts: AccountsOverview[] | undefined) {
+export function getSelectableRunwayAccounts(accounts: AccountsOverview[] | undefined) {
   return (accounts ?? []).filter(
-    (account) => !account.is_archived && account.account_kind === 'asset',
+    (account) => !account.is_archived && account.account_kind === 'asset' && !isValueAccount(account),
   )
 }
 
 /**
  * Owns runway account selection, threshold drafts, mutation feedback, and save/discard actions
  */
-export function useRunwaySettingsForm({
-  accounts,
-  accountsLoading,
-}: UseRunwaySettingsFormParams) {
+export function useRunwaySettingsForm({ accounts, accountsLoading }: UseRunwaySettingsFormParams) {
   const { data: runwaySettings, isLoading: runwaySettingsLoading } = useRunwaySettings()
   const updateRunway = useUpdateRunwaySettings()
   const runwaySaveFeedback = useActionFeedback()
@@ -49,10 +40,7 @@ export function useRunwaySettingsForm({
     [runwaySettings?.archivedAccountIds],
   )
   const runwaySelection = runwayDraft ?? runwayServerSet
-  const selectableAccounts = useMemo(
-    () => getSelectableRunwayAccounts(accounts),
-    [accounts],
-  )
+  const selectableAccounts = useMemo(() => getSelectableRunwayAccounts(accounts), [accounts])
   const archivedRunwayAccounts = useMemo(
     () => (accounts ?? []).filter((account) => archivedRunwayServerSet.has(account.id)),
     [accounts, archivedRunwayServerSet],

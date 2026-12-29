@@ -17,6 +17,7 @@ import { TaxAdvantagedTag } from '@/pages/accounts/components/TaxAdvantagedTag'
 import { humanizeAccountType } from '@/utils/formatAccountType'
 import type { AccountAccent } from '@/pages/accounts/types/accounts'
 import { getAccountBalanceFxStatusMessage } from '@/pages/accounts/utils/fxTooltipMessages'
+import { getAccountFigure } from '@/utils/accountValue'
 import { getColorOnAccentTint, getSignedAmountColor } from '@/utils/negativeAmount'
 
 /**
@@ -59,6 +60,7 @@ export default function AccountRow({
 }) {
   const { formatCurrency, currencies } = useMoneyFormatters()
   const readOnlyReason = account.read_only_reason
+  const figure = getAccountFigure(account)
 
   // A read-only account is greyed out as an archived one is, so neither looks like one the user can change
   const isMuted = isArchived || Boolean(readOnlyReason)
@@ -265,9 +267,9 @@ export default function AccountRow({
                   institution header, so the sentence would show only below it */}
               <span className="relative inline-flex">
                 <FxStatusBadge
-                  label="Account balance FX status"
+                  label={`Account ${figure} FX status`}
                   fxStatus={fxStatus}
-                  getMessage={getAccountBalanceFxStatusMessage}
+                  getMessage={(status) => getAccountBalanceFxStatusMessage(status, figure)}
                 />
               </span>
             </div>

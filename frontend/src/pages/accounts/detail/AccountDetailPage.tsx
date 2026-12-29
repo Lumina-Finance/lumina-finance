@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useAccount, useAccounts, useForgetDeletedAccount, type Account } from '@/api/accounts'
@@ -26,13 +27,18 @@ import { toTransactionListAccount } from '@/components/transactions/types/transa
 import CreateTransactionModal from '@/components/transactions/transaction-modal/Modal'
 import { getAccountWriteBlockReason } from '@/components/transactions/utils/createBlockReason'
 import { useCurrencyGuard } from '@/hooks/useCurrencyGuard'
+import { UpdateValueModal } from '@/pages/accounts/detail/components/update-value/Modal'
 import { useSkeletonVisibility } from '@/pages/accounts/detail/hooks/useSkeletonVisibility'
+import { isValueAccount } from '@/utils/accountValue'
 
 type DeleteExitPhase = 'idle' | 'pending' | 'modal' | 'page'
 
 /**
  * Detail page for a single account, showing its identity card, balance chart, spending and cash
  * flow breakdowns and its transactions, with modals for editing the account and its transactions
+ *
+ * A property or vehicle account is updated by its value alone, so its page offers Update value where
+ * others offer Add transaction, and leaves out importing and the spending and cash flow breakdowns
  *
  * Deleting the account holds on to a copy of it so the page still has something to render while
  * the modal and then the page itself animate out, and the return to the accounts list waits for
@@ -64,6 +70,8 @@ export default function AccountDetailPage() {
   const [showTxnModal, setShowTxnModal] = useState(false)
   const [txnModalKey, setTxnModalKey] = useState(0)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [showValueModal, setShowValueModal] = useState(false)
+  const [valueModalKey, setValueModalKey] = useState(0)
   // The import step's archived-account notice links here to have the account unarchived, which is
   // done in this modal, so arriving that way opens it
   const arrival = location.state as AccountDetailArrivalState | null
@@ -104,6 +112,10 @@ export default function AccountDetailPage() {
   )
 
   const visibleAccount = account ?? (deleteExitPhase !== 'idle' ? deletedAccountSnapshot : null)
+
+  // The accounts list usually knows the type before the account itself arrives, so the placeholder can
+  // leave out the cards the page won't have
+  const holdsValue = isValueAccount(visibleAccount ?? accounts?.find((listed) => listed.id === accountId))
   const linkedTaxAdvantagedCategoryId =
     visibleAccount?.group_id === null ? visibleAccount.tax_advantaged_category_id : null
   const { data: linkedTaxAdvantagedCategory, error: linkedTaxAdvantagedCategoryError } =
@@ -136,6 +148,15 @@ export default function AccountDetailPage() {
       setEditingTransaction(null)
       setTxnModalKey((key) => key + 1)
       setShowTxnModal(true)
+    })
+  }
+
+  const openUpdateValue = () => {
+    if (getAccountWriteBlockReason(visibleAccount)) return
+
+    requireCurrencies(() => {
+      setValueModalKey((key) => key + 1)
+      setShowValueModal(true)
     })
   }
 
@@ -199,7 +220,7 @@ export default function AccountDetailPage() {
               exit={{ opacity: 0 }}
               transition={{ duration: skeletonFadeSeconds, ease: EASE }}
             >
-              <AccountDetailLoadingSkeleton />
+              <AccountDetailLoadingSkeleton showsCashFlow={!holdsValue} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -252,13 +273,15 @@ export default function AccountDetailPage() {
             <BalanceChartCard account={visibleAccount} />
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-5 min-[750px]:grid-cols-2 min-[1600px]:grid-cols-3">
-            <TopCategoriesBySpendingCard account={visibleAccount} />
-            <TopMerchantsBySpendingCard account={visibleAccount} />
-            <div className="min-[750px]:col-span-2 min-[1600px]:col-span-1">
-              <MonthlyCashFlowCard account={visibleAccount} />
+          {!holdsValue && (
+            <div className="mt-5 grid grid-cols-1 gap-5 min-[750px]:grid-cols-2 min-[1600px]:grid-cols-3">
+              <TopCategoriesBySpendingCard account={visibleAccount} />
+              <TopMerchantsBySpendingCard account={visibleAccount} />
+              <div className="min-[750px]:col-span-2 min-[1600px]:col-span-1">
+                <MonthlyCashFlowCard account={visibleAccount} />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="mt-5">
             <h2 className="mb-4 font-serif text-4xl font-medium leading-none">Transactions</h2>
@@ -271,9 +294,11 @@ export default function AccountDetailPage() {
               fixedAccount={toTransactionListAccount(visibleAccount)}
               accounts={(accounts ?? []).map(toTransactionListAccount)}
               currency={visibleAccount.currency}
-              onCreateTransaction={openCreateTransaction}
+              onCreateTransaction={holdsValue ? openUpdateValue : openCreateTransaction}
+              createLabel={holdsValue ? 'Update value' : undefined}
+              CreateIcon={holdsValue ? Pencil : undefined}
               onEditTransaction={openEditTransaction}
-              onImport={openImport}
+              onImport={holdsValue ? undefined : openImport}
             />
           </div>
 
@@ -286,6 +311,15 @@ export default function AccountDetailPage() {
             defaultCurrency={visibleAccount.currency}
             readOnly={Boolean(editingTransaction && getAccountWriteBlockReason(visibleAccount))}
           />
+
+          {holdsValue && (
+            <UpdateValueModal
+              key={`value-${valueModalKey}`}
+              open={showValueModal}
+              account={visibleAccount}
+              onClose={() => setShowValueModal(false)}
+            />
+          )}
 
           <EditAccountIdentityModal
             open={showAccountEditModal}

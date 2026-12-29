@@ -3,6 +3,7 @@ import { EyeOff } from 'lucide-react'
 import { Switch } from '@/components/forms/Switch'
 import { useDisabledReason } from '@/hooks/useDisabledReason'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
+import type { AccountFigure } from '@/utils/accountValue'
 import { getDisabledReasonProps } from '@/utils/disabledReasonControl'
 import { useRevealWhenGrown } from '@/pages/accounts/detail/hooks/useRevealWhenGrown'
 import { EDIT_ACCOUNT_IDENTITY_FIELD_IDS, EASE } from '@/pages/accounts/detail/constants/accountDetail'
@@ -21,6 +22,9 @@ type AccountArchiveSectionProps = {
   archiveReason: string | null
   currentBalance: number
   currency: string
+
+  /** What the account's figure is called, a balance or a value */
+  figure: AccountFigure
   onToggle: (checked: boolean) => void
 }
 
@@ -36,6 +40,7 @@ export function AccountArchiveSection({
   archiveReason,
   currentBalance,
   currency,
+  figure,
   onToggle,
 }: AccountArchiveSectionProps) {
   const { ref: warningRef, reveal: revealWarning } = useRevealWhenGrown<HTMLDivElement>(isArchiving)
@@ -102,7 +107,7 @@ export function AccountArchiveSection({
             // as it needs to for the whole warning to be read above the footer
             onAnimationComplete={revealWarning}
           >
-            <ArchiveBalanceWarning balance={currentBalance} currency={currency} />
+            <ArchiveBalanceWarning balance={currentBalance} currency={currency} figure={figure} />
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,12 +1,14 @@
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import type { AccountsOverview } from '@/api/accounts'
 import type { Tag } from '@/api/tags'
+import type { DropdownOption } from '@/components/dropdown/Dropdown'
 import {
   buildAccountOptions,
   buildCounterpartyAccountOptions,
 } from '@/components/transactions/transaction-modal/utils/options'
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 import { getAccountWriteBlockReason } from '@/components/transactions/utils/createBlockReason'
+import { isValueAccount } from '@/utils/accountValue'
 
 interface UseAccountFieldOptions {
   accounts: AccountsOverview[]
@@ -15,6 +17,9 @@ interface UseAccountFieldOptions {
   counterpartyAccounts: AccountsOverview[]
   selectableAccounts: AccountsOverview[]
   editing: boolean
+
+  /** The account the transaction being edited sits in, absent when creating */
+  storedAccountId?: string
   selectedAccount: AccountsOverview | undefined
   form: TransactionFormValues
   setForm: Dispatch<SetStateAction<TransactionFormValues>>
@@ -23,10 +28,10 @@ interface UseAccountFieldOptions {
 }
 
 interface AccountFieldState {
-  accountOptions: { value: string; label: string }[]
+  accountOptions: DropdownOption[]
   selectedArchivedAccountOption: { value: string; label: string } | undefined
   selectedArchivedCounterpartyAccountOption: { value: string; label: string } | undefined
-  counterpartyAccountOptions: { value: string; label: string }[]
+  counterpartyAccountOptions: DropdownOption[]
   handleAccountChange: (accountId: string) => void
   handleSymmetricTransferChange: (value: boolean) => void
   handleCounterpartyAccountChange: (accountId: string) => void
@@ -41,6 +46,7 @@ export function useAccountField({
   counterpartyAccounts,
   selectableAccounts,
   editing,
+  storedAccountId,
   selectedAccount,
   form,
   setForm,
@@ -48,8 +54,8 @@ export function useAccountField({
   tagById,
 }: UseAccountFieldOptions): AccountFieldState {
   const accountOptions = useMemo(
-    () => buildAccountOptions(selectableAccounts, editing, form.currency),
-    [selectableAccounts, editing, form.currency],
+    () => buildAccountOptions(selectableAccounts, editing, form.currency, storedAccountId),
+    [selectableAccounts, editing, form.currency, storedAccountId],
   )
   const counterpartyAccountOptions = useMemo(
     () => buildCounterpartyAccountOptions(counterpartyAccounts, form.account_id, form.symmetric_transfer),
@@ -90,7 +96,9 @@ export function useAccountField({
 
   /** Reports whether an account can hold the matching transaction the ticked checkbox writes */
   const canReceivePairedTransaction = (accountId: string) =>
-    accounts.some((account) => account.id === accountId && !getAccountWriteBlockReason(account))
+    accounts.some(
+      (account) => account.id === accountId && !getAccountWriteBlockReason(account) && !isValueAccount(account),
+    )
 
   const handleSymmetricTransferChange = (value: boolean) => {
     setForm((f) => ({

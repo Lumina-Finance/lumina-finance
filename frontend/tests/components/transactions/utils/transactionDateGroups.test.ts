@@ -15,7 +15,13 @@ import {
 import type { TransactionListAccount } from '@/components/transactions/types/transactionList'
 import { calendarDays, toYmd } from '@tests/utils/generators'
 
-const fixedAccount: TransactionListAccount = { id: 'account', name: 'Checking', can_write: true, group_id: null }
+const fixedAccount: TransactionListAccount = {
+  id: 'account',
+  name: 'Checking',
+  account_type: 'checking',
+  can_write: true,
+  group_id: null,
+}
 
 // More rows than a day usually holds, so a property meets long days and many short ones
 const MAX_ROWS = 60

@@ -68,6 +68,19 @@ async def test_starting_balance_on_a_read_only_account_is_refused_and_records_no
     assert (await client.get(f"/accounts/{account_id}", headers=headers)).json()["current_balance"] == 0
 
 
+async def test_updating_the_value_of_a_read_only_house_is_refused_and_records_nothing(client):
+    """The value stays at nothing"""
+    headers = await _sign_up_holding_usd(client)
+    account_id = await _open_account(client, headers, "Florida house", account_type="property")
+    refuse_other_currencies()
+
+    response = await client.post(f"/accounts/{account_id}/value", json={"value": 100_00}, headers=headers)
+
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == ALLOWANCE_REASON
+    assert (await client.get(f"/accounts/{account_id}", headers=headers)).json()["current_balance"] == 0
+
+
 async def test_archive_and_unarchive_read_only_account_go_through(client):
     """The account can be put away and brought back, and stays read-only once back"""
     headers = await _sign_up_holding_usd(client)

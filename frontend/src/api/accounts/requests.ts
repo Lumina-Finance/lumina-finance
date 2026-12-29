@@ -50,6 +50,19 @@ export function recordStartingBalance({
 }
 
 /**
+ * Sets what a property or vehicle account is worth today. The backend records the difference from its
+ * current value as a balance adjustment
+ *
+ * @param value - The new value in minor units, zero or higher
+ */
+export function updateAccountValue({ accountId, value }: { accountId: string; value: number }) {
+  return authenticatedFetch<Account>(`/accounts/${accountId}/value`, {
+    method: 'POST',
+    body: JSON.stringify({ value }),
+  })
+}
+
+/**
  * Deletes one account by ID
  */
 export function deleteAccount(accountId: string) {

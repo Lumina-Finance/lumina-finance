@@ -13,6 +13,7 @@ from app.models.institution import Institution
 from app.models.user import User
 from app.schemas.import_run import TransactionImportCreateAccount
 from app.services.importers.shared.validation_helpers import strip_import_text_or_raise
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 from app.utils.dates import resolve_timezone
 
 
@@ -20,7 +21,8 @@ async def create_import_account(
     db: AsyncSession,
     user: User,
     create: TransactionImportCreateAccount,
-    *, existing_currencies: set[str] | None = None,
+    *,
+    existing_currencies: set[str] | None = None,
     existing_institutions: set[uuid.UUID] | None = None,
 ) -> Account:
     """Create a personal account for an import source mapping
@@ -84,7 +86,9 @@ def _add_import_account_opening_snapshot(db: AsyncSession, account: Account, use
 
 
 async def load_import_account_references(
-    db: AsyncSession, currencies: set[str], institution_ids: set[uuid.UUID],
+    db: AsyncSession,
+    currencies: set[str],
+    institution_ids: set[uuid.UUID],
 ) -> tuple[set[str], set[uuid.UUID]]:
     """Load valid create-account reference values once for an import request
 
@@ -99,18 +103,19 @@ async def load_import_account_references(
     existing_currencies = set()
     existing_institutions = set()
     if currencies:
-
         # Resolve all currency declarations without repeating reads for shared codes
         existing_currencies = set((await db.execute(select(Currency.id).where(Currency.id.in_(currencies)))).scalars())
     if institution_ids:
-
         # Resolve optional institution references without creating or revealing absent entries
         existing_institutions = set((await db.execute(select(Institution.id).where(Institution.id.in_(institution_ids)))).scalars())
     return existing_currencies, existing_institutions
 
 
 async def validate_import_account_currency(
-    db: AsyncSession, currency: str, *, existing_currencies: set[str] | None = None,
+    db: AsyncSession,
+    currency: str,
+    *,
+    existing_currencies: set[str] | None = None,
 ) -> None:
     """Validate that an import-created account currency exists
 
@@ -137,7 +142,10 @@ async def validate_import_account_currency(
 
 
 async def validate_import_account_institution(
-    db: AsyncSession, institution_id: uuid.UUID | None, *, existing_institutions: set[uuid.UUID] | None = None,
+    db: AsyncSession,
+    institution_id: uuid.UUID | None,
+    *,
+    existing_institutions: set[uuid.UUID] | None = None,
 ) -> None:
     """Validate that an optional import-created account institution exists
 
@@ -176,9 +184,13 @@ def parse_import_account_type(value: str) -> AccountType:
         Parsed account type enum
 
     Raises:
-        HTTPException: Raised with 422 when the account type is unsupported
+        HTTPException: Raised with 422 when the account type is unsupported, or is one an import can't
+            add transactions to
     """
     try:
-        return AccountType(value)
+        account_type = AccountType(value)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid account type") from exc
+    if account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Imports can't create property or vehicle accounts")
+    return account_type

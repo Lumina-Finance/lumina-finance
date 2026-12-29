@@ -11,6 +11,7 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.currency import Currency
 from app.models.transaction import Transaction
+from app.models.user import UserRunwayAccount
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
 
@@ -84,6 +85,35 @@ async def test_put_runway_accounts_rejects_other_users_account(client):
 
     get_resp = await client.get("/me/runway-accounts", headers=headers_a)
     assert get_resp.json() == []
+
+
+async def test_put_runway_accounts_refuses_a_property(client):
+    """A house isn't money to live on, so it can't be picked."""
+    headers = _get_auth_header(await _create_user(client))
+    house_id = (await _create_account(client, headers, account_type="property", name="House")).json()["id"]
+
+    resp = await client.put("/me/runway-accounts", json={"account_ids": [house_id]}, headers=headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Property and vehicle accounts can't count toward runway"
+
+
+async def test_a_vehicle_already_picked_for_runway_stops_counting(client):
+    """A car picked before the rule is left out of the selection, and saving the rest still works."""
+    signup_resp = await _create_user(client)
+    headers = _get_auth_header(signup_resp)
+    car_id = (await _create_account(client, headers, account_type="vehicle", name="Car")).json()["id"]
+    savings_id = (await _create_account(client, headers, account_type="savings", name="Savings")).json()["id"]
+    async with TestSession() as session:
+        user_id = UUID(signup_resp.json()["user"]["id"])
+        session.add_all([UserRunwayAccount(user_id=user_id, account_id=UUID(account_id)) for account_id in (car_id, savings_id)])
+        await session.commit()
+
+    selected = await client.get("/me/runway-accounts", headers=headers)
+    saved = await client.put("/me/runway-accounts", json={"account_ids": selected.json()}, headers=headers)
+
+    assert selected.json() == [savings_id]
+    assert (saved.status_code, saved.json()) == (200, [savings_id])
 
 
 # --- /me/runway-settings ---

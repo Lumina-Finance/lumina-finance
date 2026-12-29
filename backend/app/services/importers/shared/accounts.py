@@ -23,6 +23,7 @@ from app.services.importers.shared.account_creation_helpers import (
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.validation_helpers import strip_import_text_or_raise
 from app.services.transactions.accounts import require_writable_account
+from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 
 @dataclass
@@ -201,8 +202,8 @@ async def get_existing_import_account(
         Writable, non-archived account row
 
     Raises:
-        HTTPException: Raised with 422 when the account is archived, and 403 with the check's
-            sentence when its currency keeps it read-only
+        HTTPException: Raised with 422 when the account is archived or is a property or vehicle, and
+            403 with the check's sentence when its currency keeps it read-only
     """
     account = await check_account_access(
         db,
@@ -212,6 +213,11 @@ async def get_existing_import_account(
         access_lookup=access_lookup,
     )
     await require_writable_account(db, user, account)
+    if account.account_type in ADJUSTMENT_ONLY_ACCOUNT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Imports can't add transactions to property or vehicle accounts",
+        )
     return account
 
 

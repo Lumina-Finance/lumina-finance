@@ -63,6 +63,18 @@ describe('transaction modal initial form', () => {
     })
   })
 
+  it('leaves the account for the user to choose when the default one is a property', () => {
+    const form = buildInitialTransactionForm({
+      categories: [],
+      currencies,
+      selectableAccounts: [createAccount({ id: 'house', account_type: 'property' })],
+      defaultAccountId: 'house',
+      timeZone: 'UTC',
+    })
+
+    expect(form.account_id).toBe('')
+  })
+
   it('opens a new transaction on the profile timezone day rather than the browser calendar', () => {
     vi.useFakeTimers()
     // Late evening in Toronto on 30 June, already 1 July in UTC, so a zone mix-up shows up as a
@@ -123,9 +135,11 @@ describe('a refund of an expense', () => {
     expect(buildInitialTransactionForm({ ...options, refundRoom: -200 }).amount).toBe('0.00')
   })
 
-  it('stays on the account of the expense when it is listed, and otherwise starts on the first one listed', () => {
+  it('stays on the account of the expense when it is listed, and otherwise starts on the first one that takes it', () => {
     const own = createAccount({ id: expense.account_id, currency: 'CAD' })
     const other = createAccount({ id: 'other', currency: 'CAD' })
+    const house = createAccount({ id: 'house', currency: 'CAD', account_type: 'property' })
+    expect(buildInitialTransactionForm({ ...options, selectableAccounts: [house, other] }).account_id).toBe('other')
     expect(buildInitialTransactionForm({ ...options, selectableAccounts: [other, own] }).account_id).toBe(own.id)
     expect(buildInitialTransactionForm({ ...options, selectableAccounts: [other] }).account_id).toBe('other')
     expect(buildInitialTransactionForm({ ...options, selectableAccounts: [] }).account_id).toBe('')

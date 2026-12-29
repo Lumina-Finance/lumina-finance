@@ -4,6 +4,8 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { Category } from '@/api/categories'
 import { TRANSACTION_NOTES_MAX_LENGTH } from '@/api/transactions'
 import type { DropdownOption } from '@/components/dropdown/Dropdown'
+import { VALUE_ACCOUNT_REASON } from '@/utils/accountValue'
+import { getImportBlockReason } from '@/utils/importableAccount'
 import { IMPORT_WORDING, type FlowWording } from './utils/flowWording'
 import type {
   ColumnMap,
@@ -360,9 +362,13 @@ export function getImportAccountTypeUnsupportedError(name: string) {
  *
  * Archiving is named first, since an archived account is refused whatever access the user has
  */
-export function getImportReadOnlyAccountMappingError(name: string, account: Pick<AccountsOverview, 'is_archived'>) {
-  return account.is_archived
-    ? `Choose an account for ${name} that is not archived.`
+export function getImportReadOnlyAccountMappingError(
+  name: string,
+  account: Pick<AccountsOverview, 'account_type' | 'can_write' | 'is_archived' | 'read_only_reason'>,
+) {
+  if (account.is_archived) return `Choose an account for ${name} that is not archived.`
+  return getImportBlockReason(account) === VALUE_ACCOUNT_REASON
+    ? `Choose an account for ${name} that isn't a property or vehicle.`
     : `Choose an account for ${name} that you can write to.`
 }
 

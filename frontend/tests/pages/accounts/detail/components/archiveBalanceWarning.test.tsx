@@ -7,11 +7,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Currency } from '@/api/currency'
+import type { AccountFigure } from '@/utils/accountValue'
 import { formatCurrency, formatMovedCurrency } from '@/utils/formatCurrency'
 
-const currencies: Currency[] = [
-  { id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 },
-]
+const currencies: Currency[] = [{ id: 'CAD', name: 'Canadian Dollar', symbol: '$', minor_unit_exponent: 2 }]
 
 vi.mock('@/hooks/useMoneyFormatters', () => ({
   useMoneyFormatters: () => ({
@@ -36,9 +35,12 @@ function readAs(locale: string) {
   vi.stubGlobal('Intl', Object.create(Intl, { NumberFormat: { value: Localized } }))
 }
 
-/** Renders the warning for an account holding the balance and returns its text */
-function warningText(balance: number) {
-  return renderToStaticMarkup(<ArchiveBalanceWarning balance={balance} currency="CAD" />).replace(/<[^>]+>/g, '')
+/** Renders the warning for an account holding the balance, or worth it, and returns its text */
+function warningText(balance: number, figure: AccountFigure = 'balance') {
+  return renderToStaticMarkup(<ArchiveBalanceWarning balance={balance} currency="CAD" figure={figure} />).replace(
+    /<[^>]+>/g,
+    '',
+  )
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -54,5 +56,10 @@ describe('archive balance warning', () => {
 
   it('records nothing for an account that already holds zero', () => {
     expect(warningText(0)).toContain('no balance adjustment will be recorded')
+  })
+
+  it('speaks of the value of a house', () => {
+    expect(warningText(65000000, 'value')).toMatch(/^Value will be set to zero.*restore the previous value\.$/)
+    expect(warningText(0, 'value')).toContain('already has a zero value')
   })
 })

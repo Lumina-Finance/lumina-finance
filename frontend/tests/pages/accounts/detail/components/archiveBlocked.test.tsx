@@ -33,6 +33,7 @@ function renderArchiveSection(
       archiveReason={getArchiveReason(archiveLinkedReason, isArchiveBlocked)}
       currentBalance={0}
       currency="CAD"
+      figure="balance"
       onToggle={() => {}}
     />,
   )

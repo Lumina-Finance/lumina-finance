@@ -39,6 +39,7 @@ describe('the account the transaction list is handed', () => {
       institution: null,
       can_write: true,
       is_archived: false,
+      account_type: 'checking',
       group_id: null,
     })
   })

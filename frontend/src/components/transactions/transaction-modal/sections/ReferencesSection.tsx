@@ -83,6 +83,9 @@ interface TransactionReferencesSectionProps {
   // True when the chosen category is a balance adjustment, which is excluded from cash flow
   isBalanceAdjustmentCategory: boolean
 
+  // Whether the chosen account is a property or vehicle, whose balance adjustments set its value
+  accountHoldsValue: boolean
+
   // Whether to ask the user to check that a payment filed under Debt Payment is really an expense,
   // and which category the offered switch sets
   creditRepaymentSteer: CreditRepaymentSteer
@@ -195,6 +198,7 @@ export default function TransactionReferencesSection({
   categoryValue,
   categoryError,
   isBalanceAdjustmentCategory,
+  accountHoldsValue,
   creditRepaymentSteer,
   showMerchantDefaultCategoryAction,
   merchantDefaultCategoryActionLabel,
@@ -496,7 +500,7 @@ export default function TransactionReferencesSection({
                   />
                 </CreateModalFieldLabelRow>
                 <RuleFillLine line={ruleLines?.category ?? null} />
-                <TransferCashFlowNotice show={isBalanceAdjustmentCategory} />
+                <TransferCashFlowNotice show={isBalanceAdjustmentCategory} setsValue={accountHoldsValue} />
                 <CreditRepaymentNotice show={creditRepaymentSteer.show} onUseCreditCardPayment={useCreditCardPayment} />
               </div>
 

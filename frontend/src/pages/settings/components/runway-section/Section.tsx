@@ -37,10 +37,15 @@ export default function RunwaySection({
         description={
           <>
             <p>
-              Pick which accounts should count toward calculating your runway, which is how long the total balance in the selected accounts will last if your average monthly net expenses don't change. The average uses up to the last 12 completed months with recorded expenses; the current partial month and months with no net expense data are excluded. Only open asset accounts are eligible; liabilities like credit cards or loans can't be counted.
+              Pick which accounts should count toward calculating your runway, which is how long the total balance in
+              the selected accounts will last if your average monthly net expenses don't change. The average uses up to
+              the last 12 completed months with recorded expenses; the current partial month and months with no net
+              expense data are excluded. Only open asset accounts are eligible. Properties, vehicles and liabilities
+              like credit cards or loans can't be counted.
             </p>
             <p>
-              For example, if your selected accounts hold $30,000 and you've averaged $5,000 a month in net expenses, that's a 6-month runway.
+              For example, if your selected accounts hold $30,000 and you've averaged $5,000 a month in net expenses,
+              that's a 6-month runway.
             </p>
           </>
         }
@@ -65,7 +70,7 @@ export default function RunwaySection({
               <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
                 Choose which accounts count toward your available runway balance.{' '}
                 <strong style={{ color: 'var(--app-text)' }}>
-                  Only open asset accounts are eligible and shown here.
+                  Only open asset accounts other than properties and vehicles are eligible and shown here.
                 </strong>
               </p>
             </div>
@@ -91,7 +96,6 @@ export default function RunwaySection({
                 </p>
               </div>
             )}
-
           </div>
 
           {!loading && archivedAccounts.length > 0 && (
@@ -99,7 +103,8 @@ export default function RunwaySection({
               <div className="space-y-1">
                 <h3 className="text-base font-semibold">Archived selections</h3>
                 <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-                  These accounts were selected before being archived. Archived accounts do not count toward runway and cannot be changed here. Unarchive an account to make it eligible again.
+                  These accounts were selected before being archived. Archived accounts do not count toward runway and
+                  cannot be changed here. Unarchive an account to make it eligible again.
                 </p>
               </div>
               <div className="grid gap-2 min-[1500px]:grid-cols-2">

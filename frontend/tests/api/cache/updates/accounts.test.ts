@@ -1,10 +1,10 @@
 /**
- * Tests the cache writes a starting balance relies on, so the new account shows the balance at once
- * and the net worth and credit figures built on it don't keep the zero it was created with, including
+ * Tests the cache writes a starting balance and an updated value rely on, so the account shows the new
+ * figure at once and the net worth and credit figures built on it don't keep the old one, including
  * after a save that ended with no answer and may have landed
  *
- * useRecordStartingBalance calls useMutation and useQueryClient. Both need a live React tree, so
- * this covers the cache updates directly against a real QueryClient
+ * The hooks behind them call useMutation and useQueryClient. Both need a live React tree, so this
+ * covers the cache updates directly against a real QueryClient
  */
 import { QueryClient, type QueryKey } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +18,7 @@ import {
   transactionOverviewKeys,
   userKeys,
 } from '@/api/cache/queryKeys'
-import { applyRecordedStartingBalance, refreshAfterInterruptedStartingBalance } from '@/api/cache/updates/accounts'
+import { applyBalanceAdjustment, refreshAfterFailedBalanceAdjustment } from '@/api/cache/updates/accounts'
 
 // Every view a starting balance changes, by name, so a failure says which one was left fresh
 const STARTING_BALANCE_VIEWS: Record<string, QueryKey> = {
@@ -80,11 +80,11 @@ function freshViews(queryClient: QueryClient): string[] {
     .map(([name]) => name)
 }
 
-describe('applyRecordedStartingBalance', () => {
+describe('applyBalanceAdjustment', () => {
   it('shows a card owing 400.00 at once and marks every view built on its balance stale', () => {
     const queryClient = createSeededClient()
 
-    applyRecordedStartingBalance(queryClient, createCard(-40000))
+    applyBalanceAdjustment(queryClient, createCard(-40000))
 
     const accounts = queryClient.getQueryData<AccountsOverview[]>(accountKeys.list())
     expect(accounts?.map((account) => account.current_balance)).toEqual([-40000])
@@ -93,11 +93,11 @@ describe('applyRecordedStartingBalance', () => {
   })
 })
 
-describe('refreshAfterInterruptedStartingBalance', () => {
+describe('refreshAfterFailedBalanceAdjustment', () => {
   it('reads the card and every view built on its balance again', () => {
     const queryClient = createSeededClient()
 
-    refreshAfterInterruptedStartingBalance(queryClient, 'card')
+    refreshAfterFailedBalanceAdjustment(queryClient, 'card')
 
     expect(queryClient.getQueryState(accountKeys.list())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(accountKeys.detail('card'))?.isInvalidated).toBe(true)

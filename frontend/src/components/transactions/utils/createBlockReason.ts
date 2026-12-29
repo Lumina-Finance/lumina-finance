@@ -1,3 +1,6 @@
+import type { AccountType } from '@/api/accounts/types'
+import { isValueAccount } from '@/utils/accountValue'
+
 /** The facts about an account that decide whether its transactions can change */
 type AccountWriteFacts = {
   is_archived?: boolean
@@ -49,15 +52,26 @@ export function isOnReadOnlyAccount(
 /**
  * Says why Add transaction cannot be used on the list of every account, or nothing where it can
  *
- * The create form offers only accounts that take a new transaction, so with none of those it would
- * open on a bare "No results". A list still loading gives no reason. With every unarchived account
- * kept read-only, the server's sentence for one of them says why
+ * The create form needs an account that takes a new transaction, so with none of those it would open
+ * on a list with nothing to choose. A list still loading gives no reason. With every unarchived account
+ * kept read-only, the server's sentence for one of them says why. A property or vehicle account takes
+ * only updates to its value, so with no other the reason asks for another account
  *
  * @param accounts - Every account the user can see, or undefined while they are loading
  */
-export function getCreateBlockReason(accounts: ReadonlyArray<AccountWriteFacts> | undefined): string | undefined {
-  if (!accounts || accounts.some((account) => !getAccountWriteBlockReason(account))) return undefined
+export function getCreateBlockReason(
+  accounts: ReadonlyArray<AccountWriteFacts & { account_type: AccountType }> | undefined,
+): string | undefined {
+  if (!accounts) return undefined
   if (accounts.length === 0) return 'Create an account first'
+
+  const writable = accounts.filter((account) => !getAccountWriteBlockReason(account))
+  if (writable.length > 0) {
+    return writable.every(isValueAccount)
+      ? 'Please create another account first. Property and vehicle accounts only take updates to their value.'
+      : undefined
+  }
+
   const readOnly = accounts.find((account) => !account.is_archived)
   return readOnly
     ? getAccountWriteBlockReason(readOnly)

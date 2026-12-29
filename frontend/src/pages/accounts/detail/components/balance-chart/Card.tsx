@@ -9,6 +9,7 @@ import {
   getBalanceRangeWindow,
   type BalanceChartSnapshot,
 } from '@/pages/accounts/detail/utils/balanceChartViewModel'
+import { getAccountFigure } from '@/utils/accountValue'
 import { formatYmd } from '@/utils/date'
 import { isLoadingFirstAnswer } from '@/utils/queryLoading'
 import { BalanceChart } from './Chart'
@@ -22,6 +23,7 @@ export default function BalanceChartCard({ account }: { account: Account }) {
   const [range, setRange] = useState<BalanceRange>('30D')
   const [chartMode, setChartMode] = useState<BalanceChartMode>('balance')
   const { user } = useAuth()
+  const figure = getAccountFigure(account)
 
   const { fromDate, toDate, granularity } = useMemo(() => getBalanceRangeWindow(range, user?.tz), [range, user?.tz])
 
@@ -60,6 +62,7 @@ export default function BalanceChartCard({ account }: { account: Account }) {
       <BalanceChartHeader
         range={range}
         chartMode={chartMode}
+        figure={figure}
         onRangeChange={setRange}
         onChartModeChange={setChartMode}
       />
@@ -71,13 +74,13 @@ export default function BalanceChartCard({ account }: { account: Account }) {
           className="flex min-h-0 flex-1 flex-col"
         >
           <BalanceValueSummary snapshot={displaySnapshot} />
-          <BalanceChart accountId={account.id} snapshot={displaySnapshot} />
+          <BalanceChart accountId={account.id} figure={figure} snapshot={displaySnapshot} />
         </LoadingContent>
 
         <LoadingOverlay
           visible={loadingVisible}
           shouldReduceMotion={shouldReduceMotion}
-          label="Loading current balance"
+          label={`Loading current ${figure}`}
           className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--app-surface-soft)]"
         />
       </div>

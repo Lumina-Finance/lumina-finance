@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react'
 import type { Category } from '@/api/categories'
 import type { TransactionListAccount, TransactionListFilters } from '@/components/transactions/types/transactionList'
 
@@ -22,6 +23,10 @@ export type TransactionListToolbarProps = {
   // The account's currency on its own transaction list, which pins the amount currency
   lockedCurrency?: string
   onCreateTransaction: () => void
+
+  // What the main button is called, and its icon, where it does something other than add a transaction
+  createLabel?: string
+  CreateIcon?: LucideIcon
   createDisabled?: boolean
   createDisabledReason?: string
 

@@ -38,6 +38,19 @@ describe('create account form helpers', () => {
     })
   })
 
+  it.each(['property', 'vehicle'] as const)('offers no tax-advantaged plan to a %s', (accountType) => {
+    const checking = {
+      ...buildInitialCreateAccountForm('CAD'),
+      account_type: 'checking' as const,
+      tax_advantaged_category_id: 'tfsa',
+    }
+    const next = getNextCreateAccountForm(checking, 'account_type', accountType)
+
+    expect(buildCreateAccountViewModel(checking, currencies).conditionalAccountField).toBe('tax-plan')
+    expect(next.tax_advantaged_category_id).toBe('')
+    expect(buildCreateAccountViewModel(next, currencies).conditionalAccountField).toBeNull()
+  })
+
   it('validates required fields and money inputs before payload construction', () => {
     expect(
       validateCreateAccountForm({
