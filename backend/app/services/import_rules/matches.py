@@ -17,7 +17,16 @@ from app.schemas.import_rule import (
     MatchImportRulesRequest,
     MatchImportRulesResponse,
 )
-from app.services.import_rules.file_rows import NO_KEYS, FileRow, FileRowFill, FillTargets, count_rows_per_rule, fill_rows, load_fill_targets
+from app.services.import_rules.file_rows import (
+    NO_KEYS,
+    FileRow,
+    FileRowFill,
+    FillTargets,
+    count_rows_per_rule,
+    fill_rows,
+    leave_out_other_direction,
+    load_fill_targets,
+)
 from app.services.import_rules.loading import load_import_rules, tag_key
 from app.services.import_rules.matching import ImportRuleMatcher, MatchCandidate, Supplied
 from app.utils.money import DecimalAmountParseError, DecimalAmountPrecisionError, parse_decimal_amount_to_minor_units
@@ -44,8 +53,11 @@ async def match_import_rows(db: AsyncSession, user: User, data: MatchImportRules
 
     codes = {row.currency for row in data.rows}
     exponents = dict((await db.execute(select(Currency.id, Currency.minor_unit_exponent).where(Currency.id.in_(codes)))).tuples().all())
-    fills = await asyncio.to_thread(_fill_request_rows, loaded.build_matcher(), data.rows, exponents)
+    rows, fills = await asyncio.to_thread(_fill_request_rows, loaded.build_matcher(), data.rows, exponents)
     targets = await load_fill_targets(db, user.id, fills)
+    if not loaded.either_direction:
+        amounts = [row.candidate.amount for row in rows]
+        fills = leave_out_other_direction(zip(amounts, fills, strict=True), targets.categories)
 
     counts = count_rows_per_rule(fills)
     return MatchImportRulesResponse(
@@ -59,9 +71,12 @@ async def match_import_rows(db: AsyncSession, user: User, data: MatchImportRules
     )
 
 
-def _fill_request_rows(matcher: ImportRuleMatcher, rows: Sequence[MatchImportRuleRow], exponents: Mapping[str, int]) -> list[FileRowFill]:
-    """Read the request's rows into the facts the rules compare and fill them, with nothing of the session in hand"""
-    return fill_rows(matcher, [_read_row(row, exponents) for row in rows])
+def _fill_request_rows(
+    matcher: ImportRuleMatcher, rows: Sequence[MatchImportRuleRow], exponents: Mapping[str, int]
+) -> tuple[list[FileRow], list[FileRowFill]]:
+    """Return the request's rows as the facts the rules compare, and what the rules give each, with nothing of the session in hand"""
+    read = [_read_row(row, exponents) for row in rows]
+    return read, fill_rows(matcher, read)
 
 
 def _read_row(row: MatchImportRuleRow, exponents: Mapping[str, int]) -> FileRow:

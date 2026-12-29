@@ -1,14 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { invalidateAggregateData } from '@/api/cache/invalidation'
+import { invalidateAggregateData, invalidateImportRules } from '@/api/cache/invalidation'
 import { userKeys } from '@/api/cache/queryKeys'
 import type { RunwayResult, RunwaySettings, UpdateProfilePayload } from '@/api/user/types'
 
 /**
  * Invalidates aggregate data when a profile change alters it: the timezone decides which day each
- * amount falls on, and the base currency is what every total is converted into
+ * amount falls on, and the base currency is what every total is converted into. Whether import rules set
+ * categories in either direction changes what they give, so it refreshes what a change to a rule does
  */
 export function invalidateProfileUpdateCaches(queryClient: QueryClient, payload: UpdateProfilePayload) {
   if ('tz' in payload || 'base_currency' in payload) invalidateAggregateData(queryClient)
+  if ('import_rules_either_direction' in payload) invalidateImportRules(queryClient)
 }
 
 /**

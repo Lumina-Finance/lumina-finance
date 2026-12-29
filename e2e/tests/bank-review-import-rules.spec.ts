@@ -51,9 +51,9 @@ async function create(request: APIRequestContext, user: TestUser, path: string, 
 /**
  * Signs up with Everyday linked to the bank above and the rule "Cafes", giving the merchant Corner Cafe
  * and the category Coffee shops, with its ☕ icon, to every description containing CAFE, then opens the transactions page
- * once the four items wait
+ * once the items the bank sends wait
  */
-async function start(page: Page, request: APIRequestContext) {
+async function start(page: Page, request: APIRequestContext, items = bankItems()) {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday' })
   const merchantId = await create(request, user, 'merchants', { name: 'Corner Cafe' })
@@ -66,7 +66,6 @@ async function start(page: Page, request: APIRequestContext) {
     merchant_id: merchantId,
     category_id: categoryId,
   })
-  const items = bankItems()
   await linkToEmptyBankAccount(request, user, {
     accountId: everyday.id,
     startDate: daysFromTodayInTestTimezone(-10),
@@ -128,7 +127,7 @@ async function expectRow(page: Page, text: string, category: string, name: strin
   await expect(item.getByTestId('review-item-icon')).toHaveText(category === 'Uncategorized' ? '🏷️' : '☕')
 }
 
-const OFFER = 'Your import rules changed after these items arrived.'
+const OFFER = "Some items here haven't been through your current import rules."
 const INTRO = 'Imported items stay out of every balance until you add them to your ledger.'
 
 /** Gives the rule "Cafes" a new merchant, Espresso Bar, then opens the transactions page again */
@@ -306,6 +305,63 @@ test('ends Approve all and the tinted offer where the rows end, with Approve all
     expect(Math.abs(right(tinted) - (right(apply) - LINK_FOCUS_ROOM) - INSET)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(apply.y + apply.height / 2 - (words.y + words.height / 2))).toBeLessThanOrEqual(1)
   }
+})
+
+test('a refund takes its rule\'s expense category, loses it once the switch in Settings is off, and is added as money in', NEEDS_BANK_SYNC, async ({
+  page,
+  request,
+}) => {
+  const REFUND = 'CAFE REFUND'
+  const refund = { posted: daysFromTodayInTestTimezone(-1), amount: '5.00', description: REFUND }
+  const { user, categoryId } = await start(page, request, [refund])
+  const waiting = reviewBlock(page).getByRole('listitem')
+  const dialog = page.getByRole('dialog', { name: 'Review bank item' })
+  const reapply = page.getByRole('button', { name: 'Reapply updated rules', exact: true })
+
+  await test.step('the refund waits under the expense category', async () => {
+    await expect(waiting.getByTestId('review-item-heading')).toHaveText('Coffee shops')
+    await expect(page.getByText(OFFER)).toHaveCount(0)
+  })
+
+  await test.step('turning the switch off saves at once and offers to reapply the rules', async () => {
+    await openPage(page, '/settings#import-rules')
+    const toggle = page.getByRole('switch', { name: /^Set categories in either direction/ })
+    await expect(toggle).toBeChecked()
+    await toggle.focus()
+    await page.keyboard.press('Space')
+    await expect(page.getByText('Import rules setting saved.', { exact: true })).toBeVisible()
+    await expect(toggle).not.toBeChecked()
+    // The switch stays enabled while it saves, so a keyboard user keeps their place
+    await expect(toggle).toBeFocused()
+
+    await openPage(page, '/transactions')
+    await expect(page.getByText(OFFER)).toBeVisible()
+    await expect(waiting.getByTestId('review-item-heading')).toHaveText('Coffee shops')
+  })
+
+  await test.step('reapplying takes the category out, and the item says why', async () => {
+    await reapply.click()
+    await expect(waiting.getByTestId('review-item-heading')).toHaveText('Uncategorized')
+    await waiting.getByRole('button', { name: /Corner Cafe/ }).click()
+    await expect(dialog.getByText(/and "Set categories in either direction" wasn't on/)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  await test.step('with the switch back on the refund is added under the category as money in', async () => {
+    await openPage(page, '/settings#import-rules')
+    await page.getByText('Set categories in either direction', { exact: true }).click()
+    await expect(page.getByText('Import rules setting saved.', { exact: true })).toBeVisible()
+    await openPage(page, '/transactions')
+    await reapply.click()
+    await expect(waiting.getByTestId('review-item-heading')).toHaveText('Coffee shops')
+    await waiting.getByRole('button', { name: /Corner Cafe/ }).click()
+    await dialog.getByRole('button', { name: 'Add to ledger', exact: true }).click()
+    await expect(dialog).toBeHidden()
+
+    const [added] = await listLedgerTransactions(request, user)
+    expect([added.amount, added.category_id]).toEqual([500, categoryId])
+  })
 })
 
 test('an item the rules did not match opens with a link to the rules in Settings', NEEDS_BANK_SYNC, async ({ page, request }) => {

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.import_rule import ImportRule, ImportRuleTag
 from app.models.tag import Tag
+from app.models.user import User
 from app.services.accounts.access import own_personal_account_condition
 from app.services.import_rules.matching import (
     ImportRuleMatcher,
@@ -36,11 +37,15 @@ class LoadedImportRules:
         version: A digest of everything the matcher reads from them, which differs whenever a rule is
             created, edited, moved or deleted, or a merchant, category, tag or account a rule names
             is changed in a way that changes what it matches. The preview's batches carry it, so a
-            batch read after a rule changed is told apart from the ones before
+            batch read after a rule changed is told apart from the ones before. Whether the rules set
+            categories in either direction is part of it too
+        either_direction: Whether a rule may set an expense category on money in and an income one
+            on money out, as the person chose. True for a person with no rules, where it decides nothing
     """
 
     rules: tuple[MatchRule, ...]
     version: str
+    either_direction: bool
 
     def build_matcher(self) -> ImportRuleMatcher:
         """Return a matcher over the rules"""
@@ -85,10 +90,10 @@ def _parse_item(stored: dict[str, Any], existing_account_ids: set[uuid.UUID]) ->
 async def load_import_rules(db: AsyncSession, user_id: uuid.UUID) -> LoadedImportRules:
     """Read a person's rules by position, with their tags and which of the accounts they name still exist
 
-    Two statements however many rules there are. The rules and their tags come in one, so a rule
-    edited at that moment can't give conditions and tags from before and after. The accounts a
-    condition names are read as the rule responses read them, so the editor and the matcher agree on
-    which still exist
+    Two statements however many rules there are. The rules, their tags and whether they set categories
+    in either direction come in one, so a change at that moment can't give some from before and some
+    from after. The accounts a condition names are read as the rule responses read them, so the editor
+    and the matcher agree on which still exist
 
     Args:
         db: Active database session
@@ -97,17 +102,21 @@ async def load_import_rules(db: AsyncSession, user_id: uuid.UUID) -> LoadedImpor
     Returns:
         The rules, first checked first, and the version they make
     """
-    rows = await db.execute(
-        select(ImportRule, Tag.id, Tag.name)
-        .outerjoin(ImportRuleTag, ImportRuleTag.import_rule_id == ImportRule.id)
-        .outerjoin(Tag, Tag.id == ImportRuleTag.tag_id)
-        .where(ImportRule.owner_id == user_id)
-        .order_by(ImportRule.position, func.lower(Tag.name), Tag.id)
-        .execution_options(populate_existing=True)
-    )
+    rows = (
+        await db.execute(
+            select(ImportRule, Tag.id, Tag.name, User.import_rules_either_direction)
+            .join(User, User.id == ImportRule.owner_id)
+            .outerjoin(ImportRuleTag, ImportRuleTag.import_rule_id == ImportRule.id)
+            .outerjoin(Tag, Tag.id == ImportRuleTag.tag_id)
+            .where(ImportRule.owner_id == user_id)
+            .order_by(ImportRule.position, func.lower(Tag.name), Tag.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    either_direction = rows[0].import_rules_either_direction if rows else True
     stored_rules: dict[uuid.UUID, ImportRule] = {}
     tags_by_rule: dict[uuid.UUID, list[RuleTag]] = {}
-    for rule, tag_id, tag_name in rows:
+    for rule, tag_id, tag_name, _ in rows:
         stored_rules[rule.id] = rule
         tags = tags_by_rule.setdefault(rule.id, [])
         if tag_id is not None:
@@ -132,15 +141,17 @@ async def load_import_rules(db: AsyncSession, user_id: uuid.UUID) -> LoadedImpor
         )
         for rule in stored_rules.values()
     )
-    return LoadedImportRules(rules=rules, version=_digest(stored_rules.values(), tags_by_rule, existing_account_ids))
+    version = _digest(stored_rules.values(), tags_by_rule, existing_account_ids, either_direction)
+    return LoadedImportRules(rules=rules, version=version, either_direction=either_direction)
 
 
-def _digest(rules, tags_by_rule: dict[uuid.UUID, list[RuleTag]], existing_account_ids: set[uuid.UUID]) -> str:
-    """Return a digest of the rules as the matcher reads them
+def _digest(rules, tags_by_rule: dict[uuid.UUID, list[RuleTag]], existing_account_ids: set[uuid.UUID], either_direction: bool) -> str:
+    """Return a digest of the rules as the matcher reads them, and of whether they set categories in either direction
 
-    Built from the very data the matcher is built from, so a change to any of it changes the digest
-    and nothing the matcher doesn't read does: a rule's identity, name, place, conditions, merchant,
-    category, each tag's identity and name, and which accounts it names still exist
+    Built from the very data the rules are applied with, so a change to any of it changes the digest
+    and nothing else does: a rule's identity, name, place, conditions, merchant, category, each tag's
+    identity and name, which accounts it names still exist, and whether its category may be for the
+    other direction. That last one is left out for a person with no rules, since it changes nothing for them
     """
     content = [
         [
@@ -155,5 +166,7 @@ def _digest(rules, tags_by_rule: dict[uuid.UUID, list[RuleTag]], existing_accoun
         ]
         for rule in rules
     ]
+    if content:
+        content.append([either_direction])
     content.append(sorted(str(account_id) for account_id in existing_account_ids))
     return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

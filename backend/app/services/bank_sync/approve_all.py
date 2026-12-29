@@ -62,7 +62,7 @@ async def _pick_addable(db: AsyncSession, user_id: uuid.UUID, scope: Sequence[Co
 
 
 async def approve_all_review_items(db: AsyncSession, user: User, request: ApproveAllReviewItemsRequest) -> ApproveAllReviewItemsResponse:
-    """Add the waiting new items whose saved values give a merchant and a fitting category to the ledger, with those values and no notes
+    """Add the waiting new items whose saved values give a merchant and a category to the ledger, with those values and no notes
 
     The items of an account the installed check keeps read-only stay waiting, since nothing can be added to it
 

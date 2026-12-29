@@ -121,10 +121,10 @@ function buildFormFromTransaction(
 
 /**
  * Builds the form a new bank item opens with: its account, date and amount as the bank sent them,
- * Income for money in or Expense otherwise, and the bank's description as the notes, whole. A
- * description longer than the Notes field takes is left for the field's own limit to deal with, so
- * nothing is cut unseen. Merchant, category and tags start with what the user's import rules give
- * the item, and empty where no rule gave one
+ * the kind of the category it is filled with, or Income for money in and Expense otherwise, and the
+ * bank's description as the notes, whole. A description longer than the Notes field takes is left for
+ * the field's own limit to deal with, so nothing is cut unseen. Merchant, category and tags start with
+ * what the user's import rules give the item, and empty where no rule gave one
  *
  * An amount sent with more decimal places than the currency holds, or one in a currency the table
  * doesn't carry, starts empty for the user to enter, its direction still following the bank's sign

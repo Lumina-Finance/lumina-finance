@@ -1,8 +1,8 @@
 """What the rules save on a waiting bank item, and whether what it holds is enough to add it
 
-A category that doesn't fit the item's direction would turn the bank's amount around in the review
-form, and an item added that a write refuses would fail the whole press, so `is_addable` is the one
-test the button's state and the press both ask. The values are saved as ids and read back with the
+A category for the other direction, such as an expense category on a refund, fills an item only while
+the either-direction setting is on. An item added that a write refuses would fail the whole press,
+so `is_addable` is the one test the button's state and the press both ask. The values are saved as ids and read back with the
 records as they are now, so a record gone since, or a category whose kind changed, is caught on the read
 """
 
@@ -25,11 +25,14 @@ from tests.services.import_rules._matching_helpers import ACCOUNT_A, CATEGORY_GR
 _GOOD_DAY = date(2026, 10, 3)
 
 
-def _saved_by_the_rules(amount: int | None = -1250, kind: str = CategoryKind.EXPENSE, **rule_values) -> dict | None:
+def _saved_by_the_rules(
+    amount: int | None = -1250, kind: str = CategoryKind.EXPENSE, *, either_direction: bool = True, **rule_values
+) -> dict | None:
     """Return what a market rule giving a merchant, the groceries category of a kind and any other values saves on an item with this amount"""
     gives = {"merchant": MERCHANT_MARKET, "category": CATEGORY_GROCERIES} | rule_values
     matcher = ImportRuleMatcher([rule("Market", description("contains", "market"), **gives)])
-    [fill] = fill_candidates(matcher, [candidate(amount_minor=amount, account_id=ACCOUNT_A)], {CATEGORY_GROCERIES: kind})
+    item = candidate(amount_minor=amount, account_id=ACCOUNT_A)
+    [fill] = fill_candidates(matcher, [item], {CATEGORY_GROCERIES: kind}, either_direction=either_direction)
     return fill_to_saved(fill)
 
 
@@ -49,21 +52,26 @@ def _item(saved: dict | None, **values) -> SavedItem:
 
 
 @pytest.mark.parametrize(
-    ("amount", "kind", "left_out"),
+    ("either_direction", "amount", "kind", "left_out"),
     [
-        (200000, CategoryKind.INCOME, None),
-        (-200000, CategoryKind.EXPENSE, None),
-        (200000, CategoryKind.EXPENSE, "expense_for_money_in"),
-        (-200000, CategoryKind.INCOME, "income_for_money_out"),
-        (200000, CategoryKind.TRANSFER, "transfer"),
-        (-200000, CategoryKind.TRANSFER, "transfer"),
-        (0, CategoryKind.EXPENSE, "no_direction"),
-        (None, CategoryKind.EXPENSE, "no_direction"),
+        (True, 200000, CategoryKind.INCOME, None),
+        (True, -200000, CategoryKind.EXPENSE, None),
+        (True, 200000, CategoryKind.EXPENSE, None),
+        (True, -200000, CategoryKind.INCOME, None),
+        (True, 200000, CategoryKind.TRANSFER, "transfer"),
+        (True, 0, CategoryKind.EXPENSE, "no_direction"),
+        (True, None, CategoryKind.EXPENSE, "no_direction"),
+        (False, 200000, CategoryKind.INCOME, None),
+        (False, -200000, CategoryKind.EXPENSE, None),
+        (False, 200000, CategoryKind.EXPENSE, "expense_for_money_in"),
+        (False, -200000, CategoryKind.INCOME, "income_for_money_out"),
+        (False, -200000, CategoryKind.TRANSFER, "transfer"),
+        (False, 0, CategoryKind.EXPENSE, "no_direction"),
     ],
 )
-def test_a_category_fills_an_item_only_when_its_kind_is_exactly_the_direction_it_takes(amount, kind, left_out):
-    """Income fits money in and expense fits money out, and every other pairing is saved as left out with its reason and isn't addable"""
-    saved = _saved_by_the_rules(amount, kind)
+def test_a_category_for_the_other_direction_fills_an_item_only_while_either_direction_is_on(either_direction, amount, kind, left_out):
+    """A transfer category and an item with no direction are left out either way, each saved with its reason and not addable"""
+    saved = _saved_by_the_rules(amount, kind, either_direction=either_direction)
     item = _item(saved, amount=amount)
 
     fill = read_saved_fill(item, _targets(kind))
@@ -81,14 +89,14 @@ def test_a_category_fills_an_item_only_when_its_kind_is_exactly_the_direction_it
         assert not is_addable(item, fill)
 
 
-def test_a_category_whose_kind_changed_since_the_item_arrived_is_held_to_the_direction_again():
-    """The category was an expense when the -12.50 item was filled and is income now, so it is left out and the item isn't addable"""
+def test_a_rules_category_that_is_a_transfer_one_since_the_item_arrived_is_left_out():
+    """The category was an expense when the -12.50 item was filled and is a transfer one now, so the item isn't addable"""
     item = _item(_saved_by_the_rules())
 
-    fill = read_saved_fill(item, _targets(CategoryKind.INCOME))
+    fill = read_saved_fill(item, _targets(CategoryKind.TRANSFER))
 
     assert fill.category is None
-    assert fill.category_left_out[1] == "income_for_money_out"
+    assert fill.category_left_out[1] == "transfer"
     assert not is_addable(item, fill)
 
 
@@ -169,6 +177,6 @@ def test_values_a_rule_gave_for_nothing_are_not_saved():
     """A description no rule matches saves nothing, which reads as an item the rules gave nothing"""
     matcher = ImportRuleMatcher([rule("Market", description("contains", "market"), merchant=MERCHANT_MARKET)])
 
-    [fill] = fill_candidates(matcher, [candidate("LIBRARY FINES")], {})
+    [fill] = fill_candidates(matcher, [candidate("LIBRARY FINES")], {}, either_direction=True)
 
     assert fill_to_saved(fill) is None

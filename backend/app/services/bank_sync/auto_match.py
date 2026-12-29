@@ -36,7 +36,7 @@ from app.models.transaction import COUNTED_TRANSACTION, Transaction
 from app.models.user import ImportRulesMode, User
 from app.schemas.bank_review import AutoMatchProgress
 from app.services.accounts.access import own_personal_account_condition
-from app.services.bank_sync.rule_fills import category_misfit
+from app.services.import_rules.category_fit import category_misfit
 
 # The fewest filed transactions with a merchant before anything is filled. The replay test will set it
 AUTO_MATCH_MIN_HISTORY = 50

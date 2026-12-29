@@ -1,14 +1,14 @@
 /**
  * Covers what a bank item's import rules fill into the review form and the lines beneath the fields
  *
- * These tests catch a rule's category turning the bank's amount around the way picking a category of
- * another kind by hand does, a line naming the wrong rule or staying after the person changed its
- * field, a category or tags the rules couldn't fill leaving the person with an empty field and no
- * reason, and a reason that says something untrue for its direction
+ * These tests catch a rule's category turning the bank's amount around, a line naming the wrong rule or
+ * staying after the person changed its field, a category or tags the rules couldn't fill leaving the
+ * person with an empty field and no reason, and a reason that says something untrue for its direction
  */
 import { describe, expect, it } from 'vitest'
 import type { BankReviewGivenCategory, BankReviewGivenValue, BankReviewRuleFill } from '@/api/bank-sync'
 import { buildReviewItemForm } from '@/components/transactions/transaction-modal/utils/initialForm'
+import { buildAddReviewItemPayload } from '@/components/transactions/transaction-modal/utils/payloads'
 import { applyRuleFill, getRuleFillLines } from '@/components/transactions/transaction-modal/utils/ruleFill'
 import type { TransactionFormValues } from '@/components/transactions/transaction-modal/types'
 import { currencies } from './fixtures'
@@ -60,8 +60,6 @@ function reviewForm(amount: number, fill: BankReviewRuleFill | null): Transactio
 
 describe('the form a bank item opens with, filled in by its rules', () => {
   it('sets the merchant, the category and the tags, and leaves the bank amount and its direction as they were', () => {
-    // A category of the other kind picked by hand would flip an expense to income. A rule's category
-    // already fits the direction, so the entry stays what the bank's sign says
     expect(reviewForm(200000, FILL)).toMatchObject({
       kind: 'income',
       direction: 'credit',
@@ -73,6 +71,16 @@ describe('the form a bank item opens with, filled in by its rules', () => {
     expect(
       reviewForm(-4200, { ...EMPTY_FILL, category: category('expense'), merchant: given('acme', 'Acme') }),
     ).toMatchObject({ kind: 'expense', direction: 'debit', amount: '42.00', category_id: 'salary' })
+  })
+
+  it.each([
+    ['a refund under an expense category stays money in', 'expense', 4200, 'credit'],
+    ['money taken back under an income category stays money out', 'income', -4200, 'debit'],
+  ] as const)('%s, and is sent with the bank amount', (_case, kind, amount, direction) => {
+    const form = reviewForm(amount, { ...EMPTY_FILL, category: category(kind), merchant: given('acme', 'Acme') })
+
+    expect(form).toMatchObject({ kind, direction, amount: '42.00', category_id: 'salary' })
+    expect(buildAddReviewItemPayload(form, 2)).toMatchObject({ amount, category_id: 'salary' })
   })
 
   it('leaves what the rules did not give empty, and a form with no fill as it always was', () => {
@@ -127,12 +135,12 @@ describe('the lines for a category or tags the rules could not fill', () => {
     [
       'income_for_money_out',
       'income',
-      'The rule "Pay" didn\'t fill in the category "Salary": it\'s an income category and this item is money out.',
+      'The rule "Pay" didn\'t fill in the category "Salary": it\'s an income category, this item is money out, and "Set categories in either direction" wasn\'t on.',
     ],
     [
       'expense_for_money_in',
       'expense',
-      'The rule "Pay" didn\'t fill in the category "Salary": it\'s an expense category and this item is money in.',
+      'The rule "Pay" didn\'t fill in the category "Salary": it\'s an expense category, this item is money in, and "Set categories in either direction" wasn\'t on.',
     ],
     [
       'transfer',
@@ -218,6 +226,31 @@ describe('the values an imported file gave a waiting row', () => {
     )
 
     expect(form).toMatchObject({ notes: 'morning', counterparty_account_id: 'savings' })
+  })
+
+  it.each([
+    { amount: -5000, counterparty_account_id: 'savings', counterparty_account_scope: 'tracked' as const },
+    { amount: 5000, counterparty_account_id: 'savings', counterparty_account_scope: 'tracked' as const },
+    { amount: -5000, counterparty_account_id: null, counterparty_account_scope: 'outside' as const },
+  ])('open a transfer row as a transfer and send the other side its file gave: %o', ({ amount, ...otherSide }) => {
+    const form = buildReviewItemForm(
+      {
+        account_id: 'everyday',
+        source: 'file',
+        ...otherSide,
+        bank: { date: '2026-09-21', amount, raw_amount: null, description: 'TRANSFER', note: null, merchant: null },
+        rule_fill: {
+          ...FILE_FILL,
+          category: { id: 'transfer', name: 'Transfer', kind: 'transfer', rule: null, auto_matched: false },
+        },
+      },
+      'CAD',
+      currencies,
+    )
+
+    expect(form.kind).toBe('transfer')
+    // The server refuses a transfer category sent without its counterparty
+    expect(buildAddReviewItemPayload(form, 2)).toMatchObject({ amount, ...otherSide })
   })
 })
 

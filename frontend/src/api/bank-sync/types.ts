@@ -684,8 +684,8 @@ export type BankReviewGivenCategory = BankReviewGivenValue & {
 
 /**
  * Why a rule's category is left out of an item: a transfer category never fills, an income or expense
- * one fills only the direction its kind names, and an amount of zero or one the bank sent unreadable
- * has no direction
+ * one fills only the direction its kind names while the user's rules don't set categories in either
+ * direction, and an amount of zero or one the bank sent unreadable has no direction
  */
 export type CategoryLeftOutReason = 'income_for_money_out' | 'expense_for_money_in' | 'transfer' | 'no_direction'
 
@@ -696,11 +696,11 @@ export type CategoryLeftOutReason = 'income_for_money_out' | 'expense_for_money_
 export type BankReviewRuleFill = {
   merchant: BankReviewGivenValue | null
 
-  /** Only a category whose kind fits the item's direction */
+  /** Its kind may be for the other direction, such as an expense category on a refund */
   category: BankReviewGivenCategory | null
   tags: BankReviewGivenValue[]
 
-  /** The category the rules gave that doesn't fit the item, so the item isn't filled with it */
+  /** The category the rules gave that the item may not take, so the item isn't filled with it */
   category_left_out:
     (Omit<BankReviewGivenCategory, 'rule'> & { rule: BankReviewRuleReference; reason: CategoryLeftOutReason }) | null
 
@@ -721,7 +721,10 @@ export type BankReviewRules = {
   /** Whether approving all would add any waiting item, going by the values saved on each */
   any_addable: boolean
 
-  /** Whether the rules changed since a waiting item of any of the user's own accounts was put through them */
+  /**
+   * Whether the rules, or whether they set categories in either direction, changed since a waiting item
+   * of any of the user's own accounts was put through them
+   */
   changed: boolean
 
   /**

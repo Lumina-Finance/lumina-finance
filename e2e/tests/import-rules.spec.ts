@@ -36,12 +36,12 @@ const CSV = [
   '2024-03-17,-30.00,Market,Holiday fund',
 ].join('\n')
 
-async function openCsvImport(page: Parameters<typeof logInViaApi>[0], user: TestUser) {
+async function openCsvImport(page: Parameters<typeof logInViaApi>[0], user: TestUser, csv = CSV) {
   await logInViaApi(page, user)
   await openPage(page, '/settings/imports')
   const upload = page.locator('input[type="file"][accept=".csv,text/csv"]')
   await expect(upload).toBeEnabled()
-  await upload.setInputFiles({ name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
+  await upload.setInputFiles({ name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await expect(page.getByRole('combobox', { name: 'Existing account Holiday fund', exact: true })).toContainText('Create new account')
   const body = page.locator('body')
   await chooseFromDropdown(body, 'Type Holiday fund', /^Savings$/)
@@ -87,6 +87,36 @@ test('applies a rule to a CSV import into a new account and counts the rows it s
   expect(list.filter((row) => row.merchant_name === 'Cafe' && row.tags.some((tag) => tag.name === 'Treat'))).toHaveLength(2)
   expect(list.filter((row) => row.merchant_name === 'Market')).toHaveLength(1)
 })
+
+// The rule gives only a category, so a row whose category is withheld counts for no rule in the preview.
+// The switch itself is pressed in the bank review spec, so the setting is saved through the API here
+for (const [saved, notice, categorized] of [
+  [true, 'The rule "Coffee" changed 2 rows.', [-1250, 800]],
+  [false, 'The rule "Coffee" changed 1 row.', [-1250]],
+] as const) {
+  test(`a CSV refund ${saved ? 'takes' : 'does not take'} a rule's expense category with either direction ${saved ? 'on' : 'off'}`, async ({ page, request }) => {
+    const user = await signUpUser(request)
+    const categoryId = await createCategory(request, user, { name: 'Coffee shops' })
+    await createRule(request, user, { name: 'Coffee', conditions: [containsDescription('Cafe')], category_id: categoryId })
+    const setting = await request.patch(`${API_BASE_URL}/me`, { headers: asUser(user), data: { import_rules_either_direction: saved } })
+    expect(setting.status()).toBe(200)
+    await openCsvImport(
+      page,
+      user,
+      ['Date,Amount,Merchant,Account', '2024-03-15,-12.50,Corner Cafe,Holiday fund', '2024-03-16,8.00,Corner Cafe,Holiday fund'].join('\n'),
+    )
+
+    await expect(page.getByRole('region', { name: 'Import steps' }).getByText(notice, { exact: true })).toBeVisible()
+
+    await commitImport(page)
+    await expect(
+      page.getByRole('dialog').getByText('2 transactions imported · 1 account created · 0 categories created', { exact: true }),
+    ).toBeVisible()
+    const list = await listLedgerTransactions(request, user)
+    const underCategory = list.filter((row) => row.category_id === categoryId).map((row) => row.amount)
+    expect(underCategory.sort((a, b) => a - b)).toEqual(categorized)
+  })
+}
 
 test('holds Commit import off when the rules cannot be checked, until Try again answers', async ({ page, request }) => {
   const user = await signUpUser(request)

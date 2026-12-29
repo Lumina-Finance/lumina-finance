@@ -123,7 +123,6 @@ test('Apply rules myself leaves imported rows waiting for review until the rules
     await expect(block.getByRole('button', { name: /Market/ })).toHaveCount(1)
     await expect(block.getByRole('button', { name: 'Apply rules', exact: true })).toBeVisible()
     await expect(block.getByText("Some items here haven't been through your current import rules.", { exact: true })).toBeVisible()
-    await expect(block.getByText('Your import rules changed after these items arrived.')).toHaveCount(0)
   })
 
   await test.step('Apply rules fills the rows the rules match', async () => {

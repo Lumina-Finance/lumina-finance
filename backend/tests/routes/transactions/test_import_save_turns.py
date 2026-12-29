@@ -15,13 +15,14 @@ from app.models.bank_transaction import BankTransaction
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
 from app.schemas.import_run import JournalTransactionRow, TransactionImportRow
+from app.services.import_rules import file_rows
 from app.services.importers.generic import row_resolution as generic_resolution
 from app.services.importers.generic import rule_fill
 from app.services.importers.generic import service as generic_service
 from app.services.importers.journal import row_resolution as journal_resolution
 from app.services.importers.shared.row_turns import ROWS_PER_TURN
 from tests.conftest import TestSession
-from tests.routes.support import _create_rule_ok, _create_user, _get_auth_header, _make_tag
+from tests.routes.support import _create_rule_ok, _create_user, _get_auth_header, _make_category, _make_tag
 from tests.routes.transactions._import_helpers import (
     _commit_run,
     _csv_batch,
@@ -61,10 +62,10 @@ class _RowsBetweenTurns:
             await asyncio.sleep(0)
 
 
-async def _count_stored(model) -> int:
-    """Return how many rows a table holds"""
+async def _count_stored(model, *conditions) -> int:
+    """Return how many rows a table holds, or how many of them meet the conditions"""
     async with TestSession() as session:
-        return await session.scalar(select(func.count()).select_from(model))
+        return await session.scalar(select(func.count()).select_from(model).where(*conditions))
 
 
 async def _save_counting_rows(client, headers, monkeypatch, source, batch, steps) -> _RowsBetweenTurns:
@@ -97,9 +98,10 @@ def _csv_batch_with_bank_ids() -> dict:
 async def test_a_csv_save_lets_others_run_after_each_turn_of_rows_and_stores_them_all(client, monkeypatch, rules_mode):
     """Reading, resolving, looking for bank IDs and applying rules each stop for others, whether the rows reach the ledger or wait for review"""
     headers = _get_auth_header(await _create_user(client))
-    chosen = await client.patch("/me", json={"import_rules_mode": rules_mode}, headers=headers)
+    chosen = await client.patch("/me", json={"import_rules_mode": rules_mode, "import_rules_either_direction": False}, headers=headers)
     assert chosen.status_code == 200, chosen.text
-    await _create_rule_ok(client, headers, tag_ids=[await _make_tag(client, headers)])
+    side_work = await _make_category(client, headers, "Side work", kind="income")
+    await _create_rule_ok(client, headers, tag_ids=[await _make_tag(client, headers)], category_id=side_work)
 
     rows = await _save_counting_rows(
         client,
@@ -112,14 +114,16 @@ async def test_a_csv_save_lets_others_run_after_each_turn_of_rows_and_stores_the
             ("resolved", generic_resolution, "get_import_row_account"),
             ("looked for by bank ID", generic_service, "_get_bank_transaction_key"),
             ("matched to rules", rule_fill, "FileRow"),
+            ("held to their direction", file_rows, "category_misfit"),
         ],
     )
 
     # A row's bank ID is read once to find a repeat and once to leave out a row the account holds
     expected = {"read": _ROWS, "resolved": _ROWS, "looked for by bank ID": _ROWS * 2}
     if rules_mode == "automatic":
-        assert rows.total == {**expected, "matched to rules": _ROWS}
+        assert rows.total == {**expected, "matched to rules": _ROWS, "held to their direction": _ROWS}
         assert (await _count_stored(Transaction), await _count_stored(TransactionTag)) == (_ROWS, _ROWS), "the rule tags every row"
+        assert await _count_stored(Transaction, Transaction.category_id == side_work) == 0, "money out never takes the rule's income category"
     else:
         assert rows.total == expected
         assert await _count_stored(BankTransaction) == _ROWS

@@ -4,6 +4,8 @@ The rules are read when the save runs, after rows the account already holds are 
 case is a real save over the CSV, OFX and QIF endpoints and the journal ones the rules leave alone
 """
 
+import pytest
+
 from app.models.merchant import Merchant
 from app.services.importers.generic import rule_fill
 from tests.routes.support import (
@@ -81,6 +83,27 @@ async def test_example_one_a_row_a_rule_matches_is_saved_under_the_rules_merchan
     summary = resp.json()
     assert (summary["merchants_created"], summary["merchants_reused"]) == (1, 1), "Corner Cafe was created and the rule's merchant reused"
     assert summary["categories_reused"] == 2, "the file's category and the rule's"
+
+
+@pytest.mark.parametrize("either_direction", [True, False])
+async def test_a_refund_row_is_saved_under_the_rules_expense_category_only_while_either_direction_is_on(client, either_direction):
+    """A +12.50 row stays money in and takes the rule's merchant either way, and with the setting off keeps the file's category"""
+    headers, account_id, category_id = await _setup_user_with_deps(client)
+    market = await _make_merchant(client, headers, "Market")
+    market_food = await _make_category(client, headers, "Market food")
+    await _create_rule_ok(
+        client, headers, name="Market", conditions=[_description_contains("sq *market")], merchant_id=market, category_id=market_food
+    )
+    chosen = await client.patch("/me", json={"import_rules_either_direction": either_direction}, headers=headers)
+    assert chosen.status_code == 200, chosen.text
+
+    resp = await _import_rows(client, headers, account_id, category_id, [{"merchant_name": "SQ *MARKET 1234", "amount": "12.50"}])
+
+    assert resp.status_code == 200, resp.text
+    [saved] = await _list_transactions(client, headers)
+    expected = market_food if either_direction else category_id
+    assert (saved["amount"], saved["merchant_name"], saved["category_id"]) == (1250, "Market", expected)
+    assert resp.json()["categories_reused"] == (2 if either_direction else 1), "a category no row took isn't counted"
 
 
 async def test_example_two_a_large_amazon_row_takes_both_rules_and_a_small_one_keeps_the_files_category(client):

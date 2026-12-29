@@ -19,12 +19,20 @@ from app.services.users.profile import build_user_profile
 from app.sync_interval_hook import find_sync_interval_or_daily
 
 # Fields a request may leave out but never set to null
-NON_NULLABLE_FIELDS = {"first_name", "tz", "base_currency", "date_format", "import_rules_mode", "bank_sync_time"}
+NON_NULLABLE_FIELDS = {
+    "first_name",
+    "tz",
+    "base_currency",
+    "date_format",
+    "import_rules_mode",
+    "import_rules_either_direction",
+    "bank_sync_time",
+}
 
 # Fields whose change alters what the user's data shows or how it comes in: the main currency converts
-# every total, the timezone decides today, the import rules mode decides what an import saves, and the
-# daily sync time decides when bank data comes in
-DATA_SETTING_FIELDS = ("base_currency", "tz", "import_rules_mode", "bank_sync_time")
+# every total, the timezone decides today, the two import rules settings decide what an import saves, and
+# the daily sync time decides when bank data comes in
+DATA_SETTING_FIELDS = ("base_currency", "tz", "import_rules_mode", "import_rules_either_direction", "bank_sync_time")
 
 # Fields whose change moves when each of the user's bank links next syncs on its own
 SYNC_TIME_FIELDS = ("tz", "bank_sync_time")
@@ -41,7 +49,7 @@ async def update_user_profile(db: AsyncSession, user: User, data: UpdateProfileR
     Raises:
         HTTPException: 422 when a field that cannot be empty is set to null or the main currency
             does not exist, or 403 when the user is read only and the request changes the main
-            currency, timezone, import rules mode or daily sync time, or when the installed allowance check refuses
+            currency, timezone, an import rules setting or daily sync time, or when the installed allowance check refuses
             a change of main currency, with its reason as the detail. Nothing is changed then
     """
     updates = data.model_dump(exclude_unset=True)

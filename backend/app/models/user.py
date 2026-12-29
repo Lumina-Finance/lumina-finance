@@ -75,6 +75,10 @@ class User(Base):
         server_default=ImportRulesMode.AUTOMATIC.value,
     )
 
+    # Whether a rule may set an expense category on money in and an income category on money out. Read
+    # together with the rules and part of their digest, so changing it counts as a change to the rules
+    import_rules_either_direction: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
     # When in the day, in the profile timezone, the user's bank connections sync on their own
     bank_sync_time: Mapped[time] = mapped_column(Time, nullable=False, default=DEFAULT_BANK_SYNC_TIME, server_default="18:00")
 

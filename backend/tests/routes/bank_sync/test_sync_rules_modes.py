@@ -148,6 +148,19 @@ async def test_on_skip_review_a_new_item_the_rules_complete_goes_to_the_ledger_a
     assert library.disposition == BankTransactionDisposition.AWAITING_REVIEW
 
 
+@pytest.mark.parametrize("either_direction", [True, False])
+async def test_on_skip_review_a_refund_goes_to_the_ledger_as_money_in_only_while_either_direction_is_on(client, either_direction):
+    """The +50.00 refund is added under the expense category without turning around, or waits with the balance untouched"""
+    inbox = await _inbox(client, "skip_review")
+    await client.patch("/me", json={"import_rules_either_direction": either_direction}, headers=inbox.headers)
+
+    await _sync(inbox, [_record("TRN-1", "HARBOUR REFUND", amount=5000)])
+
+    added = [(transaction.amount, str(transaction.category_id)) for transaction in await _ledger()]
+    assert added == ([(5000, inbox.category_id)] if either_direction else [])
+    assert await _balance(client, inbox) == (5000 if either_direction else 0)
+
+
 async def test_on_skip_review_a_batch_that_fits_is_asked_once_and_added(client):
     """Two items against room for two are one ask of two, not an ask for each, and both reach the ledger"""
     inbox = await _inbox(client, "skip_review")

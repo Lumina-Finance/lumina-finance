@@ -5,14 +5,14 @@ import { formatList } from '@/utils/formatList'
 /**
  * Fills a new bank item's form in from what the user's import rules, or how they filed similar past transactions, give it
  *
- * The server only sends a category whose kind fits the bank's direction, and the form's kind and
- * direction already follow the bank's sign, so the category is set without the switch that picking one
- * of another kind by hand makes
+ * The form takes the category's own kind, since a refund can hold an expense category, while its
+ * direction stays the bank's
  */
 export function applyRuleFill(form: TransactionFormValues, fill: BankReviewRuleFill | null): TransactionFormValues {
   if (!fill) return form
   return {
     ...form,
+    kind: fill.category?.kind ?? form.kind,
     merchant_id: fill.merchant?.id ?? form.merchant_id,
     category_id: fill.category?.id ?? form.category_id,
     tag_ids: fill.tags.length > 0 ? fill.tags.map((tag) => tag.id) : form.tag_ids,
@@ -31,10 +31,13 @@ export type RuleFillLines = {
   tags: RuleFillLine | null
 }
 
-// Why each category a rule gives is left out of an item, as the rest of the sentence after the colon
+// Why each category a rule gives is left out of an item, as the rest of the sentence after the colon. The two
+// about direction say the setting "wasn't on", since an item can have been filled before the setting existed
 const CATEGORY_LEFT_OUT_REASONS: Record<CategoryLeftOutReason, string> = {
-  income_for_money_out: "it's an income category and this item is money out",
-  expense_for_money_in: "it's an expense category and this item is money in",
+  income_for_money_out:
+    'it\'s an income category, this item is money out, and "Set categories in either direction" wasn\'t on',
+  expense_for_money_in:
+    'it\'s an expense category, this item is money in, and "Set categories in either direction" wasn\'t on',
   transfer: "a rule can't fill in a transfer category",
   no_direction: "the amount doesn't say if this is money in or money out",
 }

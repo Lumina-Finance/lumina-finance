@@ -46,6 +46,7 @@ class UserProfile(ProfilePreferences):
     base_currency: str
     created_at: datetime
     import_rules_mode: ImportRulesMode
+    import_rules_either_direction: bool
 
     # When in the day, in the profile timezone, the user's bank connections sync on their own
     bank_sync_time: time
@@ -118,6 +119,7 @@ class UpdateProfileRequest(RequestModel):
     base_currency: str | None = Field(None, min_length=3, max_length=3)
     date_format: DateFormat | None = None
     import_rules_mode: ImportRulesMode | None = None
+    import_rules_either_direction: bool | None = None
     bank_sync_time: time | None = None
 
     @field_validator("tz")

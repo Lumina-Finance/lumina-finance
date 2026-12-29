@@ -321,8 +321,8 @@ export function bulkAddReviewItems({ items, values }: { items: BankReviewItem[];
 }
 
 /**
- * Adds every waiting new item whose saved values hold a merchant and a fitting category, over the
- * accounts the list shows, pages not loaded included
+ * Adds every waiting new item whose saved values hold a merchant and a category, over the accounts
+ * the list shows, pages not loaded included
  *
  * @param accountIds - The accounts the list is filtered to, or undefined for every account of the user's own
  */

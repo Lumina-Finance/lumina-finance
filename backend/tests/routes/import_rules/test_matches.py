@@ -96,6 +96,27 @@ async def test_the_answer_gives_each_rows_values_with_their_rules_and_counts_the
     assert len(body["rules_version"]) == 64
 
 
+async def test_a_refund_row_loses_the_rules_expense_category_and_its_count_once_either_direction_is_off(client):
+    """The same +800.00 row under the setting on, then off: the tag's rule still counts it, and the category's own rule doesn't"""
+    headers = await _signed_in(client)
+    ids = {"large": await _make_category(client, headers, "Large purchases"), "review": await _make_tag(client, headers, "Review")}
+    for name, gives in (("Large", {"category_id": ids["large"]}), ("Check", {"tag_ids": [ids["review"]]})):
+        await _create_rule_ok(client, headers, name=name, conditions=[_amount_at_least("500")], **gives)
+    refund = {"rows": [_row("Corner shop", "800.00"), _row("Corner shop", "-800.00")]}
+
+    on = (await client.post(URL, json=refund, headers=headers)).json()
+    turned_off = await client.patch("/me", json={"import_rules_either_direction": False}, headers=headers)
+    off = (await client.post(URL, json=refund, headers=headers)).json()
+
+    assert turned_off.status_code == 200, turned_off.text
+    assert [row["category"] and row["category"]["id"] for row in on["rows"]] == [ids["large"], ids["large"]]
+    assert [row["category"] and row["category"]["id"] for row in off["rows"]] == [None, ids["large"]]
+    assert [tag["id"] for tag in off["rows"][0]["tags"]] == [ids["review"]]
+    counts = [{rule["rule"]["name"]: rule["row_count"] for rule in answer["rules"]} for answer in (on, off)]
+    assert counts == [{"Large": 2, "Check": 2}, {"Large": 1, "Check": 2}]
+    assert on["rules_version"] != off["rules_version"]
+
+
 async def test_the_version_stays_while_the_rules_do_and_changes_when_one_is_edited(client):
     """A file checked in batches tells from the version whether a rule changed between them"""
     headers = await _signed_in(client)
