@@ -53,7 +53,8 @@ async function holdSectionReads(page: Page): Promise<() => void> {
   const letThroughAfter = new Promise<void>((resolve) => {
     letThrough = resolve
   })
-  const apiPrefix = new URL(API_BASE_URL).pathname
+  // An API at the root of its own address has no prefix, and the bare slash is part of the path
+  const apiPrefix = new URL(API_BASE_URL).pathname.replace(/\/$/, '')
   await page.route(
     (url) => url.href.startsWith(API_BASE_URL) && HELD_READS.has(url.pathname.slice(apiPrefix.length)),
     async (route) => {
