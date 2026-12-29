@@ -121,9 +121,9 @@ type TransactionDetailsSectionProps = {
   amountNoteSpansRow?: boolean
 
   /**
-   * The transaction's split, absent where the form can't split, such as a part's own window or a bank
-   * item under review. While its parts are set, the parts box sits under the date and amount, and
-   * Currency leaves the row, since the account decides it and every part shows its symbol
+   * The transaction's split, absent in a part's own window, where the form can't split. While its parts
+   * are set, the parts box sits under the date and amount, and Currency leaves the row, since the
+   * account decides it and every part shows its symbol
    */
   split?: SplitFieldProps
 }

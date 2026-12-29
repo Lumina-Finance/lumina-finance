@@ -250,6 +250,9 @@ class AddReviewItemRequest(TransactionEntry):
     that currency, is always sent, so an item whose bank amount the currency can't hold gets one
     """
 
+    # Adds the item split into these parts. Empty adds it unsplit
+    parts: list[TransactionPartEntry] = Field(default=[], max_length=MAX_SPLIT_PARTS)
+
 
 class ApproveAllReviewItemsRequest(RequestModel):
     """Add every waiting new item whose saved rule values give a merchant and a category, over the accounts the list shows"""

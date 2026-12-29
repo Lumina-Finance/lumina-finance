@@ -1,5 +1,5 @@
 import type { AccountType } from '@/api/accounts/types'
-import type { TransferCounterpartyScope } from '@/api/transactions/types'
+import type { TransactionPartPayload, TransferCounterpartyScope } from '@/api/transactions/types'
 
 /** A provider's id, the name of its folder on the server. A connection keeps it after its provider is removed */
 export type BankProviderId = string
@@ -824,6 +824,9 @@ export type AddReviewItemPayload = {
   tag_ids?: string[]
   counterparty_account_id?: string | null
   counterparty_account_scope?: TransferCounterpartyScope | null
+
+  /** The parts the item is split into as it is added, their amounts adding up to its own. Left out to add it unsplit */
+  parts?: TransactionPartPayload[]
 }
 
 /**

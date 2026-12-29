@@ -72,9 +72,18 @@ export function buildAddReviewItemPayload(
   form: TransactionFormValues,
   selectedCurrencyExponent: number,
 ): AddReviewItemPayload {
-  const { dt, category_id, merchant_id, amount, notes, tag_ids, counterparty_account_id, counterparty_account_scope } =
-    buildCreateTransactionPayload(form, selectedCurrencyExponent)
-  return { dt, category_id, merchant_id, amount, notes, tag_ids, counterparty_account_id, counterparty_account_scope }
+  const payload = buildCreateTransactionPayload(form, selectedCurrencyExponent)
+  return {
+    dt: payload.dt,
+    category_id: payload.category_id,
+    merchant_id: payload.merchant_id,
+    amount: payload.amount,
+    notes: payload.notes,
+    tag_ids: payload.tag_ids,
+    counterparty_account_id: payload.counterparty_account_id,
+    counterparty_account_scope: payload.counterparty_account_scope,
+    parts: payload.parts,
+  }
 }
 
 /**

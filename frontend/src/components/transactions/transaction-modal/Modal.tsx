@@ -398,14 +398,13 @@ export default function CreateTransactionModal({
   const reviewHold = getReviewSubmitHold(reviewAccount, refusal.blockedReason, readOnly)
   const showError = (field: keyof TransactionFormFieldErrors) => refusal.errors[field]
 
-  // A part is changed in its own window but split only from its split transaction, and a bank item
-  // under review is split once it is in the ledger
+  // A part is changed in its own window but split only from its split transaction
   const isPart = Boolean(storedTransaction?.split_parent_id)
   const splitRemainder = getSplitRemainder(form, knownCurrencyExponent)
   const updateParts = (
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
-  const canSplitHere = !reviewItem && !isPart
+  const canSplitHere = !isPart
   const splitField: SplitFieldProps | undefined = !canSplitHere
     ? undefined
     : {

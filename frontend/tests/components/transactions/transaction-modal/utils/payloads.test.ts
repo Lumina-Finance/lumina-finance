@@ -208,6 +208,24 @@ describe('the Add to ledger payload', () => {
     })
   })
 
+  it('sends the parts of a split item signed by its direction, with the first one lending the item its category and tags', () => {
+    const part = { merchant_id: 'countdown', notes: '' }
+    const parts = [
+      { ...part, key: 'first', category_id: 'groceries', amount: '30.00', tag_ids: ['weekly'] },
+      { ...part, key: 'second', category_id: 'household', amount: '12.10', tag_ids: [] },
+    ]
+
+    expect(buildAddReviewItemPayload({ ...reviewForm, category_id: '', parts }, 2)).toMatchObject({
+      amount: -4210,
+      category_id: 'groceries',
+      tag_ids: ['weekly'],
+      parts: [
+        { category_id: 'groceries', merchant_id: 'countdown', amount: -3000, tag_ids: ['weekly'] },
+        { category_id: 'household', merchant_id: 'countdown', amount: -1210, tag_ids: [] },
+      ],
+    })
+  })
+
   it("sends a transfer's other account as an id and a scope", () => {
     expect(
       buildAddReviewItemPayload(
