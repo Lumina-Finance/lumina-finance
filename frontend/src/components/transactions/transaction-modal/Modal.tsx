@@ -50,7 +50,6 @@ import { usePendingLinks } from '@/components/transactions/transaction-modal/hoo
 import { useRefundRoom } from '@/components/transactions/transaction-modal/hooks/useRefundRoom'
 import { revealIfHidden } from '@/components/transactions/transaction-modal/utils/reveal'
 import { getReviewSubmitHold } from '@/components/transactions/transaction-modal/utils/reviewSubmit'
-import { getBankDeleteRefusal } from '@/components/transactions/transaction-modal/utils/bankDelete'
 import { getBankMoveRefusal } from '@/components/transactions/transaction-modal/utils/bankMove'
 import { getBankValueCaptions, getReviewAmountNote } from '@/components/transactions/transaction-modal/utils/bankValues'
 import { amountToInputString } from '@/components/transactions/transaction-modal/utils/money'
@@ -253,8 +252,7 @@ export default function CreateTransactionModal({
         linksByAccount,
       })
 
-  // The account the stored transaction sits in. A bank-imported one can't leave it or be deleted
-  // from it while it is linked
+  // The account the stored transaction sits in. A bank-imported one can't leave it while it is linked
   const sourceAccount = storedTransaction && accounts.find((account) => account.id === storedTransaction.account_id)
   const sourceLink = storedTransaction && linksByAccount.get(storedTransaction.account_id)
 
@@ -265,7 +263,6 @@ export default function CreateTransactionModal({
     sourceAccount,
     linksByAccount,
   })
-  const bankDeleteRefusal = getBankDeleteRefusal({ transaction: storedTransaction, sourceAccount, linksByAccount })
 
   const { merchantModal, categoryModal, tagModal } = useTransactionReferenceCreationModals()
 
@@ -852,7 +849,7 @@ export default function CreateTransactionModal({
                   submitLoading={submitLoading}
                   submitBlockedReason={personReadOnlyReason ?? refusal.blockedReason}
                   deleteLoading={deleteLoading}
-                  deleteDisabledReason={isPart ? PART_DELETE_REASON : bankDeleteRefusal}
+                  deleteDisabledReason={isPart ? PART_DELETE_REASON : null}
                   keepOpenAfterCreate={keepOpenAfterCreate}
                   onKeepOpenAfterCreateChange={setKeepOpenAfterCreate}
                   onCancel={closeModal}

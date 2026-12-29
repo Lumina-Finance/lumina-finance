@@ -6,8 +6,8 @@
  *
  * These tests catch the review block still showing a deleted transaction's removal, an edited
  * transaction's old amount or date, or the item of one moved out of its account, whether the edit or
- * deletion was to one transaction or to several, or the edit to one the cache never held, and a change
- * that leaves every item as it was, to a manual transaction or to a bank one's category, reading every
+ * deletion was to one transaction or to several, or to one the cache never held, and a change that
+ * leaves every item as it was, to a manual transaction or to a bank one's category, reading every
  * loaded page of the inbox again for nothing
  */
 import { createElement } from 'react'
@@ -157,6 +157,14 @@ describe('the waiting bank items after a change to a bank-imported transaction',
     authenticatedFetchMock.mockResolvedValue({ transactions_deleted: 2, affected_account_ids: ['everyday'] })
 
     await renderMutations().bulkRemove.mutateAsync({ transactionIds: ['coffee', 'uber'] })
+
+    expect(isReviewStale()).toBe(true)
+  })
+
+  it('are read again after a bulk delete takes a linked transaction the cache never held', async () => {
+    authenticatedFetchMock.mockResolvedValue({ transactions_deleted: 2, affected_account_ids: ['everyday'] })
+
+    await renderMutations().bulkRemove.mutateAsync({ transactionIds: ['coffee'], linkedIds: ['refund'] })
 
     expect(isReviewStale()).toBe(true)
   })

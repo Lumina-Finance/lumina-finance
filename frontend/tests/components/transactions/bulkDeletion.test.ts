@@ -1,6 +1,6 @@
 /**
  * Tests the one place bulk delete decides, in the browser, what stops ticked transactions going together:
- * any in a group account, and any a bank imported into an account still linked
+ * any in a group account
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -17,21 +17,15 @@ const personal: TransactionListAccount = {
   can_write: true,
   group_id: null,
 }
-const savings: TransactionListAccount = { ...personal, id: 'savings', name: 'Savings' }
 const shared: TransactionListAccount = { ...personal, id: 'shared', name: 'Shared', group_id: 'household' }
 const accountMap = new Map([
   [personal.id, personal],
-  [savings.id, savings],
   [shared.id, shared],
 ])
 
-// Everyday is linked, Savings isn't
-const linksByAccount = new Map([[personal.id, {}]])
-const FROM_THE_BANK = { provider_name: 'SimpleFIN' }
-
-/** A ticked transaction in the account, imported from the bank when given its source */
-function ticked(accountId: string, bankSource: typeof FROM_THE_BANK | null = null) {
-  return { account_id: accountId, bank_source: bankSource }
+/** A ticked transaction in the account */
+function ticked(accountId: string) {
+  return { account_id: accountId }
 }
 
 describe('whether the ticked transactions can be deleted together', () => {
@@ -47,24 +41,6 @@ describe('whether the ticked transactions can be deleted together', () => {
 
   it('refuses every row on the page of a group account', () => {
     expect(getBulkDeleteBlockReason([ticked('shared')], new Map(), shared)).toBe(GROUP_ACCOUNT_BULK_DELETE_REASON)
-  })
-
-  it('refuses a selection holding a bank-imported row while its account is linked, naming the provider and the account as the server does', () => {
-    const reason = getBulkDeleteBlockReason(
-      [ticked('savings'), ticked('personal', FROM_THE_BANK)],
-      accountMap,
-      undefined,
-      linksByAccount,
-    )
-
-    expect(reason).toBe("While Everyday is linked, you can't delete transactions from SimpleFIN")
-  })
-
-  it.each([
-    ['its account is no longer linked', ticked('savings', FROM_THE_BANK)],
-    ['it was entered by hand in a linked account', ticked('personal')],
-  ])('allows a bank-imported row when %s', (_, row) => {
-    expect(getBulkDeleteBlockReason([row], accountMap, undefined, linksByAccount)).toBeUndefined()
   })
 })
 

@@ -300,7 +300,8 @@ async function scrollBankIconUnderBars(page: Page, request: APIRequestContext): 
     const barsHeight = element.getBoundingClientRect().height
     const placed = Math.ceil(barsHeight) + parseFloat(getComputedStyle(element).top) + headingGap
     const headingTop = parseFloat(getComputedStyle(stuckHeading).top)
-    if (easing.length === 0 && headingTop === placed) return 'settled'
+    // The app rounds up a height it measured earlier, so the heading can rest a pixel below where the height read here puts it
+    if (easing.length === 0 && (headingTop === placed || headingTop === placed + 1)) return 'settled'
     const headingIsSticky = getComputedStyle(stuckHeading).position === 'sticky'
     return JSON.stringify({ easing, barsHeight, placed, headingTop, headingIsSticky, headingConnected: stuckHeading.isConnected })
   }, { stuckHeading: heading, headingGap: HEADING_GAP_UNDER_BARS_PX })).toBe('settled')

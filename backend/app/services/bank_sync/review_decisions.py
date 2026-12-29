@@ -27,7 +27,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import (
-    OBSERVATION_COLUMNS,
     BankTransaction,
     BankTransactionDisposition,
     EditableBankField,
@@ -50,7 +49,14 @@ from app.schemas.transaction import (
 from app.services.accounts.access import get_own_personal_account, own_personal_account_condition
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
 from app.services.bank_sync.review_pause import lift_review_pauses, lock_account_links
-from app.services.bank_sync.review_state import EDITABLE_COLUMNS, align_with_bank, approved_description, bank_values, edited_fields
+from app.services.bank_sync.review_state import (
+    EDITABLE_COLUMNS,
+    align_with_bank,
+    approved_description,
+    bank_values,
+    edited_fields,
+    mark_dismissed,
+)
 from app.services.cache_state import mark_user_cache_changed, mark_user_status_changed
 from app.services.transactions.creation import insert_transaction
 from app.services.transactions.deletion import delete_transaction
@@ -457,9 +463,7 @@ async def write_dismissal(db: AsyncSession, record: BankTransaction) -> None:
         await db.delete(record)
         await db.flush()
         return
-    record.disposition = BankTransactionDisposition.DISMISSED
-    for column in (*OBSERVATION_COLUMNS, "rule_fill", "rules_version"):
-        setattr(record, column, None)
+    mark_dismissed(record)
     await db.flush()
 
 
@@ -522,7 +526,7 @@ async def _lock_review_item(db: AsyncSession, user: User, item_id: uuid.UUID) ->
 
     Raises:
         HTTPException 404: The item isn't one of the user's, or is gone, withdrawn by the bank or
-            removed from the ledger
+            deleted with its ledger row
     """
     return await _lock_bank_transaction(db, user, BankTransaction.id == item_id, REVIEW_ITEM_NOT_FOUND)
 

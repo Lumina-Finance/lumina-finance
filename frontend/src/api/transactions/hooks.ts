@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-query'
 import {
   invalidateActionStatuses,
+  invalidateBankReviewItems,
   invalidateInsightsMerchants,
   invalidateMerchantLookupPages,
   invalidateTransactions,
@@ -24,7 +25,6 @@ import {
   invalidateBulkUpdatedTransactionData,
   invalidateFinancialTransactionData,
   invalidatePatchedTransactionData,
-  invalidateReviewIfFromBank,
   invalidateReviewOfEditedBankTransactions,
   invalidateTransactionAccountData,
   readBulkEditAsPatch,
@@ -321,11 +321,13 @@ export function applyTransactionDeletion(
 /**
  * Removes deleted transactions from the cached lists and refreshes the aggregate views of the
  * accounts they were in, once for the whole set, and the review inbox when any of them came from
- * the bank
+ * the bank, since any item waiting about it goes too
  */
 function applyTransactionsDeletion(queryClient: QueryClient, transactionIds: string[], accountIds: string[]) {
-  // Read from the cache before the rows are removed from it
-  invalidateReviewIfFromBank(queryClient, findCachedTransactions(queryClient, transactionIds))
+  // Read from the cache before the rows are removed from it. A linked transaction deleted along with
+  // the ones picked may never have been loaded, so one the cache doesn't hold may have come from the bank
+  const deleted = findCachedTransactions(queryClient, transactionIds)
+  if (deleted.some((transaction) => !transaction || transaction.bank_source)) invalidateBankReviewItems(queryClient)
   removeTransactionsFromLists(queryClient, transactionIds)
   invalidateTransactions(queryClient)
   invalidateFinancialTransactionData(queryClient, accountIds)
