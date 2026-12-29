@@ -13,12 +13,13 @@ from app.services.importers.shared.row_mappings import (
     get_import_row_counterparty_account,
     validate_import_category_can_be_used_for_account,
 )
+from app.services.importers.shared.row_turns import take_turns
 from app.services.importers.shared.transaction_writer import ImportedTransaction
 from app.services.importers.shared.validation_helpers import strip_import_text_or_raise
 from app.services.importers.shared.waiting_writer import WaitingRow
 
 
-def resolve_import_rows(
+async def resolve_import_rows(
     rows: list[TransactionImportRow],
     import_lookups: ImportLookups,
     user_id: uuid.UUID,
@@ -39,10 +40,10 @@ def resolve_import_rows(
     Raises:
         HTTPException: Raised with 422 when a row cannot be written as the payload states it
     """
-    return [_to_imported_transaction(_resolve_import_row(row, import_lookups, user_id)) for row in rows]
+    return [_to_imported_transaction(_resolve_import_row(row, import_lookups, user_id)) async for turn in take_turns(rows) for row in turn]
 
 
-def resolve_waiting_rows(
+async def resolve_waiting_rows(
     rows: list[TransactionImportRow],
     import_lookups: ImportLookups,
     user_id: uuid.UUID,
@@ -63,7 +64,7 @@ def resolve_waiting_rows(
     Raises:
         HTTPException: Raised with 422 when a row cannot be written as the payload states it
     """
-    return [_resolve_import_row(row, import_lookups, user_id) for row in rows]
+    return [_resolve_import_row(row, import_lookups, user_id) async for turn in take_turns(rows) for row in turn]
 
 
 def _to_imported_transaction(row: WaitingRow) -> ImportedTransaction:

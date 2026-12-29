@@ -181,10 +181,12 @@ async def test_a_statement_whose_every_transaction_is_already_there_is_refused_a
     assert len(await _ledger(client, headers, account_id)) == 5
 
 
-async def test_an_import_repeating_a_bank_id_in_one_account_is_refused(client):
-    """The page leaves a repeat out before sending, so one arriving would write a transaction twice"""
+@pytest.mark.parametrize("rows_between", [0, 150])
+async def test_an_import_repeating_a_bank_id_in_one_account_is_refused(client, rows_between):
+    """The page leaves a repeat out before sending, so one arriving would write a transaction twice, however far apart the two are"""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    repeated = [("0001", "2026-03-01", "-10.00"), ("0001", "2026-03-02", "-20.00")]
+    between = [(f"between {index}", "2026-03-01", "-1.00") for index in range(rows_between)]
+    repeated = [("0001", "2026-03-01", "-10.00"), *between, ("0001", "2026-03-02", "-20.00")]
 
     resp = await _import_ofx(client, headers, _ofx_payload(account_id, category_id, repeated))
 

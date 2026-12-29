@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank_transaction_key import seal_bank_transaction_hash
-from app.models.import_run import ImportRun, ImportRunSource, ImportStagedRow
+from app.models.import_run import ImportRun, ImportRunSource
 from app.models.user import ImportRulesMode, User
 from app.schemas.import_run import (
     TransactionImportAccountMapping,
@@ -117,13 +117,13 @@ async def commit_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> 
             account's bank supplies
     """
 
-    async def write_run(run: ImportRun, rows: list[ImportStagedRow]) -> TransactionImportResponse:
+    async def write_run(run: ImportRun, rows: list[TransactionImportRow]) -> TransactionImportResponse:
         summary = await import_transactions(db, user, _build_import_request(run, rows), run.id, _get_waiting_file_kind(run))
         await save_import_layout(db, user, run, summary.affected_account_ids)
         await save_import_sources(db, user, run, summary.affected_account_ids)
         return summary
 
-    return await commit_run(db, run_id, _GENERIC_RUN_SOURCES, TransactionImportResponse, write_run)
+    return await commit_run(db, run_id, _GENERIC_RUN_SOURCES, TransactionImportRow, TransactionImportResponse, write_run)
 
 
 async def request_import_run_save(db: AsyncSession, user: User, run_id: uuid.UUID) -> TransactionImportResponse | JSONResponse:
@@ -165,12 +165,12 @@ async def read_import_run_save(db: AsyncSession, run_id: uuid.UUID) -> Transacti
     return await read_run_save(db, run_id, _GENERIC_RUN_SOURCES, TransactionImportResponse)
 
 
-def _build_import_request(run: ImportRun, rows: list[ImportStagedRow]) -> TransactionImportRequest:
-    """Rebuild the whole file from its run and staged rows
+def _build_import_request(run: ImportRun, rows: list[TransactionImportRow]) -> TransactionImportRequest:
+    """Rebuild the whole file from its run and rows
 
     Args:
         run: Run holding the merged account, category, merchant and tag mappings
-        rows: Staged rows in file order
+        rows: Rows in file order
 
     Returns:
         The import payload the service takes
@@ -180,7 +180,7 @@ def _build_import_request(run: ImportRun, rows: list[ImportStagedRow]) -> Transa
         categories=[TransactionImportCategoryMapping.model_validate(mapping) for mapping in run.category_mappings.values()],
         merchants=[TransactionImportMerchantMapping.model_validate(mapping) for mapping in run.merchant_mappings.values()],
         tags=[TransactionImportTagMapping.model_validate(mapping) for mapping in run.tag_mappings.values()],
-        rows=[TransactionImportRow.model_validate(row.payload) for row in rows],
+        rows=rows,
     )
 
 

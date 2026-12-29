@@ -29,6 +29,7 @@ from app.services.importers.journal.row_resolution import (
 )
 from app.services.importers.journal.system_categories import get_journal_system_categories
 from app.services.importers.shared.lookups import ImportLookups, load_import_lookups
+from app.services.importers.shared.row_turns import take_turns
 from app.services.importers.shared.save_results import mark_import_caches_changed
 from app.services.importers.shared.stats import ImportStats
 from app.services.importers.shared.transaction_writer import ImportedTransaction, write_imported_transactions
@@ -91,11 +92,11 @@ async def write_journal_transactions(
         transfer_category=transfer_category,
         balance_adjustment_category=balance_adjustment_category,
     )
-    legs_by_row = _resolve_rows(rows, context, JOURNAL_ROW_LABELS[source])
-    legs = [leg for row_legs in legs_by_row for leg in row_legs]
+    row_label = JOURNAL_ROW_LABELS[source]
+    transactions = [leg async for turn in take_turns(rows) for row in turn for leg in _resolve_row(row, context, row_label)]
 
     # Each leg is a transaction in its own account, so both legs of a transfer are checked
-    await refuse_days_a_bank_supplies(db, [(leg.account.id, leg.dt) for leg in legs], name_accounts=True)
+    await refuse_days_a_bank_supplies(db, ((transaction.account.id, transaction.dt) for transaction in transactions), name_accounts=True)
 
     # The journal flow has no step asking about a merchant, so every value keeps what the importer does
     # unasked: matching an existing merchant by name, and creating one where nothing matches
@@ -103,7 +104,7 @@ async def write_journal_transactions(
         db,
         user_id=user.id,
         import_run_id=import_run_id,
-        transactions=[_to_imported_transaction(leg) for leg in legs],
+        transactions=transactions,
         merchant_mappings=[],
         tag_mappings=tags,
         import_lookups=import_lookups,
@@ -120,58 +121,51 @@ async def write_journal_transactions(
     )
     return JournalWriteResult(
         stats=stats,
-        legs_created=len(legs),
+        legs_created=len(transactions),
         import_lookups=import_lookups,
         first_import_date_by_account_id=first_import_date_by_account_id,
     )
 
 
-def _resolve_rows(
-    rows: list[JournalTransactionRow],
-    context: JournalResolutionContext,
-    row_label: str,
-) -> list[list[JournalLeg]]:
-    """Resolve payload rows into transaction legs, refusing the first row that cannot convert
+def _resolve_row(row: JournalTransactionRow, context: JournalResolutionContext, row_label: str) -> list[ImportedTransaction]:
+    """Resolve one payload row into the transactions its legs write, refusing a row that cannot convert
 
     The browser leaves out every row it can tell will not convert, so a row refused here fails the
     whole import rather than being dropped from it
 
     Args:
-        rows: Journal rows in export order
-        context: Lookups needed to resolve rows
+        row: Journal row to resolve
+        context: Lookups needed to resolve the row
         row_label: What the export calls a row, which a refusal names it by
 
     Returns:
-        Legs per row
+        One transaction per leg
 
     Raises:
         HTTPException: Raised naming the row by its journal id, which the browser can find in the file
             whichever rows it left out, with the status of a mapping the row cannot use, or 422 for
             a row that cannot convert
     """
-    legs_by_row: list[list[JournalLeg]] = []
+    try:
+        legs = resolve_journal_row(row, context)
+    except JournalRowRefusedError as refusal:
+        status_code, reason = status.HTTP_422_UNPROCESSABLE_CONTENT, refusal.reason
+    except HTTPException as exc:
+        # The frontend must supply a mapping for every source a row names, so one it cannot use
+        # keeps the status the mapping check gave it
+        status_code, reason = exc.status_code, exc.detail
+    except Exception:
+        # A row failing in a way no refusal rule anticipated is refused with a generic reason, and
+        # the specifics are kept in the server log
+        logger.exception("%s %s could not be converted", row_label, row.journal_id)
+        status_code, reason = status.HTTP_422_UNPROCESSABLE_CONTENT, JOURNAL_GENERIC_REFUSAL_REASON
+    else:
+        return [_to_imported_transaction(leg) for leg in legs]
 
-    for row in rows:
-        try:
-            legs_by_row.append(resolve_journal_row(row, context))
-            continue
-        except JournalRowRefusedError as refusal:
-            status_code, reason = status.HTTP_422_UNPROCESSABLE_CONTENT, refusal.reason
-        except HTTPException as exc:
-            # The frontend must supply a mapping for every source a row names, so one it cannot use
-            # keeps the status the mapping check gave it
-            status_code, reason = exc.status_code, exc.detail
-        except Exception:
-            # A row failing in a way no refusal rule anticipated is refused with a generic reason, and
-            # the specifics are kept in the server log
-            logger.exception("%s %s could not be converted", row_label, row.journal_id)
-            status_code, reason = status.HTTP_422_UNPROCESSABLE_CONTENT, JOURNAL_GENERIC_REFUSAL_REASON
-
-        raise HTTPException(
-            status_code=status_code,
-            detail=f"{row_label} {row.journal_id} can't be imported. {reason}",
-        )
-    return legs_by_row
+    raise HTTPException(
+        status_code=status_code,
+        detail=f"{row_label} {row.journal_id} can't be imported. {reason}",
+    )
 
 
 def _to_imported_transaction(leg: JournalLeg) -> ImportedTransaction:

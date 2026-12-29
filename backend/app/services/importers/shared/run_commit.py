@@ -11,16 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cache_state import UserCacheState
 from app.models.import_run import ImportRun, ImportRunSource, ImportStagedRow
 from app.services.cache_state import mark_user_cache_changed
+from app.services.importers.shared.row_turns import ROWS_PER_TURN
 from app.services.importers.shared.run_locking import load_locked_run
 from app.services.importers.shared.run_staging import require_run_not_abandoned, require_run_source
 
 
-async def commit_run[Summary: BaseModel](
+async def commit_run[Row: BaseModel, Summary: BaseModel](
     db: AsyncSession,
     run_id: uuid.UUID,
     sources: Collection[ImportRunSource],
+    row_type: type[Row],
     summary_type: type[Summary],
-    write_run: Callable[[ImportRun, list[ImportStagedRow]], Awaitable[Summary]],
+    write_run: Callable[[ImportRun, list[Row]], Awaitable[Summary]],
 ) -> Summary:
     """Write a staged run into the ledger, in one transaction with clearing what it staged
 
@@ -31,8 +33,9 @@ async def commit_run[Summary: BaseModel](
         db: Active database session
         run_id: Run to commit
         sources: Importers whose runs the asking commit writes, one of which must have opened the run
+        row_type: What the importer staged each row as
         summary_type: The summary the importer returns, which a repeated commit is answered with
-        write_run: The importer's own writing, given the run and its staged rows in file order and
+        write_run: The importer's own writing, given the run and its rows in file order and
             returning the summary, without committing
 
     Returns:
@@ -48,7 +51,7 @@ async def commit_run[Summary: BaseModel](
     if run.committed_at is not None:
         return summary_type.model_validate(run.summary)
 
-    rows = await _get_every_staged_row(db, run)
+    rows = await _read_every_staged_row(db, run, row_type)
     summary = await write_run(run, rows)
     await _finish_run_commit(db, run, summary)
     return summary
@@ -81,12 +84,15 @@ async def _lock_run_for_commit(db: AsyncSession, run_id: uuid.UUID, sources: Col
     return run
 
 
-async def _get_every_staged_row(db: AsyncSession, run: ImportRun) -> list[ImportStagedRow]:
+async def _read_every_staged_row[Row: BaseModel](db: AsyncSession, run: ImportRun, row_type: type[Row]) -> list[Row]:
     """Return a run's staged rows in the order they appeared in the file, once all have arrived
+
+    Read and checked ROWS_PER_TURN at a time, so the app keeps answering other requests while a large file loads
 
     Args:
         db: Active database session
         run: Run being committed
+        row_type: What the importer staged each row as
 
     Returns:
         Staged rows ordered by their position in the file
@@ -96,8 +102,17 @@ async def _get_every_staged_row(db: AsyncSession, run: ImportRun) -> list[Import
     """
     # Ordered by position so the import reads the file as the user sees it, whatever order the
     # batches carrying it arrived in
-    query = select(ImportStagedRow).where(ImportStagedRow.import_run_id == run.id).order_by(ImportStagedRow.row_index)
-    rows = list((await db.execute(query)).scalars().all())
+    query = (
+        select(ImportStagedRow.row_index, ImportStagedRow.payload)
+        .where(ImportStagedRow.import_run_id == run.id)
+        .order_by(ImportStagedRow.row_index)
+        .limit(ROWS_PER_TURN)
+    )
+    rows: list[Row] = []
+    staged = (await db.execute(query)).all()
+    while staged:
+        rows.extend(row_type.model_validate(payload) for _, payload in staged)
+        staged = (await db.execute(query.where(ImportStagedRow.row_index > staged[-1].row_index))).all()
 
     if len(rows) != run.expected_transaction_count:
         # A run is opened for a fixed number of rows, so a batch that never arrived can never be

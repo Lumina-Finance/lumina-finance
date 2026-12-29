@@ -215,9 +215,10 @@ async def create_missing_import_merchants(
             then be found, which takes another request creating it and then rolling back
     """
     # Read once, since the caller may pass a generator, and measured before any query so a refused
-    # request writes nothing
-    names = [name for name in (raw_name.strip() if raw_name else "" for raw_name in raw_names) if name]
-    for name in set(names):
+    # request writes nothing. Repeats are dropped, in the order the names first appear, since a file
+    # names few merchants over many rows
+    names = list(dict.fromkeys(name for name in (raw_name.strip() if raw_name else "" for raw_name in raw_names) if name))
+    for name in names:
         _require_import_merchant_name_fits(name)
 
     # Every key this call needs comes from one query, the answered values and the names they create
