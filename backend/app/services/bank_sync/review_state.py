@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any, NamedTuple
 
 from app.models.bank_transaction import (
+    OBSERVATION_COLUMNS,
     BankTransaction,
     BankTransactionDisposition,
     CorrectableBankField,
@@ -25,6 +26,22 @@ AWAITING_REVIEW = BankTransaction.disposition == BankTransactionDisposition.AWAI
 # A bank transaction is an item waiting for review while it awaits its first review or has a
 # correction or removal open
 IS_REVIEW_ITEM = AWAITING_REVIEW | BankTransaction.open_kind.is_not(None)
+
+
+# What a bank transaction holds beside its identity and the bank's own values: the ledger row it was
+# accepted as, the changes waiting on it or already decided, and what the import rules gave it
+_DECISION_COLUMNS = (
+    "transaction_id",
+    "aligned_date",
+    "aligned_amount",
+    "open_kind",
+    "previous_values",
+    "declined_observation",
+    "kept_description",
+    "removed_at",
+    "rule_fill",
+    "rules_version",
+)
 
 
 class EditableColumns(NamedTuple):
@@ -46,6 +63,13 @@ class LedgerEntry(NamedTuple):
 
     dt: date
     amount: int | None
+
+
+def mark_dismissed(record: BankTransaction) -> None:
+    """Dismiss a bank transaction, keeping only its identity so the bank sending it again doesn't bring it back"""
+    record.disposition = BankTransactionDisposition.DISMISSED
+    for column in (*OBSERVATION_COLUMNS, *_DECISION_COLUMNS):
+        setattr(record, column, None)
 
 
 def approved_entry(record: BankTransaction, ledger: LedgerEntry | None) -> LedgerEntry | None:

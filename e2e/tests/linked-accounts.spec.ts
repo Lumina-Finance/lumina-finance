@@ -17,14 +17,14 @@ import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankS
 import { API_BASE_URL } from '../support/target'
 
 // Also checks the accounts list names a linked account's bank where the account chose no institution.
-// Runs on desktop only, apart from the new manual entry's refusal, the refused move and the greyed Delete.
-// Those run at every size, since the transaction modal's fields, messages and reasons sit differently at
-// each width. The struck day's reason and the bulk delete run on desktop alone, since they read nothing
+// Runs on desktop only, apart from the new manual entry's refusal, the refused move and the delete.
+// The refusals run at every size, since the transaction modal's fields and messages sit differently at
+// each width, and the delete runs with the move it follows. The struck day's reason and the bulk delete run on desktop alone, since they read nothing
 // that depends on width
 
 // A linked account's bank supplies its transactions from the import start onward, later days included,
-// so the transaction modal refuses those days, a bank transaction can't leave the account or be deleted, and
-// the account can't be archived until it is unlinked.
+// so the transaction modal refuses those days, a bank transaction can't move to another account, and the
+// account can't be archived until it is unlinked.
 //
 // Each test links its account on the server through the fake SimpleFIN Bridge, so the server refuses
 // what the browser should, and the requests sent show which refusals were the browser's own. Those
@@ -39,19 +39,14 @@ const ACCOUNT_GROUPING_KEY = 'lumina:settings:accountGrouping'
 const SAMPLE_COFFEE = 'EFTPOS BEAN THERE CAFE'
 const IMPORT_START_DAYS_AGO = 10
 
+// The same import's sample item dated 2 days before the Bridge's today
+const SAMPLE_FUEL = 'EFTPOS NORTHERN FUEL STOP'
+
 // A struck calendar day gives the reason alone, and the form's message adds the step to take instead
 const REASON_FROM_TODAY = `Bank sync adds this account's transactions from ${formatToday()} onward, so they can't be added by hand`
 const MESSAGE_FROM_TODAY = `${REASON_FROM_TODAY}. Please choose an earlier date or another account.`
 const MOVE_REFUSAL = 'While the account is linked, transactions from SimpleFIN stay in Everyday'
 const ARCHIVE_LINKED_REASON = 'This account is linked to SimpleFIN. Please unlink the account first.'
-const DELETE_LINKED_REASON = 'Imported from SimpleFIN. While Everyday is linked, please edit this transaction instead'
-const BULK_DELETE_LINKED_REASON = "While Everyday is linked, you can't delete transactions from SimpleFIN"
-
-// Where the pointer first rests on Delete, measured in from the button's top-left corner, and how far
-// it then moves down to see the reason follow, staying inside the button's 40px height. A move
-// sideways can leave the reason pinned to the screen's edge, since it sits left of the cursor
-const POINTER_INSET_PX = 10
-const POINTER_STEP_PX = 20
 
 // The layout puts Date, Currency and Amount side by side from this width
 const FIELD_ROW_MIN_WIDTH = 640
@@ -72,18 +67,6 @@ async function getBox(locator: Locator): Promise<Box> {
   const box = await locator.boundingBox()
   if (!box) throw new Error('the element has no box on screen')
   return box
-}
-
-/**
- * Reads how opaque the cursor tooltip showing this text is. The tooltip fades its outer box, the one
- * hidden from assistive technology, while the text inside keeps an opacity of 1 throughout
- */
-async function readTooltipOpacity(text: Locator): Promise<string> {
-  return text.evaluate((node) => {
-    const tooltip = node.closest('[aria-hidden="true"]')
-    if (!tooltip) throw new Error('the text is not inside a cursor tooltip')
-    return getComputedStyle(tooltip).opacity
-  })
 }
 
 /**
@@ -320,11 +303,11 @@ test('lets an edit keep a date the linked account’s bank supplies, and refuses
   expect(sentDates).toEqual(['2025-12-31'])
 })
 
-// One import of the bank's coffee serves three refusals. The bulk delete's ticked pair and the refused
-// move run first, since the move's save changes the coffee's day. The single Delete comes last, since it
-// unlinks and deletes the coffee. The bulk delete reads nothing that depends on the width, so only desktop
-// runs it. The move and the single Delete run at every size. Every step opens the page afresh
-test('keeps a bank transaction in its linked account and greys out Delete on it', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
+// The bank's coffee serves the refused move and then the single Delete. The bulk delete takes the bank's
+// fuel instead, so the coffee is still there for them. The bulk delete reads nothing that depends on the
+// width, so only desktop runs it. The move and the single Delete run at every size. Every step opens the
+// page afresh
+test('keeps a bank transaction from moving out of its linked account, and deletes it on request', AT_EVERY_SIZE_NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const account = await createAccount(request, user, { name: 'Everyday' })
   await createAccount(request, user, { name: 'Savings' })
@@ -335,39 +318,27 @@ test('keeps a bank transaction in its linked account and greys out Delete on it'
     bankAccountName: SAMPLE_CHEQUING,
     startDate: daysFromTodayInTestTimezone(-IMPORT_START_DAYS_AGO),
   })
-  const { id, date: bankDate } = await addImportedItem(request, user, account.id, SAMPLE_COFFEE)
+  const { id } = await addImportedItem(request, user, account.id, SAMPLE_COFFEE)
   const correctedDate = daysFromTodayInTestTimezone(-3)
   await logInViaApi(page, user)
   const isDesktop = test.info().project.name === 'desktop'
 
   if (isDesktop) {
-    await test.step('greys out bulk Delete with its reason while a ticked bank transaction is in a linked account', async () => {
+    await test.step('deletes a bank transaction in a linked account together with a manual one', async () => {
+      const fuel = await addImportedItem(request, user, account.id, SAMPLE_FUEL)
       await openPage(page, `/accounts/${account.id}`)
 
-      // Every bulk delete sent, so one the browser should have held back shows up
-      const deletesSent: string[] = []
-      page.on('request', (sent) => {
-        if (sent.url() === `${API_BASE_URL}/transactions/bulk/delete`) deletesSent.push(sent.url())
-      })
-
       await page.getByRole('button', { name: 'Select transactions', exact: true }).click()
-      await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${manualDate}$`) }).check()
-      const deleteAction = page.getByRole('button', { name: 'Delete the selected transactions', exact: true })
-      await expect(deleteAction).not.toHaveAttribute('aria-disabled')
+      for (const date of [manualDate, fuel.date]) {
+        await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${date}$`) }).check()
+      }
+      await page.getByRole('button', { name: 'Delete the selected transactions', exact: true }).click()
+      const confirm = page.getByRole('dialog', { name: 'Delete 2 transactions?', exact: true })
+      await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
 
-      // Ticking the bank transaction beside the manual one refuses the pair, saying why on Delete itself
-      await page.getByRole('checkbox', { name: new RegExp(`^Select .+ on ${bankDate}$`) }).check()
-      await expect(deleteAction).toHaveAttribute('aria-disabled', 'true')
-      await expect(deleteAction).toHaveAccessibleDescription(BULK_DELETE_LINKED_REASON)
-      const reason = page.getByText(BULK_DELETE_LINKED_REASON).filter({ visible: true })
-      await deleteAction.hover({ position: { x: POINTER_INSET_PX, y: POINTER_INSET_PX } })
-      await expect.poll(() => readTooltipOpacity(reason)).toBe('1')
-
-      // Forced, because the button is marked unavailable and pressing it anyway is what is checked
-      await deleteAction.click({ force: true })
-      await expect(page.getByRole('dialog')).toHaveCount(0)
-      expect(deletesSent).toEqual([])
-      await expect(page.getByTestId(`transaction-row-${manual}`)).toBeVisible()
+      await expect(confirm).toBeHidden()
+      for (const deleted of [manual, fuel.id]) await expect(page.getByTestId(`transaction-row-${deleted}`)).toHaveCount(0)
+      await expect(page.getByTestId(`transaction-row-${id}`)).toBeVisible()
     })
   }
 
@@ -413,47 +384,12 @@ test('keeps a bank transaction in its linked account and greys out Delete on it'
     expect(sentDates).toEqual([correctedDate])
   })
 
-  await test.step('greys out Delete on a bank transaction with its reason while the account is linked, and deletes it once unlinked', async () => {
+  await test.step('deletes a bank transaction from its linked account', async () => {
     await openPage(page, `/accounts/${account.id}`)
     const dialog = page.getByRole('dialog', { name: 'Edit transaction', exact: true })
     const remove = dialog.getByTestId('transaction-delete')
 
-    // Every delete sent, so one the browser should have held back shows up
-    const deletesSent: string[] = []
-    page.on('request', (sent) => {
-      if (sent.url() === `${API_BASE_URL}/transactions/${id}` && sent.method() === 'DELETE') deletesSent.push(sent.url())
-    })
-
     await page.getByTestId(`transaction-row-${id}`).click()
-    await expect(remove).toHaveAttribute('aria-disabled', 'true')
-    await expect(remove).toHaveAccessibleDescription(DELETE_LINKED_REASON)
-
-    // Pointing at Delete shows the reason, and it follows the cursor down the button. Hovering waits for
-    // Delete to stop moving, so the pointer lands where it is aimed once the modal has grown in
-    const reason = page.getByText(DELETE_LINKED_REASON).filter({ visible: true })
-    await remove.hover({ position: { x: POINTER_INSET_PX, y: POINTER_INSET_PX } })
-    await expect.poll(() => readTooltipOpacity(reason)).toBe('1')
-    const shownAt = await getBox(reason)
-    await remove.hover({ position: { x: POINTER_INSET_PX, y: POINTER_INSET_PX + POINTER_STEP_PX } })
-    await expect.poll(async () => Math.round((await getBox(reason)).y - shownAt.y)).toBe(POINTER_STEP_PX)
-
-    // Pressed twice, since the first press of a free Delete only asks to confirm and the second is the
-    // one that sends. Forced, because the button is marked unavailable and pressing it anyway is what is
-    // checked
-    await remove.click({ force: true })
-    await remove.click({ force: true })
-    await expect(dialog).toBeVisible()
-    expect(deletesSent).toEqual([])
-    await expect(remove).toHaveAccessibleName('Delete')
-
-    // The app keeps what it last read across a reload, so this load starts without that copy and reads
-    // the list afresh, as it does once unlinking refreshes it
-    const unlinked = await request.delete(`${API_BASE_URL}/accounts/${account.id}/bank-link`, { headers: asUser(user) })
-    expect(unlinked.ok()).toBe(true)
-    await page.addInitScript(() => localStorage.removeItem('lumina:query-cache'))
-    await openPage(page, `/accounts/${account.id}`)
-    await page.getByTestId(`transaction-row-${id}`).click()
-    await expect(remove).not.toHaveAttribute('aria-disabled')
     await remove.click()
     await expect(remove).toHaveAccessibleName('Yes, delete')
     const deleted = page.waitForResponse((response) =>

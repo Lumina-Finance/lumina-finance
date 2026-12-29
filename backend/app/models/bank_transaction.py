@@ -83,8 +83,8 @@ class BankTransaction(Base):
     the bank account, so imports never duplicate and decisions survive unlinking and disconnecting.
     The record's ID is also its review item's, so it has at most one open item: a new item while it
     awaits review, or a correction or removal once accepted. An item the provider withdraws before
-    the user decides is deleted, so the same transaction can return later as a new import, and so is
-    an accepted one whose ledger row is deleted
+    the user decides is deleted, so the same transaction can return later as a new import. An accepted
+    one whose ledger row the user deletes is dismissed while the account is linked, and deleted otherwise
     """
 
     __tablename__ = "bank_transactions"
@@ -187,7 +187,8 @@ class BankTransaction(Base):
 
     disposition: Mapped[str] = mapped_column(VARCHAR(16), nullable=False)
 
-    # Deleting the ledger row deletes the record, leaving no marker of its bank identity
+    # Deleting the ledger row deletes the record, leaving no marker of its bank identity, unless the
+    # record was dismissed first
     transaction_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"))
 
     # The provider's latest observation. The amount is in the account currency's minor units, or

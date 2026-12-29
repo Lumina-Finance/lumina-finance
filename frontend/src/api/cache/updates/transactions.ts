@@ -349,20 +349,6 @@ function invalidateTaxAdvantagedActivity(queryClient: QueryClient, accountIds: s
 }
 
 /**
- * Refreshes the review inbox when any of the transactions came from the bank, as when one is deleted,
- * alone or among others, since that deletes any item waiting about it too
- *
- * @param transactions - The transactions as cached before the change, any of them unknown to the
- * cache left undefined
- */
-export function invalidateReviewIfFromBank(
-  queryClient: QueryClient,
-  transactions: ReadonlyArray<Pick<Transaction, 'bank_source'> | undefined>,
-): void {
-  if (transactions.some((transaction) => transaction?.bank_source)) invalidateBankReviewItems(queryClient)
-}
-
-/**
  * Refreshes the review inbox when an edit reaches what a waiting item shows of a bank-imported
  * transaction
  *
@@ -378,7 +364,8 @@ export function invalidateReviewOfEditedBankTransactions(
   transactions: ReadonlyArray<Pick<Transaction, 'bank_source'> | undefined>,
   patch: UpdateTransactionPayload,
 ): void {
-  if (patchTouches(patch, REVIEW_ITEM_FIELDS)) invalidateReviewIfFromBank(queryClient, transactions)
+  const isAnyFromBank = transactions.some((transaction) => transaction?.bank_source)
+  if (isAnyFromBank && patchTouches(patch, REVIEW_ITEM_FIELDS)) invalidateBankReviewItems(queryClient)
 }
 
 /**

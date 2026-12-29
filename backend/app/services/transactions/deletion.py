@@ -16,7 +16,7 @@ from app.models.user import User
 from app.permissions import check_transaction_access
 from app.schemas.transaction import BulkDeleteTransactionsRequest, BulkDeleteTransactionsResponse
 from app.services.accounts.snapshots import recompute_account_snapshots
-from app.services.bank_sync.manual_entries import lock_bank_imports, refuse_deleting_bank_imports
+from app.services.bank_sync.manual_entries import dismiss_deleted_bank_imports, lock_bank_imports
 from app.services.cache_state import mark_cache_changed_for_scope
 from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
@@ -40,10 +40,10 @@ async def delete_transaction_for_user(
 ) -> None:
     """Delete one transaction after checking write access
 
-    The service loads the writable transaction, refuses it while it is bank-imported into a linked
-    account, deletes it, marks the cache scope changed and commits. Its refund link, if any, goes
-    with it and the transaction on the other side stays. Deleting both is a bulk delete that
-    chooses the linked ones
+    The service loads the writable transaction, deletes it, marks the cache scope changed and
+    commits. One bank-imported into a linked account is dismissed as it goes, so the bank doesn't
+    bring it back. Its refund link, if any, goes with it and the transaction on the other side
+    stays. Deleting both is a bulk delete that chooses the linked ones
 
     Args:
         db: Active database session
@@ -52,13 +52,10 @@ async def delete_transaction_for_user(
 
     Returns:
         None
-
-    Raises:
-        HTTPException 422: The transaction is bank-imported and its account is linked
     """
     await lock_stated_values(db, transaction_ids=[transaction_id])
 
-    # The delete takes a bank-imported transaction's bank transaction with it, and that is locked first
+    # The delete dismisses a bank-imported transaction's bank transaction or takes it along, so that is locked first
     await lock_bank_imports(db, [transaction_id])
 
     # Take the same row lock before tag deletion so an edit and delete cannot interleave
@@ -70,7 +67,7 @@ async def delete_transaction_for_user(
         lock_for_update=True,
     )
     refuse_deleting_parts([txn])
-    await refuse_deleting_bank_imports(db, [txn])
+    await dismiss_deleted_bank_imports(db, [txn])
     account = await delete_transaction(db, txn)
 
     # Mark the affected user or group cache after all delete writes are flushed
@@ -84,9 +81,9 @@ async def delete_transaction(db: AsyncSession, txn: Transaction) -> Account:
     """Delete a transaction with its tag assignments and rebuild its account's balances, without committing
 
     The caller marks the returned account's cache last and commits, so the deletion can be one step
-    of a larger save. A bank-imported transaction is deleted whether or not its account is linked,
-    so a bank removal the user approves applies while the account stays linked. A delete the user
-    asks for directly refuses that first
+    of a larger save. A bank-imported transaction takes its bank transaction with it, as a bank
+    removal the user approves does. A delete the user asks for directly dismisses that first while
+    the account is linked
 
     Args:
         db: Active database session
@@ -127,7 +124,7 @@ async def bulk_delete_transactions(
 
     Every rule single delete enforces is enforced on every row, and a set holding one row that
     refuses is refused whole. The rows are locked, their accounts checked for write access and
-    archiving, any bank-imported row in a linked account refused, their tag assignments and the
+    archiving, any bank-imported row in a linked account dismissed, their tag assignments and the
     rows removed, and the balances rebuilt from each account's earliest deleted day, all in one
     commit
 
@@ -141,8 +138,7 @@ async def bulk_delete_transactions(
 
     Raises:
         HTTPException: A transaction was not found, an account refuses the write, an account
-            belongs to a group, a bank-imported transaction's account is linked, or another change
-            reached one of the transactions first
+            belongs to a group, or another change reached one of the transactions first
     """
     requested_ids = list(dict.fromkeys(data.transaction_ids))
     await lock_stated_values(db, transaction_ids=requested_ids)
@@ -151,7 +147,7 @@ async def bulk_delete_transactions(
     accounts = await load_writable_accounts(db, user, {t.account_id for t in transactions})
     _refuse_grouped_accounts(accounts)
     refuse_deleting_parts(transactions)
-    await refuse_deleting_bank_imports(db, transactions, in_bulk=True)
+    await dismiss_deleted_bank_imports(db, transactions)
 
     await delete_locked_transactions(
         db,

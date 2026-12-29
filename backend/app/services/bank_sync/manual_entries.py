@@ -6,10 +6,10 @@ duplicate bank data. A later day counts too, since a payment planned ahead meets
 record of it once that day comes. Every write that dates a transaction checks here, except a bank
 import itself: creating one, an edit that changes its date or account, a bulk edit, both import
 commits and the starting balance. Earlier days stay open, and none of it applies once the account is
-unlinked. A bank-imported transaction keeps an editable date, but can't leave its account or be
-deleted while the account is linked, since only a bank removal the user approves takes it out of the
-ledger then, and a linked account can't be archived, since archiving writes an adjustment dated
-today. Moved out or deleted once the account is unlinked, a bank-imported transaction leaves the
+unlinked. A bank-imported transaction keeps an editable date, but can't leave its account while the
+account is linked, and a linked account can't be archived, since archiving writes an adjustment dated
+today. Deleted while the account is linked, a bank-imported transaction is dismissed, so the bank
+sending it again brings nothing back. Moved out or deleted once the account is unlinked, it leaves the
 bank: its bank transaction is deleted, so nothing the bank later says about it reaches the account
 it moved to, and the bank sending it again brings it in as a new item.
 
@@ -34,7 +34,8 @@ from app.models.account import Account
 from app.models.bank_connection import BankAccountLink, BankConnection
 from app.models.bank_transaction import BankTransaction
 from app.models.transaction import Transaction
-from app.services.bank_sync.availability import LIVE_LINK, provider_label, read_provider_labels
+from app.services.bank_sync.availability import LIVE_LINK, provider_label
+from app.services.bank_sync.review_state import mark_dismissed
 from app.utils.dates import format_day
 
 
@@ -135,7 +136,7 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, edits: Sequence[LedgerE
 async def lock_bank_imports(db: AsyncSession, transaction_ids: Iterable[uuid.UUID]) -> None:
     """Lock the bank transactions of these ledger transactions in id order, before the caller locks the ledger transactions
 
-    A delete or a move takes a bank-imported transaction's bank transaction with it, and the sync
+    A delete or a move dismisses or deletes the bank transaction of a bank-imported one, and the sync
     and the review decisions lock a bank transaction before its ledger transaction, so taking them
     in that order here queues a delete or move behind a decision rather than deadlocking with it
 
@@ -163,42 +164,27 @@ async def detach_moved_bank_imports(db: AsyncSession, edits: Sequence[LedgerEdit
         await db.execute(delete(BankTransaction).where(BankTransaction.transaction_id.in_(moved)))
 
 
-async def refuse_deleting_bank_imports(db: AsyncSession, transactions: Sequence[Transaction], *, in_bulk: bool = False) -> None:
-    """Refuse to delete a bank-imported transaction while its account is linked
+async def dismiss_deleted_bank_imports(db: AsyncSession, transactions: Sequence[Transaction]) -> None:
+    """Dismiss the bank transaction of each bank-imported transaction about to be deleted while its account is linked
 
-    Bank sync's own removals don't come through here, so a bank removal the user approves still
-    deletes the transaction while the account stays linked
+    A dismissed one no longer names its ledger row, so it outlives the delete and the bank sending the
+    transaction again brings nothing back. Any correction or removal open on it goes. Once the account
+    is unlinked, its bank transaction is left to go with the ledger row. Bank sync's own removals don't
+    come through here, so a bank removal the user approves leaves nothing of the transaction
 
     Args:
         db: Active database session
-        transactions: The transactions about to be deleted, locked by the caller
-        in_bulk: Whether they were selected to delete together. The refusal speaks of them as
-            several, as it does a move of several
-
-    Raises:
-        HTTPException 422: A bank-imported transaction's account is linked, naming the provider it
-            came from and the account
+        transactions: The transactions about to be deleted. The caller has locked them, and their bank
+            transactions before them with lock_bank_imports
     """
-    rows = await db.execute(
-        select(BankTransaction.transaction_id, BankTransaction.provider).where(
-            BankTransaction.transaction_id.in_([txn.id for txn in transactions])
-        )
-    )
-    providers = dict(rows.all())
-    if not providers:
+    records = (await db.scalars(select(BankTransaction).where(BankTransaction.transaction_id.in_([txn.id for txn in transactions])))).all()
+    if not records:
         return
-    links = await _read_live_links(db, {txn.account_id for txn in transactions if txn.id in providers})
-    names = await read_provider_labels(db, providers.values())
-    for txn in transactions:
-        link = links.get(txn.account_id)
-        if txn.id in providers and link is not None:
-            provider_name = names[providers[txn.id]]
-            detail = (
-                f"While {link.account_name} is linked, you can't delete transactions from {provider_name}"
-                if in_bulk
-                else f"Imported from {provider_name}. While {link.account_name} is linked, please edit this transaction instead"
-            )
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+    links = await _read_live_links(db, {record.account_id for record in records})
+    for record in records:
+        if record.account_id in links:
+            mark_dismissed(record)
+    await db.flush()
 
 
 async def refuse_archiving_a_linked_account(db: AsyncSession, account: Account) -> None:

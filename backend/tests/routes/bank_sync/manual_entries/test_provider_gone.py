@@ -43,8 +43,8 @@ async def test_archiving_is_refused_naming_the_stored_name(client):
     assert refused.json()["detail"] == "This account is linked to Lunar Bank. Please unlink the account first"
 
 
-async def test_an_imported_transaction_names_the_stored_name_in_its_source_and_its_delete_refusal(client):
-    """Everyday's imported Coffee reads as from Lunar Bank, and deleting it is refused naming Lunar Bank"""
+async def test_an_imported_transaction_names_the_stored_name_in_its_source(client):
+    """Everyday's imported Coffee reads as from Lunar Bank"""
     ledger = await _ledger(client)
     coffee_id = await _added_id(client, ledger, ledger.everyday_id, COFFEE_DAY)
     await _commit_link(ledger, ledger.everyday_id, provider=_GONE, provider_name=_GONE_NAME)
@@ -54,9 +54,6 @@ async def test_an_imported_transaction_names_the_stored_name_in_its_source_and_i
         await session.commit()
 
     read = await client.get(f"/transactions/{coffee_id}", headers=ledger.headers)
-    refused = await client.delete(f"/transactions/{coffee_id}", headers=ledger.headers)
 
     assert read.status_code == 200, read.text
     assert (read.json()["bank_source"]["provider"], read.json()["bank_source"]["provider_name"]) == (_GONE, _GONE_NAME)
-    assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == "Imported from Lunar Bank. While Everyday is linked, please edit this transaction instead"

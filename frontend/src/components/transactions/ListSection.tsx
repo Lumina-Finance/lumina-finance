@@ -4,12 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useActionClosedReason } from '@/api/action-status'
 import { useCategories } from '@/api/categories'
 import { ApiError } from '@/api/auth'
-import {
-  useBankLinksByAccount,
-  useBulkAddReviewItems,
-  useBulkDismissReviewItems,
-  type BankReviewItem,
-} from '@/api/bank-sync'
+import { useBulkAddReviewItems, useBulkDismissReviewItems, type BankReviewItem } from '@/api/bank-sync'
 import {
   useBulkDeleteTransactions,
   useBulkUpdateTransactions,
@@ -590,7 +585,6 @@ export default function TransactionListSection({
     )
   }
 
-  const linksByAccount = useBankLinksByAccount()
   const deleteDisabledReason = useMemo(() => {
     if (reviewCount > 0) return REVIEW_ITEMS_NOT_DELETED
     const selected = new Set(selection.selectedIds)
@@ -598,9 +592,8 @@ export default function TransactionListSection({
       displayedTransactions.filter((transaction) => selected.has(transaction.id)),
       accountMap,
       fixedAccount,
-      linksByAccount,
     )
-  }, [reviewCount, displayedTransactions, selection.selectedIds, accountMap, fixedAccount, linksByAccount])
+  }, [reviewCount, displayedTransactions, selection.selectedIds, accountMap, fixedAccount])
 
   /**
    * Deletes the transactions the confirmation was opened for, keeping a refusal open with its reason
