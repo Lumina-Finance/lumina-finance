@@ -624,7 +624,8 @@ test('shows every Tab stop with a whole ring or a visible hover look', async ({ 
   // The Edit account window holds a toggle switch and the filled Delete circle
   await openPage(page, `/accounts/${account.id}`)
   await page.getByRole('button', { name: 'Edit account', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Edit account', exact: true })).toBeVisible()
+  // The dialogue's own opening focus would otherwise send the walk back to its first field
+  await waitForDialogFocus(page.getByRole('dialog', { name: 'Edit account', exact: true }))
   await tabThrough(25)
   expect(switchStops, 'the toggle switch was reached by Tab').toBeGreaterThan(0)
   expect([...problems]).toEqual([])
@@ -1339,7 +1340,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     await openPage(page, '/transactions')
     await getTransactionRowButton(page.getByTestId(`transaction-row-${taggedId}`)).click()
-    const chip = page.getByRole('dialog').getByRole('button', { name: 'Remove Family', exact: true })
+    const dialogue = page.getByRole('dialog')
+    // The dialogue's own opening focus would otherwise take focus back from the chip
+    await waitForDialogFocus(dialogue)
+    const chip = dialogue.getByRole('button', { name: 'Remove Family', exact: true })
     await focusFromKeyboard(page, chip)
     await expectWholeRing(chip)
 
