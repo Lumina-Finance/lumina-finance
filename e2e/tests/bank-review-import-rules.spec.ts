@@ -11,6 +11,7 @@ import {
 } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 import {
+  errorToast,
   linkToEmptyBankAccount,
   readReviewItems,
   reviewBlock,
@@ -19,14 +20,15 @@ import {
 } from '../support/bankSync'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { ICON_ALIGNMENT_TOLERANCE_PX, measureIconBesideText } from '../support/iconBesideText'
+import { expectTransactionRow, MINUS } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only, apart from where the buttons sit and the offer's icon beside its sentence: what
 // each press saved is read back through the API, the same at every size
 
 // The rule saves its merchant and category on each waiting item as the item arrives. Approve all adds
-// what is saved. After the rule changes the block offers Reapply updated rules, and a press saves the new values.
-// Everyday links to an empty bank account on the fake SimpleFIN Bridge. The bridge sends four items:
+// what is saved, or for the ticked items alone once any is ticked. After the rule changes the block
+// offers Reapply updated rules, and a press saves the new values. Everyday links to an empty bank account on the fake SimpleFIN Bridge. The bridge sends four items:
 // three the rule "Cafes" matches and one it doesn't
 
 const MATCHED = 3
@@ -227,6 +229,112 @@ test('the rules fill items as they arrive, and Reapply updated rules and Approve
     await openPage(page, '/transactions')
     await listAgain
     expect(sent).toEqual([])
+  })
+})
+
+test('ticking an item turns Approve all into Approve selected, which adds only the ticked items with their own values', NEEDS_BANK_SYNC, async ({
+  page,
+  request,
+}) => {
+  const { user, accountId, ruleId, categoryId } = await start(page, request)
+  const tickOf = (description: string) =>
+    page.getByRole('checkbox', { name: `Select ${description}, waiting for review`, exact: true })
+  const approveAll = page.getByRole('button', { name: 'Approve all', exact: true })
+  const approveSelected = page.getByRole('button', { name: 'Approve selected', exact: true })
+
+  await test.step('a tick outside selection mode changes this button alone, and the row still opens its item', async () => {
+    const allWidth = (await approveAll.boundingBox())!.width
+    await tickOf('CAFE 01').check()
+    await expect(approveSelected).toBeVisible()
+    await expect(approveAll).toHaveCount(0)
+    await expect.poll(async () => (await approveSelected.boundingBox())!.width).toBeGreaterThan(allWidth + 10)
+    await expect(page.getByRole('button', { name: 'Export all', exact: true })).toBeVisible()
+
+    await row(page, CAFE_01).getByRole('button', { name: /Corner Cafe/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Review bank item' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(tickOf('CAFE 01')).toBeChecked()
+
+    await tickOf('CAFE 01').uncheck()
+    await expect(approveAll).toBeVisible()
+    await expect.poll(async () => (await approveAll.boundingBox())!.width).toBeCloseTo(allWidth, 0)
+  })
+
+  await test.step('with only the unfilled item ticked it is greyed, though the others are ready', async () => {
+    await tickOf(UNMATCHED).check()
+    await expect(approveSelected).toHaveAttribute('aria-disabled', 'true')
+    await tickOf(UNMATCHED).uncheck()
+  })
+
+  await test.step('a press the server refuses says why and keeps the ticks', async () => {
+    await tickOf('CAFE 01').check()
+    await tickOf('CAFE 02').check()
+    // The server never refuses these items, so its refusal is canned
+    const refusal = 'These items could not be added to your ledger'
+    await page.route('**/bank-review/items/bulk-approve', (route) => route.fulfill({ status: 422, json: { detail: refusal } }), {
+      times: 1,
+    })
+    await approveSelected.click()
+
+    await expect(errorToast(page, refusal)).toBeVisible()
+    await expect(tickOf('CAFE 01')).toBeChecked()
+    await expect(tickOf('CAFE 02')).toBeChecked()
+  })
+
+  await test.step('the press adds the two ticked items and leaves the third, though it was ticked meanwhile', async () => {
+    // Read once the width has eased to the new label, or the ease would be read as the spinner's
+    await expect(approveSelected).toBeVisible()
+    await approveSelected.evaluate(async (button) => {
+      const running = button.getAnimations({ subtree: true })
+      await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)))
+    })
+    const release = await holdRequest(page, '/bank-review/items/bulk-approve')
+    const before = (await approveSelected.boundingBox())!.width
+    await approveSelected.click()
+    await expect(approveSelected).toHaveAttribute('aria-busy', 'true')
+    expect(Math.abs((await approveSelected.boundingBox())!.width - before)).toBeLessThanOrEqual(0.5)
+    await tickOf('CAFE 03').check()
+    release()
+
+    await expect(page.getByText('Added 2 items to your ledger.', { exact: true })).toBeVisible()
+    await expect(reviewBlock(page).getByRole('listitem')).toHaveCount(2)
+    await expect(tickOf('CAFE 03')).toBeChecked()
+    await tickOf('CAFE 03').uncheck()
+    await expect(approveAll).toBeVisible()
+    const ledger = await listLedgerTransactions(request, user)
+    expect(ledger.map((added) => [added.amount, added.merchant_name, added.category_id])).toEqual([
+      [-500, 'Corner Cafe', categoryId],
+      [-600, 'Corner Cafe', categoryId],
+    ])
+    // The list under the block shows what was added with no reload
+    await expectTransactionRow(page, ledger[0].id, `${MINUS}$5.00`)
+    await expectTransactionRow(page, ledger[1].id, `${MINUS}$6.00`)
+    const waiting = (await readReviewItems(request, user, accountId)).map((item) => item.bank.description)
+    expect(waiting).toEqual([UNMATCHED, 'CAFE 03'])
+  })
+
+  await test.step('an item whose values changed after it was ticked is added only once it is ticked again', async () => {
+    await changeRule(page, request, user, ruleId)
+    await tickOf('CAFE 03').check()
+    await page.getByRole('button', { name: 'Reapply updated rules', exact: true }).click()
+    await expect(row(page, '$7.00').getByTestId('review-item-name')).toHaveText('Espresso Bar')
+    await expect(approveSelected).toHaveAttribute('aria-disabled', 'true')
+    await approveSelected.hover()
+    await expect(
+      page.getByTestId('disabled-reason-tooltip').filter({ hasText: '1 ticked item changed after you ticked it' }),
+    ).toBeVisible()
+
+    await tickOf('CAFE 03').uncheck()
+    await tickOf('CAFE 03').check()
+    await approveSelected.click()
+    await expect(page.getByText('Added 1 item to your ledger.', { exact: true })).toBeVisible()
+    expect((await listLedgerTransactions(request, user)).map((added) => added.merchant_name)).toEqual([
+      'Corner Cafe',
+      'Corner Cafe',
+      'Espresso Bar',
+    ])
   })
 })
 

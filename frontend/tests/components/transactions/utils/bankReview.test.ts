@@ -27,8 +27,10 @@ import {
   getReviewAccountIds,
   getReviewItemAmount,
   getApproveAllReason,
+  getApproveSelectedReason,
   getSplitAmountReason,
   SPLIT_AMOUNT_REASON,
+  type TickedReviewItem,
 } from '@/components/transactions/utils/bankReview'
 import { formatMovedCurrency } from '@/utils/formatCurrency'
 
@@ -183,6 +185,68 @@ describe('why Approve all is unavailable', () => {
     const reason = 'Your plan keeps accounts in other currencies read-only.'
 
     expect(getApproveAllReason({ any_addable: false, read_only_reason: reason })).toBe(reason)
+  })
+})
+
+describe('why Approve selected is unavailable', () => {
+  const rule = { id: 'rule-1', name: 'Cafes' }
+  const fill = {
+    merchant: { id: 'm', name: 'Corner Cafe', rule, auto_matched: false },
+    category: { id: 'c', name: 'Coffee shops', kind: 'expense' as const, rule, auto_matched: false },
+    tags: [],
+    category_left_out: null,
+    tags_left_out: null,
+  }
+  const tick = (overrides: Partial<TickedReviewItem>): TickedReviewItem => ({
+    ...createReviewItem('new', { rule_fill: fill }),
+    hasChanged: false,
+    isArchived: false,
+    ...overrides,
+  })
+  const ready = tick({})
+  const uncategorized = tick({ rule_fill: { ...fill, category: null } })
+  const merchantless = tick({ rule_fill: { ...fill, merchant: null } })
+  const tooManyTags = tick({
+    rule_fill: { ...fill, tags_left_out: { rules: [rule], count: 33, limit: 32, reason: 'too_many' } },
+  })
+  const unpriced = tick({ bank: { ...ready.bank, amount: null, raw_amount: '-1.234' } })
+  const changed = tick({ hasChanged: true })
+  const archived = tick({ isArchived: true })
+
+  it('gives no reason while one ticked item is ready, whatever the others lack', () => {
+    expect(getApproveSelectedReason([uncategorized, unpriced, changed, archived, ready])).toBeNull()
+  })
+
+  it('names the merchant and category when every ticked item lacks one', () => {
+    for (const item of [uncategorized, merchantless]) {
+      expect(getApproveSelectedReason([item])).toBe(
+        'No ticked item is ready to add: each needs a merchant and a category',
+      )
+    }
+  })
+
+  it('asks for a changed item to be ticked again only when that makes it ready', () => {
+    expect(getApproveSelectedReason([uncategorized, changed])).toBe(
+      '1 ticked item changed after you ticked it. Please untick it, then tick it again to add it',
+    )
+    expect(getApproveSelectedReason([changed, changed])).toBe(
+      '2 ticked items changed after you ticked them. Please untick them, then tick them again to add them',
+    )
+    expect(getApproveSelectedReason([{ ...uncategorized, hasChanged: true }])).toBe(
+      'No ticked item is ready to add: each needs a merchant and a category',
+    )
+  })
+
+  it('says when every ticked item sits in an archived account', () => {
+    expect(getApproveSelectedReason([archived])).toBe('Nothing you ticked can be added while its account is archived')
+  })
+
+  it('sends the user to the items when they are held back for different or less common reasons', () => {
+    for (const item of [tooManyTags, unpriced, archived]) {
+      expect(getApproveSelectedReason([uncategorized, item])).toBe(
+        "No ticked item is ready to add. Please open each item to see what's wrong",
+      )
+    }
   })
 })
 

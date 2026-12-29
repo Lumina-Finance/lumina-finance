@@ -122,6 +122,55 @@ export function getApproveAllReason(rules: Pick<BankReviewRules, 'any_addable' |
   return rules.read_only_reason ?? APPROVE_ALL_NONE_ADDABLE_REASON
 }
 
+/** Whether an item holds the merchant and the category it needs to be added as it is */
+function isFilled(item: BankReviewItem): boolean {
+  return Boolean(item.rule_fill?.merchant && item.rule_fill.category)
+}
+
+/** A waiting new item the user ticked, at the version it had when it was ticked */
+export type TickedReviewItem = BankReviewItem & {
+  /** Set once the item changed after it was ticked, so its values are no longer the ones the user chose */
+  hasChanged: boolean
+
+  /** Set while its account is archived. An archived account takes no new transactions */
+  isArchived: boolean
+}
+
+/**
+ * The ticked items that look ready to add. The server checks more than an item shows, such as a file's
+ * row the ledger already holds, so a press may still leave one of these waiting
+ */
+export function getReadyTickedItems(items: TickedReviewItem[]): TickedReviewItem[] {
+  return items.filter(
+    (item) =>
+      isFilled(item) &&
+      item.bank.amount !== null &&
+      !item.rule_fill?.tags_left_out &&
+      !item.hasChanged &&
+      !item.isArchived,
+  )
+}
+
+/**
+ * Why Approve selected is unavailable, or null while a ticked item looks ready to add
+ *
+ * @param items - The ticked items, at least one
+ */
+export function getApproveSelectedReason(items: TickedReviewItem[]): string | null {
+  if (getReadyTickedItems(items).length > 0) return null
+  // Ticking a changed item again makes it ready only when nothing else holds it back
+  const changedCount = getReadyTickedItems(items.map((item) => ({ ...item, hasChanged: false }))).length
+  if (changedCount === 1) {
+    return '1 ticked item changed after you ticked it. Please untick it, then tick it again to add it'
+  }
+  if (changedCount > 1) {
+    return `${changedCount} ticked items changed after you ticked them. Please untick them, then tick them again to add them`
+  }
+  if (items.every((item) => item.isArchived)) return 'Nothing you ticked can be added while its account is archived'
+  if (!items.some(isFilled)) return 'No ticked item is ready to add: each needs a merchant and a category'
+  return "No ticked item is ready to add. Please open each item to see what's wrong"
+}
+
 /**
  * Formats an amount exactly as the bank sent it, with every decimal place it carried, signed as any
  * amount that moved is. Text the server would never send is shown as it came

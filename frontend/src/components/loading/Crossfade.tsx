@@ -29,9 +29,11 @@ const OUTGOING_LAYER_CLASS_NAME = 'absolute inset-y-0 my-auto [inset-inline:clam
 const FIT_LAYER_CLASS_NAME = 'inline-flex items-center justify-center whitespace-nowrap'
 const FIT_OUTGOING_LAYER_CLASS_NAME = 'absolute top-1/2 -translate-y-1/2'
 
-// Marks the part of a fitted layer that fades, such as a word. What else the layer holds, such as an icon,
-// stays whole, since the outgoing and incoming layers draw it in the same place
+// Marks the part of a fitted layer that fades, such as a word. What else the layer holds, such as an icon or
+// the words that don't change, stays whole, since the outgoing and incoming layers draw it in the same place
 const FIT_WORD_SELECTOR = '[data-crossfade-word]'
+
+const FIT_LAYER_SELECTOR = '[data-crossfade-layer]'
 
 const FADE_TRANSITION = { duration: CONTENT_EASE_MS / 1000, ease: CONTENT_EASE_CURVE } as const
 
@@ -67,14 +69,39 @@ function Layer({ className, children }: { className?: string; children: ReactNod
   )
 }
 
+/** The other fitted layers in the same container: the ones leaving, or the one replacing them */
+function getOtherLayers(layer: HTMLElement): HTMLElement[] {
+  return [...(layer.parentElement?.children ?? [])].filter(
+    (sibling): sibling is HTMLElement =>
+      sibling !== layer && sibling instanceof HTMLElement && sibling.matches(FIT_LAYER_SELECTOR),
+  )
+}
+
+/**
+ * Slides a layer in step with the width ease. A container that centres its content moves the part that stays
+ * whenever the two layers differ in width, so both layers carry it from its old place to its new one together.
+ * Where the content sits at the container's start the two places are the same and nothing slides
+ */
+function slideLayer(layer: HTMLElement, fromPx: number, toPx: number): Animation | null {
+  if (Math.abs(fromPx - toPx) < 0.5) return null
+  const slide = layer.animate(
+    [{ transform: `translateX(${fromPx}px)` }, { transform: `translateX(${toPx}px)` }],
+    FIT_FADE_TIMING,
+  )
+  // The layer that stays ends at its own place, so it needs nothing holding it there
+  const release = () => toPx === 0 && slide.cancel()
+  slide.finished.then(release, () => undefined)
+  return slide
+}
+
 /**
  * A layer that is never cut. Only its marked word fades, and the rest of the layer, such as an icon, stays
- * whole, since the outgoing and incoming layers draw it on the same pixels. The outgoing word is entirely gone
+ * whole, since the outgoing and incoming layers draw it in one place at every frame. The outgoing word is gone
  * before the incoming one begins, so the two are never on screen together. The incoming word also stays
  * invisible until the container is wide enough to hold it, and the outgoing word is gone before the container
  * narrows past it, all against the same eased progress as the container's width. The fade is written in the
  * layout effect that follows the width ease, so it starts on the frame the width does. A layer with no marked
- * word fades as a whole
+ * word fades as a whole, and so does one that swaps with such a layer, as a label does with a spinner
  */
 function FitLayer({
   className,
@@ -94,15 +121,37 @@ function FitLayer({
   // The fade that is taking this layer out, while it is leaving. A layer whose key comes back mid-fade is
   // kept by the presence, so its leaving fade must neither hold it at 0 nor remove it when it ends
   const leavingFade = useRef<Animation | null>(null)
+  // What that fade is on: the marked word, or the whole layer
+  const leavingPart = useRef<HTMLElement | null>(null)
+  const slide = useRef<Animation | null>(null)
 
   useLayoutEffect(() => {
     const element = layer.current
     const ease = easeRef.current
     if (!element) return
-    const word = element.querySelector<HTMLElement>(FIT_WORD_SELECTOR) ?? element
+    const others = getOtherLayers(element)
+    const marked = others.every((other) => other.querySelector(FIT_WORD_SELECTOR))
+      ? element.querySelector<HTMLElement>(FIT_WORD_SELECTOR)
+      : null
+    const word = (isPresent ? leavingPart.current : null) ?? marked ?? element
+
+    // The incoming layer starts where the outgoing one is drawn, and the outgoing one ends where the incoming
+    // one rests. Either may be partway through a slide when the content changes back
+    const drawnLeft = element.getBoundingClientRect().left
+    slide.current?.cancel()
+    slide.current = null
+    const other = marked && others.find((candidate) => candidate.hasAttribute('aria-hidden') === isPresent)
+    if (other) {
+      const restLeft = element.getBoundingClientRect().left
+      slide.current = isPresent
+        ? slideLayer(element, other.getBoundingClientRect().left - restLeft, 0)
+        : slideLayer(element, drawnLeft - restLeft, other.offsetLeft - element.offsetLeft)
+    }
+
     const current = Number(getComputedStyle(word).opacity)
     if (isPresent && leavingFade.current) {
       leavingFade.current = null
+      leavingPart.current = null
       for (const animation of word.getAnimations()) animation.cancel()
       element.style.visibility = ''
       word.style.visibility = ''
@@ -154,6 +203,7 @@ function FitLayer({
       FIT_FADE_TIMING,
     )
     leavingFade.current = fade
+    leavingPart.current = word
     const finish = () => {
       if (leavingFade.current === fade) safeToRemove?.()
     }
@@ -165,6 +215,7 @@ function FitLayer({
   return (
     <div
       ref={layer}
+      data-crossfade-layer=""
       className={`${isPresent ? FIT_LAYER_CLASS_NAME : `${FIT_OUTGOING_LAYER_CLASS_NAME} ${FIT_LAYER_CLASS_NAME}`} ${className ?? ''}`}
       aria-hidden={isPresent ? undefined : true}
     >
@@ -209,9 +260,10 @@ function EasedWidthAnchor({ swapKey, easeRef }: { swapKey: string; easeRef: Muta
  * With `fitToWidth`, neither piece of content is ever cut by the container's ends while the width eases:
  * the incoming content stays invisible until the width holds it and the outgoing content is gone before
  * the width shrinks past it. Only the child marked `data-crossfade-word` fades, the old one entirely gone
- * before the new one begins, and the rest, such as an icon, stays whole. The container justifies its content
- * to the start so both layers draw the parts that stay on the same pixels. Without `fitToWidth`, content is
- * cut inside the container's padding and the two overlap as they cross, as they always did
+ * before the new one begins, and the rest, such as an icon, stays whole. In a container that justifies its
+ * content to the start the rest never moves within it, and in one that centres its content the rest slides to
+ * its new place. Without `fitToWidth`, content is cut inside the container's padding and the two overlap as
+ * they cross, as they always did
  */
 export function Crossfade({
   swapKey,

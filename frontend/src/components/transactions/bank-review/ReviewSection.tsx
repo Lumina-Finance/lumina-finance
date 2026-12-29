@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   useApplyRulesToReviewItems,
   useApproveAllReviewItems,
+  useBulkApproveReviewItems,
   useReviewBacklogs,
   useReviewItems,
   type BankReviewItem,
@@ -12,7 +13,11 @@ import { useCategories } from '@/api/categories'
 import { useAuth } from '@/hooks/useAuth'
 import { useTodayYmd } from '@/hooks/useTodayYmd'
 import { useToast } from '@/hooks/useToast'
-import { describeAppliedRules, describeApproveAllAnswer } from '@/components/transactions/bulk-edit/reviewSelection'
+import {
+  describeAppliedRules,
+  describeApproveAllAnswer,
+  describeApproveSelectedAnswer,
+} from '@/components/transactions/bulk-edit/reviewSelection'
 import { BankComparisonModal } from '@/components/transactions/bank-review/ComparisonModal'
 import type { BankReadFailure } from '@/components/transactions/bank-review/ReadFailureNotice'
 import {
@@ -25,7 +30,11 @@ import { REVIEW_MOTION } from '@/components/transactions/constants/bankReview'
 import { useBankItemScope } from '@/components/transactions/hooks/useBankItemScope'
 import { useInfiniteScrollTrigger } from '@/components/transactions/hooks/useInfiniteScrollTrigger'
 import { useSkipAppendedEnter } from '@/components/transactions/hooks/useSkipAppendedEnter'
-import { describeBacklogNotice, findNextNewItem } from '@/components/transactions/utils/bankReview'
+import {
+  describeBacklogNotice,
+  findNextNewItem,
+  type TickedReviewItem,
+} from '@/components/transactions/utils/bankReview'
 import { isOwnPersonalAccount } from '@/utils/bankSync'
 import { getSaveFailureMessage } from '@/utils/createFailure'
 
@@ -54,8 +63,17 @@ type BankReviewSectionProps = {
   isFixedAccount: boolean
   focusRequest: ReviewFocusRequest | null
 
-  /** Set while the transaction list is in selection mode, so new items can be ticked beside its rows */
-  selection?: ReviewRowSelection
+  /** Which new items are ticked, and how a press on a box changes that */
+  selection: ReviewRowSelection
+
+  /** The ticked items, each at the version it had when it was ticked. Approve selected sends these */
+  tickedItems: TickedReviewItem[]
+
+  /** Called with the items a press of Approve selected sent once it has gone through, to untick them */
+  onApproved: (itemIds: string[]) => void
+
+  /** Set while the transaction list is in selection mode, when a press anywhere on a new item's row ticks it */
+  rowsTick: boolean
   prefersReducedMotion: boolean | null
 }
 
@@ -118,6 +136,9 @@ export const BankReviewSection = memo(function BankReviewSection({
   isFixedAccount,
   focusRequest,
   selection,
+  tickedItems,
+  onApproved,
+  rowsTick,
   prefersReducedMotion,
 }: BankReviewSectionProps) {
   const { user } = useAuth()
@@ -162,11 +183,13 @@ export const BankReviewSection = memo(function BankReviewSection({
   // only the rows loaded
   const rules = isInScope ? (pages?.pages[0]?.rules ?? null) : null
   const approveAll = useApproveAllReviewItems()
+  const approveSelected = useBulkApproveReviewItems()
   const applyRules = useApplyRulesToReviewItems()
   const { showToast } = useToast()
 
-  // The two presses never run together, and each is ignored while either is going
-  const busy = approveAll.isPending ? 'approve' : applyRules.isPending ? 'apply' : null
+  // The two buttons' presses never run together, and each is ignored while either is going
+  const approving = approveAll.isPending ? 'all' : approveSelected.isPending ? 'selected' : null
+  const busy = approving ?? (applyRules.isPending ? 'apply' : null)
   const pressApplyRules = () => {
     if (!rules || busy) return
     applyRules.mutate(undefined, {
@@ -180,6 +203,20 @@ export const BankReviewSection = memo(function BankReviewSection({
       { scope: accountIds },
       {
         onSuccess: (result) => showToast({ status: 'success', text: describeApproveAllAnswer(result) }),
+        onError: (error) => showToast({ status: 'error', text: getSaveFailureMessage(error) }),
+      },
+    )
+  }
+  const pressApproveSelected = () => {
+    if (!rules || busy) return
+    approveSelected.mutate(
+      { scope: accountIds, items: tickedItems },
+      {
+        onSuccess: (result, { items: sent }) => {
+          // Only the items sent, so one ticked while the press ran stays ticked
+          onApproved(sent.map((item) => item.id))
+          showToast({ status: 'success', text: describeApproveSelectedAnswer(result) })
+        },
         onError: (error) => showToast({ status: 'error', text: getSaveFailureMessage(error) }),
       },
     )
@@ -358,11 +395,13 @@ export const BankReviewSection = memo(function BankReviewSection({
                 registerRow={registerRow}
                 onOpenItem={openItem}
                 selection={selection}
+                rowsTick={rowsTick}
                 ruleActions={{
                   rules,
                   busy,
+                  tickedItems,
                   appliesRulesByHand: user?.import_rules_mode === 'manual',
-                  onApprove: pressApproveAll,
+                  onApprove: tickedItems.length > 0 ? pressApproveSelected : pressApproveAll,
                   onApplyRules: pressApplyRules,
                 }}
                 prefersReducedMotion={prefersReducedMotion}

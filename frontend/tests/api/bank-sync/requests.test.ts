@@ -22,6 +22,7 @@ import {
   applyRulesToReviewItems,
   approveAllReviewItems,
   bulkAddReviewItems,
+  bulkApproveReviewItems,
   bulkDismissReviewItems,
   claimCredential,
   createBankLink,
@@ -128,6 +129,7 @@ describe('bank sync writes', () => {
       items,
       values: { merchant_id: 'merchant-1', category_id: 'groceries', dt: '2026-10-01' },
     })
+    await bulkApproveReviewItems({ items })
     await bulkDismissReviewItems({ items })
 
     const sentItems = [
@@ -139,6 +141,7 @@ describe('bank sync writes', () => {
         '/bank-review/items/bulk-add',
         JSON.stringify({ items: sentItems, merchant_id: 'merchant-1', category_id: 'groceries', dt: '2026-10-01' }),
       ],
+      ['/bank-review/items/bulk-approve', JSON.stringify({ items: sentItems })],
       ['/bank-review/items/bulk-dismiss', JSON.stringify({ items: sentItems })],
     ])
   })

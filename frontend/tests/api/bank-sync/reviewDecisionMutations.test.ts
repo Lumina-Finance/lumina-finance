@@ -3,7 +3,7 @@
  *
  * These tests catch an item decided in another tab or on another device, or withdrawn by the bank,
  * staying in the review block after a decision on it fails here, whether that was Add to ledger, a
- * bulk add or dismissal, a press of Approve all or any other decision, and the waiting counts beside
+ * bulk add or dismissal, a press of Approve all or Approve selected or any other decision, and the waiting counts beside
  * the block staying as they were. A refused press of Reapply updated rules changes nothing, so it must leave
  * the list as it is, offer included, and a press that went through must read the list again
  */
@@ -24,6 +24,7 @@ import {
   applyRulesToReviewItemsMutationOptions,
   approveAllReviewItemsMutationOptions,
   bulkAddReviewItemsMutationOptions,
+  bulkApproveReviewItemsMutationOptions,
   bulkDismissReviewItemsMutationOptions,
   resolveReviewItemMutationOptions,
 } from '@/api/bank-sync/hooks'
@@ -80,6 +81,15 @@ const refusals = [
     () =>
       new MutationObserver(queryClient, approveAllReviewItemsMutationOptions(queryClient)).mutate({
         scope: undefined,
+      }),
+    new ApiError('Something went wrong', 500),
+  ],
+  [
+    'a press of Approve selected the server could not take',
+    () =>
+      new MutationObserver(queryClient, bulkApproveReviewItemsMutationOptions(queryClient)).mutate({
+        scope: undefined,
+        items: [createReviewItem('item-1', 'new')],
       }),
     new ApiError('Something went wrong', 500),
   ],

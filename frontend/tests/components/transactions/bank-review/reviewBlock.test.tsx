@@ -5,7 +5,7 @@
  *
  * These tests catch the block hiding the toggle a long backlog needs, offering one a short backlog
  * doesn't, a removal showing anything but the ledger amount struck through, a kind of item whose row
- * a keyboard can't open, a failed read counting nothing as zero or offering no retry, Approve all
+ * a keyboard can't open, a new item without its checkbox, a failed read counting nothing as zero or offering no retry, Approve all
  * missing from the line under the header or drawn with nothing saying what the rules do, and a row showing no
  * merchant or category a rule gave it, or changed for one no rule matched, and the line saying how many
  * transactions auto-match still needs showing the wrong numbers, in the wrong place, or while it
@@ -18,7 +18,7 @@ import { renderWithProfile } from '@tests/hooks/readOnlyFixtures'
 import { describe, expect, it, vi } from 'vitest'
 import type { BankReviewItem } from '@/api/bank-sync/types'
 import { formatCurrency, formatMovedCurrency } from '@/utils/formatCurrency'
-import { createReviewItem, MINUS, rowCount, TEST_CURRENCIES } from './fixtures'
+import { createReviewItem, joinLabels, MINUS, NO_TICKS, rowCount, TEST_CURRENCIES } from './fixtures'
 
 vi.mock('@/hooks/useMoneyFormatters', () => ({
   useMoneyFormatters: () => ({
@@ -41,11 +41,11 @@ function renderBlock(
   overrides: Partial<
     Pick<
       Parameters<typeof BankReviewBlock>[0],
-      'itemsFailure' | 'backlogFailure' | 'selection' | 'ruleActions' | 'categoryIconFor'
+      'itemsFailure' | 'backlogFailure' | 'selection' | 'rowsTick' | 'ruleActions' | 'categoryIconFor'
     >
   > = {},
 ): string {
-  return renderWithProfile(
+  const markup = renderWithProfile(
     createElement(BankReviewBlock, {
       items,
       total: items.length,
@@ -57,6 +57,8 @@ function renderBlock(
       today: '2026-10-05',
       backlogNotice: null,
       backlogFailure: null,
+      selection: NO_TICKS,
+      rowsTick: false,
       ...overrides,
       expanded,
       onToggleExpanded: () => {},
@@ -73,6 +75,7 @@ function renderBlock(
       prefersReducedMotion: true,
     }),
   )
+  return joinLabels(markup)
 }
 
 describe('the rows the block shows', () => {
@@ -152,6 +155,7 @@ describe('Approve all over the first row', () => {
   const ruleActions = {
     rules: { any_addable: true, changed: false, read_only_reason: null, auto_match_progress: null },
     busy: null,
+    tickedItems: [],
     onApprove: () => {},
     onApplyRules: () => {},
   }
@@ -202,7 +206,8 @@ describe('Approve all over the first row', () => {
 describe('the offer to apply the rules again', () => {
   const ruleActions = {
     rules: { any_addable: true, changed: true, read_only_reason: null, auto_match_progress: null },
-    busy: null as 'approve' | 'apply' | null,
+    busy: null as 'all' | 'selected' | 'apply' | null,
+    tickedItems: [],
     onApprove: () => {},
     onApplyRules: () => {},
   }
@@ -279,7 +284,8 @@ describe('the offer to apply the rules again', () => {
   })
 
   it.each([
-    ['approve', 'Approve all', 'Reapply updated rules'],
+    ['all', 'Approve all', 'Reapply updated rules'],
+    ['selected', 'Approve selected', 'Reapply updated rules'],
     ['apply', 'Reapply updated rules', 'Approve all'],
   ] as const)('holds the other button off while %s runs, never both busy', (busy, running, waiting) => {
     const markup = renderBlock(ITEMS, false, { ruleActions: { ...ruleActions, busy } })
@@ -360,7 +366,7 @@ describe('a waiting row', () => {
   })
 })
 
-describe('the block while the list is in selection mode', () => {
+describe('the checkboxes of the waiting items', () => {
   const MIXED = [
     createReviewItem('fresh', 'new', 'everyday'),
     createReviewItem('ticked', 'new', 'everyday'),
@@ -394,13 +400,21 @@ describe('the block while the list is in selection mode', () => {
     expect(rows[3]).not.toContain('role="checkbox"')
   })
 
-  it('keeps the checkbox as the only tab stop of a new item, and the button of a correction', () => {
-    const rows = renderBlock(MIXED, false, { selection: selection(false) })
+  it('keeps the checkbox as the only tab stop of a new item in selection mode, and the button of a correction', () => {
+    const rows = renderBlock(MIXED, false, { selection: selection(false), rowsTick: true })
       .split('role="listitem"')
       .slice(1)
 
     expect(rows[0]).toMatch(/<button type="button" tabindex="-1"[^>]*>.*GROCER fresh/)
     expect(rows[2]).toMatch(/<button type="button"(?! tabindex)[^>]*>.*GROCER changed/)
+  })
+
+  it("keeps a new item's row a tab stop beside its checkbox outside selection mode, since the row still opens it", () => {
+    const [fresh] = renderBlock(MIXED, false, { selection: selection(false) })
+      .split('role="listitem"')
+      .slice(1)
+
+    expect(fresh).toMatch(/<button type="button"(?! tabindex)[^>]*>.*GROCER fresh/)
   })
 
   it('marks a ticked row, and holds back the box of an unticked one once the selection is full', () => {
@@ -431,10 +445,6 @@ describe('the block while the list is in selection mode', () => {
     expect(rows[0]).toContain(`title="${reason}"`)
     expect(rows[0]).toMatch(/role="checkbox"[^>]*disabled=""/)
     expect(rows[1]).not.toMatch(/role="checkbox"[^>]*disabled=""/)
-  })
-
-  it('shows no checkbox outside selection mode', () => {
-    expect(renderBlock(MIXED, false)).not.toContain('role="checkbox"')
   })
 })
 
@@ -467,7 +477,8 @@ describe('the line saying how far auto-match is from starting', () => {
   const LINE = "Auto-match starts once you've filed 50 imported transactions."
   const withProgress = (progress: { filed: number; needed: number } | null) => ({
     rules: { any_addable: false, changed: false, read_only_reason: null, auto_match_progress: progress },
-    busy: null as 'approve' | 'apply' | null,
+    busy: null as 'all' | 'selected' | 'apply' | null,
+    tickedItems: [],
     onApprove: () => {},
     onApplyRules: () => {},
   })

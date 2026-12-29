@@ -627,6 +627,8 @@ export async function seedNamedRows(
 
 /** What a ledger transaction says of the merchant, category and tags it was filed under */
 export type LedgerTransaction = {
+  id: string
+
   /** Signed, in the currency's minor units */
   amount: number
   merchant_name: string | null

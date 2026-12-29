@@ -25,6 +25,7 @@ import {
   createLinks,
   createReviewItem,
   MINUS,
+  NO_TICKS,
   rowCount,
   TEST_CURRENCIES,
   textOf,
@@ -89,7 +90,16 @@ function renderSection(
     createElement(
       QueryClientProvider,
       { client },
-      createElement(BankReviewSection, { listAccountIds, isFixedAccount, focusRequest, prefersReducedMotion: true }),
+      createElement(BankReviewSection, {
+        listAccountIds,
+        isFixedAccount,
+        focusRequest,
+        selection: NO_TICKS,
+        tickedItems: [],
+        onApproved: () => {},
+        rowsTick: false,
+        prefersReducedMotion: true,
+      }),
     ),
   )
 }

@@ -1,13 +1,37 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useReviewItems, type BankReviewItem } from '@/api/bank-sync'
 import type { ReviewRowSelection } from '@/components/transactions/bank-review/ReviewBlock'
 import { isRowSelectable } from '@/components/transactions/bulk-edit/selection'
 import { useBulkSelection } from '@/components/transactions/bulk-edit/useBulkSelection'
 import { useBankItemScope } from '@/components/transactions/hooks/useBankItemScope'
+import type { TickedReviewItem } from '@/components/transactions/utils/bankReview'
 
 /**
- * Holds which new items waiting for review a bulk edit or a bulk dismissal covers, beside the
- * ledger transactions the list ticks
+ * Returns the version each ticked item had when it was ticked, keeping the ones already held. The map
+ * comes back unchanged while the ticks do, so a render that changes none sets no state
+ *
+ * @param held - The versions held so far
+ * @param selectedIds - The items ticked now
+ * @param items - The ticked items as the list has them
+ */
+export function keepTickedVersions(
+  held: ReadonlyMap<string, number>,
+  selectedIds: string[],
+  items: BankReviewItem[],
+): ReadonlyMap<string, number> {
+  const current = new Map(items.map((item) => [item.id, item.version]))
+  const next = new Map<string, number>()
+  for (const id of selectedIds) {
+    const version = held.get(id) ?? current.get(id)
+    if (version !== undefined) next.set(id, version)
+  }
+  const isSame = next.size === held.size && [...next.keys()].every((id) => held.has(id))
+  return isSame ? held : next
+}
+
+/**
+ * Holds which new items waiting for review the user ticked, for Approve selected in the block, and for a
+ * bulk edit or a bulk dismissal beside the ledger transactions the list ticks
  *
  * Reads the same pages the review block shows, so a ticked item stays ticked while the block is
  * closed or scrolled past, and leaves the selection once it is decided anywhere. The ticks empty
@@ -52,6 +76,25 @@ export function useReviewSelection(listAccountIds: string[] | undefined, limit: 
     [newItems, selectedIdsSet],
   )
 
+  // The version each item had when it was ticked. A sync may change a ticked item under the user, and
+  // approving it adds the values it holds, so the press sends this version and the server leaves a changed one
+  const [tickedVersions, setTickedVersions] = useState<ReadonlyMap<string, number>>(new Map())
+  const nextVersions = keepTickedVersions(tickedVersions, selection.selectedIds, selectedItems)
+  if (nextVersions !== tickedVersions) setTickedVersions(nextVersions)
+  const tickedItems = useMemo<TickedReviewItem[]>(
+    () =>
+      selectedItems.map((item) => {
+        const version = nextVersions.get(item.id) ?? item.version
+        return {
+          ...item,
+          version,
+          hasChanged: version !== item.version,
+          isArchived: accountById.get(item.account_id)?.is_archived ?? false,
+        }
+      }),
+    [selectedItems, nextVersions, accountById],
+  )
+
   const { markFor, toggle, handlePointerEnter, handlePointerLeaveList } = selection
   const isSelectable = useCallback(
     (itemId: string) => isRowSelectable(itemId, selectedIdsSet, readOnlyReasonFor(itemId) !== undefined, limit),
@@ -76,8 +119,12 @@ export function useReviewSelection(listAccountIds: string[] | undefined, limit: 
     // The accounts the review block reads its items for. A bulk decision lowers their counts
     scope: accountIds,
     selectedItems,
+
+    // The same items, each at the version it had when it was ticked
+    tickedItems,
     rowSelection,
     newItemCount,
+    untick: selection.untick,
     clear: selection.clear,
   }
 }

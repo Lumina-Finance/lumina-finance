@@ -6,7 +6,7 @@
  * A new item has no merchant or category yet, so adding it in bulk needs both, and it keeps its own
  * bank amount. It isn't in the ledger, so it can be dismissed but not deleted or exported
  */
-import type { ApproveAllResult, BankReviewItem, BulkAddReviewValues } from '@/api/bank-sync'
+import type { ApproveAllResult, ApproveSelectedResult, BankReviewItem, BulkAddReviewValues } from '@/api/bank-sync'
 import { MAX_BULK_EDIT_TRANSACTIONS } from '@/components/transactions/bulk-edit/constants'
 import type { BulkEditFields } from '@/components/transactions/bulk-edit/selection'
 import { countNoun } from '@/utils/bankSync'
@@ -138,6 +138,29 @@ export function describeApprovedAll(added: number, moreToAdd: boolean): string {
  */
 export function describeApproveAllAnswer(answer: Pick<ApproveAllResult, 'added_ids' | 'more_to_add'>): string {
   return describeApprovedAll(answer.added_ids.length, answer.more_to_add)
+}
+
+/**
+ * What the toast says for the server's answer to a press of Approve selected: how many ticked items went
+ * in and how many still wait. One already added or dismissed elsewhere waits no more, so it isn't counted
+ */
+export function describeApproveSelectedAnswer(
+  answer: Pick<ApproveSelectedResult, 'added_ids' | 'still_waiting_count'>,
+): string {
+  const added = answer.added_ids.length
+  const waiting = answer.still_waiting_count
+  if (added > 0) {
+    const left =
+      waiting === 1
+        ? " 1 ticked item still waits for review, because it wasn't ready or it changed after you ticked it."
+        : ` ${waiting} ticked items still wait for review, because they weren't ready or they changed after you ticked them.`
+    return `${describeBulkAdd(added, 0, null)}${waiting === 0 ? '' : left}`
+  }
+  const reason =
+    waiting > 0
+      ? "none of the ticked items was ready, or they changed after you ticked them. They're still waiting for review."
+      : 'none of the ticked items is waiting for review any more.'
+  return `No items were added to your ledger: ${reason}`
 }
 
 /**

@@ -83,6 +83,9 @@ import { splitUpcoming } from '@/utils/upcoming'
 
 const DEFAULT_DATE_HEADER_STICKY_TOP = 72
 
+// Held outside the component so the toolbar's reading of the ticked items keeps one empty list between renders
+const NO_REVIEW_ITEMS: BankReviewItem[] = []
+
 /**
  * Compares two filter values, treating arrays as equal when they hold the same members so
  * re-selecting an identical set is not seen as a change
@@ -292,7 +295,9 @@ export default function TransactionListSection({
 
   // One bulk edit covers ledger transactions and items waiting for review together, so each list may
   // tick what the other leaves of the limit. The review count is held in state, since its selection
-  // reads the ledger's, and is brought up to date in the render that changes it
+  // reads the ledger's, and is brought up to date in the render that changes it. An item's box shows
+  // outside selection mode too, for the block's own Approve selected, but the toolbar's actions take the
+  // ticked items only in selection mode
   const [reviewTickCount, setReviewTickCount] = useState(0)
   const ledgerLimit = MAX_BULK_EDIT_TRANSACTIONS - reviewTickCount
   const selection = useBulkSelection(selectableRows, requestKey, !filterListLoading, ledgerLimit)
@@ -301,9 +306,11 @@ export default function TransactionListSection({
     reviewAccountIds,
     MAX_BULK_EDIT_TRANSACTIONS - selection.selectedIds.length,
   )
-  const { clear: clearReviewSelection, selectedItems: selectedReviewItems } = reviewSelection
+  const { clear: clearReviewSelection } = reviewSelection
+  const allTickedCount = reviewSelection.selectedItems.length
+  if (allTickedCount !== reviewTickCount) setReviewTickCount(allTickedCount)
+  const selectedReviewItems = isSelecting ? reviewSelection.selectedItems : NO_REVIEW_ITEMS
   const reviewCount = selectedReviewItems.length
-  if (reviewCount !== reviewTickCount) setReviewTickCount(reviewCount)
   const ledgerCount = selection.selectedIds.length
   const totalSelected = ledgerCount + reviewCount
 
@@ -778,7 +785,10 @@ export default function TransactionListSection({
           listAccountIds={reviewAccountIds}
           isFixedAccount={Boolean(fixedAccount)}
           focusRequest={reviewFocus}
-          selection={isSelecting ? reviewSelection.rowSelection : undefined}
+          selection={reviewSelection.rowSelection}
+          tickedItems={reviewSelection.tickedItems}
+          onApproved={reviewSelection.untick}
+          rowsTick={isSelecting}
           prefersReducedMotion={prefersReducedMotion}
         />
 

@@ -22,6 +22,7 @@ import {
   applyRulesToReviewItems,
   approveAllReviewItems,
   bulkAddReviewItems,
+  bulkApproveReviewItems,
   bulkDismissReviewItems,
   claimCredential,
   createBankLink,
@@ -637,6 +638,27 @@ export function approveAllReviewItemsMutationOptions(queryClient: QueryClient) {
 export function useApproveAllReviewItems() {
   const queryClient = useQueryClient()
   return useMutation(approveAllReviewItemsMutationOptions(queryClient))
+}
+
+/**
+ * How a press of Approve selected runs. It settles as a bulk add does, and a refusal reads the inbox
+ * again and adds nothing
+ */
+export function bulkApproveReviewItemsMutationOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: (payload: Parameters<typeof bulkApproveReviewItems>[0] & { scope: string[] | undefined }) =>
+      runWithMinimumPendingTime(ACTION_LOADING_MIN_MS, () => bulkApproveReviewItems(payload)),
+    onSuccess: (result, { scope, items }) =>
+      applyBulkReviewOutcome(queryClient, scope, decidedOf(items, result.added_ids), {
+        wroteLedger: result.added_ids.length > 0,
+      }),
+    onError: () => applyRefusedReviewDecision(queryClient),
+  })
+}
+
+export function useBulkApproveReviewItems() {
+  const queryClient = useQueryClient()
+  return useMutation(bulkApproveReviewItemsMutationOptions(queryClient))
 }
 
 /**

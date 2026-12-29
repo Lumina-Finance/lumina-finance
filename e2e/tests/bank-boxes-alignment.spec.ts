@@ -8,7 +8,8 @@ import { API_BASE_URL } from '../support/target'
 
 // The review block and the holds and pending strips under it line up with the list's Upcoming box at
 // every width: their icon, title, text, amounts and caret sit where Upcoming keeps its own, and their
-// text moves past the checkbox rail with Upcoming's in selection mode.
+// text moves past the checkbox rail with Upcoming's in selection mode. The rows of the review block sit
+// past the rail all the time, since each keeps its checkbox outside selection mode too.
 //
 // Everyday links to an empty bank account at Harbour Bank on the fake SimpleFIN Bridge. The bridge sends
 // five coffees, a $0.00 card check and a pending ride. Savings, not linked, holds a grocery shop dated tomorrow.
@@ -169,15 +170,16 @@ test('lines the review block and the holds and pending strips up with the Upcomi
   // and its last row reaching its edges
   const atRest = await measureAll()
   for (const [name, measured] of Object.entries(atRest)) {
-    expectLinedUp(name, measured, TEXT_INSET, TITLE_INSET)
+    // A waiting row always has its checkbox, so its text already starts past the rail
+    expectLinedUp(name, measured, name === 'review' ? TEXT_INSET_IN_SELECTION : TEXT_INSET, TITLE_INSET)
     expect(measured.header.bottom - measured.header.top, `${name} header`).toBeCloseTo(HEADER_HEIGHT, 0)
   }
 
   // In selection mode the titles and text move past the rail together, the icons and amounts stay, and a
   // review row's checkbox sits in the rail as the list's checkboxes do
-  await page.getByRole('button', { name: 'Select transactions', exact: true }).click()
   const reviewTick = review.getByRole('checkbox').first()
   await expect(reviewTick).toBeVisible()
+  await page.getByRole('button', { name: 'Select transactions', exact: true }).click()
   // The rail eases open, so the measures are read again until it has
   await expect
     .poll(async () => {
