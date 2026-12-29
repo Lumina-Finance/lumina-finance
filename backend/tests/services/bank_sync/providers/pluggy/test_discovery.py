@@ -257,9 +257,7 @@ async def test_discovery_with_one_item_missing_lists_the_others_and_warns():
 
     assert result.request_error is None
     assert [found.external_id for found in result.accounts] == ["acc-chk"]
-    assert [(warning.kind, warning.reason) for warning in result.warnings] == [
-        (ProviderErrorKind.UNKNOWN, 'Reported by Pluggy: "Not found"')
-    ]
+    assert [(warning.kind, warning.reason) for warning in result.warnings] == [(ProviderErrorKind.UNKNOWN, 'Reported by Pluggy: "Not found"')]
 
 
 async def test_discovery_with_every_item_missing_fails_the_request_instead_of_listing_nothing():
