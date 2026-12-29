@@ -488,6 +488,24 @@ async def _still_stored(item_id: uuid.UUID) -> bool:
         return await session.get(BankTransaction, item_id) is not None
 
 
+async def _is_dismissed(item_id: uuid.UUID) -> bool:
+    """Return whether the item's bank transaction is dismissed with nothing left but its identity, read as the table owner"""
+    item = await _stored_item(item_id)
+    filled = {column.key for column in BankTransaction.__table__.columns if getattr(item, column.key) is not None}
+    return item.disposition == BankTransactionDisposition.DISMISSED and filled == {
+        "id",
+        "owner_id",
+        "account_id",
+        "source",
+        "provider",
+        "external_account_id",
+        "external_transaction_hash",
+        "disposition",
+        "received_at",
+        "version",
+    }
+
+
 async def _ledger_rows(account_id: str | uuid.UUID) -> list[tuple[date, int]]:
     """Return the date and amount of each of the account's ledger transactions, read as the table owner"""
     async with TestSession() as session:
