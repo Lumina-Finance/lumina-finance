@@ -214,6 +214,21 @@ class BulkAddReviewItemsRequest(BulkDismissReviewItemsRequest):
     dt: WindowDate | None = None
 
 
+class BulkApproveReviewItemsRequest(BulkDismissReviewItemsRequest):
+    """The new items to add to the ledger, each with the merchant, category and tags saved on it"""
+
+
+class BulkApproveReviewItemsResponse(BaseModel):
+    """What approving the ticked items added"""
+
+    # In the order sent
+    added_ids: list[uuid.UUID]
+
+    # The items sent that weren't added and still wait: not ready, changed since they were ticked, or in a
+    # read-only account. One decided elsewhere no longer waits, so it isn't counted
+    still_waiting_count: int
+
+
 class BulkReviewResultResponse(BaseModel):
     """Which items sent a bulk decision took, and which it skipped, each in the order sent"""
 

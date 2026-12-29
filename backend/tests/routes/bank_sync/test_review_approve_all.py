@@ -1,6 +1,7 @@
 """Pressing Approve all adds every waiting new item whose saved rule values give a merchant and a category
 
-The press adds an item with the merchant, category and tags saved on it and the bank's own date and
+Approve selected adds only the ticked ones the same way, and leaves waiting any that changed since it
+was ticked. The press adds an item with the merchant, category and tags saved on it and the bank's own date and
 amount, and no notes. It matches no rules, so a rule edited since the item arrived changes nothing.
 It leaves every other item waiting: the ones holding no merchant or category, the ones a write would
 refuse for a known reason, the ones whose saved merchant or category is gone, and the ones decided
@@ -54,6 +55,12 @@ NOTHING_ADDED = {"added_ids": [], "account_ids": [], "more_to_add": False}
 async def _approve(client, headers, account_ids: list[str] | None = None):
     """Press Approve all over some accounts or every one"""
     return await client.post("/bank-review/items/approve-all", json={"account_ids": account_ids}, headers=headers)
+
+
+async def _approve_ticked(client, headers, *item_ids: uuid.UUID):
+    """Press Approve selected with these items ticked, each at the version it arrived with"""
+    items = [{"id": str(item_id), "version": 1} for item_id in item_ids]
+    return await client.post("/bank-review/items/bulk-approve", json={"items": items}, headers=headers)
 
 
 async def _filled(inbox, external_id: str, **values) -> uuid.UUID:
@@ -311,7 +318,78 @@ async def test_a_press_that_adds_exactly_the_limit_with_nothing_more_left_says_n
     assert pressed.json() == {"added_ids": [str(item_id) for item_id in items], "account_ids": [inbox.everyday_id], "more_to_add": False}
 
 
-async def test_a_failure_in_one_write_adds_nothing(client):
+async def test_approving_ticked_items_adds_each_with_its_own_saved_values_and_leaves_the_unticked_one(client):
+    """Harbour Coffee keeps its Treat tag, Corner Cafe its own category, date and amount, and the third item, ready but not ticked, waits"""
+    inbox = await _rules_inbox(client)
+    tag_id = await _make_tag(client, inbox.headers, "Treat")
+    cafe_id = await _make_merchant(client, inbox.headers, "Corner Cafe")
+    lunch_category_id = await _make_category(client, inbox.headers, "Lunch")
+    rule = {"id": str(uuid.uuid4()), "name": "Coffee"}
+    coffee_values = _saved(rule, merchant_id=inbox.merchant_id, category_id=inbox.category_id, tag_ids=(tag_id,))
+    coffee = await _commit_filled_item(inbox, coffee_values, "TRN-1")
+    lunch_values = _saved(rule, merchant_id=cafe_id, category_id=lunch_category_id)
+    day_before = BANK_DATE - timedelta(days=1)
+    lunch = await _commit_filled_item(inbox, lunch_values, "TRN-2", observed_amount=-1875, observed_date=day_before)
+    unticked = await _filled(inbox, "TRN-3")
+
+    with _recorded_statements() as statements:
+        pressed = await _approve_ticked(client, inbox.headers, lunch, coffee)
+
+    assert pressed.status_code == 200, pressed.text
+    assert pressed.json() == {"added_ids": [str(lunch), str(coffee)], "still_waiting_count": 0}
+    async with TestSession() as session:
+        rows = await session.execute(
+            select(Transaction.dt, Transaction.amount, Transaction.merchant_id, Transaction.category_id, TransactionTag.tag_id)
+            .outerjoin(TransactionTag, TransactionTag.transaction_id == Transaction.id)
+            .where(Transaction.account_id == uuid.UUID(inbox.everyday_id))
+            .order_by(Transaction.amount)
+        )
+        added = [tuple(row) for row in rows]
+    assert added == [
+        (day_before, -1875, uuid.UUID(cafe_id), uuid.UUID(lunch_category_id), None),
+        (BANK_DATE, -1250, uuid.UUID(inbox.merchant_id), uuid.UUID(inbox.category_id), uuid.UUID(tag_id)),
+    ]
+    assert (await _stored_item(unticked)).disposition == BankTransactionDisposition.AWAITING_REVIEW
+    assert "user_cache_states" in _writes(statements)[-1]
+
+
+async def test_approving_ticked_items_counts_the_ones_still_waiting_and_not_one_decided_elsewhere(client):
+    """One has no category and one changed after it was ticked, so both wait. A third was dismissed in another tab, so it isn't counted"""
+    inbox = await _rules_inbox(client)
+    ready, changed, dismissed = [await _filled(inbox, f"TRN-{number}") for number in range(3)]
+    merchant_only = _saved({"id": str(uuid.uuid4()), "name": "Coffee"}, merchant_id=inbox.merchant_id)
+    unready = await _commit_filled_item(inbox, merchant_only, "TRN-3")
+    async with TestSession() as session:
+        (await session.get_one(BankTransaction, changed)).observed_amount = -500
+        await _dismiss_items(session, [dismissed])
+        await session.commit()
+
+    pressed = await _approve_ticked(client, inbox.headers, ready, changed, dismissed, unready)
+
+    assert pressed.status_code == 200, pressed.text
+    assert pressed.json() == {"added_ids": [str(ready)], "still_waiting_count": 2}
+    for item_id in (changed, unready):
+        assert (await _stored_item(item_id)).disposition == BankTransactionDisposition.AWAITING_REVIEW
+    assert await _ledger_rows(inbox.everyday_id) == [(BANK_DATE, -1250)]
+
+
+async def test_approving_a_ticked_item_of_a_read_only_account_leaves_it_waiting_while_the_other_is_added(client):
+    """The check started refusing other currencies after both were ticked, so the Travel item in US dollars waits"""
+    inbox = await _rules_inbox(client)
+    travel_id = await _new_account(client, inbox.headers, "Travel", currency="USD")
+    travel_item = await _filled(inbox, "TRN-travel", account_id=travel_id)
+    everyday_item = await _filled(inbox, "TRN-everyday")
+    refuse_other_currencies()
+
+    pressed = await _approve_ticked(client, inbox.headers, travel_item, everyday_item)
+
+    assert pressed.status_code == 200, pressed.text
+    assert pressed.json() == {"added_ids": [str(everyday_item)], "still_waiting_count": 1}
+    assert await _ledger_rows(travel_id) == []
+
+
+@pytest.mark.parametrize("ticked", [False, True], ids=["approve_all", "approve_selected"])
+async def test_a_failure_in_one_write_adds_nothing(client, ticked):
     """Two payments of the most an account can hold are each fine alone, but the second overflows the balance, so neither is added"""
     inbox = await _rules_inbox(client)
     rule = await _coffee_rule(client, inbox)
@@ -320,7 +398,7 @@ async def test_a_failure_in_one_write_adds_nothing(client):
     first = await _commit_filled_item(inbox, saved, "TRN-1", observed_amount=MAX_MINOR_UNITS)
     second = await _commit_filled_item(inbox, saved, "TRN-2", observed_amount=MAX_MINOR_UNITS)
 
-    pressed = await _approve(client, inbox.headers)
+    pressed = await (_approve_ticked(client, inbox.headers, first, second) if ticked else _approve(client, inbox.headers))
 
     assert pressed.status_code == 422, pressed.text
     assert pressed.json()["detail"] == "Everyday would end up with a larger balance than an account can hold"
@@ -334,16 +412,17 @@ async def test_a_failure_in_one_write_adds_nothing(client):
     [(52, (True, NOW + timedelta(days=1), [])), (51, (False, NOW, ["scheduled"]))],
     ids=["leaves_51", "leaves_50"],
 )
-async def test_a_press_that_leaves_50_new_items_waiting_resumes_the_paused_sync_at_once(client, pin_clock, waiting, pause_state):
+@pytest.mark.parametrize("ticked", [False, True], ids=["approve_all", "approve_selected"])
+async def test_a_press_that_leaves_50_new_items_waiting_resumes_the_paused_sync_at_once(client, pin_clock, ticked, waiting, pause_state):
     """Everyday is paused for review with the one item holding values among its new items, and adding it leaves 51 or 50"""
     pin_clock(NOW, review_pause)
     inbox = await _rules_inbox(client)
-    await _filled(inbox, "TRN-MARKET")
+    market = await _filled(inbox, "TRN-MARKET")
     link = await _commit_paused_link(inbox.everyday_id, NOW)
     await _commit_waiting_items(link, waiting - 1)
 
     with _recorded_statements() as statements:
-        pressed = await _approve(client, inbox.headers)
+        pressed = await (_approve_ticked(client, inbox.headers, market) if ticked else _approve(client, inbox.headers))
 
     assert pressed.status_code == 200, pressed.text
     assert len(pressed.json()["added_ids"]) == 1

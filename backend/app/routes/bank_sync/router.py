@@ -19,6 +19,8 @@ from app.schemas.bank_review import (
     BankReviewBacklogResponse,
     BankReviewPageResponse,
     BulkAddReviewItemsRequest,
+    BulkApproveReviewItemsRequest,
+    BulkApproveReviewItemsResponse,
     BulkDismissReviewItemsRequest,
     BulkReviewResultResponse,
     RestoreBankValueRequest,
@@ -51,7 +53,7 @@ from app.schemas.bank_sync import (
 )
 from app.schemas.transaction import TransactionResponse
 from app.services.bank_sync.account_link import list_bank_links, read_account_bank_status
-from app.services.bank_sync.approve_all import approve_all_review_items
+from app.services.bank_sync.approve_all import approve_all_review_items, approve_ticked_review_items
 from app.services.bank_sync.authorization import finish_authorization, start_authorization
 from app.services.bank_sync.availability import list_providers
 from app.services.bank_sync.balance_match import record_balance_match
@@ -630,6 +632,25 @@ async def approve_all_bank_review_items(
         The items added, the accounts they went to, and whether more are left to add
     """
     return await approve_all_review_items(db, user, data)
+
+
+@review_router.post("/items/bulk-approve", response_model=BulkApproveReviewItemsResponse)
+async def bulk_approve_bank_review_items(
+    data: BulkApproveReviewItemsRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Add the ticked new items to the ledger, each with the merchant, category and tags saved on it, in one save
+
+    Args:
+        data: The items, each at the version it had when the user ticked it
+        user: Authenticated user reviewing
+        db: Active database session
+
+    Returns:
+        The items added, and how many of the others still wait for review
+    """
+    return await approve_ticked_review_items(db, user, data)
 
 
 @review_router.post("/items/apply-rules", response_model=ApplyImportRulesResponse)

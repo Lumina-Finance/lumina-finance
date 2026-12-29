@@ -240,7 +240,12 @@ async def test_a_bulk_decision_skips_items_that_arent_the_users_own_and_leaves_t
     added = await _bulk_add(client, ledger, merchant_id, _sent(tesco_id, their_id))
     with client.expecting_no_change():
         dismissed = await _bulk_dismiss(client, ledger.headers, _sent(their_id, group_id))
+        items = {"items": _sent(their_id, group_id)}
+        approved = await client.post("/bank-review/items/bulk-approve", json=items, headers=ledger.headers)
 
+    # Not counted as waiting either, since that would say they exist
+    assert approved.status_code == 200, approved.text
+    assert approved.json() == {"added_ids": [], "still_waiting_count": 0}
     assert added.status_code == 200, added.text
     assert added.json() == {"decided_ids": [str(tesco_id)], "skipped_ids": [str(their_id)]}
     assert dismissed.status_code == 200, dismissed.text
@@ -289,7 +294,7 @@ async def test_dismissing_skips_an_item_added_since_and_one_that_changed(client)
     assert (await _stored_item(coffee_id)).disposition == BankTransactionDisposition.AWAITING_REVIEW
 
 
-@pytest.mark.parametrize("path", ["bulk-add", "bulk-dismiss"])
+@pytest.mark.parametrize("path", ["bulk-add", "bulk-approve", "bulk-dismiss"])
 async def test_a_bulk_decision_of_more_than_1000_items_is_refused(client, path):
     """One selection spans review items and ledger rows, and takes at most 1000"""
     ledger = await _ledger(client)
@@ -304,7 +309,10 @@ async def test_a_bulk_decision_of_more_than_1000_items_is_refused(client, path):
     assert too_many.status_code == 422, too_many.text
     assert [error["loc"] for error in too_many.json()["detail"]] == [["body", "items"]]
     assert most.status_code == 200, most.text
-    assert len(most.json()["skipped_ids"]) == 1000
+    if path == "bulk-approve":
+        assert most.json() == {"added_ids": [], "still_waiting_count": 0}
+    else:
+        assert len(most.json()["skipped_ids"]) == 1000
 
 
 @pytest.mark.parametrize(

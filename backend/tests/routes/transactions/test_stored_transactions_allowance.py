@@ -115,15 +115,17 @@ async def test_an_import_passing_the_ceiling_is_refused_whole_and_saves_nothing(
     assert len(await _list_transactions(client, headers)) == rows
 
 
-async def test_approving_all_at_the_ceiling_is_refused_and_leaves_every_item_waiting(client):
+@pytest.mark.parametrize("path", ["approve-all", "bulk-approve"])
+async def test_approving_at_the_ceiling_is_refused_and_leaves_every_item_waiting(client, path):
     """Two waiting items against room for one answer 403 with the sentence, and neither reaches the ledger"""
     inbox = await _rules_inbox(client)
     rule = {"id": str(uuid.uuid4()), "name": "Coffee"}
     saved = _saved(rule, merchant_id=inbox.merchant_id, category_id=inbox.category_id)
     items = [await _commit_filled_item(inbox, saved, f"TRN-{number}") for number in range(2)]
     asked = limit_stored_transactions(1)
+    payload = {"account_ids": None} if path == "approve-all" else {"items": [{"id": str(item), "version": 1} for item in items]}
 
-    pressed = await client.post("/bank-review/items/approve-all", json={"account_ids": None}, headers=inbox.headers)
+    pressed = await client.post(f"/bank-review/items/{path}", json=payload, headers=inbox.headers)
 
     assert pressed.status_code == 403, pressed.text
     assert pressed.json()["detail"] == ALLOWANCE_REASON
