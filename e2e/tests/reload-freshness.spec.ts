@@ -306,8 +306,9 @@ test('settles the restore and shows the reload screen when the renewal is unavai
   await openPage(page, '/accounts')
   await waitForSavedCache(page, ['Unavailable Renewal Savings'])
 
-  // A copy in the plain-text form an earlier version saved needs no key to be removed
-  await page.evaluate(([storageKey]) => localStorage.setItem(storageKey, '{"buster":"old","clientState":{}}'), [SAVED_QUERY_CACHE_KEY])
+  // A copy in the plain-text form an earlier version saved needs no key to be removed. It goes in as the
+  // next document starts, since the open page could still save its own copy over one put in now
+  await page.addInitScript((storageKey) => localStorage.setItem(storageKey, '{"buster":"old","clientState":{}}'), SAVED_QUERY_CACHE_KEY)
   await page.route('**/auth/refresh', answerWith(503))
   await page.route('**/version', answerWith(503))
   await page.goto('/accounts')
