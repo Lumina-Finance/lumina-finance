@@ -106,7 +106,7 @@ export default function InlineCategoryEdit({
           )}
         </div>
       </div>
-      <div className="flex h-9 items-center justify-end gap-1.5">
+      <div className="flex min-h-9 items-center justify-end gap-1.5">
         <HintButton
           type="submit"
           className="app-icon-button h-9 w-9"

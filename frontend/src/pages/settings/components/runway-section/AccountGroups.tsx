@@ -40,7 +40,7 @@ export function RunwayAccountGroups({ accounts, selection, onToggle }: RunwayAcc
   }
 
   return (
-    <div className="border-b" style={{ borderColor: 'var(--app-border)' }}>
+    <div className="settings-bank-list border-b" style={{ borderColor: 'var(--app-border)' }}>
       {groups.map((group) => {
         const chosen = group.accounts.filter((account) => selection.has(account.id)).length
         return (

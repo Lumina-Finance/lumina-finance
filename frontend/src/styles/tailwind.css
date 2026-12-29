@@ -3731,6 +3731,41 @@
     container: settings-sections / inline-size;
   }
 
+  /* On a phone every button of a section is tall enough for a finger, its round loading shape, the icon
+     buttons of a list row, the fields of a renamed row and a bank's heading in Runway too */
+  @media (max-width: 639.98px) {
+    .settings-sections :is(.app-primary-button, .app-secondary-button, .app-danger-button) {
+      height: 2.75rem;
+      border-radius: 22px;
+    }
+
+    .settings-sections .app-primary-button-loading {
+      width: 2.75rem;
+    }
+
+    .settings-sections .app-icon-button {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    .settings-sections .settings-field-compact .app-input {
+      height: 2.75rem;
+    }
+
+    .settings-sections .settings-row-editor {
+      --app-dropdown-height-compact: 2.75rem;
+    }
+
+    .settings-sections .settings-row-editor button[aria-haspopup="dialog"] {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    .settings-bank-list button[aria-expanded] {
+      min-height: 2.75rem;
+    }
+  }
+
   @container settings-sections (min-width: 36rem) {
     .settings-sections section:has(> .app-section-header) {
       display: grid;
