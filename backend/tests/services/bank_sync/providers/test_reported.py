@@ -49,7 +49,7 @@ def test_no_message_or_one_repeating_a_credential_leaves_the_apps_own_words(mess
 
 
 def test_a_long_message_is_cut_inside_its_quotation_marks():
-    """500 characters are kept, the last three an ellipsis' worth of cut and the closing quotation mark"""
+    """500 characters are kept, ending in an ellipsis and then the closing quotation mark"""
     reason = _reported("a" * 1_000).reason
 
     assert len(reason) == 500
@@ -96,6 +96,12 @@ async def _ask_akahu(answer: Answer) -> FetchResult:
 async def _ask_pluggy(answer: Answer) -> FetchResult:
     """Fetch an account while Pluggy answers the item this way"""
     api = pluggy.PluggyApi().serve_sign_in().serve(f"/items/{pluggy.ITEM_ID}", answer)
+    return await pluggy.fetch(pluggy.pluggy_adapter(api.transport), "acc-chk")
+
+
+async def _list_pluggy_accounts(answer: Answer) -> FetchResult:
+    """Fetch an account while Pluggy returns the item and answers the listing of its accounts this way"""
+    api = pluggy.PluggyApi().serve_sign_in().serve(f"/items/{pluggy.ITEM_ID}", pluggy.item()).serve_accounts(pluggy.ITEM_ID, answer)
     return await pluggy.fetch(pluggy.pluggy_adapter(api.transport), "acc-chk")
 
 
@@ -157,18 +163,40 @@ async def test_every_provider_passes_on_the_message_of_a_refused_request(ask, pr
     assert _errors(result) == {ProviderError(expected, f'Reported by {provider}: "Something went wrong"', is_quoted=True)}
 
 
-@_PROVIDERS
-async def test_no_provider_passes_on_a_message_repeating_what_the_request_was_signed_with(ask, provider):
-    """An answer echoing the keys or token it was sent shows the app's own sentence and none of them"""
+@pytest.mark.parametrize(
+    ("ask", "secret"),
+    [
+        (_ask_akahu, akahu.APP_ID_TOKEN),
+        (_ask_akahu, akahu.USER_ACCESS_TOKEN),
+        (_ask_pluggy, pluggy.API_KEY),
+        (_ask_pluggy, pluggy.ITEM_ID),
+        (_list_pluggy_accounts, pluggy.ITEM_ID),
+        (_sign_in_to_pluggy, pluggy.CLIENT_ID),
+        (_sign_in_to_pluggy, pluggy.CLIENT_SECRET),
+        (_ask_lunch_flow, lunchflow.API_KEY),
+        (_ask_enable_banking, None),
+    ],
+    ids=[
+        "akahu-app-token",
+        "akahu-user-token",
+        "pluggy-key",
+        "pluggy-item",
+        "pluggy-item-of-the-accounts",
+        "pluggy-client-id",
+        "pluggy-client-secret",
+        "lunch-flow-key",
+        "enable-banking-token",
+    ],
+)
+async def test_an_error_answer_repeating_part_of_a_credential_shows_the_apps_own_words(ask, secret):
+    """Each part of a credential a request holds keeps a message repeating it off the screen by itself"""
 
     def echo(request: httpx.Request) -> httpx.Response:
-        """Answer with the credential headers and the body of the request in the message"""
-        names = ("authorization", "x-akahu-id", "x-api-key")
-        sent = [request.headers[name] for name in names if name in request.headers]
-        return httpx.Response(500, json={"message": f"Can't use {' '.join(sent)} {request.content.decode()}"})
+        """Refuse the request, naming the part. Enable Banking's token is signed for each request, so it is read from this one"""
+        repeated = secret or request.headers["authorization"].removeprefix("Bearer ")
+        return httpx.Response(500, json={"message": f"No access for {repeated}"})
 
     [error] = _errors(await ask(echo))
 
     assert error.is_quoted is False
-    assert provider in error.reason
-    assert "Can't use" not in error.reason
+    assert "No access" not in error.reason

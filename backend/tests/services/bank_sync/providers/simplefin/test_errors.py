@@ -636,3 +636,25 @@ async def test_message_longer_than_the_reason_cap_is_cut_short_in_the_failure(bo
     assert result.request_error is not None
     assert len(result.request_error.reason) == 500
     assert result.request_error.reason.endswith('…"')
+
+
+@pytest.mark.parametrize("secret", ["demo-user", "demo-password"])
+@pytest.mark.parametrize(
+    "problems",
+    [
+        {"errlist": [{"code": "gen.auth", "msg": "No access for {secret}"}]},
+        {"errlist": [{"code": "con.auth", "msg": "Connection to Harbour Bank may need attention. No access for {secret}"}]},
+        {"errors": ["No access for {secret}"]},
+    ],
+    ids=["errlist", "attention", "older-errors-list"],
+)
+async def test_message_repeating_part_of_the_access_url_shows_the_apps_own_words(problems, secret):
+    """The Access URL's username and password each keep a message repeating them off the screen, wherever the message stands"""
+    connections = [{"conn_id": "CON-harbour", "name": "Harbour Bank", "org_id": "ORG-harbour"}]
+    body = json.loads(json.dumps({**problems, "connections": connections, "accounts": []}).replace("{secret}", secret))
+
+    result = await _fetch(simplefin_adapter(RecordingBridge(_json_answer(body)).transport))
+
+    [error] = [result.request_error] if result.request_error is not None else result.login_errors.values()
+    assert error.is_quoted is False
+    assert "No access" not in error.reason

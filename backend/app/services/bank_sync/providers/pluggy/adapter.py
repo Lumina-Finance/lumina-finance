@@ -398,7 +398,7 @@ class PluggyAdapter(ProviderAdapter):
         # Pluggy publishes no page parameter for the list, so only the item is sent and a list that
         # says it has more pages is read as far as it goes
         try:
-            body = await self._request("GET", "/accounts", api_key, params=[("itemId", item_id)])
+            body = await self._request("GET", "/accounts", api_key, params=[("itemId", item_id)], secrets=(item_id,))
         except _Failed as failed:
             # Pluggy returned this item a moment ago, so a refusal of its list isn't the keys' fault
             if failed.status in (400, 404):
@@ -437,7 +437,7 @@ class PluggyAdapter(ProviderAdapter):
             _Failed: The request failed or its answer couldn't be read
         """
         try:
-            return read_item(await self._request("GET", f"/items/{item_id}", api_key))
+            return read_item(await self._request("GET", f"/items/{item_id}", api_key, secrets=(item_id,)))
         except UnreadableResponse:
             raise _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)) from None
         except _Failed as failed:
@@ -559,7 +559,7 @@ class PluggyAdapter(ProviderAdapter):
             api_key: The key the request carries, or None to sign in for one
             params: The query
             content: The JSON body
-            secrets: The credentials the body holds, never shown should Pluggy's answer repeat one
+            secrets: The parts of the stored credential the request holds besides the key, never shown should Pluggy's answer repeat one
 
         Raises:
             _Failed: The request didn't reach Pluggy, or the answer wasn't a 200

@@ -58,6 +58,7 @@ def fetch_result(
     accounts: tuple[ExternalAccount, ...],
     *,
     requested_account_ids: Sequence[str] = (),
+    secrets: tuple[str, ...] = (),
 ) -> FetchResult:
     """Combine the accounts read from a response with the problems it reports
 
@@ -66,6 +67,7 @@ def fetch_result(
         accounts: Its accounts, already normalized
         requested_account_ids: The accounts a fetch asked for, each failing when the response
             leaves it out without saying why
+        secrets: The credentials the request carried, never shown should a message repeat one
 
     Returns:
         The result, failing the whole request when a problem affects every account in it
@@ -87,10 +89,10 @@ def fetch_result(
         # A general credential refusal stays one, whatever its message says
         is_general = problem.code.startswith("gen.") and problem.code != "gen.auth"
         is_for_unlisted_login = problem.code.startswith("con.") and problem.conn_id not in listed_logins
-        if (is_general or is_for_unlisted_login) and _flag_attention(account_set, problem.msg, login_errors):
+        if (is_general or is_for_unlisted_login) and _flag_attention(account_set, problem.msg, login_errors, secrets):
             continue
         kind, is_warning = _classify(problem, has_data=has_data)
-        error = _reported(kind, problem.msg)
+        error = _reported(kind, problem.msg, secrets)
         names_range = problem.code == "gen.api" and _RANGE_NOTE.search(problem.msg)
         if kind is ProviderErrorKind.UNKNOWN and (problem.code.startswith("act.") or names_range):
             refusals.append(error)
@@ -117,7 +119,7 @@ def fetch_result(
     # message naming no listed bank is that warning beside data too, whatever errlist holds
     for message in account_set.errors:
         text = message.strip()
-        if _flag_attention(account_set, text, login_errors):
+        if _flag_attention(account_set, text, login_errors, secrets):
             continue
         if _QUOTA_WARNING.search(text):
             kind = ProviderErrorKind.RATE_LIMITED
@@ -125,7 +127,7 @@ def fetch_result(
             kind = ProviderErrorKind.UNKNOWN
         else:
             continue
-        (warnings if has_data else request_errors).append(_reported(kind, text))
+        (warnings if has_data else request_errors).append(_reported(kind, text, secrets))
 
     if request_errors:
         error = min(request_errors, key=_seriousness)
@@ -153,7 +155,7 @@ def fetch_result(
     )
 
 
-def _flag_attention(account_set: AccountSet, message: str, login_errors: dict[str, ProviderError]) -> bool:
+def _flag_attention(account_set: AccountSet, message: str, login_errors: dict[str, ProviderError], secrets: tuple[str, ...]) -> bool:
     """Record a sign-in needed on each bank login a message names as needing the user, returning whether it named one
 
     The message may name the bank alone while the login is listed with its holder, as in "My Bank - Jim",
@@ -167,13 +169,13 @@ def _flag_attention(account_set: AccountSet, message: str, login_errors: dict[st
     logins = [login for login, name in names.items() if name == bank]
     logins = logins or [login for login, name in names.items() if name.startswith(f"{bank} - ")]
     for login in logins:
-        _keep_most_serious(login_errors, login, _reported(ProviderErrorKind.BANK_LOGIN_NEEDED, message))
+        _keep_most_serious(login_errors, login, _reported(ProviderErrorKind.BANK_LOGIN_NEEDED, message, secrets))
     return bool(logins)
 
 
-def _reported(kind: ProviderErrorKind, message: str) -> ProviderError:
-    """Return the failure that passes on a message of SimpleFIN's, or says what it can where the message is blank"""
-    return reported_error(kind, PROVIDER_NAME, message, otherwise=_FALLBACK_REASONS[kind])
+def _reported(kind: ProviderErrorKind, message: str, secrets: tuple[str, ...]) -> ProviderError:
+    """Return the failure that passes on a message of SimpleFIN's, or says what it can where none can be shown"""
+    return reported_error(kind, PROVIDER_NAME, message, otherwise=_FALLBACK_REASONS[kind], secrets=secrets)
 
 
 def _classify(problem: Problem, *, has_data: bool) -> tuple[ProviderErrorKind, bool]:

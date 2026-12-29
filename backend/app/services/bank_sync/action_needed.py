@@ -176,7 +176,7 @@ async def flag_signin_needed(
 
     A link already marked keeps when its mark started. A login's state starts when none of its
     active links was marked before, so the mark an unlinked account was left with doesn't keep it going.
-    Where the provider sent a message, each login's marked links take the one this attempt failed with
+    Each login's marked links take the message this attempt failed with, or none where the provider sent none
 
     Args:
         db: The owner's session, committed by the caller, with the connection and the links locked
@@ -189,8 +189,7 @@ async def flag_signin_needed(
         The emails to send once the save commits, one for each login whose state started
     """
     said = {link.id: failures[link.id].reason for link in links if failures[link.id].is_quoted}
-    if said or any(link.signin_needed_message is not None for link in links):
-        await _keep_messages(db, connection, links, said)
+    await _keep_messages(db, connection, links, said)
     marking = [link for link in links if link.signin_needed_since is None]
     if not marking:
         return []
