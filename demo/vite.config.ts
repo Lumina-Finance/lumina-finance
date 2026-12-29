@@ -75,9 +75,11 @@ export default ({ mode }: ConfigEnv): UserConfig => ({
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   resolve: {
     // An array, since the first match wins. The app's files name the logo hook without its extension,
-    // and so get the demo's, while the demo's names the app's own with its extension
+    // and so get the demo's, while the demo's names the app's own with its extension. The line under the
+    // user's name is the demo's too
     alias: [
       { find: /^@\/hooks\/useUsableLogo$/, replacement: path.join(demoRoot, 'page/logos.ts') },
+      { find: /^@\/slots\/userRowLine$/, replacement: path.join(demoRoot, 'page/userRowLine.tsx') },
       { find: '@demo', replacement: path.join(demoRoot, 'page') },
       ...Object.entries(appAlias).map(([find, replacement]) => ({ find, replacement })),
     ],

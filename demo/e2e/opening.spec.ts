@@ -160,7 +160,7 @@ test('saves a change as a server would, until the page closes', async ({ page })
   await expect(page.getByLabel('First name')).toHaveValue('Visitor')
 })
 
-test('opens again on the dashboard when the visitor signs out, without the sign-in page', { tag: '@every-size' }, async ({ page }) => {
+test('names the visitor a demo account, and opens again on the dashboard when they sign out, without the sign-in page', { tag: '@every-size' }, async ({ page }) => {
   const addresses: string[] = []
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname)
@@ -171,6 +171,7 @@ test('opens again on the dashboard when the visitor signs out, without the sign-
 
   const menu = page.getByRole('button', { name: /menu/i })
   if (await menu.isVisible()) await menu.click()
+  await expect(page.getByText('Demo account', { exact: true }).filter({ visible: true })).toBeVisible()
   await page.getByRole('button', { name: 'Log out' }).filter({ visible: true }).first().click()
 
   await expect(page).toHaveURL(/\/$/)
