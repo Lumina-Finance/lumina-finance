@@ -3590,7 +3590,8 @@
     grid-column: 2 / -1;
   }
 
-  /* On a phone a row's button drops under its name, so a long name or email keeps its width */
+  /* On a phone a row's button drops under its name and spans the row, as does whatever the row opens, so its
+     fields and buttons share both edges */
   @container settings-card (max-width: 30rem) {
     .settings-summary-row,
     .settings-provider-item {
@@ -3599,8 +3600,24 @@
 
     .settings-summary-action,
     .settings-provider-item > :nth-child(3) {
-      grid-column: 2;
-      justify-self: start;
+      grid-column: 1 / -1;
+      justify-self: stretch;
+    }
+
+    .settings-summary-body {
+      grid-column: 1 / -1;
+    }
+
+    /* A sentence in the row stays under the row's name, clear of the icon */
+    .settings-summary-body > div > div > p {
+      padding-left: 3rem;
+    }
+
+    /* A least width, since Sign out of all other devices sets its own width in a wider window */
+    .settings-summary-action .app-secondary-button,
+    .settings-summary-action .app-danger-button,
+    .settings-summary-body > div > div > .app-secondary-button {
+      min-width: 100%;
     }
 
     .settings-summary-action {

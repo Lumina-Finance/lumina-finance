@@ -1,6 +1,6 @@
 /**
- * Guards how tall a phone's buttons are in the sections of Settings. Edit, Change, Save and the rest once
- * stood 40px tall, under the 44px a finger needs
+ * Guards how tall a phone's buttons are in the sections of Settings, and how wide in the Security list. Edit,
+ * Change, Save and the rest once stood 40px tall, under the 44px a finger needs
  */
 import { expect, test, type Locator } from '@playwright/test'
 
@@ -13,6 +13,7 @@ import { API_BASE_URL } from '../support/target'
 // Runs on desktop only: it sets the phone's width itself
 
 const PHONE = { width: 390, height: 844 }
+const SIDEWAYS_PHONE = { width: 667, height: 390 }
 const FINGER_HEIGHT = 44
 // Profile shows no button until a field is edited
 const SECTIONS = [
@@ -74,6 +75,35 @@ test('draws every button of a section at least 44px tall on a phone', async ({ p
     await expect(security.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
     await expectFingerHeight(security)
   })
+})
+
+test('spans the Security list with each row\'s button on a phone', async ({ page, request }) => {
+  await stubLinkedProviders(page, ['stub-provider'])
+  await logInViaApi(page, await signUpUser(request))
+
+  // The buttons once stood at their own widths under the text, each ending at a different place
+  const expectFullWidth = async (id: string, name: string) => {
+    const row = page.locator(`#${id} .settings-summary`)
+    const button = row.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    const [list, box] = [(await row.boundingBox())!, (await button.boundingBox())!]
+    expect.soft(Math.abs(box.x - list.x), `${name} starts at the list\'s edge`).toBeLessThanOrEqual(1)
+    expect.soft(Math.abs(box.width - list.width), `${name} is as wide as the list`).toBeLessThanOrEqual(1)
+  }
+  for (const size of [PHONE, SIDEWAYS_PHONE]) {
+    await test.step(`${size.width}px`, async () => {
+      await page.setViewportSize(size)
+      await openPage(page, '/settings#security')
+      for (const name of ['Edit', 'Set up a password', 'Unlink', 'Sign out of all other devices']) {
+        await expectFullWidth('security', name)
+      }
+    })
+  }
+
+  // Alone in a sideways window its card is wide enough for the button to stand beside the text
+  await page.setViewportSize(PHONE)
+  await openPage(page, '/settings#delete-profile')
+  await expectFullWidth('delete-profile', 'Delete profile')
 })
 
 test('draws a sign-in provider\'s button at least 44px tall on a phone', async ({ page, request }) => {
