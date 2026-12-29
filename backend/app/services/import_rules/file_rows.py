@@ -104,9 +104,7 @@ def fill_rows(matcher: ImportRuleMatcher, rows: Sequence[FileRow]) -> list[FileR
     return fills
 
 
-def leave_out_other_direction(
-    answers: Iterable[tuple[int | None, FileRowFill]], categories: Mapping[uuid.UUID, Category]
-) -> list[FileRowFill]:
+def leave_out_other_direction(answers: Iterable[tuple[int | None, FileRowFill]], categories: Mapping[uuid.UUID, Category]) -> list[FileRowFill]:
     """Return the answers without each category for the other direction, for a person who turned those off
 
     Such a row keeps the category its file gives. A row of zero has no direction, so it takes the rule's
