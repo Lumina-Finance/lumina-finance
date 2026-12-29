@@ -31,7 +31,7 @@ import { API_BASE_URL } from '../support/target'
  * a field left behind or not coming back on Remove split, and a field that eases in or out under reduced motion
  */
 
-type SavedPart = { id: string; category_id: string; amount: number }
+type SavedPart = { id: string; category_id: string; merchant_id: string | null; amount: number }
 
 async function readParts(request: APIRequestContext, user: TestUser, id: string): Promise<SavedPart[]> {
   const saved = await request.get(`${API_BASE_URL}/transactions/${id}`, { headers: asUser(user) })
@@ -359,6 +359,26 @@ test('ticks every part of a split transaction together in selection mode', async
   await expect(ticks.nth(1)).toBeChecked()
   await expect(page.getByTestId(`transaction-row-${groceriesPart.id}`)).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Edit transaction', exact: true })).toHaveCount(0)
+})
+
+test('gives every part a merchant created while the transaction is split', async ({ page, request }) => {
+  const { user, id, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const edit = await openEdit(page, groceriesPart.id)
+  const merchant = edit.getByRole('combobox', { name: 'Merchant', exact: true })
+  await expect(merchant).toContainText('Unknown')
+  await merchant.click()
+  await page.keyboard.type('Corner Bakery')
+  await page.getByRole('button', { name: 'Create merchant "Corner Bakery"', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Add merchant' }).getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(merchant).toContainText('Corner Bakery')
+  await edit.getByTestId('transaction-submit').click()
+  await expect(edit).toBeHidden()
+
+  const bakeryId = await findReferenceId(request, user, 'merchants', 'Corner Bakery')
+  expect((await readParts(request, user, id)).map((part) => part.merchant_id)).toEqual([bakeryId, bakeryId])
 })
 
 // A saved transaction's type can't change, so only a new one can be split and then made a transfer

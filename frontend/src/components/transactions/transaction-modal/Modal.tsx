@@ -430,11 +430,9 @@ export default function CreateTransactionModal({
         onCreateCategory: categoryModal.openModal,
       }
 
-  // While split, the merchant chosen above goes to every part
-  const handleMerchantChange = (merchantId: string) => {
-    merchantField.handleMerchantChange(merchantId)
+  // While split, the merchant chosen or created above goes to every part
+  const giveMerchantToParts = (merchantId: string) =>
     updateParts((parts) => parts.map((part) => ({ ...part, merchant_id: merchantId })))
-  }
 
   // Going on to the next item swaps the item under the open modal, so the form starts over from it and
   // slides in. The first item doesn't, since it arrives with the modal
@@ -928,7 +926,10 @@ export default function CreateTransactionModal({
                 onAccountChange={topAccountField.onChange}
                 onSymmetricTransferChange={accountField.handleSymmetricTransferChange}
                 onCounterpartyAccountChange={secondAccountField.onChange}
-                onMerchantChange={handleMerchantChange}
+                onMerchantChange={(merchantId) => {
+                  merchantField.handleMerchantChange(merchantId)
+                  giveMerchantToParts(merchantId)
+                }}
                 onMerchantSearchChange={merchantField.setSearch}
                 onMerchantSearchCommit={merchantField.setActiveSearch}
                 onMerchantLoadMore={merchantField.loadMore}
@@ -1044,7 +1045,10 @@ export default function CreateTransactionModal({
         merchantInitialName={merchantModal.name}
         merchantCategoryOptions={merchantField.merchantDefaultCategoryOptions}
         onCloseMerchant={merchantModal.closeModal}
-        onMerchantCreated={merchantField.handleMerchantCreated}
+        onMerchantCreated={(merchant) => {
+          merchantField.handleMerchantCreated(merchant)
+          giveMerchantToParts(merchant.id)
+        }}
         categoryModalKey={categoryModal.remountKey}
         categoryOpen={categoryModal.open}
         categoryInitialName={categoryModal.name}
