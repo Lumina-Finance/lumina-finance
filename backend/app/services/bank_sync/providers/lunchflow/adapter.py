@@ -46,6 +46,7 @@ from app.services.bank_sync.providers.lunchflow.wire import (
     read_balance,
     read_transactions,
 )
+from app.services.bank_sync.providers.reported import as_sentence, read_message, reported_error
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ _API_KEY_UNREADABLE_MESSAGE = (
 )
 _API_KEY_TOO_LONG_MESSAGE = "That API key is too long. Please copy only the key from your Lunch Flow API destination and try again"
 _API_KEY_REFUSED_MESSAGE = "Lunch Flow rejected this API key. Please create a new key in your Lunch Flow API destination and try again"
-_CLAIM_RETRY_MESSAGE = "{reason}. Please try again in a few minutes"
+_CLAIM_RETRY_MESSAGE = "{reason} Please try again in a few minutes"
 _CREDENTIAL_REJECTED_MESSAGE = "Lunch Flow rejected the stored API key"
 _RATE_LIMITED_MESSAGE = "Lunch Flow asked Lumina Finance to make fewer requests"
 _UNREACHABLE_MESSAGE = "There was no answer from Lunch Flow"
@@ -164,7 +165,7 @@ class LunchFlowAdapter(ProviderAdapter):
                 raise ClaimRefused(failed.error.reason) from None
 
             # The reason says what went wrong, such as no answer or too many requests
-            raise ProviderUnreachable(_CLAIM_RETRY_MESSAGE.format(reason=failed.error.reason)) from None
+            raise ProviderUnreachable(_CLAIM_RETRY_MESSAGE.format(reason=as_sentence(failed.error.reason))) from None
         return api_key
 
     @override
@@ -377,7 +378,7 @@ class LunchFlowAdapter(ProviderAdapter):
         except httpx.RequestError:
             raise _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)) from None
         if response.status_code != 200:
-            raise _status_failure(response)
+            raise _status_failure(response, api_key)
         return response.content
 
 
@@ -390,19 +391,24 @@ def _login_errors(accounts: Sequence[WireAccount]) -> dict[str, ProviderError]:
     }
 
 
-def _status_failure(response: httpx.Response) -> _Failed:
-    """Return the failure an answer with a status other than 200 stands for"""
+def _status_failure(response: httpx.Response, api_key: str) -> _Failed:
+    """Return the failure an answer with a status other than 200 stands for, in the words of the message Lunch Flow sends with it"""
     status = response.status_code
     logger.warning("Lunch Flow answered %s with status %s", response.request.url.path, status)
 
+    def failure(kind: ProviderErrorKind, otherwise: str, *, ends_request: bool = False) -> _Failed:
+        """Hold the failure as the kind given"""
+        error = reported_error(kind, LunchFlowAdapter.provider_name, read_message(response), otherwise=otherwise, secrets=(api_key,))
+        return _Failed(error, ends_request=ends_request)
+
     # The edge in front of Lunch Flow answers its own failures with an HTML page that says nothing about the key
     if status in (401, 403) and not _is_html(response):
-        return _Failed(ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE), ends_request=True)
+        return failure(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE, ends_request=True)
     if status == 429:
-        return _Failed(ProviderError(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE), ends_request=True)
+        return failure(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE, ends_request=True)
     if status in (401, 403) or status >= 500:
-        return _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE))
-    return _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE))
+        return failure(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)
+    return failure(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)
 
 
 def _is_html(response: httpx.Response) -> bool:

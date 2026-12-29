@@ -105,7 +105,7 @@ export function InfoCallout({
   const message = (
     <>
       {icon}
-      <span>{children}</span>
+      <span className="min-w-0 break-words">{children}</span>
     </>
   )
 

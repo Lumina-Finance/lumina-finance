@@ -49,7 +49,12 @@ import { EditModalSection } from '@/pages/accounts/detail/components/edit-identi
 import { IdentityFacts } from '@/pages/accounts/detail/components/identity/Facts'
 import { RangeImportModal } from '@/pages/accounts/detail/components/bank-link/RangeImportModal'
 import { describeRangeImportBlock, describeSyncNowBlock } from '@/pages/accounts/detail/components/bank-link/syncNow'
-import { accountTypeLinkReason, PROVIDER_UNAVAILABLE_DETAIL, providerSiteName } from '@/utils/bankSync'
+import {
+  accountTypeLinkReason,
+  PROVIDER_UNAVAILABLE_DETAIL,
+  providerMessageSentence,
+  providerSiteName,
+} from '@/utils/bankSync'
 import { DATE_FORMATS, formatDate, formatDateLabel } from '@/utils/date'
 
 const ARCHIVED_REASON = 'Archived accounts are read-only'
@@ -255,14 +260,16 @@ function LinkedView({
         {state === 'sync_stopped' && link.sync.last_failure && (
           <Unfold key="sync-stopped">
             <InfoCallout tone="stopped" icon={TriangleAlert}>
-              {link.sync.last_failure.reason}.
+              {providerMessageSentence(link.sync.last_failure.reason)}
             </InfoCallout>
           </Unfold>
         )}
         {state === 'bank_signin_needed' && (
           <Unfold key="bank-sign-in">
             <InfoCallout tone="stopped" icon={TriangleAlert}>
-              Please sign in to your bank again in {providerSiteName(link)}.
+              {link.sync.signin_needed_message === null
+                ? `Please sign in to your bank again in ${providerSiteName(link)}.`
+                : providerMessageSentence(link.sync.signin_needed_message)}
             </InfoCallout>
           </Unfold>
         )}

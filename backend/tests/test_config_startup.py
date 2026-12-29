@@ -69,7 +69,7 @@ def test_cors_without_a_configured_origin_sends_no_cors_headers():
 # Prints the passkey prompt's name from the real registration options, the From header of a message
 # the real SMTP sender builds, the text of a reset email, the text of a Bank sign-in needed email,
 # and the update check setting. Stubs stand in only for the database and the mail delivery, and
-# the session stub answers every query with its given rows and single value
+# the session stub answers every query with its given rows and single value, except one locking rows, with none
 _SERVICE_NAME_SCRIPT = """
 import asyncio
 import json
@@ -79,6 +79,7 @@ import app.main
 from app.services import app_version
 from app.services.auth.webauthn import build_passkey_registration_options
 from app.services.bank_sync.action_needed import flag_signin_needed
+from app.services.bank_sync.providers.contract import ProviderError, ProviderErrorKind
 from app.services.email import RenderedEmail, render_reset_email, senders
 
 class Result:
@@ -99,7 +100,7 @@ class Session:
         self.rows, self.value = rows, value
 
     async def execute(self, statement):
-        return Result(self.rows)
+        return Result([] if "FOR UPDATE" in str(statement) else self.rows)
 
     async def scalars(self, statement):
         return Result(())
@@ -122,9 +123,10 @@ async def main():
     options = await build_passkey_registration_options(Session([], 0), uuid.uuid4(), "user@example.test")
     await senders.SmtpEmailSender().send("user@example.test", RenderedEmail(subject="Hi", text_body="Body"))
     connection = SimpleNamespace(id=uuid.uuid4(), provider="fake", owner_id=uuid.uuid4())
-    link = SimpleNamespace(id=uuid.uuid4(), signin_needed_since=None)
-    session = Session([("login", "Example Bank", "Everyday")], "user@example.test")
-    [signin_email] = await flag_signin_needed(session, connection, [link], at=None)
+    link = SimpleNamespace(id=uuid.uuid4(), signin_needed_since=None, signin_needed_message=None)
+    session = Session([("login", "Example Bank", "Everyday", None)], "user@example.test")
+    failures = {link.id: ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, "Sign in again")}
+    [signin_email] = await flag_signin_needed(session, connection, [link], failures, at=None)
     return json.loads(options)["rp"]["name"], signin_email.message.text_body
 
 senders.aiosmtplib.send = record

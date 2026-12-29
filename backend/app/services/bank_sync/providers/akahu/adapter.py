@@ -53,6 +53,7 @@ from app.services.bank_sync.providers.contract import (
     ProviderRecord,
     ProviderUnreachable,
 )
+from app.services.bank_sync.providers.reported import read_message, reported_error
 
 logger = logging.getLogger(__name__)
 
@@ -360,7 +361,7 @@ class AkahuAdapter(ProviderAdapter):
             if failed.ends_request:
                 raise
             # The failure it wraps decides whether this is an outage
-            return none_read, _Failed(ProviderError(failed.error.kind, _PENDING_UNAVAILABLE_MESSAGE))
+            return none_read, _Failed(failed.error.restated(failed.error.kind, otherwise=_PENDING_UNAVAILABLE_MESSAGE))
 
     async def _list_accounts(self, tokens: _Tokens) -> tuple[WireAccount, ...]:
         """List the accounts the personal app reaches
@@ -436,7 +437,7 @@ class AkahuAdapter(ProviderAdapter):
         except httpx.RequestError:
             raise _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)) from None
         if response.status_code != 200:
-            raise _status_failure(response)
+            raise _status_failure(response, tokens)
         return response.content
 
 
@@ -477,19 +478,25 @@ def _login_errors(accounts: Sequence[WireAccount]) -> dict[str, ProviderError]:
     }
 
 
-def _status_failure(response: httpx.Response) -> _Failed:
-    """Return the failure an answer with a status other than 200 stands for"""
+def _status_failure(response: httpx.Response, tokens: _Tokens) -> _Failed:
+    """Return the failure an answer with a status other than 200 stands for, in the words of the message Akahu sends with it"""
     status = response.status_code
     logger.warning("Akahu answered %s with status %s", response.request.url.path, status)
 
+    def failure(kind: ProviderErrorKind, otherwise: str, *, ends_request: bool = False) -> _Failed:
+        """Hold the failure as the kind given"""
+        secrets = (tokens.app_id, tokens.user_access)
+        error = reported_error(kind, AkahuAdapter.provider_name, read_message(response), otherwise=otherwise, secrets=secrets)
+        return _Failed(error, ends_request=ends_request)
+
     # The edge in front of Akahu answers its own failures with an HTML page that says nothing about the tokens
     if status in (401, 403) and not _is_html(response):
-        return _Failed(ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE), ends_request=True)
+        return failure(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE, ends_request=True)
     if status == 429:
-        return _Failed(ProviderError(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE), ends_request=True)
+        return failure(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE, ends_request=True)
     if status in (401, 403) or status >= 500:
-        return _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE))
-    return _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE))
+        return failure(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)
+    return failure(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)
 
 
 def _is_html(response: httpx.Response) -> bool:

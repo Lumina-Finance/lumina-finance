@@ -60,6 +60,7 @@ from app.services.bank_sync.providers.enable_banking.wire import (
     read_session,
     read_transaction_page,
 )
+from app.services.bank_sync.providers.reported import read_message, reported_error
 from app.services.bank_sync.release import release_credential
 
 logger = logging.getLogger(__name__)
@@ -345,7 +346,8 @@ class EnableBankingAdapter(ProviderAdapter):
     async def release_credential(self, credential: str) -> None:
         stored = _credential_of(credential)
         try:
-            await self._request("DELETE", f"/sessions/{stored.session_id}", _token(stored.application_id, stored.private_key))
+            token = _token(stored.application_id, stored.private_key)
+            await self._request("DELETE", f"/sessions/{stored.session_id}", token, secrets=(stored.session_id,))
         except _Failed as failed:
             # A session already gone is what was wanted
             if failed.status != 404 and failed.code not in _SESSION_OVER:
@@ -524,9 +526,24 @@ class EnableBankingAdapter(ProviderAdapter):
         return results
 
     async def _request(
-        self, method: str, path: str, token: str, *, params: Sequence[tuple[str, str]] | None = None, content: bytes | None = None
+        self,
+        method: str,
+        path: str,
+        token: str,
+        *,
+        params: Sequence[tuple[str, str]] | None = None,
+        content: bytes | None = None,
+        secrets: tuple[str, ...] = (),
     ) -> bytes:
         """Send one request and return the body of a 200 answer
+
+        Args:
+            method: The HTTP method
+            path: The path under Enable Banking's API
+            token: The signed token the request carries
+            params: The query
+            content: The JSON body
+            secrets: The parts of the stored credential the request holds, never passed on should the answer repeat one
 
         Raises:
             _Failed: The request didn't reach Enable Banking, or the answer wasn't a 200
@@ -561,7 +578,7 @@ class EnableBankingAdapter(ProviderAdapter):
         except httpx.RequestError:
             raise _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)) from None
         if response.status_code != 200:
-            raise _status_failure(response)
+            raise _status_failure(response, (*secrets, token))
         return response.content
 
 
@@ -701,29 +718,32 @@ def _refusal(failed: _Failed, refused: ClaimRefused) -> ClaimRefused | ProviderU
     return ProviderUnreachable(_CLAIM_UNREACHABLE_MESSAGE)
 
 
-def _status_failure(response: httpx.Response) -> _Failed:
-    """Return the failure an answer with a status other than 200 stands for"""
+def _status_failure(response: httpx.Response, secrets: tuple[str, ...]) -> _Failed:
+    """Return the failure an answer with a status other than 200 stands for, in the words of the message Enable Banking sends with it"""
     status = response.status_code
     code = _error_code(response)
 
+    def failure(kind: ProviderErrorKind, otherwise: str, *, ends_request: bool = False) -> _Failed:
+        """Hold the failure as the kind given"""
+        error = reported_error(kind, EnableBankingAdapter.provider_name, read_message(response), otherwise=otherwise, secrets=secrets)
+        return _Failed(error, ends_request=ends_request, status=status, code=code)
+
     # The edge in front of Enable Banking answers its own failures with an HTML page that says nothing about the key
     if code in _SESSION_OVER or (status in (401, 403) and not _is_html(response)):
-        return _Failed(
-            ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE), ends_request=True, status=status, code=code
-        )
+        return failure(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE, ends_request=True)
     if code == "ASPSP_RATE_LIMIT_EXCEEDED":
-        return _Failed(ProviderError(ProviderErrorKind.RATE_LIMITED, _BANK_LIMITED_MESSAGE), status=status, code=code)
+        return failure(ProviderErrorKind.RATE_LIMITED, _BANK_LIMITED_MESSAGE)
     if status == 429:
-        return _Failed(ProviderError(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE), ends_request=True, status=status, code=code)
+        return failure(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE, ends_request=True)
 
     # The user signs in again by connecting again, since Enable Banking has no sign-in of its own to go back to
     if code == "ASPSP_PSU_ACTION_REQUIRED":
-        return _Failed(ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _BANK_ACTION_MESSAGE), ends_request=True, status=status, code=code)
+        return failure(ProviderErrorKind.CREDENTIAL_REJECTED, _BANK_ACTION_MESSAGE, ends_request=True)
     if code in ("ASPSP_TIMEOUT", "ASPSP_ERROR"):
-        return _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _BANK_UNAVAILABLE_MESSAGE), status=status, code=code)
+        return failure(ProviderErrorKind.TEMPORARY, _BANK_UNAVAILABLE_MESSAGE)
     if status in (401, 403) or status >= 500:
-        return _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE), status=status, code=code)
-    return _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE), status=status, code=code)
+        return failure(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)
+    return failure(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)
 
 
 def _error_code(response: httpx.Response) -> str | None:

@@ -9,7 +9,7 @@ import {
   type StartBankAuthorizationPayload,
 } from '@/api/bank-sync'
 import type { SyncStatusTone } from '@/components/display/SyncStatusDot'
-import { countNoun, credentialNoun, providerSiteName } from '@/utils/bankSync'
+import { bankSignInLabel, countNoun, credentialNoun, providerMessageSentence, providerSiteName } from '@/utils/bankSync'
 import { formatRelativeFutureTime } from '@/utils/relativeTime'
 
 /** The fields the server's refusal marks, and the one its message is drawn on */
@@ -206,9 +206,8 @@ function listShownBankAccounts(connection: BankConnection): ConnectionBankAccoun
 }
 
 /**
- * The institutions whose bank login behind the connection needs the user to sign in again at the
- * provider, in the order the connection lists them. The server flags none on a rejected connection,
- * and its reconnect comes first
+ * The institutions whose bank login behind the connection needs the user, in the order the connection
+ * lists them. The server flags none on a rejected connection, and its reconnect comes first
  */
 function listSignInInstitutions(connection: BankConnection): string[] {
   return [
@@ -219,25 +218,63 @@ function listSignInInstitutions(connection: BankConnection): string[] {
 }
 
 /**
+ * What the provider said about the bank logins behind these bank accounts, each message once
+ */
+function listProviderMessages(accounts: ConnectionBankAccount[]): string[] {
+  return [...new Set(accounts.map((account) => account.signin_needed_message).filter((message) => message !== null))]
+}
+
+/**
  * The status a connection shows in settings, as its dot's tone and its label: whether its credential
- * still works, and otherwise whether a bank login behind it needs signing in to again
+ * still works, and otherwise whether a bank login behind it needs the user
  */
 export function describeConnectionStatus(connection: BankConnection): { tone: SyncStatusTone; label: string } {
   // Nothing the user does here resumes it, but nothing is broken either, so it takes the watch colour
   if (!connection.provider_available) return { tone: 'review', label: 'Provider unavailable' }
   if (connection.status === 'credential_rejected') return { tone: 'stopped', label: 'Needs reconnection' }
-  if (listSignInInstitutions(connection).length > 0) return { tone: 'stopped', label: 'Needs bank sign-in' }
+  if (listSignInInstitutions(connection).length > 0) {
+    return { tone: 'stopped', label: bankSignInLabel(listProviderMessages(connection.accounts).length > 0) }
+  }
   return { tone: 'ok', label: 'OK' }
 }
 
 /**
- * What the user does about a bank sign-in, shown beside the connection's status, or null when no bank
- * needs one
+ * Which banks need the user, then what the user does about any the app holds no message for. A provider's
+ * messages can be long, so they stay on each institution's row. Shown beside the connection's status, or
+ * null when no bank needs the user
  */
 export function describeSignInDetail(connection: BankConnection): string | null {
   const institutions = listSignInInstitutions(connection)
   if (institutions.length === 0) return null
-  return `Please sign in to ${joinNames(institutions)} again in ${providerSiteName(connection)}. The app checks again each day.`
+  const explained = institutions.filter(
+    (name) => listProviderMessages(accountsAt(connection.accounts, name)).length > 0,
+  )
+  const unexplained = institutions.filter((name) => !explained.includes(name))
+  const sentences = ['The app checks again each day.']
+  if (unexplained.length > 0) {
+    sentences.unshift(`Please sign in to ${joinNames(unexplained)} again in ${providerSiteName(connection)}.`)
+  }
+  if (explained.length > 0) {
+    sentences.unshift(`${joinNames(explained)} ${explained.length === 1 ? 'needs' : 'need'} attention.`)
+  }
+  return sentences.join(' ')
+}
+
+/**
+ * The bank accounts at one institution, in the order the connection lists them
+ */
+function accountsAt(accounts: ConnectionBankAccount[], institution: string): ConnectionBankAccount[] {
+  return accounts.filter((account) => account.institution_name === institution)
+}
+
+/**
+ * What an institution's row says while a bank login there needs the user: the provider's message, or
+ * each as a sentence where two logins got different ones
+ */
+function describeInstitutionProblem(connection: BankConnection, bankAccounts: ConnectionBankAccount[]): string {
+  const messages = listProviderMessages(bankAccounts)
+  if (messages.length === 0) return `Sign in again in ${providerSiteName(connection)}`
+  return messages.length === 1 ? messages[0] : messages.map(providerMessageSentence).join(' ')
 }
 
 /**
@@ -322,8 +359,8 @@ export function describeRequestBudget(connection: BankConnection): string {
 type InstitutionGroup = {
   name: string
 
-  /** Set when a bank login here needs signing in to again. The row shows it in red */
-  signInNeeded: boolean
+  /** What the row says in red while a bank login here needs the user, or null while none does */
+  signInProblem: string | null
 
   /** Set when linking one of its free bank accounts would go over the institution limit */
   overLimit: boolean
@@ -348,11 +385,11 @@ export function groupInstitutions(
   const names = [...new Set(shown.map((account) => account.institution_name))]
 
   return names.map((name) => {
-    const bankAccounts = shown.filter((account) => account.institution_name === name)
+    const bankAccounts = accountsAt(shown, name)
     const hasLinkable = bankAccounts.some((account) => account.linked_account_id === null && !account.custom_currency)
     return {
       name,
-      signInNeeded: signIn.has(name),
+      signInProblem: signIn.has(name) ? describeInstitutionProblem(connection, bankAccounts) : null,
       overLimit:
         connection.status === 'active' && limitReached && hasLinkable && !allowance.institutionsInUse.includes(name),
       linked: countLinked(bankAccounts),

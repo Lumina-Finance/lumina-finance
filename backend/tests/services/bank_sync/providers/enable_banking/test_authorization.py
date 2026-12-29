@@ -15,6 +15,7 @@ import jwt
 import pytest
 
 from app.services.bank_sync.providers.contract import ClaimRefused, ProviderUnreachable
+from app.services.bank_sync.release import release_credential
 from tests.routes.support.bank_sync_helpers import _sign_up
 from tests.services.bank_sync.fake_provider import use_adapter
 from tests.services.bank_sync.providers.enable_banking.stand_ins import (
@@ -348,3 +349,14 @@ async def test_release_ends_the_session_and_treats_one_already_gone_as_done():
 
     gone = EnableBankingApi().serve("DELETE", f"/sessions/{SESSION_ID}", error_response("SESSION_DOES_NOT_EXIST", 404))
     await enable_banking_adapter(gone.transport).release_credential(CREDENTIAL)
+
+
+async def test_a_release_that_fails_keeps_the_session_id_an_answer_repeats_out_of_the_log(caplog):
+    """A disconnect logs why its session couldn't be ended, in the app's own words when Enable Banking's name the session"""
+    answer = httpx.Response(500, json={"message": f"Session {SESSION_ID} is busy"})
+    api = EnableBankingApi().serve("DELETE", f"/sessions/{SESSION_ID}", answer)
+
+    await release_credential(enable_banking_adapter(api.transport), CREDENTIAL)
+
+    [record] = [record for record in caplog.records if record.name == release_credential.__module__]
+    assert str(record.exc_info[1]) == "Lumina Finance couldn't reach Enable Banking"

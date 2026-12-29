@@ -181,6 +181,7 @@ def _describe_sync(
         last_failure=None
         if link.last_failure_reason is None
         else BankSyncFailureResponse(at=link.last_attempt_at, reason=link.last_failure_reason),
+        signin_needed_message=link.signin_needed_message if state == "bank_signin_needed" else None,
         next_attempt_at=next_attempt_at,
         waiting_on_budget=available_again_at is not None and link.next_attempt_at is not None and link.next_attempt_at < available_again_at,
         held_by_provider=budget.held_by_provider,

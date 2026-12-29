@@ -78,7 +78,8 @@ class AccountSet(_Model):
 
     errlist: list[Problem] = []
 
-    # The older list of plain messages. SimpleFIN Bridge still sends it
+    # The older list of plain messages. SimpleFIN Bridge leaves it out of a version 2 answer, so this is
+    # for another server that sends it
     errors: list[str] = []
     connections: list[_Connection] = []
     accounts: list[_Account] = []

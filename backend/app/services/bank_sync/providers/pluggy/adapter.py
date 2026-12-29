@@ -52,6 +52,7 @@ from app.services.bank_sync.providers.pluggy.wire import (
     read_item,
     read_transaction_page,
 )
+from app.services.bank_sync.providers.reported import read_message, reported_error
 
 logger = logging.getLogger(__name__)
 
@@ -397,11 +398,11 @@ class PluggyAdapter(ProviderAdapter):
         # Pluggy publishes no page parameter for the list, so only the item is sent and a list that
         # says it has more pages is read as far as it goes
         try:
-            body = await self._request("GET", "/accounts", api_key, params=[("itemId", item_id)])
+            body = await self._request("GET", "/accounts", api_key, params=[("itemId", item_id)], secrets=(item_id,))
         except _Failed as failed:
             # Pluggy returned this item a moment ago, so a refusal of its list isn't the keys' fault
             if failed.status in (400, 404):
-                raise _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _ACCOUNTS_REFUSED_MESSAGE)) from None
+                raise _Failed(failed.error.restated(ProviderErrorKind.UNKNOWN, otherwise=_ACCOUNTS_REFUSED_MESSAGE)) from None
             raise
         try:
             page = read_account_page(body)
@@ -436,13 +437,13 @@ class PluggyAdapter(ProviderAdapter):
             _Failed: The request failed or its answer couldn't be read
         """
         try:
-            return read_item(await self._request("GET", f"/items/{item_id}", api_key))
+            return read_item(await self._request("GET", f"/items/{item_id}", api_key, secrets=(item_id,)))
         except UnreadableResponse:
             raise _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)) from None
         except _Failed as failed:
             # Pluggy answers an item that isn't the application's with a 404, and a 403 is a rejected key
             if failed.status == 404:
-                raise _ItemFailed(ProviderError(ProviderErrorKind.UNKNOWN, _ITEM_GONE_MESSAGE), item_id) from None
+                raise _ItemFailed(failed.error.restated(ProviderErrorKind.UNKNOWN, otherwise=_ITEM_GONE_MESSAGE), item_id) from None
             raise
 
     async def _sign_in(self, credential: _Credential) -> str:
@@ -453,13 +454,16 @@ class PluggyAdapter(ProviderAdapter):
         """
         body = json.dumps({"clientId": credential.client_id, "clientSecret": credential.client_secret}).encode()
         try:
-            return read_api_key(await self._request("POST", "/auth", None, content=body))
+            return read_api_key(
+                await self._request("POST", "/auth", None, content=body, secrets=(credential.client_id, credential.client_secret))
+            )
         except UnreadableResponse:
             raise _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE), ends_request=True) from None
         except _Failed as failed:
             # Pluggy answers a pair it doesn't know with a 401, and a malformed one with a 400
             if failed.status in (400, 401, 403) and failed.error.kind is not ProviderErrorKind.TEMPORARY:
-                raise _Failed(ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE), ends_request=True) from None
+                error = failed.error.restated(ProviderErrorKind.CREDENTIAL_REJECTED, otherwise=_CREDENTIAL_REJECTED_MESSAGE)
+                raise _Failed(error, ends_request=True) from None
             raise
 
     async def _read_account(
@@ -538,9 +542,24 @@ class PluggyAdapter(ProviderAdapter):
         return results
 
     async def _request(
-        self, method: str, path: str, api_key: str | None, *, params: Sequence[tuple[str, str]] | None = None, content: bytes | None = None
+        self,
+        method: str,
+        path: str,
+        api_key: str | None,
+        *,
+        params: Sequence[tuple[str, str]] | None = None,
+        content: bytes | None = None,
+        secrets: tuple[str, ...] = (),
     ) -> bytes:
         """Send one request and return the body of a 200 answer
+
+        Args:
+            method: The HTTP method
+            path: The path under Pluggy's API
+            api_key: The key the request carries, or None to sign in for one
+            params: The query
+            content: The JSON body
+            secrets: The parts of the stored credential the request holds besides the key, never shown should Pluggy's answer repeat one
 
         Raises:
             _Failed: The request didn't reach Pluggy, or the answer wasn't a 200
@@ -577,7 +596,7 @@ class PluggyAdapter(ProviderAdapter):
         except httpx.RequestError:
             raise _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)) from None
         if response.status_code != 200:
-            raise _status_failure(response)
+            raise _status_failure(response, secrets if api_key is None else (*secrets, api_key))
         return response.content
 
 
@@ -651,7 +670,7 @@ def _accounts_of(
 
             # An item that needs its user is a login error. One that is merely behind is an outage
             if not read.item.is_readable and not read.item.needs_login:
-                errors[account.id] = ProviderError(ProviderErrorKind.TEMPORARY, _OUTDATED_MESSAGE)
+                errors[account.id] = _item_error(read.item, ProviderErrorKind.TEMPORARY, _OUTDATED_MESSAGE)
     return accounts, errors
 
 
@@ -667,12 +686,29 @@ def _skipped_warnings(accounts: int, transactions: int) -> tuple[ProviderError, 
 
 def _login_errors(reads: Sequence[_ItemRead]) -> dict[str, ProviderError]:
     """Return the error of each item that needs its user, keyed by item ID"""
-    return {read.item.id: ProviderError(ProviderErrorKind.BANK_LOGIN_NEEDED, _RECONNECT_MESSAGE) for read in reads if read.item.needs_login}
+    return {
+        read.item.id: _item_error(read.item, ProviderErrorKind.BANK_LOGIN_NEEDED, _RECONNECT_MESSAGE) for read in reads if read.item.needs_login
+    }
 
 
-def _status_failure(response: httpx.Response) -> _Failed:
-    """Return the failure an answer with a status other than 200 stands for"""
+def _item_error(item: WireItem, kind: ProviderErrorKind, otherwise: str) -> ProviderError:
+    """Return the failure of an item that can't be read, in the words of the error Pluggy lists on it"""
+    return reported_error(kind, PluggyAdapter.provider_name, item.error_message, otherwise=otherwise, secrets=(item.id,))
+
+
+def _status_failure(response: httpx.Response, secrets: tuple[str, ...]) -> _Failed:
+    """Return the failure an answer with a status other than 200 stands for, in the words of the message Pluggy sends with it
+
+    Args:
+        response: The answer
+        secrets: The credentials its request carried
+    """
     status = response.status_code
+
+    def failure(kind: ProviderErrorKind, otherwise: str, *, ends_request: bool = False) -> _Failed:
+        """Hold the failure as the kind given"""
+        error = reported_error(kind, PluggyAdapter.provider_name, read_message(response), otherwise=otherwise, secrets=secrets)
+        return _Failed(error, ends_request=ends_request, status=status)
 
     # Only the path is named, and an item's ID is left out of it, since no ID or key belongs in a log
     path = response.request.url.path
@@ -680,12 +716,12 @@ def _status_failure(response: httpx.Response) -> _Failed:
 
     # The edge in front of Pluggy answers its own failures with an HTML page that says nothing about the keys
     if status in (401, 403) and not _is_html(response):
-        return _Failed(ProviderError(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE), ends_request=True, status=status)
+        return failure(ProviderErrorKind.CREDENTIAL_REJECTED, _CREDENTIAL_REJECTED_MESSAGE, ends_request=True)
     if status == 429:
-        return _Failed(ProviderError(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE), ends_request=True, status=status)
+        return failure(ProviderErrorKind.RATE_LIMITED, _RATE_LIMITED_MESSAGE, ends_request=True)
     if status in (401, 403) or status >= 500:
-        return _Failed(ProviderError(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE), status=status)
-    return _Failed(ProviderError(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE), status=status)
+        return failure(ProviderErrorKind.TEMPORARY, _UNREACHABLE_MESSAGE)
+    return failure(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)
 
 
 def _is_html(response: httpx.Response) -> bool:

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import update
 
-from app.models.bank_connection import BankLinkState, BankProviderRequest
+from app.models.bank_connection import BankConnection, BankLinkState, BankProviderRequest
 from app.models.bank_sync_job import BankSyncJob, BankSyncJobKind, BankSyncJobStatus
 from app.services.bank_sync import account_link
 from app.sync_interval_hook import SyncIntervalRequest, SyncPause, set_sync_interval_check
@@ -323,7 +323,29 @@ async def test_sync_status_of_a_synced_link_says_when_it_next_syncs(client):
         "waiting_new_count": 0,
         "paused": False,
         "review_warning": False,
+        "signin_needed_message": None,
     }
+
+
+async def test_sync_status_of_a_bank_login_needing_the_user_gives_what_the_provider_said(client):
+    """The bank login needed attention, and a later sync then failed for another reason: each is given as its own"""
+    headers, user_id = await _sign_up(client)
+    account_id = await _new_account(client, headers, "Everyday")
+    connection = await _commit_listed_connection(user_id, discovered_at=_NOW)
+    message = "Connection to Harbour Bank may need attention"
+    await _commit_link(account_id, connection, **_SYNCED | _RETRY | {"signin_needed_since": _NOW, "signin_needed_message": message})
+
+    sync = await _read_sync(client, headers, account_id)
+
+    assert (sync["state"], sync["signin_needed_message"]) == ("bank_signin_needed", message)
+    assert sync["last_failure"]["reason"] == _FAILED_REASON
+
+    # Reconnecting comes first on a rejected connection, so the message about the bank waits its turn
+    async with TestSession() as session:
+        await session.execute(update(BankConnection).where(BankConnection.id == connection.id).values(credential_rejected_at=_NOW))
+        await session.commit()
+    rejected = await _read_sync(client, headers, account_id)
+    assert (rejected["state"], rejected["signin_needed_message"]) == ("reconnect_needed", None)
 
 
 async def test_sync_status_of_a_failed_attempt_keeps_the_last_success(client):

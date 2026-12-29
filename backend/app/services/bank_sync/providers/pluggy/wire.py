@@ -157,6 +157,19 @@ class WireItem(_Model):
     executionStatus: str | None = None
     lastUpdatedAt: dt.datetime | None = None
 
+    # Read by hand, since an error in a shape Pluggy doesn't document mustn't make the item unreadable
+    error: Any = None
+
+    @property
+    def error_message(self) -> str | None:
+        """What Pluggy says went wrong with the item's last update, or None
+
+        The bank's own text and the device it names, sent beside this message, are left unread, since
+        they can hold personal details
+        """
+        message = self.error.get("message") if isinstance(self.error, dict) else None
+        return message if isinstance(message, str) else None
+
     @property
     def needs_login(self) -> bool:
         """Whether the user has to act before the item syncs again"""

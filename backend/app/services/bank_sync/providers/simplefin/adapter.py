@@ -40,7 +40,7 @@ from app.services.bank_sync.providers.simplefin.config import (
     SIMPLEFIN_TEST_ORIGIN,
     warn_if_test_origin_set,
 )
-from app.services.bank_sync.providers.simplefin.errlist import CREDENTIAL_REJECTED_MESSAGE, RATE_LIMITED_MESSAGE, fetch_result
+from app.services.bank_sync.providers.simplefin.errlist import CREDENTIAL_REJECTED_MESSAGE, PROVIDER_NAME, RATE_LIMITED_MESSAGE, fetch_result
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class SimpleFinAdapter(ProviderAdapter):
     """SimpleFIN, reached through SimpleFIN Bridge"""
 
     provider_id = PROVIDER_ID
-    provider_name = "SimpleFIN"
+    provider_name = PROVIDER_NAME
     display_order = 10
     provider_site = "SimpleFIN Bridge"
     provider_description = "One setup token reaches every bank you add in SimpleFIN Bridge."
@@ -274,7 +274,9 @@ class SimpleFinAdapter(ProviderAdapter):
             accounts = read_external_accounts(account_set, currency_exponents=currency_exponents, dating=dating)
         except UnreadableAccountSet:
             return _failed(ProviderErrorKind.UNKNOWN, _UNREADABLE_MESSAGE)
-        return fetch_result(account_set, accounts, requested_account_ids=requested_account_ids)
+        access_url = httpx.URL(credential)
+        secrets = (access_url.username, access_url.password)
+        return fetch_result(account_set, accounts, requested_account_ids=requested_account_ids, secrets=secrets)
 
 
 def _failed(kind: ProviderErrorKind, reason: str) -> FetchResult:

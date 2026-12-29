@@ -60,6 +60,7 @@ export function createSync(overrides: Partial<BankSyncStatus> = {}): BankSyncSta
     state: 'synced',
     last_success_at: '2026-10-05T15:00:00Z',
     last_failure: null,
+    signin_needed_message: null,
     next_attempt_at: '2026-10-05T19:00:00Z',
     waiting_on_budget: false,
     held_by_provider: false,

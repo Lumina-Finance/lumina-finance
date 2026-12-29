@@ -298,17 +298,20 @@ async def test_discovery_moving_a_link_to_choose_account_drops_the_bank_sign_in_
     everyday = await _linked(db, connection, "Everyday", "ACT-chequing")
     visa = await _linked(db, connection, "Visa", "ACT-visa")
     await _discover(db, connection)
+    message = "Connection to Harbour Bank may need attention"
     for link in (everyday, visa):
-        link.signin_needed_since = _NOW
+        link.signin_needed_since, link.signin_needed_message = _NOW, message
     await db.commit()
     await scenario.change("PATCH", "/accounts/ACT-chequing", {"hidden": True})
 
     await _discover(db, connection, _NOW + timedelta(days=1))
 
     async with TestSession() as session:
-        rows = await session.execute(select(BankAccountLink.account_id, BankAccountLink.state, BankAccountLink.signin_needed_since))
-        links = {account_id: (state, signin_needed_since) for account_id, state, signin_needed_since in rows}
-    assert links == {everyday.account_id: (BankLinkState.CHOOSE_ACCOUNT, None), visa.account_id: (BankLinkState.ACTIVE, _NOW)}
+        links = {link.account_id: link for link in await session.scalars(select(BankAccountLink))}
+    assert {account_id: (link.state, link.signin_needed_since, link.signin_needed_message) for account_id, link in links.items()} == {
+        everyday.account_id: (BankLinkState.CHOOSE_ACCOUNT, None, None),
+        visa.account_id: (BankLinkState.ACTIVE, _NOW, message),
+    }
 
 
 @pytest.mark.parametrize(

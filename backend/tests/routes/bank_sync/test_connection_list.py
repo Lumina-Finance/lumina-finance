@@ -185,7 +185,11 @@ async def test_connections_list_shows_a_bank_account_linked_through_another_conn
 
 
 async def test_connections_list_flags_a_bank_sign_in_and_a_link_to_choose_again_only_on_the_connection_they_go_through(client):
-    """A sign-in shows on the bank account whose live link through the connection waits on one, never through a rejected connection"""
+    """A sign-in shows, with what the provider said, on the bank account whose live link through the connection waits on one
+
+    Neither shows through a rejected connection
+    """
+    message = "Connection to Harbour Bank may need attention"
     headers, user_id = await _sign_up(client)
     everyday_id = await _create_usd_account(client, headers, "Everyday")
     savings_id = await _create_usd_account(client, headers, "Savings")
@@ -222,11 +226,13 @@ async def test_connections_list_flags_a_bank_sign_in_and_a_link_to_choose_again_
             [
                 # Everyday once followed the Visa, and its sign-in now belongs to the chequing account it follows
                 _build_bank_link(everyday, harbour, "ACT-visa", state=BankLinkState.UNLINKED, unlinked_at=now - timedelta(days=5)),
-                _build_bank_link(everyday, harbour, "ACT-chequing", signin_needed_since=now - timedelta(hours=2)),
+                _build_bank_link(
+                    everyday, harbour, "ACT-chequing", signin_needed_since=now - timedelta(hours=2), signin_needed_message=message
+                ),
                 _build_bank_link(savings, harbour, "ACT-savings"),
                 choose_again,
                 choose_again_later,
-                _build_bank_link(joint, rejected, "ACT-joint", signin_needed_since=now - timedelta(days=3)),
+                _build_bank_link(joint, rejected, "ACT-joint", signin_needed_since=now - timedelta(days=3), signin_needed_message=message),
             ]
         )
         await session.commit()
@@ -235,18 +241,21 @@ async def test_connections_list_flags_a_bank_sign_in_and_a_link_to_choose_again_
 
     assert response.status_code == 200, response.text
     assert [
-        ([(account["external_id"], account["signin_needed"]) for account in connection["accounts"]], connection["choose_again_links"])
+        (
+            [(account["external_id"], account["signin_needed"], account["signin_needed_message"]) for account in connection["accounts"]],
+            connection["choose_again_links"],
+        )
         for connection in response.json()
     ] == [
         (
-            [("ACT-chequing", True), ("ACT-savings", False), ("ACT-visa", False)],
+            [("ACT-chequing", True, message), ("ACT-savings", False, None), ("ACT-visa", False, None)],
             [
                 {"account_id": str(cards_id), "external_account_name": "Old Mastercard"},
                 {"account_id": str(travel_id), "external_account_name": "Old Visa"},
             ],
         ),
-        ([("ACT-chequing", False)], []),
-        ([("ACT-joint", False)], []),
+        ([("ACT-chequing", False, None)], []),
+        ([("ACT-joint", False, None)], []),
     ]
 
 

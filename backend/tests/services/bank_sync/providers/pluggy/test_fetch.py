@@ -503,7 +503,7 @@ def _healthy_first_item() -> PluggyApi:
 
 async def test_fetch_of_an_account_of_a_missing_item_is_missing_when_no_item_is_having_an_outage():
     """An item that is gone says nothing of an outage, so its account is told as one that isn't returned, with a warning for the item"""
-    api = _healthy_first_item().serve(f"/items/{_SECOND_ITEM_ID}", '{"message": "Item not found"}', 404)
+    api = _healthy_first_item().serve(f"/items/{_SECOND_ITEM_ID}", "{}", 404)
 
     result = await _fetch_two_items(api, "acc-chk", "acc-b")
 
@@ -530,7 +530,7 @@ async def test_fetch_of_an_unlisted_account_beside_an_item_having_an_outage_blam
     error = result.account_errors["acc-b"]
     assert error.kind is ProviderErrorKind.TEMPORARY
     assert error.reason == "Pluggy couldn't give every item right now"
-    assert [warning.reason for warning in result.warnings] == ["Lumina Finance couldn't reach Pluggy"]
+    assert [warning.reason for warning in result.warnings] == ['Reported by Pluggy: "Down"']
 
 
 async def test_fetch_negates_a_card_charge_of_thirty_digits_without_rounding_it():
@@ -550,14 +550,22 @@ async def test_fetch_negates_a_card_charge_of_thirty_digits_without_rounding_it(
     assert (record.amount, record.raw_amount) == (None, f"-{big}")
 
 
-async def test_fetch_of_an_account_with_a_400_on_its_items_account_list_says_the_list_was_refused():
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("{}", "Pluggy didn't return the accounts of one of this connection's items"),
+        ('{"message": "Bad request"}', 'Reported by Pluggy: "Bad request"'),
+    ],
+    ids=["no-message", "message"],
+)
+async def test_fetch_of_an_account_with_a_400_on_its_items_account_list_says_the_list_was_refused(body, reason):
     """A list Pluggy refuses for an item it just returned is told for what it is, not as an unreadable answer"""
-    api = PluggyApi().serve_sign_in().serve("/items/" + ITEM_ID, item()).serve_accounts(ITEM_ID, '{"message": "Bad request"}', 400)
+    api = PluggyApi().serve_sign_in().serve("/items/" + ITEM_ID, item()).serve_accounts(ITEM_ID, body, 400)
 
     result = await fetch(pluggy_adapter(api.transport), "acc-chk")
 
     assert result.request_error is not None
-    assert result.request_error.reason == "Pluggy didn't return the accounts of one of this connection's items"
+    assert (result.request_error.kind, result.request_error.reason) == (ProviderErrorKind.UNKNOWN, reason)
 
 
 @pytest.mark.parametrize(

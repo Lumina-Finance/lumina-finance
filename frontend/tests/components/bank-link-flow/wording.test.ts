@@ -42,6 +42,7 @@ const WAITING_LINK = {
     state: 'choose_account' as const,
     last_success_at: '2026-10-03T12:00:00Z',
     last_failure: null,
+    signin_needed_message: null,
     next_attempt_at: null,
     waiting_on_budget: false,
     held_by_provider: false,

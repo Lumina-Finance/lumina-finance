@@ -113,6 +113,7 @@ export function createLinks(accountIds: string[]): BankLink[] {
       state: 'synced',
       last_success_at: '2026-09-30T12:00:00Z',
       last_failure: null,
+      signin_needed_message: null,
       next_attempt_at: '2026-10-01T00:00:00Z',
       waiting_on_budget: false,
       held_by_provider: false,

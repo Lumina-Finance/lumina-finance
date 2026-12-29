@@ -117,6 +117,7 @@ const RECONNECT_NOTICE =
 const CHOOSE_NOTICE =
   'SimpleFIN now lists Everyday Chequing differently. Please choose the bank account again to resume syncing.'
 const SIGN_IN_NOTICE = 'Please sign in to your bank again in SimpleFIN Bridge.'
+const ATTENTION_NOTICE = 'Reported by SimpleFIN: "Connection to Harbour Bank may need attention".'
 const STOPPED_REASON = 'SimpleFIN refused the dates asked for. Use Sync now to try again'
 const STOPPED_NOTICE = `${STOPPED_REASON}.`
 const STOPPED_SYNC = createSync({
@@ -127,11 +128,19 @@ const STOPPED_SYNC = createSync({
 const PAUSED_NOTICE =
   'Sync is paused with 105 items waiting for review. Please review items until 50 or fewer are left to resume syncing.'
 const WARNING_NOTICE = '85 new to review. Sync pauses at 100.'
-const NOTICES = [RECONNECT_NOTICE, CHOOSE_NOTICE, SIGN_IN_NOTICE, STOPPED_NOTICE, PAUSED_NOTICE, WARNING_NOTICE]
+const NOTICES = [
+  RECONNECT_NOTICE,
+  CHOOSE_NOTICE,
+  SIGN_IN_NOTICE,
+  ATTENTION_NOTICE,
+  STOPPED_NOTICE,
+  PAUSED_NOTICE,
+  WARNING_NOTICE,
+]
 
-// Static rendering escapes apostrophes, so text is matched against the escaped form
+// Static rendering escapes apostrophes and quotation marks, so text is matched against the escaped form
 function escaped(text: string): string {
-  return text.replaceAll("'", '&#x27;')
+  return text.replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
 }
 
 // The paragraph a held-back button names as its description: the reason, then a link to where
@@ -483,6 +492,15 @@ describe('BankLinkSection', () => {
       'Choose bank account',
     ],
     ['a bank asking for its sign-in again', createSync({ state: 'bank_signin_needed' }), SIGN_IN_NOTICE, null],
+    [
+      "a bank needing the user, in the provider's own words",
+      createSync({
+        state: 'bank_signin_needed',
+        signin_needed_message: 'Reported by SimpleFIN: "Connection to Harbour Bank may need attention"',
+      }),
+      ATTENTION_NOTICE,
+      null,
+    ],
     ['a sync the provider refused the dates of, with its reason', STOPPED_SYNC, STOPPED_NOTICE, null],
     [
       'a sync paused for review',
@@ -503,6 +521,20 @@ describe('BankLinkSection', () => {
     const markup = renderSection()
     for (const other of NOTICES) expect(markup.includes(escaped(other))).toBe(other === notice)
     if (action) expect(getButton(markup, action)).toContain('data-bank-link-action="true"')
+  })
+
+  it("adds no second full stop to a stopped sync's notice where the provider's quoted words end in one", () => {
+    const reason = 'Reported by SimpleFIN: "Please ask for fewer days."'
+    read.status = createStatus({
+      link: createLink({
+        sync: createSync({
+          state: 'sync_stopped',
+          next_attempt_at: null,
+          last_failure: { at: '2026-10-05T15:50:00Z', reason },
+        }),
+      }),
+    })
+    expect(renderSection()).toContain(`>${escaped(reason)}</`)
   })
 
   it('says a provider removed from the server stops the link, in place of the notice its state would show', () => {

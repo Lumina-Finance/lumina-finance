@@ -112,8 +112,9 @@ async def build_connection_responses(
     discovering = await read_discovering_connections(db, connection_ids)
 
     # A bank account reached through two connections shows a sign-in only on the one its link goes
-    # through, since the sign-in is for the bank login behind that connection
-    signin_needed: set[tuple[uuid.UUID, str]] = set()
+    # through, since the sign-in is for the bank login behind that connection. Each holds what the
+    # provider said about the login, or None
+    signin_needed: dict[tuple[uuid.UUID, str], str | None] = {}
     choose_again: dict[uuid.UUID, list[ChooseAgainLinkResponse]] = defaultdict(list)
     links = (
         await db.execute(
@@ -123,6 +124,7 @@ async def build_connection_responses(
                 BankAccountLink.external_account_id,
                 BankAccountLink.external_account_name,
                 BankAccountLink.state,
+                BankAccountLink.signin_needed_message,
             )
             .where(BankAccountLink.connection_id.in_(connection_ids), LIVE_LINK)
             .order_by(BankAccountLink.external_account_name, BankAccountLink.account_id)
@@ -131,7 +133,7 @@ async def build_connection_responses(
     needed = await read_actions_needed(db, [link.account_id for link in links])
     for link in links:
         if needed.get(link.account_id) is ActionNeededKind.BANK_LOGIN:
-            signin_needed.add((link.connection_id, link.external_account_id))
+            signin_needed[link.connection_id, link.external_account_id] = link.signin_needed_message
         if link.state == BankLinkState.CHOOSE_ACCOUNT:
             choose_again[link.connection_id].append(
                 ChooseAgainLinkResponse(account_id=link.account_id, external_account_name=link.external_account_name)
@@ -175,6 +177,7 @@ async def build_connection_responses(
                     linked_account_id=link[0] if link else None,
                     eligible_account_ids=eligible,
                     signin_needed=(connection.id, bank_account.external_id) in signin_needed,
+                    signin_needed_message=signin_needed.get((connection.id, bank_account.external_id)),
                 )
             )
         budget = budgets[connection.id]

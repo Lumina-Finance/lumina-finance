@@ -12,6 +12,7 @@ What each error is based on:
   API_KEY_MISSING_OR_INVALID for a missing or wrong API key. The fake answers every body it can't
   read with the first message, a shorter text than live Pluggy gives a body with no client ID
 - From Pluggy's OpenAPI file: the 404 ITEM_NOT_FOUND "item not found" and the 400 "Invalid cursor"
+- From Pluggy's guide to item errors: the message "Invalid credentials." of an item in LOGIN_ERROR
 - The fake's own, published nowhere: the 404 for an unknown account's transactions and for an
   unknown item's account list. They only keep a test from reading another application's data
 """
@@ -155,7 +156,7 @@ async def read_item(item_id: str, x_api_key: Annotated[str | None, Header()] = N
         "status": item.status,
         "executionStatus": item.execution_status,
         "lastUpdatedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        "error": None,
+        "error": {"code": item.execution_status, "message": "Invalid credentials."} if item.status == "LOGIN_ERROR" else None,
     }
 
 

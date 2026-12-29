@@ -196,6 +196,12 @@ export type ConnectionBankAccount = {
    * bank again at the provider. Never set on a rejected connection, since that needs reconnecting first
    */
   signin_needed: boolean
+
+  /**
+   * What the provider said about that bank login, quoted under its name. Null where it sent no message,
+   * and unless signin_needed is set
+   */
+  signin_needed_message: string | null
 }
 
 /**
@@ -398,6 +404,12 @@ export type BankSyncStatus = {
 
   /** The last attempt only when it failed, since a successful one is the last success */
   last_failure: BankSyncFailure | null
+
+  /**
+   * What the provider said about the bank login while the state is bank_signin_needed, quoted under its
+   * name. Null in any other state, and where it sent no message
+   */
+  signin_needed_message: string | null
 
   /**
    * When the next sync or retry runs, or for an import waiting on the request budget, when a request

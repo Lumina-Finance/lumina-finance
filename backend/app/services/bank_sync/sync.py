@@ -902,7 +902,7 @@ class _JobRun:
                     self.failed.add(link.id)
             clear_signin_needed(whole)
             signin_needed = [link for link in failed if link.id in failures and failures[link.id].kind == ProviderErrorKind.BANK_LOGIN_NEEDED]
-            emails = await flag_signin_needed(db, connection, signin_needed, at=sent_at)
+            emails = await flag_signin_needed(db, connection, signin_needed, failures, at=sent_at)
             reminded = False
             if running is None:
                 cleared = clear_no_history_reminders(deliveries)
@@ -1195,7 +1195,7 @@ async def _end_job(
         if error is not None and error.kind == ProviderErrorKind.CREDENTIAL_REJECTED:
             emails = await flag_rejected_credential(db, connection, at=attempted_at or now)
         elif error is not None and error.kind == ProviderErrorKind.BANK_LOGIN_NEEDED:
-            emails = await flag_signin_needed(db, connection, held, at=attempted_at or now)
+            emails = await flag_signin_needed(db, connection, held, dict.fromkeys((link.id for link in held), error), at=attempted_at or now)
         if again:
             await enqueue_bank_sync_job(
                 db,

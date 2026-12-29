@@ -10,7 +10,7 @@ export const CONNECTION_ROW_TRANSITION = { duration: 0.18, ease: CONTENT_EASE_CU
 // The list's columns once the list itself is 47rem wide: the connection, its bank accounts, its
 // requests left, when it was added, its status and the row's chevron. The header and every row share
 // it so the columns line up. A narrower list drops the header and stacks each row instead. Each detail
-// column fits its longest value, such as "12 of 12 linked" and "Bank sign-in needed", and the width is
+// column fits its longest value, such as "12 of 12 linked" and "Needs bank sign-in", and the width is
 // the list's rather than the screen's, since the sidebar and the settings menu take a varying share of
 // the screen, so the name keeps at least 10rem
 export const CONNECTION_COLUMNS_CLASS =

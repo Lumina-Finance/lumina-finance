@@ -609,7 +609,7 @@ test('stops on a rejected connection, then asks for the bank account again once 
   })
 })
 
-test('stops on a bank asking for its sign-in, saying where to sign in again', NEEDS_BANK_SYNC, async ({ page, request }) => {
+test('stops on a bank that needs attention, showing what SimpleFIN said about it', NEEDS_BANK_SYNC, async ({ page, request }) => {
   const user = await signUpUser(request)
   const [account, scenario] = await Promise.all([createAccount(request, user, { name: 'Everyday' }), createEmptyBridgeScenario(request)])
   const login = await addBridgeBankLogin(request, scenario.id, SAMPLE_BANK)
@@ -627,6 +627,6 @@ test('stops on a bank asking for its sign-in, saying where to sign in again', NE
   await waitForConnection(request, user, connection.id, (current) => current.accounts.some((bankAccount) => bankAccount.signin_needed))
 
   await logInViaApi(page, user)
-  const dialog = await openBankLink(page, account.id, 'Needs bank sign-in')
-  await expect(dialog.getByText('Please sign in to your bank again in SimpleFIN Bridge.', { exact: true })).toBeVisible()
+  const dialog = await openBankLink(page, account.id, 'Needs attention')
+  await expect(dialog.getByText('Reported by SimpleFIN: "Sign in to your bank again".', { exact: true })).toBeVisible()
 })

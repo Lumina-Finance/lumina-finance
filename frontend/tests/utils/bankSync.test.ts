@@ -26,6 +26,7 @@ import {
   fillRedirectUrl,
   groupByInstitution,
   isOwnPersonalAccount,
+  providerMessageSentence,
 } from '@/utils/bankSync'
 
 function bankAccount(external_id: string): ConnectionBankAccount {
@@ -38,8 +39,23 @@ function bankAccount(external_id: string): ConnectionBankAccount {
     linked_account_id: null,
     eligible_account_ids: [],
     signin_needed: false,
+    signin_needed_message: null,
   }
 }
+
+describe('providerMessageSentence', () => {
+  it.each([
+    [
+      'Reported by SimpleFIN: "Connection to Harbour Bank may need attention"',
+      'Reported by SimpleFIN: "Connection to Harbour Bank may need attention".',
+    ],
+    ['Reported by SimpleFIN: "Sign in again."', 'Reported by SimpleFIN: "Sign in again."'],
+    ['Reported by SimpleFIN: "Did you change banks?"', 'Reported by SimpleFIN: "Did you change banks?"'],
+    ['Reported by SimpleFIN: "Sign in again!"', 'Reported by SimpleFIN: "Sign in again!"'],
+  ])('shows %s as %s', (message, sentence) => {
+    expect(providerMessageSentence(message)).toBe(sentence)
+  })
+})
 
 function connection(overrides: Partial<BankConnection> = {}): BankConnection {
   return {

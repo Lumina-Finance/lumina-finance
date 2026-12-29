@@ -8,7 +8,7 @@ contract serves the app's requests and the worker's jobs
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import ClassVar
 from zoneinfo import ZoneInfo
@@ -63,17 +63,29 @@ class ProviderError:
     """A typed failure, or a warning when it arrives alongside usable data
 
     The reason is shown in the sync status details, so it names at most the provider's host and
-    never a credential or a full provider URL. A message the provider sent is kept as it came, cut
-    to the reason cap, since the provider chooses its length and it is stored and shown
+    never a credential or a full provider URL. It is cut to the reason cap, since it is stored and
+    shown. An adapter passes on a message the provider sent through reported_error
     """
 
     kind: ProviderErrorKind
     reason: str
 
+    # Whether the reason quotes the provider's own message, rather than being the adapter's sentence
+    is_quoted: bool = False
+
     def __post_init__(self) -> None:
         """Cut a reason over the cap short, ending in an ellipsis"""
         if len(self.reason) > MAX_ERROR_REASON_LENGTH:
             object.__setattr__(self, "reason", self.reason[: MAX_ERROR_REASON_LENGTH - 1] + "…")
+
+    def restated(self, kind: ProviderErrorKind, *, otherwise: str) -> ProviderError:
+        """Return what this failure means to the request it was part of, still in the provider's words where it quotes them
+
+        Args:
+            kind: What the failure is there
+            otherwise: The adapter's own sentence for it, used where the provider sent no message
+        """
+        return replace(self, kind=kind) if self.is_quoted else ProviderError(kind, otherwise)
 
 
 @dataclass(frozen=True)
@@ -160,9 +172,10 @@ class FetchResult:
 
     An account synced only when it is in accounts, has no entry in account_errors, and its login
     has none in login_errors. A request_error fails every account in the request, and accounts is
-    then empty. Warnings arrived alongside account data. The data is kept unless a request_error
-    fails the request: a rate-limited one means the provider's request quota is spent even when
-    the response was usable
+    then empty. Warnings fail nothing themselves, so the account data beside one is kept unless a
+    request_error fails the request. While a listing has a warning, no bank account it leaves out is
+    read as gone. A rate-limited warning means the provider's request quota is spent even when the
+    response was usable
     """
 
     accounts: tuple[ExternalAccount, ...] = ()

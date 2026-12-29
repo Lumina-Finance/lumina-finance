@@ -100,7 +100,8 @@ async def test_a_failing_pending_request_holds_back_the_accounts_so_their_pendin
     result = await fetch(akahu_adapter(api.transport), "acc_chq", include_pending=True)
 
     assert result.accounts == ()
-    assert result.account_errors["acc_chq"].kind is ProviderErrorKind.TEMPORARY
+    error = result.account_errors["acc_chq"]
+    assert (error.kind, error.reason) == (ProviderErrorKind.TEMPORARY, 'Reported by Akahu: "Down"')
 
 
 async def test_a_pending_request_that_fails_without_an_outage_keeps_that_kind():
@@ -110,7 +111,8 @@ async def test_a_pending_request_that_fails_without_an_outage_keeps_that_kind():
     result = await fetch(akahu_adapter(api.transport), "acc_chq", include_pending=True)
 
     assert result.accounts == ()
-    assert result.account_errors["acc_chq"].kind is ProviderErrorKind.UNKNOWN
+    error = result.account_errors["acc_chq"]
+    assert (error.kind, error.reason) == (ProviderErrorKind.UNKNOWN, "Lumina Finance couldn't read Akahu's pending transactions")
 
 
 async def test_an_unreadable_pending_answer_is_unknown():
