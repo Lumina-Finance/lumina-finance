@@ -628,5 +628,5 @@ test('stops on a bank that needs attention, showing what SimpleFIN said about it
 
   await logInViaApi(page, user)
   const dialog = await openBankLink(page, account.id, 'Needs attention')
-  await expect(dialog.getByText('Sign in to your bank again.', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('SimpleFIN Bridge says "Sign in to your bank again".', { exact: true })).toBeVisible()
 })

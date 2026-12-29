@@ -63,8 +63,8 @@ class ProviderError:
     """A typed failure, or a warning when it arrives alongside usable data
 
     The reason is shown in the sync status details, so it names at most the provider's host and
-    never a credential or a full provider URL. A message the provider sent is kept as it came, cut
-    to the reason cap, since the provider chooses its length and it is stored and shown
+    never a credential or a full provider URL. A message the provider sent keeps its words, cut to
+    the reason cap, since the provider chooses its length and it is stored and shown
     """
 
     kind: ProviderErrorKind
@@ -284,8 +284,8 @@ class ProviderAdapter(ABC):
     authorizes_at_bank: ClassVar[bool] = False
 
     # Whether a bank login that needs the user is shown in the provider's own words, in place of the
-    # app's. The reason of each BANK_LOGIN_NEEDED failure is then the message as the provider sent it,
-    # or a sentence of the adapter's where it sent none
+    # app's. The reason of each BANK_LOGIN_NEEDED failure then quotes the provider's message and names
+    # the provider, or is a sentence of the adapter's where the provider sent none
     passes_on_bank_messages: ClassVar[bool] = False
 
     @classmethod

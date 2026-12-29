@@ -246,7 +246,9 @@ export function describeConnectionStatus(connection: BankConnection): { tone: Sy
 export function describeSignInDetail(connection: BankConnection): string | null {
   const institutions = listSignInInstitutions(connection)
   if (institutions.length === 0) return null
-  const explained = institutions.filter((name) => listProviderMessages(accountsAt(connection.accounts, name)).length > 0)
+  const explained = institutions.filter(
+    (name) => listProviderMessages(accountsAt(connection.accounts, name)).length > 0,
+  )
   const unexplained = institutions.filter((name) => !explained.includes(name))
   const sentences = ['The app checks again each day.']
   if (unexplained.length > 0) {
@@ -266,8 +268,8 @@ function accountsAt(accounts: ConnectionBankAccount[], institution: string): Con
 }
 
 /**
- * What an institution's row says while a bank login there needs the user: the provider's message as
- * sent, or each as a sentence where two logins got different ones
+ * What an institution's row says while a bank login there needs the user: the provider's message, or
+ * each as a sentence where two logins got different ones
  */
 function describeInstitutionProblem(connection: BankConnection, bankAccounts: ConnectionBankAccount[]): string {
   const messages = listProviderMessages(bankAccounts)

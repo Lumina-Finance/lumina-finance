@@ -117,7 +117,7 @@ const RECONNECT_NOTICE =
 const CHOOSE_NOTICE =
   'SimpleFIN now lists Everyday Chequing differently. Please choose the bank account again to resume syncing.'
 const SIGN_IN_NOTICE = 'Please sign in to your bank again in SimpleFIN Bridge.'
-const ATTENTION_NOTICE = 'Connection to Harbour Bank may need attention.'
+const ATTENTION_NOTICE = 'SimpleFIN Bridge says "Connection to Harbour Bank may need attention".'
 const STOPPED_REASON = 'SimpleFIN refused the dates asked for. Use Sync now to try again'
 const STOPPED_NOTICE = `${STOPPED_REASON}.`
 const STOPPED_SYNC = createSync({
@@ -138,9 +138,9 @@ const NOTICES = [
   WARNING_NOTICE,
 ]
 
-// Static rendering escapes apostrophes, so text is matched against the escaped form
+// Static rendering escapes apostrophes and quotation marks, so text is matched against the escaped form
 function escaped(text: string): string {
-  return text.replaceAll("'", '&#x27;')
+  return text.replaceAll("'", '&#x27;').replaceAll('"', '&quot;')
 }
 
 // The paragraph a held-back button names as its description: the reason, then a link to where
@@ -496,7 +496,7 @@ describe('BankLinkSection', () => {
       "a bank needing the user, in the provider's own words",
       createSync({
         state: 'bank_signin_needed',
-        signin_needed_message: 'Connection to Harbour Bank may need attention',
+        signin_needed_message: 'SimpleFIN Bridge says "Connection to Harbour Bank may need attention"',
       }),
       ATTENTION_NOTICE,
       null,
@@ -521,6 +521,20 @@ describe('BankLinkSection', () => {
     const markup = renderSection()
     for (const other of NOTICES) expect(markup.includes(escaped(other))).toBe(other === notice)
     if (action) expect(getButton(markup, action)).toContain('data-bank-link-action="true"')
+  })
+
+  it("adds no second full stop to a stopped sync's notice where the provider's quoted words end in one", () => {
+    const reason = 'SimpleFIN Bridge says "Please ask for fewer days."'
+    read.status = createStatus({
+      link: createLink({
+        sync: createSync({
+          state: 'sync_stopped',
+          next_attempt_at: null,
+          last_failure: { at: '2026-10-05T15:50:00Z', reason },
+        }),
+      }),
+    })
+    expect(renderSection()).toContain(`>${escaped(reason)}</`)
   })
 
   it('says a provider removed from the server stops the link, in place of the notice its state would show', () => {

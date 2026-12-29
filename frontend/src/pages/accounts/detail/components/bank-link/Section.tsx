@@ -260,7 +260,7 @@ function LinkedView({
         {state === 'sync_stopped' && link.sync.last_failure && (
           <Unfold key="sync-stopped">
             <InfoCallout tone="stopped" icon={TriangleAlert}>
-              {link.sync.last_failure.reason}.
+              {providerMessageSentence(link.sync.last_failure.reason)}
             </InfoCallout>
           </Unfold>
         )}

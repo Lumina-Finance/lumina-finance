@@ -56,10 +56,11 @@ export function bankSignInLabel(hasMessage: boolean): string {
 }
 
 /**
- * Shows a provider's message as a sentence, adding a full stop only where the provider ended it with nothing
+ * Shows a provider's message as a sentence, adding a full stop only where the provider ended it with
+ * nothing. The message may end inside quotation marks, as one quoting the provider does
  */
 export function providerMessageSentence(message: string): string {
-  return /[.!?…]$/.test(message) ? message : `${message}.`
+  return /[.!?…]"?$/.test(message) ? message : `${message}.`
 }
 
 /**

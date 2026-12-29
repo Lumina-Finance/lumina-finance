@@ -183,7 +183,7 @@ function ProblemLine({ children }: { children: ReactNode }) {
       <span className="flex h-4 shrink-0 items-center">
         <SyncStatusDot tone="stopped" />
       </span>
-      <span className="min-w-0 break-words">{children}</span>
+      <span className="min-w-0 break-words text-pretty">{children}</span>
     </span>
   )
 }

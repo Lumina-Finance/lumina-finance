@@ -183,13 +183,30 @@ async def test_the_bank_sign_in_email_names_the_service_code_set(connections):
     ("message", "lead"),
     [
         pytest.param(
-            "Connection to Chase may need attention",
-            "Connection to Chase may need attention. Syncing has stopped at Chase for:",
+            'Fake Bank says "Connection to Chase may need attention"',
+            'Fake Bank says "Connection to Chase may need attention". Syncing has stopped at Chase for:',
             id="no-end-punctuation",
         ),
-        pytest.param("Sign in again.", "Sign in again. Syncing has stopped at Chase for:", id="ends-with-a-full-stop"),
-        pytest.param("Did you change banks?", "Did you change banks? Syncing has stopped at Chase for:", id="ends-with-a-question-mark"),
-        pytest.param("Sign in again!", "Sign in again! Syncing has stopped at Chase for:", id="ends-with-an-exclamation-mark"),
+        pytest.param(
+            'Fake Bank says "Sign in again."',
+            'Fake Bank says "Sign in again." Syncing has stopped at Chase for:',
+            id="ends-with-a-full-stop",
+        ),
+        pytest.param(
+            'Fake Bank says "Did you change banks?"',
+            'Fake Bank says "Did you change banks?" Syncing has stopped at Chase for:',
+            id="ends-with-a-question-mark",
+        ),
+        pytest.param(
+            'Fake Bank says "Sign in again!"',
+            'Fake Bank says "Sign in again!" Syncing has stopped at Chase for:',
+            id="ends-with-an-exclamation-mark",
+        ),
+        pytest.param(
+            "Fake Bank says your bank needs you to sign in again",
+            "Fake Bank says your bank needs you to sign in again. Syncing has stopped at Chase for:",
+            id="the-adapters-own-sentence",
+        ),
     ],
 )
 async def test_the_bank_sign_in_email_opens_with_what_the_provider_said_where_the_app_passes_it_on(

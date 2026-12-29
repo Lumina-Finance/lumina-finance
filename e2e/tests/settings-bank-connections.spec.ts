@@ -1093,7 +1093,7 @@ test("shows a bank that needs signing in to, and keeps the facts column from scr
     await expect(fact(dialog, 'Status')).toContainText('Needs attention')
     await dialog.getByRole('button', { name: 'Status details' }).click()
     await expect(dialog.getByText(`${SAMPLE_BANK} needs attention. The app checks again each day.`)).toBeVisible()
-    await expect(dialog.getByRole('region', { name: SAMPLE_BANK })).toContainText('Sign in to your bank again')
+    await expect(dialog.getByRole('region', { name: SAMPLE_BANK })).toContainText('SimpleFIN Bridge says "Sign in to your bank again"')
   })
 
   await test.step("keeps a connection's facts column from scrolling sideways, so the status note's icon stays under the pointer", async () => {

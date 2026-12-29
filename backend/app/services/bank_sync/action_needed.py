@@ -270,8 +270,8 @@ def _render_signin_email(site: str | None, institution: str, message: str | None
         lead = _SIGNIN_LEAD.format(institution=institution, site=site)
         return render_action_needed_email(_SIGNIN_SUBJECT.format(site=site), lead, accounts, _SIGNIN_CLOSING.format(service=service))
 
-    # Another sentence follows the message, and a provider may or may not have ended it
-    sentence = message if message.endswith((".", "!", "?", "…")) else f"{message}."
+    # Another sentence follows the message, and a provider may or may not have ended the words quoted in it
+    sentence = message if message.removesuffix('"').endswith((".", "!", "?", "…")) else f"{message}."
     lead = _MESSAGE_LEAD.format(message=sentence, institution=institution)
     return render_action_needed_email(_MESSAGE_SUBJECT.format(site=site), lead, accounts, _MESSAGE_CLOSING.format(service=service))
 

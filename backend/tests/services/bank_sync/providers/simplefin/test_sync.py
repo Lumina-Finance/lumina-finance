@@ -71,7 +71,7 @@ async def _sync_now(connection: BankConnection, link: BankAccountLink) -> tuple[
 async def test_bank_needing_attention_shows_until_the_bank_answers_again(
     connection, scenario: FakeBridgeScenario, simplefin_reaches_the_fake_bridge: SimpleFinAdapter
 ):
-    """A sign-in problem at Harbour Bank shows in SimpleFIN's words until it is gone, though its conn_id is no listed login's
+    """A sign-in problem at Harbour Bank shows SimpleFIN's words in quotation marks until it is gone, though its conn_id is no listed login's
 
     The entry has the code, the wording and the unlisted conn_id SimpleFIN Bridge really sends, beside usable data
     """
@@ -81,7 +81,7 @@ async def test_bank_needing_attention_shows_until_the_bank_answers_again(
     assert await _sync_now(connection, link) == ("synced", None)
 
     await scenario.change("POST", "/errors", {"code": "con.auth", "msg": message, "conn_id": "CON-unlisted"})
-    assert await _sync_now(connection, link) == ("bank_signin_needed", message)
+    assert await _sync_now(connection, link) == ("bank_signin_needed", f'SimpleFIN Bridge says "{message}"')
 
     await scenario.change("DELETE", "/errors")
     assert await _sync_now(connection, link) == ("synced", None)
