@@ -5,7 +5,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.bank_review import AcceptBankChangeRequest, RestoreBankValueRequest
+from app.schemas.bank_review import AcceptBankChangeRequest, AddReviewItemRequest, RestoreBankValueRequest
 from app.schemas.transaction import CreateTransactionRequest, UpdateTransactionRequest
 
 _CREATE_TRANSACTION = {
@@ -16,6 +16,9 @@ _CREATE_TRANSACTION = {
     "amount": -5000,
     "currency": "CAD",
 }
+
+# The item under review supplies the account and currency
+_ADD_REVIEW_ITEM = {key: value for key, value in _CREATE_TRANSACTION.items() if key not in ("account_id", "currency")}
 
 
 def _parts(count: int) -> list[dict]:
@@ -28,6 +31,7 @@ def _parts(count: int) -> list[dict]:
     [
         pytest.param(CreateTransactionRequest, _CREATE_TRANSACTION, id="create-transaction"),
         pytest.param(UpdateTransactionRequest, {}, id="update-transaction"),
+        pytest.param(AddReviewItemRequest, _ADD_REVIEW_ITEM, id="add-review-item"),
         pytest.param(AcceptBankChangeRequest, {}, id="accept-bank-change"),
         pytest.param(RestoreBankValueRequest, {"field": "amount"}, id="restore-bank-value"),
     ],
