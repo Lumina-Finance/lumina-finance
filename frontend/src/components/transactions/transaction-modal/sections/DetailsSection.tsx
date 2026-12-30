@@ -61,6 +61,9 @@ export type SplitFieldProps = {
   onRemovePart: (key: string) => void
   onRemoveSplit: () => void
   onCreateCategory: (key: string, name: string) => void
+
+  // Told once the parts box has opened, since on a short screen it opens below the fold
+  onShown: (box: HTMLElement | null) => void
 }
 
 type TransactionDetailsSectionProps = {
@@ -408,7 +411,7 @@ export default function TransactionDetailsSection({
         </div>
         <AnimatePresence initial={false}>
           {split?.parts && (
-            <RevealRow key="parts" spacingClassName="pt-3">
+            <RevealRow key="parts" spacingClassName="pt-3" onShown={split.onShown}>
               <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined}>
                 <PartsBox
                   parts={split.parts}

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { useRef, type ReactNode } from 'react'
+import { motion, useIsPresent, useReducedMotion } from 'motion/react'
 import {
   COLLAPSIBLE_SECTION_EASE,
   COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
@@ -15,6 +15,9 @@ interface RevealRowProps {
   /** Places the clipping box itself, such as a negative margin that, with padding to match, lets the content draw
       past the list's edges without being cut off */
   className?: string
+
+  /** Told once the row has finished growing into place, with the row itself, such as to scroll it into view */
+  onShown?: (row: HTMLElement | null) => void
 }
 
 /**
@@ -24,7 +27,9 @@ interface RevealRowProps {
  * a gap between siblings would still snap as the row goes. It clips only while it moves, so at rest an
  * open dropdown list or a focus ring inside it draws past its edges
  */
-export default function RevealRow({ children, testId, spacingClassName = 'pb-2', className }: RevealRowProps) {
+export default function RevealRow({ children, testId, spacingClassName = 'pb-2', className, onShown }: RevealRowProps) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const isPresent = useIsPresent()
   const prefersReducedMotion = useReducedMotion()
   const transition = {
     duration: prefersReducedMotion ? 0 : COLLAPSIBLE_SECTION_TRANSITION_SECONDS,
@@ -32,10 +37,13 @@ export default function RevealRow({ children, testId, spacingClassName = 'pb-2',
   }
   return (
     <motion.div
+      ref={rowRef}
       initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
       animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
       exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
       transition={transition}
+      // Closing away also completes an animation, and there is nothing left to show then
+      onAnimationComplete={() => isPresent && onShown?.(rowRef.current)}
       className={className}
       data-testid={testId}
     >

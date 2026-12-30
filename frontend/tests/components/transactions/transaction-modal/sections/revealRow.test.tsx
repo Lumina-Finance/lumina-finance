@@ -6,6 +6,7 @@ import RevealRow from '@/components/transactions/transaction-modal/sections/Reve
 const motion = vi.hoisted(() => ({ props: null as Record<string, unknown> | null, reduced: false }))
 
 vi.mock('motion/react', () => ({
+  useIsPresent: () => true,
   useReducedMotion: () => motion.reduced,
   motion: {
     div: ({ children, ...props }: { children: ReactNode }) => {

@@ -435,6 +435,8 @@ export default function CreateTransactionModal({
           setCreatingPartKey(key)
           categoryModal.openModal(name)
         },
+        // On a phone the parts open far below Split, where the press would seem to do nothing
+        onShown: (box) => revealIfHidden(box, Boolean(prefersReducedMotion)),
       }
 
   // While split, only a part's dropdown creates a category. A transfer category can't go on a part, so

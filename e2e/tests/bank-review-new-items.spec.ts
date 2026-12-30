@@ -28,7 +28,8 @@ import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only, apart from the filing card test and the short phone screen test. Those run at
 // every size: the card and the footer take their own layouts at each width, and a phone gives the dialogue
-// its whole screen. The card test's dark theme and its footer on desktop follow its light theme
+// its whole screen. The card test's dark theme and its footer on desktop follow its light theme. The test of
+// where Split leaves the parts sets a phone's size itself
 
 // A new bank item opens from its row in the review block in the transaction modal. The item is filed
 // into the ledger or dismissed.
@@ -408,6 +409,20 @@ test('splits an item under review into parts and adds them in its place, and ope
     ],
   })
   expect(await readWaiting(request, user, everyday.id)).toEqual([HARBOUR.description])
+})
+
+test('brings the parts into view when Split is pressed on a phone screen, where the filing card fills it', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, request, [COUNTDOWN])
+  await openPage(page, '/transactions')
+
+  const dialog = await openReview(page, COUNTDOWN.description)
+  await expect(formOf(dialog).amount).not.toBeInViewport()
+  await dialog.getByTestId('split-transaction').click()
+
+  const parts = dialog.getByRole('group', { name: 'Parts' })
+  await expect(parts.getByLabel('Part 1 amount')).toBeInViewport({ ratio: 1 })
+  await expect(parts.getByRole('button', { name: 'Remove split', exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test('records money in from Savings as one transfer that names Savings, kept as money in, and closes with the window not kept open', NEEDS_BANK_SYNC, async ({ page, request }) => {

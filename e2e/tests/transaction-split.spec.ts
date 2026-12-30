@@ -12,14 +12,14 @@ import {
   todayInTestTimezone,
   type TestUser,
 } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openModal, openPage } from '../support/app'
+import { chooseFromDropdown, logInViaApi, openModal, openPage, readScrollingBox } from '../support/app'
 import { answerAsBankImported, BANK_SOURCE } from '../support/bankSync'
 import { untilBoxStill } from '../support/layout'
 import { getTransactionRowButton } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
-// Runs on desktop only: the split's wiring is the same at every width. The layout test sets a phone's size
-// itself for what changes there
+// Runs on desktop only: the split's wiring is the same at every width. The layout and scrolling tests
+// set their own sizes for what changes there
 
 /**
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
@@ -425,6 +425,48 @@ test('gives a category created from a part to that part alone, and keeps the par
 
   const giftsId = await findReferenceId(request, user, 'categories', 'Gifts')
   expect((await readParts(request, user, id)).map((part) => part.category_id)).toEqual([groceriesPart.category_id, giftsId])
+})
+
+test('scrolls the parts into view when Split opens them off screen, and leaves the form where it is when they show or were saved', async ({ page, request }) => {
+  const { user, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const splitNew = async () => {
+    const add = await openModal(page, ['Add transaction'], 'Add transaction')
+    const kind = add.getByRole('tab', { name: 'Expense', exact: true })
+    // From the window's own top, since the window grows from its middle as the parts open
+    const readOffset = async () => Math.round((await kind.boundingBox())!.y - (await add.boundingBox())!.y)
+    await untilBoxStill(kind)
+    const before = await readOffset()
+    await add.getByTestId('split-transaction').click()
+    const parts = add.getByRole('group', { name: 'Parts' })
+    await untilBoxStill(parts)
+    return { add, parts, moved: before - (await readOffset()) }
+  }
+
+  // Tall enough to show the parts, with more of the form below them to scroll to
+  await page.setViewportSize({ width: 1512, height: 982 })
+  const tall = await splitNew()
+  await expect(tall.parts).toBeInViewport({ ratio: 1 })
+  expect((await readScrollingBox(tall.parts)).remaining).toBeGreaterThan(20)
+  expect(tall.moved).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(tall.add).toBeHidden()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const phone = await splitNew()
+  await expect(phone.parts).toBeInViewport({ ratio: 1 })
+  expect(phone.moved).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect(phone.add).toBeHidden()
+
+  // A saved split's window opens at its top, since nothing was pressed to open the parts
+  const edit = await openEdit(page, groceriesPart.id)
+  const merchant = edit.getByRole('combobox', { name: 'Merchant', exact: true })
+  await untilBoxStill(merchant)
+  await expect(edit.getByRole('group', { name: 'Parts' })).not.toBeInViewport({ ratio: 1 })
+  await expect(merchant).toBeInViewport({ ratio: 1 })
 })
 
 // A saved transaction's type can't change, so only a new one can be split and then made a transfer
