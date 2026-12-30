@@ -8,7 +8,7 @@ import { useAccounts } from '@/api/accounts'
 import { useTransaction } from '@/api/transactions'
 import { useBankLinksByAccount, useRestoreBankValue, type EditableBankField } from '@/api/bank-sync'
 import type { Transaction } from '@/api/transactions'
-import { useCategories } from '@/api/categories'
+import { useCategories, type Category } from '@/api/categories'
 import { useCurrencies } from '@/api/currency'
 import { useCurrencyListState } from '@/hooks/useCurrencyListState'
 import { CURRENCY_LIST_LOADING } from '@/utils/currencyStatus'
@@ -404,6 +404,11 @@ export default function CreateTransactionModal({
   const updateParts = (
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
+  const changePart = (key: string, change: Partial<TransactionPartForm>) =>
+    updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part)))
+
+  // The part whose dropdown opened the category dialogue, so the category it creates goes to that part
+  const [creatingPartKey, setCreatingPartKey] = useState('')
   const canSplitHere = !isPart
   const splitField: SplitFieldProps | undefined = !canSplitHere
     ? undefined
@@ -422,13 +427,22 @@ export default function CreateTransactionModal({
               ? `${formatFormAmount(splitRemainder)} left to split`
               : `${formatFormAmount(-splitRemainder)} over the total`,
         isUnbalanced: splitRemainder !== null && splitRemainder !== 0,
-        onPartChange: (key, change) =>
-          updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
+        onPartChange: changePart,
         onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
         onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
         onRemoveSplit: () => setForm(removeSplit),
-        onCreateCategory: categoryModal.openModal,
+        onCreateCategory: (key, name) => {
+          setCreatingPartKey(key)
+          categoryModal.openModal(name)
+        },
       }
+
+  // While split, only a part's dropdown creates a category. A transfer category can't go on a part, so
+  // the part is left as it was
+  const giveCategoryToPart = (category: Category) => {
+    if (category.kind !== 'transfer') changePart(creatingPartKey, { category_id: category.id })
+    categoryModal.closeModal()
+  }
 
   // While split, the merchant chosen or created above goes to every part
   const giveMerchantToParts = (merchantId: string) =>
@@ -1054,7 +1068,7 @@ export default function CreateTransactionModal({
         categoryInitialName={categoryModal.name}
         categoryInitialKind={form.kind}
         onCloseCategory={categoryModal.closeModal}
-        onCategoryCreated={categoryField.handleCategoryCreated}
+        onCategoryCreated={form.parts ? giveCategoryToPart : categoryField.handleCategoryCreated}
         tagModalKey={tagModal.remountKey}
         tagOpen={tagModal.open}
         tagInitialName={tagModal.name}

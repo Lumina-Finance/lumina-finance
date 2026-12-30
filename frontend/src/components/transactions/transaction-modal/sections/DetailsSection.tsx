@@ -60,7 +60,7 @@ export type SplitFieldProps = {
   onAddPart: () => void
   onRemovePart: (key: string) => void
   onRemoveSplit: () => void
-  onCreateCategory: (name: string) => void
+  onCreateCategory: (key: string, name: string) => void
 }
 
 type TransactionDetailsSectionProps = {

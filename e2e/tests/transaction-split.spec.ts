@@ -27,7 +27,8 @@ import { API_BASE_URL } from '../support/target'
  * shows the parts in the transaction's place, each a row of its own that says the split's whole amount and opens the split.
  * While split, the window is a folder for its parts: Category, Tags, Currency, the refunds and the Refund
  * button go, and the parts sit under the date and amount. These catch a split saved with parts short of the
- * amount, parts saved with the wrong values or left out of the list, a part opening anything but its split,
+ * amount, parts saved with the wrong values or left out of the list, a merchant or category chosen or
+ * created while split that misses the parts it is for, a part opening anything but its split,
  * a field left behind or not coming back on Remove split, and a field that eases in or out under reduced motion
  */
 
@@ -379,6 +380,51 @@ test('gives every part a merchant created while the transaction is split', async
 
   const bakeryId = await findReferenceId(request, user, 'merchants', 'Corner Bakery')
   expect((await readParts(request, user, id)).map((part) => part.merchant_id)).toEqual([bakeryId, bakeryId])
+
+  // An existing merchant chosen while split goes to every part too
+  const again = await openEdit(page, groceriesPart.id)
+  await chooseFromDropdown(again, 'Merchant', 'Unknown')
+  await again.getByTestId('transaction-submit').click()
+  await expect(again).toBeHidden()
+  expect((await readParts(request, user, id)).map((part) => part.merchant_id)).toEqual([
+    groceriesPart.merchant_id,
+    groceriesPart.merchant_id,
+  ])
+})
+
+test('gives a category created from a part to that part alone, and keeps the parts when it is a transfer category', async ({ page, request }) => {
+  const { user, id, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const edit = await openEdit(page, groceriesPart.id)
+  const secondPart = edit.getByTestId('split-part-1').getByRole('combobox', { name: 'Part 2 category' })
+  const createCategoryFromPart = async (name: string, kind?: string) => {
+    await secondPart.click()
+    await page.keyboard.type(name)
+    await page.getByRole('button', { name: `Create category "${name}"`, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add category' })
+    await dialog.getByRole('button', { name: `Select ${name} icon`, exact: true }).click()
+    const icons = page.getByRole('dialog', { name: `Select ${name} icon`, exact: true })
+    await icons.getByRole('searchbox').fill('red heart')
+    await icons.getByRole('button', { name: '❤️', exact: true }).click()
+    if (kind) await chooseFromDropdown(dialog, 'Category type', kind)
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(dialog).toBeHidden()
+  }
+
+  // A part can't be a transfer, so the category it holds stays
+  await createCategoryFromPart('Between accounts', 'Transfer')
+  await expect(edit.getByRole('group', { name: 'Parts' })).toBeVisible()
+  await expect(secondPart).toContainText('Garden supplies')
+
+  await createCategoryFromPart('Gifts')
+  await expect(secondPart).toContainText('Gifts')
+  await edit.getByTestId('transaction-submit').click()
+  await expect(edit).toBeHidden()
+
+  const giftsId = await findReferenceId(request, user, 'categories', 'Gifts')
+  expect((await readParts(request, user, id)).map((part) => part.category_id)).toEqual([groceriesPart.category_id, giftsId])
 })
 
 // A saved transaction's type can't change, so only a new one can be split and then made a transfer

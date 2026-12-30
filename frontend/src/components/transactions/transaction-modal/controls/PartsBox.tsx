@@ -42,7 +42,7 @@ type PartsBoxProps = {
   onAddPart: () => void
   onRemovePart: (key: string) => void
   onRemoveSplit: () => void
-  onCreateCategory: (name: string) => void
+  onCreateCategory: (key: string, name: string) => void
 }
 
 type PartRowProps = {
@@ -110,7 +110,7 @@ function PartRow({
           placeholder="Select category…"
           searchable
           searchPlaceholder="Search categories…"
-          onCreateNew={readOnly ? undefined : onCreateCategory}
+          onCreateNew={readOnly ? undefined : (name) => onCreateCategory(part.key, name)}
           createNewLabel={readOnly ? undefined : (query) => (query ? `Create category "${query}"` : 'Create category')}
           disabled={readOnly}
           hasError={isCategoryInvalid}
