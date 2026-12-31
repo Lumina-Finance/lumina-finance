@@ -280,3 +280,7 @@ await writeFile(
 const count = await checkLimits(outRoot)
 log(`${count} files in ${path.relative(repoRoot, outRoot)}`)
 for (const gap of gaps) console.log(`Version gap: ${gap}`)
+
+// Pyodide leaves the timer of each time limit the server's Python set, even one no longer waited on, and
+// Node would wait minutes for the longest before ending
+process.exit()
