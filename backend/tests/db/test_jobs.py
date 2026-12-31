@@ -59,6 +59,10 @@ _SNAPSHOT = """
         'grants', (
             SELECT jsonb_agg(to_jsonb(g) ORDER BY g.table_name, g.privilege_type)
             FROM information_schema.role_table_grants g WHERE g.grantee = '{app_role}'
+        ),
+        'updatable_columns', (
+            SELECT jsonb_agg(g.table_name || '.' || g.column_name ORDER BY g.table_name, g.column_name)
+            FROM information_schema.role_column_grants g WHERE g.grantee = '{app_role}' AND g.privilege_type = 'UPDATE'
         )
     )::text
 """
@@ -250,7 +254,13 @@ async def test_a_restored_dump_gets_its_owners_grants_and_policies_back_through_
                 await connection.execute(text("SELECT policyname, tablename FROM pg_policies ORDER BY tablename, policyname LIMIT 1"))
             ).one()
             await connection.execute(text(f'DROP POLICY "{policy.policyname}" ON "{policy.tablename}"'))
+            # The one policy an older version gave transactions
+            for command in ("access", "insert", "update", "delete"):
+                await connection.execute(text(f"DROP POLICY transactions_{command} ON transactions"))
+            await connection.execute(text("CREATE POLICY transactions_access ON transactions USING (can_access_account(account_id))"))
             await connection.execute(text(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {APP_DB_USER}"))
+            # An older version let the app role update every column
+            await connection.execute(text(f"GRANT UPDATE ON transactions TO {APP_DB_USER}"))
             await connection.execute(text("ALTER TABLE currencies OWNER TO postgres"))
         await superuser.dispose()
         assert await _snapshot(target) != healthy, "the restored state differs from the healthy one"
@@ -264,7 +274,7 @@ async def test_a_restored_dump_gets_its_owners_grants_and_policies_back_through_
         repaired = await run_job("migrate", environment)
 
         assert repaired.returncode == 0, repaired.stdout + repaired.stderr
-        assert await _snapshot(target) == healthy, "migrate put back the policy and the app role's grants"
+        assert await _snapshot(target) == healthy, "migrate put back the policy, today's transaction policies and the app role's grants"
 
 
 @pytest.mark.parametrize("missing", ["APP_ENCRYPTION_KEY", "BANK_TRANSACTION_HASH_KEY"])

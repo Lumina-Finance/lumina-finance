@@ -1,8 +1,8 @@
 """Upgrading a database from the last release, from before bank connections, to the current schema
 
 Stands in for a v0.14.2 database: built to the current schema, migrated back to its revision, and
-cleared of the set helpers it never had. Its other helpers keep their current text. That text adds to
-v0.14.2's without changing any signature, and the database holds no data
+cleared of the helpers it never had and the access rules calling them. Its other helpers keep their
+current text. That text adds to v0.14.2's without changing any signature, and the database holds no data
 """
 
 from sqlalchemy import text
@@ -17,7 +17,19 @@ _PREVIOUS_RELEASE_REVISION = "8d3f6a1c4e72"
 # The first revision after it that secures a table with a rule testing a set
 _BANK_CONNECTIONS_REVISION = "5b8e2d4f7a13"
 
-_SET_HELPERS = ("administered_group_ids", "accessible_group_ids", "accessible_account_ids", "accessible_base_budget_ids")
+_SET_HELPERS = (
+    "administered_group_ids",
+    "accessible_group_ids",
+    "accessible_account_ids",
+    "accessible_base_budget_ids",
+    "manageable_account_ids",
+    "writable_account_ids",
+    "manageable_base_budget_ids",
+)
+
+# Newer than the last release too, but only the rule of a table it already had calls it, so the first
+# table secured doesn't need it
+_STORED_ROW_HELPER = "keeps_transaction_in"
 
 
 async def _set_helpers(conn: AsyncConnection) -> set[str]:
@@ -35,8 +47,9 @@ async def test_a_database_from_the_previous_release_upgrades_to_the_current_sche
         completed = _run_alembic(_DB_NAME, "downgrade", _PREVIOUS_RELEASE_REVISION)
         assert completed.returncode == 0, completed.stdout + completed.stderr
         async with engine.begin() as conn:
-            for helper in _SET_HELPERS:
-                await conn.execute(text(f"DROP FUNCTION public.{helper}()"))
+            # CASCADE takes today's rules calling them too. The upgrade rebuilds every rule
+            for helper in (*_SET_HELPERS, _STORED_ROW_HELPER):
+                await conn.execute(text(f"DROP FUNCTION public.{helper} CASCADE"))
         async with engine.connect() as conn:
             assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == _PREVIOUS_RELEASE_REVISION
             assert await _set_helpers(conn) == set()
