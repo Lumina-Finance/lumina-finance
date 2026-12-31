@@ -6,7 +6,13 @@
  * as an unlink
  */
 import { afterEach, expect, it, vi } from 'vitest'
-import { getIntentForUser, getReauthResumeState, markOidcIntent, readOidcIntent } from '@/utils/oidcIntent'
+import {
+  getIntentForUser,
+  getReauthResumeState,
+  getReauthReturnSection,
+  markOidcIntent,
+  readOidcIntent,
+} from '@/utils/oidcIntent'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -58,4 +64,10 @@ it('tells settings which action to finish after a reauth, one flag per action', 
   expect(getReauthResumeState({ kind: 'export-before-deleting', range: { from: '2014-01-01' } })).toEqual({
     resumeExportBeforeDeleting: { from: '2014-01-01' },
   })
+})
+
+it('returns each action to the part of settings it was started from', () => {
+  expect(getReauthReturnSection({ kind: 'set-password' })).toBe('security')
+  expect(getReauthReturnSection({ kind: 'delete-profile' })).toBe('delete-profile')
+  expect(getReauthReturnSection({ kind: 'export-before-deleting', range: {} })).toBe('delete-profile')
 })

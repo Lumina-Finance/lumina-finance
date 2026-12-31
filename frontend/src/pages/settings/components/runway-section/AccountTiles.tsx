@@ -6,6 +6,7 @@ import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton
 import { useMoneyFormatters } from '@/hooks/useMoneyFormatters'
 import { useReadOnlyReason } from '@/hooks/useReadOnlyReason'
 import { getColorOnAccentTint, getSignedAmountColor } from '@/utils/negativeAmount'
+import { humanizeAccountType } from '@/utils/formatAccountType'
 
 interface ArchivedRunwayAccountTileProps {
   account: AccountsOverview
@@ -25,14 +26,7 @@ export function ArchivedRunwayAccountTile({ account }: ArchivedRunwayAccountTile
   const institutionName = account.institution?.name ?? 'Cash'
 
   return (
-    <div
-      className="app-marquee-trigger flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left"
-      style={{
-        background: 'var(--app-input-bg)',
-        border: '1px solid var(--app-input-border)',
-        opacity: 0.6,
-      }}
-    >
+    <div className="settings-choice app-marquee-trigger" style={{ opacity: 0.6 }}>
       <span
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
         style={{
@@ -61,12 +55,12 @@ export function ArchivedRunwayAccountTile({ account }: ArchivedRunwayAccountTile
 }
 
 /**
- * Renders an eligible runway account as a selectable settings row
+ * Renders an eligible runway account as a selectable row inside its bank's group, so it names the account's type
+ * rather than the bank the group already names
  */
 export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccountTileProps) {
   const { formatCurrency } = useMoneyFormatters()
   const readOnlyReason = useReadOnlyReason()
-  const institutionName = account.institution?.name ?? 'Cash'
   // A chosen tile rests in the soft accent tint and any tile takes it under the pointer, where the plain
   // positive green falls under 4.5:1, as on the Accounts page's rows
   const balanceColor = getSignedAmountColor(account.current_balance)
@@ -82,11 +76,7 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
       aria-checked={selected}
       disabledReason={readOnlyReason}
       onClick={onToggle}
-      className={`group/tile app-marquee-trigger flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[var(--app-hover-border)] ${
-        selected
-          ? 'border-[var(--app-accent-border)] bg-[var(--app-accent-soft)] hover:bg-[var(--app-accent-chosen-tile-hover-fill)]'
-          : 'border-[var(--app-input-border)] bg-[var(--app-input-bg)] hover:bg-[var(--app-accent-soft)]'
-      }`}
+      className="settings-choice group/tile app-marquee-trigger"
     >
       <span
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
@@ -103,7 +93,7 @@ export function RunwayAccountTile({ account, selected, onToggle }: RunwayAccount
           {account.name}
         </MarqueeText>
         <span className="block text-xs truncate" style={{ color: 'var(--app-text-muted)' }}>
-          {institutionName}
+          {account.account_type ? humanizeAccountType(account.account_type) : ''}
         </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">

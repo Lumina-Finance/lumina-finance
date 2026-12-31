@@ -9,7 +9,8 @@ test('shows an email the app sends as a notice, and its link works inside the de
   const newEmail = 'visitor@example.com'
   await page.goto('/settings#security')
   const card = page.locator('#security')
-  await expect(card.getByLabel('Email', { exact: true })).toHaveValue('demo@example.com', { timeout: 60_000 })
+  await card.getByRole('button', { name: 'Edit', exact: true }).click({ timeout: 60_000 })
+  await expect(card.getByLabel('Email', { exact: true })).toHaveValue('demo@example.com')
 
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()

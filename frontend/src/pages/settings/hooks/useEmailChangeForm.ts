@@ -80,7 +80,7 @@ export function useEmailChangeForm({
     const resumeAddress = (location.state as { resumeChangeEmail?: unknown } | null)?.resumeChangeEmail
     if (typeof resumeAddress !== 'string') return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     runWithFeedback(async () => {
       await sendRequest({ new_email: resumeAddress })
@@ -93,7 +93,7 @@ export function useEmailChangeForm({
       setTouched(true)
       setRequestError(error.message || FALLBACK_ERROR)
     })
-  }, [location.state, location.pathname, navigate, runWithFeedback, sendRequest])
+  }, [location.state, location.pathname, location.hash, navigate, runWithFeedback, sendRequest])
 
   /**
    * Applies an edit to the Email field, clearing the last request's reason

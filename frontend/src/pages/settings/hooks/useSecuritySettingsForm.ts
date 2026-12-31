@@ -153,9 +153,10 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
   }
 
   /**
-   * Clears the password draft without contacting the backend
+   * Clears the password draft and the last failure without contacting the backend
    */
   function handleDiscardPassword() {
+    changePassword.reset()
     setPasswordForm(emptyPasswordForm)
   }
 
@@ -176,6 +177,26 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
   })
   const securitySaveStatus = passwordFeedback.status !== 'idle' ? passwordFeedback.status : email.status
 
+  // Which of the rows holding the email and password fields are open. Kept with the drafts, so a row still
+  // holding one is open again when the user comes back from another part of Settings
+  const [openRows, setOpenRows] = useState({ email: false, password: false })
+  // A refused email keeps its field in view, so the reason is never hidden
+  if (email.error !== null && !openRows.email) setOpenRows((rows) => ({ ...rows, email: true }))
+
+  // A save closes the rows once its button has shown that it went through
+  const [lastSaveStatus, setLastSaveStatus] = useState(securitySaveStatus)
+  if (securitySaveStatus !== lastSaveStatus) {
+    setLastSaveStatus(securitySaveStatus)
+    if (lastSaveStatus === 'success' && !isSecurityDirty) setOpenRows({ email: false, password: false })
+  }
+
+  /**
+   * Opens or closes the fields of the Email or Password row
+   */
+  function toggleRow(row: keyof typeof openRows) {
+    setOpenRows((rows) => ({ ...rows, [row]: !rows[row] }))
+  }
+
   /**
    * Saves the changed draft, the email or the password
    */
@@ -189,11 +210,12 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
   }
 
   /**
-   * Clears both drafts without contacting the backend
+   * Clears both drafts and closes their rows without contacting the backend
    */
   function handleDiscardSecurity() {
     handleDiscardPassword()
     email.discard()
+    setOpenRows({ email: false, password: false })
   }
 
   return {
@@ -202,6 +224,8 @@ export function useSecuritySettingsForm({ savedEmail, hasPassword }: { savedEmai
     newPasswordValid,
     confirmMatches,
     email,
+    openRows,
+    toggleRow,
     isSecurityDirty,
     isSecurityPending,
     canSaveSecurity,

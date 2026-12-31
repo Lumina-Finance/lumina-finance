@@ -28,8 +28,8 @@ export function SetPasswordControls() {
   // The reauth arrival opens the form once, then the state is cleared so a reload does not reopen it
   useEffect(() => {
     if (!modalOpen) return
-    navigate(location.pathname, { replace: true, state: null })
-  }, [modalOpen, navigate, location.pathname])
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
+  }, [modalOpen, navigate, location.pathname, location.hash])
 
   // Refreshing the identities flips the section to the change-password form, which unmounts the modal,
   // so a successful set holds that refresh until the modal has finished animating out

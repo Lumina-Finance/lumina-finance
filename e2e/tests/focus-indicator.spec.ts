@@ -32,12 +32,13 @@ import {
 } from '../support/bankSync'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { expectStretchedFocusRing, getTransactionRowButton } from '../support/selectors'
+import { getSettingsEntry, getSettingsTab } from '../support/settings'
 import { AT_EVERY_SIZE } from '../support/sizes'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only, apart from five groups that run at every size. The focus ring on each kind
-// of control does so because the toolbar changes below 750px, the Settings section menu and
-// card row tests because the menu and the card change with the width too, the whole-ring test
+// of control runs at each because the toolbar changes below 750px, the Settings navigation and
+// card row tests because the navigation and the card change with the width too, the whole-ring test
 // because the filters, charts and rows are laid out differently at each size, and the ring on a
 // bank-imported row's bank icon because the row lays out its icon differently at each width. The
 // date-range control tests set their own sizes.
@@ -828,9 +829,13 @@ test('shows a visible hover look on keyboard focus on the buttons that had none'
   await openPage(page, '/insights')
   await expectVisibleHoverLook(page, page.getByRole('button', { name: /^Insights date range: / }).filter({ visible: true }))
 
+  await openPage(page, '/settings#runway')
+  // The accounts are grouped by bank, each group starting closed
+  await page.getByRole('button', { name: 'Cash 0 of 1 selected' }).click()
+  await expectVisibleHoverLook(page, page.getByRole('checkbox', { name: /Everyday/ }).first(), { offset: '2px' })
   await openPage(page, '/settings')
-  await expectVisibleHoverLook(page, page.getByRole('checkbox', { name: /Everyday/ }).first())
-  if (page.viewportSize()!.width < 1200) await expectVisibleHoverLook(page, page.locator('[aria-controls="settings-mobile-section-menu"]'))
+  const isWide = page.viewportSize()!.width >= 1200
+  await expectVisibleHoverLook(page, isWide ? getSettingsTab(page, 'Planning') : getSettingsEntry(page, 'Security'), { offset: '-2px' })
 
   await openPage(page, '/transactions')
   const dialog = await openModal(page, ['Add transaction'], 'Add transaction')
@@ -845,8 +850,8 @@ test('shows a visible hover look on keyboard focus on the buttons that had none'
   await expectVisibleHoverLook(page, calendar.locator('[data-iso][data-selected]'), { offset: '2px' })
 })
 
-// A menu item's hover look adds a border, so keyboard focus shows exactly that look and no ring: the
-// Settings menu on the left and the sidebar items. The selected item already rests in that look, so its
+// A menu item's hover look adds a border, so keyboard focus shows exactly that look and no ring: Migrate
+// beside the settings tabs and the sidebar items. The selected item already rests in that look, so its
 // border turns stronger on focus and under the pointer instead
 test('shows the hover look and no ring on keyboard focus on menu items', async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -854,12 +859,12 @@ test('shows the hover look and no ring on keyboard focus on menu items', async (
   await logInViaApi(page, user)
 
   await openPage(page, '/settings')
-  await expectVisibleHoverLook(page, page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Security', exact: true }))
+  await expectVisibleHoverLook(page, page.getByRole('button', { name: 'Migrate', exact: true }))
   await expectVisibleHoverLook(page, page.getByRole('link', { name: 'Accounts', exact: true }))
 
   // The selected item rests in the hover look, so keyboard focus and the pointer both strengthen its
   // border to the same colour, and nothing else changes
-  const selected = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Profile', exact: true })
+  const selected = page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Settings', exact: true })
   await page.mouse.move(0, 0)
   const rest = await settledLook(selected)
   await focusFromKeyboard(page, selected)
@@ -1053,8 +1058,10 @@ test('lists the outline colour in the transition of every control that draws the
   await sweep()
   await openPage(page, '/dashboard')
   await sweep()
-  await openPage(page, '/settings')
-  await sweep()
+  for (const group of ['', '#runway', '#categories', '#import-rules']) {
+    await openPage(page, `/settings${group}`)
+    await sweep()
+  }
   await openPage(page, '/imports')
   await sweep()
   await openPage(page, '/insights')
@@ -1264,8 +1271,8 @@ test('holds no outline at rest in forced colours', async ({ page, request }) => 
   // A row holds no outline at rest, since it draws the ring only while something inside it has focus
   expect(await box.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('none')
   await openPage(page, '/settings')
-  const security = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Security', exact: true })
-  expect(await security.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('none')
+  const planning = getSettingsTab(page, 'Planning')
+  expect(await planning.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('none')
 })
 
 // The login page's "Forgot password?" link has no border of its own, and the box it slides in and out in

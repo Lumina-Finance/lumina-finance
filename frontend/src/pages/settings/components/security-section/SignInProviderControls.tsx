@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -11,19 +12,16 @@ import {
 } from '@/api/oidc'
 import { ProviderMark } from '@/components/ProviderMark'
 import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/StepUpModal'
+import { ProviderLinkDates } from '@/pages/settings/components/security-section/ProviderLinkDates'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
-import { ProviderRowDetail } from '@/pages/settings/components/security-section/ProviderRowDetail'
+import { ProviderStatusBadge } from '@/pages/settings/components/security-section/ProviderStatusBadge'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { markOidcIntent } from '@/utils/oidcIntent'
 import { withMinDelay } from '@/utils/timing'
 
 // Operator documentation for configuring providers, shown when none are available
 const OIDC_SETUP_DOCS_URL = 'https://docs.luminafinance.co/self-hosting/single-sign-on'
-
-const LINKED_BADGE_STYLE = {
-  backgroundColor: 'var(--app-positive-soft)',
-  color: 'var(--app-positive)',
-}
 
 // One row per provider the server offers or the account has linked, so a link that
 // outlived its provider configuration still shows instead of silently disappearing
@@ -99,8 +97,8 @@ export default function SignInProviderControls() {
   useEffect(() => {
     if (!justLinkedSlug || !identitiesReady) return
     sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    navigate(location.pathname, { replace: true, state: null })
-  }, [justLinkedSlug, identitiesReady, navigate, location.pathname])
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
+  }, [justLinkedSlug, identitiesReady, navigate, location.pathname, location.hash])
 
   // A passwordless reauth returns here to resume the action it stepped up for, then clears the state
   // so a reload does not replay it. Linking a new provider begins its own roundtrip, unlinking commits
@@ -110,7 +108,7 @@ export default function SignInProviderControls() {
     const navState = location.state as { resumeLink?: string; resumeUnlink?: string } | null
     if (!navState?.resumeLink && !navState?.resumeUnlink) return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     if (navState.resumeLink) {
       const slug = navState.resumeLink
@@ -126,7 +124,7 @@ export default function SignInProviderControls() {
         .then(() => refreshOidcIdentities())
         .catch((error: Error) => setResumeError(error.message || 'Could not remove the provider.'))
     }
-  }, [location.state, location.pathname, navigate, refreshOidcIdentities])
+  }, [location.state, location.pathname, location.hash, navigate, refreshOidcIdentities])
 
   // The section stays visible without providers so operators discover the feature, with the guidance
   // split between a server that offers none and one that failed to answer
@@ -172,92 +170,93 @@ export default function SignInProviderControls() {
 
   return (
     <>
-      <div ref={sectionRef} className="space-y-4">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold">Sign-in providers</h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            Linked providers are ways to sign in to your account.
-          </p>
-        </div>
+      {/* One row of the Security list for single sign-on, so it reads as a way to sign in. The providers sit
+          inside it as a short list, each with its logo, what it's linked to and its button */}
+      <div ref={sectionRef} className="settings-summary-group">
+        <SettingsSummaryRow
+          icon={<KeyRound size={16} />}
+          title="Sign-in providers"
+          detail="Sign in with an account you already have elsewhere, in place of your password."
+        >
+          {(nothingConfigured || configurationBroken || resumeError || rows.length > 0) && (
+            <div className="space-y-3">
+              {(nothingConfigured || configurationBroken) && (
+                <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                  {configurationBroken
+                    ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
+                    : 'No sign-in providers are configured on this server. '}
+                  <a
+                    href={OIDC_SETUP_DOCS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="app-inline-link font-medium underline underline-offset-2"
+                    style={{ color: 'var(--app-accent)' }}
+                  >
+                    See the setup guide
+                  </a>
+                  .
+                </p>
+              )}
 
-        {(nothingConfigured || configurationBroken) && (
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            {configurationBroken
-              ? 'Sign-in providers could not be loaded, so the server configuration may be incomplete. '
-              : 'No sign-in providers are configured on this server. '}
-            <a
-              href={OIDC_SETUP_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="app-inline-link font-medium underline underline-offset-2"
-              style={{ color: 'var(--app-accent)' }}
-            >
-              See the setup guide
-            </a>
-            .
-          </p>
-        )}
+              {resumeError && (
+                <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
+                  {resumeError}
+                </p>
+              )}
 
-        {resumeError && (
-          <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
-            {resumeError}
-          </p>
-        )}
-
-        {rows.length > 0 && (
-          <ul className="space-y-3">
-            {rows.map((row) => (
-              <li
-                key={row.slug}
-                className="flex items-center gap-3 rounded-xl border px-4 py-3"
-                style={{ borderColor: 'var(--app-border)' }}
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
-                  <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
-                </span>
-
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium">{row.displayName}</p>
-                    {row.identity && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          row.slug === justLinkedSlug ? 'app-blink-thrice' : ''
-                        }`}
-                        style={LINKED_BADGE_STYLE}
-                      >
-                        Linked
+              {rows.length > 0 && (
+                <ul className="settings-provider-list">
+                  {rows.map((row) => (
+                    <li key={row.slug} className="settings-provider-item">
+                      <span className="settings-summary-icon" aria-hidden>
+                        <ProviderMark name={row.displayName} logoUrl={row.logoUrl} size={18} />
                       </span>
-                    )}
-                  </div>
-                  <ProviderRowDetail identity={row.identity} offered={row.offered} />
-                </div>
 
-                {row.identity && (
-                  <button
-                    type="button"
-                    className="app-secondary-button shrink-0"
-                    disabled={reauth.busySlug !== null}
-                    onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
-                  >
-                    Unlink
-                  </button>
-                )}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium">{row.displayName}</p>
+                          {row.identity && (
+                            <ProviderStatusBadge
+                              displayName={row.displayName}
+                              offered={row.offered}
+                              blinks={row.slug === justLinkedSlug}
+                            />
+                          )}
+                        </div>
+                        <p className="truncate text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                          {row.identity ? row.identity.email : 'Not linked'}
+                        </p>
+                        {row.identity && <ProviderLinkDates identity={row.identity} />}
+                      </div>
 
-                {!row.identity && row.offered && (
-                  <button
-                    type="button"
-                    className="app-secondary-button shrink-0"
-                    disabled={reauth.busySlug !== null}
-                    onClick={() => startLink(row)}
-                  >
-                    Link
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                      {row.identity && (
+                        <button
+                          type="button"
+                          className="app-secondary-button shrink-0"
+                          disabled={reauth.busySlug !== null}
+                          onClick={() => startUnlink(row.identity as OidcLinkedIdentity)}
+                        >
+                          Unlink
+                        </button>
+                      )}
+
+                      {!row.identity && row.offered && (
+                        <button
+                          type="button"
+                          className="app-secondary-button shrink-0"
+                          disabled={reauth.busySlug !== null}
+                          onClick={() => startLink(row)}
+                        >
+                          Link
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </SettingsSummaryRow>
       </div>
 
       <StepUpModal

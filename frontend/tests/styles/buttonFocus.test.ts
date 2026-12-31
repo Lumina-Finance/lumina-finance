@@ -16,6 +16,10 @@ const HOVER_WITHOUT_FOCUS_PAIR = [
   '.app-input-error:hover',
   '.app-date-field:hover',
   '.app-dropdown-glass:hover',
+  // A settings field in the quiet style likewise turns its own line to the accent on focus
+  '.settings-field .app-input:hover',
+  '.settings-field .app-input-error:hover',
+  '.settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating):hover',
   '.app-dropdown-row:hover .app-dropdown-row-edit',
   '.group:hover .app-tag-tooltip-glass',
   // A menu item held off for a reason rests faded under the pointer, so it only undoes the hover look

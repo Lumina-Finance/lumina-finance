@@ -1,4 +1,6 @@
+import { Trash2 } from 'lucide-react'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 
 type DeleteProfileCardProps = {
   onDelete: () => void
@@ -15,7 +17,7 @@ type DeleteProfileCardProps = {
 }
 
 /**
- * The Delete profile section at the very bottom of Settings, below every other section. It sits
+ * The Delete profile section, last in the Account group below every other section of it. It sits
  * apart from every editable field, so a stray press while editing can't reach it, and its button
  * stays quiet until the pointer or keyboard focus reaches it
  */
@@ -30,34 +32,31 @@ export function DeleteProfileCard({
   const busy = leaving || resuming
   return (
     <section id="delete-profile">
-      {/* The panel's line says what the section does, so the heading stands alone */}
-      <div className="app-section-header">
-        <h2 className="app-section-title">Delete profile</h2>
+      {/* The last row of the Security list, drawn like the rows above it so it belongs to them. Its red outline
+          button alone marks it as the one that deletes */}
+      <div className="settings-summary">
+        <SettingsSummaryRow
+          icon={<Trash2 size={16} />}
+          title="Delete profile"
+          detail="Permanently deletes your profile and all your data. This can't be undone."
+          action={
+            <DisabledReasonButton
+              className="app-danger-button app-danger-button-quiet shrink-0"
+              disabledReason={blockedReason}
+              disabled={busy || isWaitingForProviders}
+              aria-busy={busy}
+              onClick={onDelete}
+            >
+              {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
+            </DisabledReasonButton>
+          }
+        />
       </div>
-      <div
-        className="min-w-0 rounded-2xl border p-4"
-        style={{ background: 'var(--app-negative-soft)', borderColor: 'var(--app-negative-border)' }}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            This will permanently delete all your data and is irrevocable.
-          </p>
-          <DisabledReasonButton
-            className="app-danger-button app-danger-button-quiet shrink-0 self-start sm:self-auto"
-            disabledReason={blockedReason}
-            disabled={busy || isWaitingForProviders}
-            aria-busy={busy}
-            onClick={onDelete}
-          >
-            {leaving ? 'Re-confirming your identity' : resuming ? 'Deleting profile' : 'Delete profile'}
-          </DisabledReasonButton>
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>
-            {error}
-          </p>
-        )}
-      </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>
+          {error}
+        </p>
+      )}
     </section>
   )
 }

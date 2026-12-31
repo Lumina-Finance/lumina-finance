@@ -3,7 +3,8 @@ import type { AccountsOverview } from '@/api/accounts'
 import type { RunwayThresholds } from '@/api/user'
 import SettingsSectionHeader from '@/pages/settings/components/SectionHeader'
 import SettingsCard from '@/pages/settings/components/Card'
-import { ArchivedRunwayAccountTile, RunwayAccountTile } from './AccountTiles'
+import { RunwayAccountGroups } from './AccountGroups'
+import { ArchivedRunwayAccountTile } from './AccountTiles'
 import { RunwayThresholdSlider } from './ThresholdSlider'
 
 interface RunwaySectionProps {
@@ -34,19 +35,16 @@ export default function RunwaySection({
     <section id="runway">
       <SettingsSectionHeader
         title="Runway"
-        description={
+        description="How long your chosen accounts would last at your usual monthly spending."
+        help={
           <>
-            <p>
-              Pick which accounts should count toward calculating your runway, which is how long the total balance in
-              the selected accounts will last if your average monthly net expenses don't change. The average uses up to
-              the last 12 completed months with recorded expenses; the current partial month and months with no net
-              expense data are excluded. Only open asset accounts are eligible. Properties, vehicles and liabilities
-              like credit cards or loans can't be counted.
-            </p>
-            <p>
-              For example, if your selected accounts hold $30,000 and you've averaged $5,000 a month in net expenses,
-              that's a 6-month runway.
-            </p>
+            <span className="block">
+              Runway divides the balance of the accounts you choose by your average monthly net expenses, over up to the
+              last 12 completed months with expenses.
+            </span>
+            <span className="mt-2 block">
+              For example, $30,000 against $5,000 a month in net expenses is a 6-month runway.
+            </span>
           </>
         }
       />
@@ -81,16 +79,7 @@ export default function RunwaySection({
               </p>
             ) : (
               <div className="space-y-4">
-                <div className="grid gap-2 min-[1500px]:grid-cols-2">
-                  {accounts.map((account) => (
-                    <RunwayAccountTile
-                      key={account.id}
-                      account={account}
-                      selected={selection.has(account.id)}
-                      onToggle={() => onToggle(account.id)}
-                    />
-                  ))}
-                </div>
+                <RunwayAccountGroups accounts={accounts} selection={selection} onToggle={onToggle} />
                 <p className="text-xs" style={{ color: 'var(--app-text-subtle)' }}>
                   {selection.size} of {accounts.length} selected
                 </p>
@@ -107,7 +96,7 @@ export default function RunwaySection({
                   cannot be changed here. Unarchive an account to make it eligible again.
                 </p>
               </div>
-              <div className="grid gap-2 min-[1500px]:grid-cols-2">
+              <div className="settings-choice-grid">
                 {archivedAccounts.map((account) => (
                   <ArchivedRunwayAccountTile key={account.id} account={account} />
                 ))}

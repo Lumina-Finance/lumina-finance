@@ -1,42 +1,35 @@
-import {
-  useState,
-  type ChangeEvent,
-  type ClipboardEvent,
-  type KeyboardEvent,
-} from 'react'
-import {
-  DEFAULT_RUNWAY_THRESHOLDS,
-  RUNWAY_BAND_STYLE,
-  clamp,
-} from '@/utils/runway'
+import { useId, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { DEFAULT_RUNWAY_THRESHOLDS, RUNWAY_BAND_STYLE, clamp } from '@/utils/runway'
 
 type RunwayBandLegendProps = {
   band: keyof typeof RUNWAY_BAND_STYLE
+
+  /** The field's label, beside the band's colour dot */
+  label: string
   value: string
 } & (
-  {
-    inputPrefix: string
-    inputLabel: string
-    inputValue: number
-    inputMin: number
-    inputMax: number
-    onInputChange: (value: number) => void
-  } | {
-    inputPrefix?: never
-    inputLabel?: never
-    inputValue?: never
-    inputMin?: never
-    inputMax?: never
-    onInputChange?: never
-  }
+  | {
+      inputValue: number
+      inputMin: number
+      inputMax: number
+      onInputChange: (value: number) => void
+    }
+  | {
+      inputValue?: never
+      inputMin?: never
+      inputMax?: never
+      onInputChange?: never
+    }
 )
 
 /**
- * Renders a runway band label with an optional editable threshold input
+ * Renders one runway band as a settings field in the quiet style: the band's colour dot and name over
+ * either its editable threshold in months or, for the band between the two thresholds, its range as text
  */
 export function RunwayBandLegend(props: RunwayBandLegendProps) {
-  const { band, value } = props
+  const { band, label, value } = props
   const style = RUNWAY_BAND_STYLE[band]
+  const inputId = useId()
   const hasInput = props.onInputChange !== undefined
   const inputValue = hasInput ? props.inputValue : undefined
   const formattedInputValue = formatThresholdInputValue(inputValue)
@@ -64,13 +57,13 @@ export function RunwayBandLegend(props: RunwayBandLegendProps) {
 
     const trimmedText = inputText.trim()
     const nextValue = Number(trimmedText)
-    const invalidValue = trimmedText === '' || trimmedText === '.' || !Number.isFinite(nextValue)
-      || nextValue < props.inputMin || nextValue > props.inputMax
-    const fallbackValue = clamp(
-      defaultThresholdInputValue(band),
-      props.inputMin,
-      props.inputMax,
-    )
+    const invalidValue =
+      trimmedText === '' ||
+      trimmedText === '.' ||
+      !Number.isFinite(nextValue) ||
+      nextValue < props.inputMin ||
+      nextValue > props.inputMax
+    const fallbackValue = clamp(defaultThresholdInputValue(band), props.inputMin, props.inputMax)
     const committedValue = invalidValue ? fallbackValue : nextValue
 
     props.onInputChange(committedValue)
@@ -78,49 +71,40 @@ export function RunwayBandLegend(props: RunwayBandLegendProps) {
   }
 
   return (
-    <div
-      className="flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2.5"
-      style={{
-        background: 'var(--app-input-bg)',
-        border: '1px solid var(--app-input-border)',
-      }}
-    >
-      <span
-        className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
-        style={{ background: style.bg, color: style.fg }}
-      >
-        {style.label}
-      </span>
-      {props.onInputChange ? (
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="font-financial text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            {props.inputPrefix}
-          </span>
-          <label className="relative block w-[6.75rem] shrink-0">
-            <span className="sr-only">{props.inputLabel}</span>
-            <input
-              className="app-input app-runway-threshold-input h-8 rounded-md px-2 pr-10 font-financial text-sm"
-              type="text"
-              inputMode="decimal"
-              value={inputText}
-              onChange={handleInputChange}
-              onFocus={() => setInputDraft(formattedInputValue)}
-              onBlur={handleInputBlur}
-              onKeyDown={handleThresholdInputKeyDown}
-              onPaste={handleThresholdInputPaste}
-            />
-            <span
-              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[0.6875rem]"
-              style={{ color: 'var(--app-text-muted)' }}
-            >
-              mths
-            </span>
+    <div className="settings-field block min-w-0 space-y-1.5">
+      <div className="flex items-center gap-2">
+        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: style.fg }} />
+        {props.onInputChange ? (
+          <label htmlFor={inputId} className="settings-field-label">
+            {label}
           </label>
-        </span>
+        ) : (
+          <span className="settings-field-label">{label}</span>
+        )}
+      </div>
+      {props.onInputChange ? (
+        <div className="relative">
+          <input
+            id={inputId}
+            className="app-input app-runway-threshold-input pr-20 font-financial"
+            type="text"
+            inputMode="decimal"
+            value={inputText}
+            onChange={handleInputChange}
+            onFocus={() => setInputDraft(formattedInputValue)}
+            onBlur={handleInputBlur}
+            onKeyDown={handleThresholdInputKeyDown}
+            onPaste={handleThresholdInputPaste}
+          />
+          <span
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm"
+            style={{ color: 'var(--app-text-muted)' }}
+          >
+            {Number(inputText) === 1 ? 'month' : 'months'}
+          </span>
+        </div>
       ) : (
-        <span className="min-w-0 truncate font-financial text-sm" style={{ color: 'var(--app-text-muted)' }}>
-          {value}
-        </span>
+        <p className="settings-field-static font-financial">{value}</p>
       )}
     </div>
   )
@@ -159,9 +143,7 @@ function isThresholdInputText(value: string) {
 }
 
 function defaultThresholdInputValue(band: keyof typeof RUNWAY_BAND_STYLE) {
-  return band === 'healthy'
-    ? DEFAULT_RUNWAY_THRESHOLDS.healthyAtMonths
-    : DEFAULT_RUNWAY_THRESHOLDS.riskyBelowMonths
+  return band === 'healthy' ? DEFAULT_RUNWAY_THRESHOLDS.healthyAtMonths : DEFAULT_RUNWAY_THRESHOLDS.riskyBelowMonths
 }
 
 function formatThresholdInputValue(value: number | undefined) {

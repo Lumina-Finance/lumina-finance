@@ -14,8 +14,11 @@ export const RULE_LIST_PAGE_SIZE = RULE_LIST_VISIBLE_ROWS
  */
 export const RULE_COLUMNS_CLASS_NAME = 'grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,3fr)] gap-x-4'
 
-/** The grip's slot and the Actions slot, as wide in the heading line as in the rows, so the columns between line up */
-export const RULE_GRIP_SLOT_CLASS_NAME = 'w-8 shrink-0'
+/**
+ * The grip's slot and the Actions slot, as wide in the heading line as in the rows, so the columns between line
+ * up. A phone has no heading line, and its grip is wide enough for a finger
+ */
+export const RULE_GRIP_SLOT_CLASS_NAME = 'w-11 shrink-0 sm:w-8'
 export const RULE_ACTIONS_SLOT_CLASS_NAME = 'shrink-0 min-[750px]:w-[4.5rem]'
 
 /** The pause before typed text is searched for, as the merchants and tags lists have it */

@@ -9,6 +9,7 @@ import { expect, test, type Locator } from '@playwright/test'
 import { signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 import { countEmailsTo, waitForEmailChangeLink } from '../support/mail'
+import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 
 // Runs on desktop only: below 1050px the close button already showed, and step-up-phone-layout.spec.ts covers
@@ -27,6 +28,7 @@ test('closes the email check with Cancel and with Close, sending nothing until i
   const field = card.getByLabel('Email', { exact: true })
   const save = card.getByRole('button', { name: 'Save', exact: true })
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
+  await openSecurityFields(card, { password: false })
   await field.fill(newEmail)
 
   for (const way of ['Cancel', 'Close']) {
@@ -106,6 +108,7 @@ test('holds Cancel and Close off while the check runs, then closes once it passe
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card, { password: false })
   await card.getByLabel('Email', { exact: true }).fill(newEmail)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })
@@ -232,6 +235,7 @@ test('gives a check that only a passkey can pass a footer holding only Back and 
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card, { password: false })
   await card.getByLabel('Email', { exact: true }).fill(`e2e-${crypto.randomUUID()}@example.com`)
   await card.getByRole('button', { name: 'Save', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })

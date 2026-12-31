@@ -113,7 +113,7 @@
     --app-accent-soft-on-surface-soft: color-mix(in srgb, #9b6c2c 10%, var(--app-surface-soft));
     --app-accent-border: #9b6c2c38;
     /* A menu item's text on the soft accent tint. The accent itself reads 4.28:1 there on the page, where
-       the settings sidebar sits, so the light theme draws it a little toward the page text colour */
+       Migrate and Export all data sit in Settings, so the light theme draws it a little toward the page text colour */
     --app-accent-nav-text: color-mix(in srgb, var(--app-text) 10%, var(--app-accent));
     /* The selected menu item's border on keyboard focus, drawn from the accent toward the text colour so it
        turns darker in the light theme and lighter in the dark one. It reaches 3:1 against the resting
@@ -3411,6 +3411,616 @@
     font-size: var(--app-label-compact-size);
   }
 
+  /* A heading over a group of settings sections in the narrow screen's list */
+  .settings-group-label {
+    @apply mb-1.5 text-xs font-semibold uppercase;
+    letter-spacing: 0.06em;
+    color: var(--app-text-subtle);
+  }
+
+  /* The wide screen's settings groups as tabs across the top of the settings area, over a hairline the
+     width of the area. The chosen group's name darkens over an accent underline that sits on the hairline.
+     Migrate and Export all data sit quietly at the bar's right end, apart from the groups */
+  .settings-tabs {
+    @apply mb-10 items-end justify-between gap-6;
+    box-shadow: inset 0 -1px 0 var(--app-border);
+  }
+
+  .settings-tab {
+    @apply relative flex items-center px-3 pb-3 pt-2 font-medium;
+    font-size: 0.9375rem;
+    color: var(--app-text-muted);
+    border-radius: 0.5rem 0.5rem 0 0;
+    transition:
+      color var(--app-ease-duration) var(--app-ease-curve),
+      var(--app-focus-fade);
+  }
+
+  .settings-tab::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.75rem 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: transparent;
+    transition: background-color var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .settings-tab[aria-current="page"] {
+    color: var(--app-text);
+  }
+
+  .settings-tab[aria-current="page"]::after {
+    background: var(--app-accent);
+  }
+
+  /* Keyboard focus shows the same look as the pointer, with the ring drawn inside the tab */
+  .settings-tab:focus-visible {
+    color: var(--app-text);
+  }
+
+  .settings-tab:not([aria-current="page"]):focus-visible::after {
+    background: var(--app-border-strong);
+  }
+
+  .settings-tab:focus-visible {
+    outline-offset: calc(var(--app-focus-offset) * -1);
+  }
+
+  @media (hover: hover) {
+    .settings-tab:hover {
+      color: var(--app-text);
+    }
+
+    .settings-tab:not([aria-current="page"]):hover::after {
+      background: var(--app-border-strong);
+    }
+  }
+
+  .settings-tabs-actions {
+    @apply flex items-center gap-1 pb-1.5;
+  }
+
+  .settings-tabs-actions .app-nav-link {
+    @apply w-auto gap-2 rounded-lg px-2.5 py-1.5;
+    font-size: 0.875rem;
+  }
+
+  /* The narrow screen's list of settings sections: one card per group, a full-width row per section */
+  .settings-index-list {
+    @apply overflow-hidden rounded-2xl border;
+    background: var(--app-surface-soft);
+    border-color: var(--app-border);
+  }
+
+  .settings-index-row {
+    @apply flex min-h-14 w-full items-center gap-3 px-4 text-left font-medium;
+    color: var(--app-text);
+    transition: background-color var(--app-ease-duration) var(--app-ease-curve);
+  }
+
+  .settings-index-row + .settings-index-row {
+    border-top: 1px solid var(--app-border);
+  }
+
+  .settings-index-row:focus-visible {
+    background: var(--app-hover-on-surface-soft);
+  }
+
+  .settings-index-row:focus-visible {
+    outline-offset: calc(var(--app-focus-offset) * -1);
+  }
+
+  @media (hover: hover) {
+    .settings-index-row:hover {
+      background: var(--app-hover-on-surface-soft);
+    }
+  }
+
+  .settings-index-icon {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg;
+    background: var(--app-accent-soft);
+    color: var(--app-accent-nav-text);
+  }
+
+  /* The narrow screen's way back from a section to the list of sections, level with the menu button where the
+     page has one, unless a notice above the page already sits there */
+  .settings-back-link {
+    @apply -ml-1 mb-3 flex min-h-11 w-fit items-center rounded-lg px-1 font-medium max-[1049px]:-mt-4;
+    color: var(--app-accent-nav-text);
+  }
+
+  #app-page-content:has(> [role="status"] > *) .settings-back-link {
+    margin-top: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-back-link {
+      transition:
+        var(--app-focus-fade),
+        margin-top var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
+  /* A block of settings, drawn straight on the page with no panel behind it and set off from what comes
+     before it by a hairline. It is a size container, so the fields inside can flow into more columns as
+     it grows */
+  .settings-card {
+    @apply min-w-0 pt-6;
+    container: settings-card / inline-size;
+    border-top: 1px solid var(--app-border);
+  }
+
+  /* The Security list: one short row per setting, each an icon, a name with its state under it, and a
+     button, with a hairline between rows. The card's own hairline sits above the first row */
+  .settings-summary-row {
+    @apply grid items-center gap-x-4 py-4;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .settings-summary > .settings-summary-row:first-child {
+    @apply pt-0;
+  }
+
+  .settings-summary .settings-summary-row + .settings-summary-row,
+  .settings-summary > .settings-summary-row + .settings-summary-group > .settings-summary-row:first-child,
+  .settings-summary .settings-summary-group + .settings-summary-row {
+    border-top: 1px solid var(--app-border);
+  }
+
+  .settings-summary-icon {
+    @apply flex h-8 w-8 items-center justify-center self-start rounded-lg;
+    background: color-mix(in srgb, var(--app-text) 5%, transparent);
+    color: var(--app-text-muted);
+  }
+
+  .settings-summary-title {
+    @apply text-sm font-semibold;
+    color: var(--app-text);
+  }
+
+  .settings-summary-detail {
+    @apply text-sm;
+    color: var(--app-text-muted);
+  }
+
+  /* What a row opens, such as the password fields, sits under its name and button. It holds the room above it,
+     so that room opens and closes with it */
+  .settings-summary-body {
+    grid-column: 2 / -1;
+  }
+
+  /* On a phone a row's button drops under its name and spans the row, as does whatever the row opens, so its
+     fields and buttons share both edges */
+  @container settings-card (max-width: 30rem) {
+    .settings-summary-row,
+    .settings-provider-item {
+      grid-template-columns: 2rem minmax(0, 1fr);
+    }
+
+    .settings-summary-action,
+    .settings-provider-item > :nth-child(3) {
+      grid-column: 1 / -1;
+      justify-self: stretch;
+    }
+
+    .settings-summary-body {
+      grid-column: 1 / -1;
+    }
+
+    /* A sentence in the row stays under the row's name, clear of the icon */
+    .settings-summary-body > div > div > p {
+      padding-left: 3rem;
+    }
+
+    /* A least width, since Sign out of all other devices sets its own width in a wider window */
+    .settings-summary-action .app-secondary-button,
+    .settings-summary-action .app-danger-button,
+    .settings-summary-body > div > div > .app-secondary-button {
+      min-width: 100%;
+    }
+
+    .settings-summary-action {
+      margin-top: 1rem;
+    }
+  }
+
+  /* In Security, Discard and Save follow the fields of the row they belong to, with no line of their own
+     since the hairline under the row already sets it apart */
+  #security .settings-pane-actions {
+    @apply pt-0;
+    border-top-width: 0;
+  }
+
+  /* The email field takes two of the password grid's three columns, so it lines up with the fields of the
+     row under it rather than stretching across the list */
+  .settings-email-field {
+    @apply grid gap-x-8;
+  }
+
+  @container settings-card (min-width: 34rem) {
+    .settings-email-field {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .settings-email-field > * {
+      grid-column: span 2;
+    }
+  }
+
+  /* The providers listed inside the Sign-in providers row, each a logo, its name and state, and its button,
+     with a hairline between them */
+  /* A provider is drawn like the Security rows: its logo in the same tile at the top, its text beside it and
+     its button centred */
+  .settings-provider-item {
+    @apply grid items-start gap-x-4 gap-y-3 py-3;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .settings-provider-item > :nth-child(3) {
+    align-self: center;
+  }
+
+  .settings-provider-item:first-child {
+    @apply pt-0;
+  }
+
+  .settings-provider-item:last-child {
+    @apply pb-0;
+  }
+
+  .settings-provider-item + .settings-provider-item {
+    border-top: 1px solid var(--app-border);
+  }
+
+  /* Delete profile is the last row of the Security list, under the same hairline and spacing as the rows
+     above it rather than the strong line and wide space between sections */
+  .settings-sections > #security + #delete-profile {
+    @apply -mt-12 pt-0;
+    border-top: 0;
+  }
+
+  #delete-profile .settings-summary {
+    container: settings-card / inline-size;
+  }
+
+  #delete-profile .settings-summary > .settings-summary-row:first-child {
+    @apply pt-4;
+    border-top: 1px solid var(--app-border);
+  }
+
+  @container settings-sections (min-width: 36rem) {
+    .settings-sections > #security + #delete-profile {
+      display: grid;
+      grid-template-columns: clamp(11rem, 22%, 24rem) minmax(0, 1fr);
+      column-gap: clamp(2rem, 3%, 4rem);
+    }
+
+    .settings-sections > #security + #delete-profile > * {
+      grid-column: 2;
+    }
+  }
+
+  /* The fields of a settings card, one a line on a phone, then two, three and four abreast as the card
+     widens, so an ultrawide screen fills with fields instead of stretching each one */
+  .settings-field-grid {
+    @apply grid gap-x-8 gap-y-6;
+  }
+
+  @container settings-card (min-width: 34rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 66rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 96rem) {
+    .settings-field-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* The sections of a settings group, one under another: a strong line and wide space above each section
+     after the first, so where one ends and the next begins reads at a glance. The lighter line a block
+     of settings draws stays only between blocks of the same section, never under a section's title */
+  .settings-sections > [id] + [id] {
+    @apply pt-12;
+    border-top: 1px solid var(--app-border-strong);
+  }
+
+  .settings-sections .app-section-header + .settings-card,
+  .settings-sections .app-section-header + * > .settings-card:first-child {
+    @apply pt-0;
+    border-top: 0;
+  }
+
+  /* Where the group's column is wide enough, each section sets its title and description in a column of
+     their own on the left, held in view while its settings scroll past on the right. A section then
+     reads as one block from its title to the line above the next, with nothing of it under another's
+     title. The title column takes about a fifth of the width, between 176 and 384 pixels, so a description
+     reads in a line or two on any screen. Narrower, the title sits above the settings as before */
+  .settings-sections {
+    container: settings-sections / inline-size;
+  }
+
+  /* On a phone every button of a section is tall enough for a finger, its round loading shape, the icon
+     buttons of a list row, the fields of a renamed row and a bank's heading in Runway too */
+  @media (max-width: 639.98px) {
+    .settings-sections :is(.app-primary-button, .app-secondary-button, .app-danger-button) {
+      height: 2.75rem;
+      border-radius: 22px;
+    }
+
+    .settings-sections .app-primary-button-loading {
+      width: 2.75rem;
+    }
+
+    .settings-sections .app-icon-button {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    .settings-sections .settings-field-compact .app-input {
+      height: 2.75rem;
+    }
+
+    .settings-sections .settings-row-editor {
+      --app-dropdown-height-compact: 2.75rem;
+    }
+
+    .settings-sections .settings-row-editor button[aria-haspopup="dialog"] {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+
+    .settings-bank-list button[aria-expanded] {
+      min-height: 2.75rem;
+    }
+  }
+
+  @container settings-sections (min-width: 36rem) {
+    .settings-sections section:has(> .app-section-header) {
+      display: grid;
+      grid-template-columns: clamp(11rem, 22%, 24rem) minmax(0, 1fr);
+      column-gap: clamp(2rem, 3%, 4rem);
+      align-items: start;
+    }
+
+    .settings-sections section > .app-section-header {
+      @apply sticky top-6 mb-0;
+      grid-column: 1;
+      grid-row: 1 / span 20;
+    }
+
+    .settings-sections section:has(> .app-section-header) > :not(.app-section-header) {
+      grid-column: 2;
+    }
+
+    .settings-sections section > .app-section-header .app-section-title {
+      font-size: 1.75rem;
+    }
+  }
+
+  /* A labelled settings field in the quiet style: a small label over a larger value written on a line,
+     with a faint wash behind it so an empty field still reads as a place to type. The line thickens to
+     the accent while the field is in use, and turns red when the server refused its value. An open
+     dropdown keeps its usual floating box, since its list needs a frame */
+  .settings-field {
+    --app-dropdown-height-field: 2.75rem;
+    --app-dropdown-font-size: 1.0625rem;
+    --app-dropdown-padding-x: 0.75rem;
+    --app-dropdown-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+    --settings-field-wash: color-mix(in srgb, var(--app-text) 3.5%, transparent);
+    --settings-field-line: var(--app-input-border);
+  }
+
+  .settings-field .settings-field-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--app-text-muted);
+  }
+
+  .settings-field .app-input {
+    @apply h-11 px-3;
+    font-size: 1.0625rem;
+    border: 0;
+    border-radius: var(--app-dropdown-radius);
+    background: var(--settings-field-wash);
+    box-shadow: inset 0 -1.5px 0 var(--settings-field-line);
+  }
+
+  /* A field inside a list row, such as a tag's name while it's renamed, keeps the row's height and text size */
+  .settings-field-compact {
+    --app-dropdown-font-size: 0.9375rem;
+    --app-dropdown-padding-x-compact: 0.625rem;
+    --app-dropdown-radius: 0.5rem 0.5rem 0.25rem 0.25rem;
+  }
+
+  .settings-field-compact .app-dropdown-head {
+    font-weight: 500;
+  }
+
+  .settings-field-compact .app-input {
+    @apply h-9 px-2.5;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  /* A tag, merchant or category row fades into its rename form instead of snapping to it */
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-row-editor {
+      animation: settings-row-editor-in var(--app-ease-duration) var(--app-ease-curve) both;
+    }
+  }
+
+  @keyframes settings-row-editor-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating) {
+    border-color: transparent;
+    background: var(--settings-field-wash);
+    box-shadow: inset 0 -1.5px 0 var(--settings-field-line);
+  }
+
+  .settings-field .app-input:hover,
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating):hover {
+    --settings-field-line: var(--app-input-border-hover);
+    background: var(--settings-field-wash);
+  }
+
+  .settings-field .app-input:focus,
+  .settings-field .app-dropdown-glass:not(.app-dropdown-glass-floating):focus-within {
+    border-color: transparent;
+    background: var(--app-input-bg);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  .settings-field .app-input-error,
+  .settings-field .app-input-error:hover,
+  .settings-field .app-input[aria-invalid="true"],
+  .settings-field .app-dropdown-glass.app-dropdown-glass-error:not(.app-dropdown-glass-floating) {
+    --settings-field-wash: var(--app-negative-soft);
+    --settings-field-line: var(--app-negative);
+    background: var(--settings-field-wash);
+  }
+
+  .settings-field .app-dropdown-glass.app-dropdown-glass-floating {
+    border-radius: 0.75rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-field .app-input {
+      transition:
+        background-color var(--app-ease-duration) var(--app-ease-curve),
+        box-shadow var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
+  /* A field grid for exactly three short fields, such as the runway bands: three abreast as soon as the
+     card has room for two, so the set never breaks over two lines with one left alone below */
+  @container settings-card (min-width: 34rem) {
+    .settings-field-grid.settings-field-grid-max-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* A value a settings field shows but the user can't type into, set on the field's line without its
+     wash, so it lines up with the fields beside it and still reads as fixed */
+  .settings-field .settings-field-static {
+    @apply flex h-11 items-center px-3;
+    font-size: 1.0625rem;
+    color: var(--app-text-muted);
+    box-shadow: inset 0 -1px 0 var(--app-border);
+  }
+
+  /* Choices the user ticks, such as the accounts runway counts, drawn like the quiet fields: a faint wash
+     over a line. A chosen one takes the accent tint over an accent line, as a field in use does, and
+     they flow into more columns as the card widens */
+  .settings-choice-grid {
+    @apply grid gap-x-4 gap-y-2;
+  }
+
+  @container settings-card (min-width: 40rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 72rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container settings-card (min-width: 104rem) {
+    .settings-choice-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .settings-choice {
+    @apply flex min-h-14 w-full min-w-0 items-center gap-3 overflow-hidden px-3 py-2.5 text-left;
+    border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+    background: color-mix(in srgb, var(--app-text) 3.5%, transparent);
+    box-shadow: inset 0 -1.5px 0 var(--app-input-border);
+  }
+
+  .settings-choice[aria-checked="true"] {
+    background: var(--app-accent-soft);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  /* Keyboard focus shows the same look as the pointer, which touch screens don't keep after a tap */
+  .settings-choice[role="checkbox"]:focus-visible {
+    background: var(--app-accent-soft);
+    box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
+  }
+
+  .settings-choice[aria-checked="true"]:focus-visible {
+    background: var(--app-accent-chosen-tile-hover-fill);
+    box-shadow: inset 0 -2px 0 var(--app-accent);
+  }
+
+  @media (hover: hover) {
+    .settings-choice[role="checkbox"]:hover {
+      background: var(--app-accent-soft);
+      box-shadow: inset 0 -1.5px 0 var(--app-input-border-hover);
+    }
+
+    .settings-choice[aria-checked="true"]:hover {
+      background: var(--app-accent-chosen-tile-hover-fill);
+      box-shadow: inset 0 -2px 0 var(--app-accent);
+    }
+  }
+
+  /* The accounts inside a bank's row in runway settings, drawn as plain lines under the bank's header
+     rather than as boxes, so the bank and its accounts read as one list. They start level with the bank's
+     name, and a chosen account keeps a faint tint with its ticked box */
+  .settings-account-list {
+    @apply gap-y-0;
+    padding-left: 2.75rem;
+  }
+
+  .settings-account-list .settings-choice {
+    @apply min-h-12 rounded-lg py-2;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .settings-account-list .settings-choice[aria-checked="true"] {
+    background: color-mix(in srgb, var(--app-accent) 7%, transparent);
+    box-shadow: none;
+  }
+
+  .settings-account-list .settings-choice[role="checkbox"]:focus-visible {
+    background: var(--app-accent-soft);
+    box-shadow: none;
+  }
+
+  @media (hover: hover) {
+    .settings-account-list .settings-choice[role="checkbox"]:hover {
+      background: var(--app-accent-soft);
+      box-shadow: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-choice {
+      transition:
+        background-color var(--app-ease-duration) var(--app-ease-curve),
+        box-shadow var(--app-ease-duration) var(--app-ease-curve);
+    }
+  }
+
   /* The key caps of the transaction dialogue, laid over the page while the action key is held. They sit
      out of the layout, so showing them moves nothing, and they exist only where a keyboard can press
      them: a screen wide enough to not be a phone and a precise pointer, since a touch screen has none.
@@ -3896,32 +4506,6 @@
   .font-financial {
     font-family: "Space Grotesk Variable", "DM Sans Variable", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
-  }
-}
-
-/*
-  While a modal pins the body on narrow screens the settings secondary menu must
-  stay pinned to the viewport, so it is switched from sticky to fixed. Wider
-  screens leave the body in place and the menu keeps sticking on its own. These
-  rules live in the utilities layer because the menu carries the sticky and hidden
-  Tailwind utilities, and Tailwind orders utilities after components, so a
-  components-layer override would lose the cascade and the menu would scroll away
-  off screen
-*/
-@layer utilities {
-  @media (max-width: 1049.98px) {
-    .app-body-scroll-locked .settings-mobile-section-menu-lock-spacer {
-      display: block;
-      height: 3.25rem;
-    }
-
-    .app-body-scroll-locked .settings-mobile-section-menu-shell {
-      position: fixed;
-      top: 0;
-      left: 0.5rem;
-      right: 0.5rem;
-      margin: 0;
-    }
   }
 }
 

@@ -7,8 +7,8 @@ type ExportAllDataButtonProps = {
 }
 
 /**
- * Settings menu item that opens the dialogue for exporting all the user's data, under Migrate in both
- * settings menus and styled like it. While a download runs it is disabled and spins in place of its icon
+ * Button that opens the dialogue for exporting all the user's data, next to Migrate wherever that shows and
+ * styled like it. While a download runs it is disabled and spins in place of its icon
  */
 export default function ExportAllDataButton({ exporting, onExport }: ExportAllDataButtonProps) {
   return (

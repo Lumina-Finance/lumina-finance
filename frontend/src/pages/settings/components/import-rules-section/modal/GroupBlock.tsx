@@ -100,7 +100,6 @@ export function GroupBlock({
                 id={condition.key}
                 gripLabel={`Move ${name.toLowerCase()} condition ${index + 1}`}
                 disabledReason={group.conditions.length < 2 ? 'Please add another condition to reorder' : null}
-                surface="dialogue"
               >
                 {(grip) => (
                   <ConditionRow

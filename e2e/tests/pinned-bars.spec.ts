@@ -9,7 +9,7 @@ import { loadEveryTransaction, logInViaApi, openPage, waitForScrollToRest } from
 import { getTransactionRowButton } from '../support/selectors'
 import { AT_EVERY_SIZE } from '../support/sizes'
 
-// Runs on desktop only, apart from the section menu and Shift+Tab tests, which run at every size:
+// Runs on desktop only, apart from the Shift+Tab test. That one runs at every size:
 // the pinned bars change with the width. The others set their own sizes
 
 /**
@@ -22,56 +22,6 @@ async function overlapWithMenuButton(page: Page, control: Locator): Promise<numb
   const sharesHeight = box.y < button.y + button.height && box.y + box.height > button.y
   return sharesHeight ? box.x + box.width - button.x : 0
 }
-
-test('keeps the pinned settings section menu clear of the menu button just below the wide layout', async ({ page, request }) => {
-  const user = await signUpUser(request)
-  // The widest window that still shows the phone layout, which some browser zoom levels give
-  await page.setViewportSize({ width: 1049, height: 768 })
-  await logInViaApi(page, user)
-  await openPage(page, '/settings')
-
-  const menu = page.locator('[aria-controls="settings-mobile-section-menu"]')
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-  await expect(menu).toBeInViewport()
-  await expect.poll(() => overlapWithMenuButton(page, menu)).toBeLessThanOrEqual(-8)
-})
-
-test('brings each chosen settings section to rest below the pinned section menu', AT_EVERY_SIZE, async ({ page, request }) => {
-  const user = await signUpUser(request)
-  await logInViaApi(page, user)
-  await openPage(page, '/settings')
-
-  // A section's height is final only once its data has loaded, and a smooth scroll aims at where the
-  // chosen heading was when it began, so the sections that show a spinner while they load settle first.
-  // Runway shows none while its accounts load, so its empty state is what says they have
-  await expect(page.getByText('No eligible accounts yet. Add an asset account to configure runway.')).toBeVisible()
-  await expect(page.getByRole('status', { name: /^Loading / })).toHaveCount(0)
-
-  // The section menu pins above the page below the side list's width, and the side list takes its place
-  // above it. Found by what it opens, since its name is whichever section is current
-  const menu = page.locator('[aria-controls="settings-mobile-section-menu"]')
-  const compact = await menu.isVisible()
-  const gap = compact ? 16 : 32
-  for (const name of ['Security', 'Runway', 'Categories', 'Merchants', 'Tags', 'Tax-advantaged categories']) {
-    if (compact) {
-      await menu.click()
-      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name, exact: true }).click()
-    } else {
-      await page.getByRole('button', { name, exact: true }).click()
-    }
-
-    // Polled, since the smooth scroll may not have started yet. The last sections can't scroll up that
-    // far, so they only have to come to rest at the end of the page and still clear the menu
-    const heading = page.getByRole('heading', { level: 2, name, exact: true })
-    await expect.poll(async () => {
-      const top = (await heading.boundingBox())!.y
-      const menuBox = compact ? (await menu.boundingBox())! : undefined
-      const below = top - (menuBox ? menuBox.y + menuBox.height : 0)
-      const atEnd = await page.evaluate(() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight)
-      return atEnd ? below >= gap - 2 : Math.abs(below - gap) <= 2
-    }, { message: name }).toBe(true)
-  }
-})
 
 for (const { path, placeholder, lastSeeded } of [
   { path: '/transactions', placeholder: 'Search transactions...', lastSeeded: (page: Page) => page.getByTestId(/^transaction-row-/).nth(13) },

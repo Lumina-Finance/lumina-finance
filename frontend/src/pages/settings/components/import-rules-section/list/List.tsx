@@ -147,7 +147,6 @@ export default function ImportRulesList({
                     id={rule.id}
                     gripLabel={`Move ${rule.name}`}
                     disabledReason={movingReason}
-                    surface="card"
                   >
                     {(grip) => (
                       <RuleRow

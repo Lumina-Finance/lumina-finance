@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent } from 'react'
 import { PendingLabel } from '@/components/loading/PendingLabel'
 import { HintButton } from '@/components/tooltips/HintButton'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
+import InlineNameInput from '@/pages/settings/components/shared/InlineNameInput'
 import { useUpdateMerchant, type Merchant } from '@/api/merchants'
 import Dropdown, { type DropdownOption } from '@/components/dropdown/Dropdown'
 import { NO_CATEGORY_VALUE } from '@/pages/settings/components/merchant-settings-section/constants'
@@ -73,7 +74,7 @@ export default function MobileInlineMerchantEdit({
 
   return (
     <form
-      className="space-y-3 py-3"
+      className="settings-row-editor space-y-3 py-3"
       style={{ borderBottom: isLast ? 'none' : '1px solid var(--app-border)' }}
       onSubmit={handleSubmit}
       noValidate
@@ -81,29 +82,13 @@ export default function MobileInlineMerchantEdit({
       <div className="space-y-3">
         <div>
           <span className="app-label-compact mb-1 block">Merchant</span>
-          <div
-            className="group flex h-9 min-w-0 items-center gap-1.5 rounded-md border px-2 transition-field hover:border-[var(--app-border-strong)] app-field-focus"
-            style={{
-              background: 'var(--app-input-bg)',
-              borderColor: 'var(--app-input-border)',
-            }}
-          >
-            <input
-              className="block h-8 min-w-0 flex-1 bg-transparent text-[0.9375rem] font-medium leading-8 outline-none"
-              value={form.name}
-              onChange={(event) => setField('name', event.target.value)}
-              maxLength={256}
-              aria-label={`${merchant.name} name`}
-              required
-              style={{ color: 'var(--app-text)' }}
-            />
-            <Pencil
-              size={13}
-              className="shrink-0 opacity-45 transition-opacity group-hover:opacity-70 group-focus-within:opacity-80"
-              style={{ color: 'var(--app-text-subtle)' }}
-              aria-hidden
-            />
-          </div>
+          <InlineNameInput
+            value={form.name}
+            onChange={(event) => setField('name', event.target.value)}
+            maxLength={256}
+            aria-label={`${merchant.name} name`}
+            required
+          />
           <p className="mt-1 truncate text-xs" style={{ color: 'var(--app-text-muted)' }}>
             {scopeLabel(merchant)}
           </p>
@@ -112,16 +97,18 @@ export default function MobileInlineMerchantEdit({
           <label htmlFor={defaultCategoryFieldId} className="app-label-compact mb-1 block">
             Default category
           </label>
-          <Dropdown
-            id={defaultCategoryFieldId}
-            className="w-full"
-            size="compact"
-            options={categoryOptions}
-            value={form.default_category_id}
-            onChange={(value) => setField('default_category_id', value)}
-            searchable
-            searchPlaceholder="Search categories..."
-          />
+          <div className="settings-field settings-field-compact">
+            <Dropdown
+              id={defaultCategoryFieldId}
+              className="w-full"
+              size="compact"
+              options={categoryOptions}
+              value={form.default_category_id}
+              onChange={(value) => setField('default_category_id', value)}
+              searchable
+              searchPlaceholder="Search categories..."
+            />
+          </div>
         </div>
       </div>
       {formError && (

@@ -1,5 +1,5 @@
 /**
- * Tests the settings entry to the migrate page: it is a plain menu item until a limit has paused
+ * Tests the settings entry to the migrate page: it is a plain button until a limit has paused
  * migrating, then it is greyed but still reachable and says why in the server's own sentence. A pause
  * on the other kind of import never greys it
  */
@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ActionName } from '@/api/action-status'
 import { actionStatusKeys } from '@/api/cache/queryKeys'
 import MigrateButton from '@/pages/settings/components/MigrateButton'
-import { SettingsDesktopSectionSidebar, SettingsMobileSectionMenu } from '@/pages/settings/components/SectionNavigation'
+import { SettingsDesktopGroupTabs, SettingsSectionIndex } from '@/pages/settings/components/SectionNavigation'
 import { buildSettingsSections } from '@/pages/settings/settingsNavigation'
 
 // The status read only needs the sign-in's token to send a request, and none is sent while rendering
@@ -76,22 +76,9 @@ describe('each menu that lists the Migrate entry', () => {
     return { markup, tag: /<button[^>]*>(?:(?!<\/button>).)*Migrate(?:<\/[a-z]+>)*<\/button>/s.exec(markup)?.[0] ?? '' }
   }
 
-  const sidebar = <SettingsDesktopSectionSidebar {...props} />
-  const compactMenu = (
-    <SettingsMobileSectionMenu
-      {...props}
-      activeSettingsSection={sections[0]}
-      menuOpen
-      menuStuck={false}
-      sentinelRef={{ current: null }}
-      menuRef={{ current: null }}
-      onMenuToggle={() => {}}
-    />
-  )
-
   it.each([
-    ['the desktop sidebar', sidebar],
-    ['the compact menu', compactMenu],
+    ['the wide screen group menu', <SettingsDesktopGroupTabs key="group-menu" {...props} />],
+    ["the narrow screen's list of sections", <SettingsSectionIndex key="section-list" {...props} cameFrom={null} />],
   ])('greys the entry in %s while migrating is paused, and leaves it plain otherwise', (_name, menu) => {
     const paused = renderMenu(menu, true)
     expect(paused.tag).toContain('aria-disabled="true"')

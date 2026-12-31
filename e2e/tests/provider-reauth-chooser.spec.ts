@@ -20,7 +20,11 @@ test('offers only the linked providers the server still offers when an account w
   await openPage(page, '/settings#security')
 
   const rows = page.locator('#security').getByRole('listitem')
-  await expect(rows.filter({ hasText: 'retired-idp' })).toContainText('No longer offered by this server')
+  const retired = rows.filter({ hasText: 'retired-idp' })
+  await expect(retired.getByText('Linked', { exact: true })).toHaveCount(0)
+  await retired.getByText('Deprecated').hover()
+  const reason = page.getByTestId('disabled-reason-tooltip').filter({ hasText: 'This server no longer offers retired-idp' })
+  await expect(reason).toBeVisible()
   await rows.filter({ hasText: 'work-idp' }).getByRole('button', { name: 'Unlink' }).click()
 
   const chooser = page.getByRole('dialog', { name: "Confirm it's you" })

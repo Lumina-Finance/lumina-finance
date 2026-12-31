@@ -12,7 +12,7 @@ let releaseScroll: (() => void) | null = null
  *
  * On wide screens overflow hidden on the root element is enough. It goes there rather than on the body,
  * since a body with its overflow hidden becomes a scroll container of its own, and sticky content such
- * as the settings section menu would then stop sticking to the viewport. On narrow screens it is not
+ * as the titles beside the settings sections would then stop sticking to the viewport. On narrow screens it is not
  * enough, since touch scrolling still moves the body behind the overlay, so the body is fixed at its
  * current offset and the scroll position is restored on release. The fullscreen modal covers the pinned
  * page, so the shift is never seen

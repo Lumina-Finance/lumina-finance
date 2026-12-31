@@ -89,7 +89,7 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
     const navState = location.state as { resumeDeleteProfile?: boolean } | null
     if (!navState?.resumeDeleteProfile) return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     deleteProfile()
       .then(finish)
@@ -97,7 +97,7 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
         setResuming(false)
         setError(resumeError.message || 'Oops, something went wrong. Please try again.')
       })
-  }, [location.state, location.pathname, navigate, finish])
+  }, [location.state, location.pathname, location.hash, navigate, finish])
 
   /**
    * Saves the copy of the user's data once the identity check has passed, rejecting with what the check or
@@ -130,14 +130,14 @@ export function useDeleteProfile(hasPassword: boolean, waitSeconds: number) {
     const navState = location.state as { resumeExportBeforeDeleting?: DataExportRange } | null
     if (!navState?.resumeExportBeforeDeleting) return
     resumeExportRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     saveExport(navState.resumeExportBeforeDeleting).catch((exportError: unknown) => {
       const reason = getDownloadFailureMessage(exportError)
       if (isRangeRefusal(exportError)) setRangeRefusal({ reason })
       else showToast({ status: 'error', text: reason })
     })
-  }, [location.state, location.pathname, navigate, saveExport, showToast])
+  }, [location.state, location.pathname, location.hash, navigate, saveExport, showToast])
 
   const startExport = (range: DataExportRange) => {
     setExportRange(range)

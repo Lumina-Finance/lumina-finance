@@ -12,7 +12,6 @@ import { READ_ONLY_NOTICE, renderWithProfile } from '@tests/hooks/readOnlyFixtur
 function render(notice: typeof READ_ONLY_NOTICE | null, baseCurrencyError: string | null = null) {
   return renderWithProfile(
     <ProfileSection
-      user={{ first_name: 'Ada', last_name: null }}
       form={{
         first_name: 'Ada',
         last_name: '',

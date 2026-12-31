@@ -1,3 +1,4 @@
+import { MonitorSmartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { endOtherSessions } from '@/api/user'
@@ -6,6 +7,7 @@ import { StepUpModal, type StepUpCredentials } from '@/components/two-factor/Ste
 import { useActionFeedback } from '@/hooks/useActionFeedback'
 import { useFittedButtonWidth } from '@/hooks/useFittedButtonWidth'
 import { ProviderReauthModal } from '@/pages/settings/components/security-section/ProviderReauthModal'
+import { SettingsSummaryRow } from '@/pages/settings/components/security-section/SummaryRow'
 import { useProviderReauth } from '@/pages/settings/hooks/useProviderReauth'
 import { getEndOtherSessionsBlockedReason } from '@/pages/settings/utils/endOtherSessions'
 
@@ -42,12 +44,12 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
     const navState = location.state as { resumeEndOtherSessions?: boolean } | null
     if (!navState?.resumeEndOtherSessions) return
     resumeRef.current = true
-    navigate(location.pathname, { replace: true, state: null })
+    navigate({ pathname: location.pathname, hash: location.hash }, { replace: true, state: null })
 
     runWithFeedback(() => endOtherSessions()).catch((resumeError: Error) =>
       setError(resumeError.message || 'Oops, something went wrong. Please try again.'),
     )
-  }, [location.state, location.pathname, navigate, runWithFeedback])
+  }, [location.state, location.pathname, location.hash, navigate, runWithFeedback])
 
   const start = () => {
     setError(null)
@@ -68,30 +70,28 @@ export default function EndOtherSessionsControls({ hasPassword }: EndOtherSessio
 
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold">Other devices</h3>
-          <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
-            <span className="inline-block text-pretty">Sign out everywhere else your account is signed in.</span>{' '}
-            <span className="inline-block text-pretty">You stay signed in on this browser.</span>
-          </p>
-        </div>
-        <ActionFeedbackButton
-          ref={buttonRef}
-          type="button"
-          status={isLeaving ? 'loading' : status}
-          loadingLabel={isLeaving ? 'Re-confirming your identity' : 'Signing out'}
-          successLabel="Signed out of all other devices"
-          className="app-secondary-button relative shrink-0 justify-center whitespace-nowrap sm:w-(--fit-width)"
-          style={style}
-          measure={measure}
-          disabled={isLeaving || (!hasPassword && !reauth.isReady)}
-          disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount)}
-          onClick={start}
-        >
-          {END_OTHER_SESSIONS_LABEL}
-        </ActionFeedbackButton>
-      </div>
+      <SettingsSummaryRow
+        icon={<MonitorSmartphone size={16} />}
+        title="Other devices"
+        detail="Sign out everywhere else your account is signed in. You stay signed in on this browser."
+        action={
+          <ActionFeedbackButton
+            ref={buttonRef}
+            type="button"
+            status={isLeaving ? 'loading' : status}
+            loadingLabel={isLeaving ? 'Re-confirming your identity' : 'Signing out'}
+            successLabel="Signed out of all other devices"
+            className="app-secondary-button relative shrink-0 justify-center whitespace-nowrap sm:w-(--fit-width)"
+            style={style}
+            measure={measure}
+            disabled={isLeaving || (!hasPassword && !reauth.isReady)}
+            disabledReason={getEndOtherSessionsBlockedReason(hasPassword, reauth.linkedProviderCount)}
+            onClick={start}
+          >
+            {END_OTHER_SESSIONS_LABEL}
+          </ActionFeedbackButton>
+        }
+      />
 
       {error && (
         <p role="alert" className="mt-3 text-sm" style={{ color: 'var(--app-negative)' }}>

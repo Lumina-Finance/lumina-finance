@@ -1237,7 +1237,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const rowOf = (name: string) => section.getByRole('listitem').filter({ hasText: name })
     const heading = section.getByRole('heading', { level: 2, name: 'Import rules', exact: true })
 
-    // The rows beside a held row never show through it, so a rule at rest has no surface and a held one has the card's
+    // The rows beside a held row never show through it, so a rule at rest has no surface and a held one has the page's
     const surfaceAtRest = await rowOf(beta).evaluate((element) => getComputedStyle(element).backgroundColor)
     expect(isSolid(surfaceAtRest)).toBe(false)
 
@@ -1267,16 +1267,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await page.mouse.up()
 
-    // A row on the card takes the card's own colour, and the same one by either way of holding it
+    // A held row takes the page's own colour, and the same one by either way of holding it
     expect(byMouse).toBe(byKeyboard)
-    // The card is the nearest box around the list that paints a surface of its own
+    // The page is the nearest box around the list that paints a surface of its own
     const list = section.getByRole('list', { name: 'Import rules', exact: true })
-    const cardColour = await list.evaluate((element) => {
+    const pageColour = await list.evaluate((element) => {
       let box = element.parentElement
       while (box && /^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(getComputedStyle(box).backgroundColor)) box = box.parentElement
       return box ? getComputedStyle(box).backgroundColor : ''
     })
-    expect(byKeyboard).toBe(plainColour(cardColour))
+    expect(byKeyboard).toBe(plainColour(pageColour))
   })
 
   test(`draws a condition held by the keyboard or the mouse on a surface of its own in the editor in the ${colorScheme} theme`, async ({ page, request }) => {
@@ -1569,7 +1569,7 @@ async function readSentence(row: Locator) {
 test('wraps the When sentence on at most two lines below 750px, and keeps it on one line from 750px', AT_EVERY_SIZE, async ({ page, request }) => {
   const user = await signUpUser(request)
   const merchantId = await createMerchant(request, user, 'Corner Market')
-  await createFullRule(request, user, { name: 'Short', conditions: [descriptionContains('SHELL')], merchantId })
+  await createFullRule(request, user, { name: 'Short', conditions: [descriptionContains('SHELL STATION 4021')], merchantId })
   await createFullRule(request, user, {
     name: 'Longer',
     conditions: [
@@ -1594,7 +1594,7 @@ test('wraps the When sentence on at most two lines below 750px, and keeps it on 
 
   const short = await readSentence(row('Short'))
   const longer = await readSentence(row('Longer'))
-  expect(short).toMatchObject({ text: 'Description contains "SHELL"', cut: false, heardOnce: 1 })
+  expect(short).toMatchObject({ text: 'Description contains "SHELL STATION 4021"', cut: false, heardOnce: 1 })
   expect(longer.heardOnce).toBe(1)
 
   if (wide) {
@@ -2147,8 +2147,11 @@ test('shows no rule twice and none missing while a next page is read during a mo
   expect(await readShownOrder(section, names)).toEqual(afterMove)
 })
 
+const SHORT_WINDOW_PX = 320
+
 test('leaves the page where the person scrolled it when the section changes size after a cancelled delete', async ({ page, request }) => {
-  await page.setViewportSize({ width: 1024, height: 768 })
+  // Short enough that the rules reach below the window once the page is back at its top
+  await page.setViewportSize({ width: 1024, height: SHORT_WINDOW_PX })
   const { names, section } = await openThreeRules(page, request)
   const [, beta] = names
   const actions = section.getByRole('button', { name: `Actions for ${beta}`, exact: true })
@@ -2159,22 +2162,22 @@ test('leaves the page where the person scrolled it when the section changes size
   await expect(actions).toBeFocused()
 
   // The person scrolls the page with the wheel until the focused button is out of the window
-  await page.mouse.move(600, 400)
+  await page.mouse.move(600, SHORT_WINDOW_PX / 2)
   await page.mouse.wheel(0, -3000)
-  await expect.poll(async () => (await actions.boundingBox())!.y).toBeGreaterThan(768)
+  await expect.poll(async () => (await actions.boundingBox())!.y).toBeGreaterThan(SHORT_WINDOW_PX)
   await holdStill(actions)
   const left = await page.evaluate(() => window.scrollY)
 
   // The window gets narrower, so the section changes size. The hold has ended with the wheel, so nothing scrolls back
   const widthBefore = (await section.boundingBox())!.width
-  await page.setViewportSize({ width: 960, height: 768 })
+  await page.setViewportSize({ width: 960, height: SHORT_WINDOW_PX })
   await expect.poll(async () => (await section.boundingBox())!.width).not.toBe(widthBefore)
   await holdStill(actions)
   // Narrowing the window reflows the sections above and moves the page by a few lines of text. A hold that was still
   // on would scroll the button into view. That is several hundred pixels from where the person left the page
   const moved = Math.abs((await page.evaluate(() => window.scrollY)) - left)
   expect(moved, 'the page stays where the person left it, give or take the reflow above').toBeLessThan(100)
-  expect((await actions.boundingBox())!.y, 'the button stays out of the window').toBeGreaterThan(768)
+  expect((await actions.boundingBox())!.y, 'the button stays out of the window').toBeGreaterThan(SHORT_WINDOW_PX)
 })
 
 /** The conditions all of the person's rules may hold, and how many they hold now, as the server says */

@@ -3,7 +3,8 @@ import { FieldErrorLayout } from '@/components/forms/FieldErrorLayout'
 
 /**
  * Labelled wrapper for one settings control, with room for an accessory beside the label, the
- * control's error opposite it and a hint line beneath the control
+ * control's error opposite it and a hint line beneath the control. It draws the control inside it in
+ * the settings page's quiet style, a small label over a larger value written on a line
  */
 export default function SettingsField({
   label,
@@ -28,16 +29,16 @@ export default function SettingsField({
   // closed on option selection. A field with one fixed control can connect the
   // visual label directly through htmlFor instead
   return (
-    <div className="space-y-1.5 block">
+    <div className="settings-field block min-w-0 space-y-1.5">
       <FieldErrorLayout
         label={
           <div className="flex min-w-0 items-center gap-2">
             {htmlFor ? (
-              <label htmlFor={htmlFor} className="app-label block self-start">
+              <label htmlFor={htmlFor} className="settings-field-label block self-start">
                 {label}
               </label>
             ) : (
-              <span className="app-label block self-start">{label}</span>
+              <span className="settings-field-label block self-start">{label}</span>
             )}
             {labelAccessory}
           </div>

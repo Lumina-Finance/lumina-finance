@@ -20,8 +20,6 @@ import {
   thresholdPct,
 } from './thresholdSliderUtils'
 
-const RUNWAY_TRACK_LABEL_MIN_PCT = 12
-
 interface RunwayThresholdSliderProps {
   thresholds: RunwayThresholds
   onThresholdChange: (field: keyof RunwayThresholds, value: number) => void
@@ -46,12 +44,6 @@ interface ThresholdHandleProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void
 }
 
-interface RunwayTrackLabelProps {
-  band: keyof typeof RUNWAY_BAND_STYLE
-  pct: number
-  visible: boolean
-}
-
 /**
  * Renders the runway threshold slider with pointer, keyboard, and text-input editing
  */
@@ -71,11 +63,6 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
     dragPreview?.field === 'healthyAtMonths' ? dragPreview.value : safeThresholds.healthyAtMonths
   const riskyPct = thresholdPct(displayRiskyMonths)
   const healthyPct = thresholdPct(displayHealthyMonths)
-  const riskySegmentPct = riskyPct
-  const lowPct = Math.max(healthyPct - riskyPct, 0)
-  const lowMidPct = riskyPct + lowPct / 2
-  const healthySegmentPct = Math.max(100 - healthyPct, 0)
-  const healthyMidPct = healthyPct + healthySegmentPct / 2
   const trackGradient = getRunwayThresholdGradient(riskyPct, healthyPct)
 
   /**
@@ -171,9 +158,9 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
   }
 
   return (
-    <div className="space-y-4">
-      <div className="relative h-12 w-full">
-        <div className="relative h-full">
+    <div className="space-y-5">
+      <div>
+        <div className="relative h-8 w-full">
           <ThresholdHandle
             band="risky"
             value={`< ${formatThresholdMonths(safeThresholds.riskyBelowMonths)}`}
@@ -207,40 +194,30 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
             onKeyDown={(event) => handleThresholdKeyDown('healthyAtMonths', event)}
           />
 
+          {/* A slim rail in the three band colours. The fields below name each band beside its colour, so the
+              rail carries no text of its own */}
           <div
             ref={railRef}
-            className="absolute inset-x-0 top-4 h-4 overflow-hidden rounded-full"
-            style={{
-              background: trackGradient,
-              border: '1px solid var(--app-input-border)',
-            }}
-          >
-            <RunwayTrackLabel
-              band="risky"
-              pct={riskySegmentPct / 2}
-              visible={riskySegmentPct >= RUNWAY_TRACK_LABEL_MIN_PCT}
-            />
-            <RunwayTrackLabel band="low" pct={lowMidPct} visible={lowPct >= RUNWAY_TRACK_LABEL_MIN_PCT} />
-            <RunwayTrackLabel
-              band="healthy"
-              pct={healthyMidPct}
-              visible={healthySegmentPct >= RUNWAY_TRACK_LABEL_MIN_PCT}
-            />
-          </div>
+            className="absolute inset-x-0 top-3 h-2 rounded-full"
+            style={{ background: trackGradient }}
+          />
+        </div>
+        <div className="flex justify-between font-financial text-xs" style={{ color: 'var(--app-text-subtle)' }}>
+          <span>{RUNWAY_THRESHOLD_MIN_MONTHS} months</span>
+          <span>{RUNWAY_THRESHOLD_MAX_MONTHS} months</span>
         </div>
       </div>
 
-      {/* The legend's two threshold inputs are held with the handles. The handles name the reason, so the inputs
-          only need to be unavailable */}
+      {/* The two threshold fields are held with the handles. The handles name the reason, so the fields only need
+          to be unavailable */}
       <fieldset
         disabled={readOnlyReason !== null}
-        className="m-0 grid min-w-0 gap-2 border-0 p-0 min-[1500px]:grid-cols-3"
+        className="settings-field-grid settings-field-grid-max-3 m-0 min-w-0 border-0 p-0"
       >
         <RunwayBandLegend
           band="risky"
+          label="Risky below"
           value={`< ${formatThresholdMonths(safeThresholds.riskyBelowMonths)}`}
-          inputPrefix="<"
-          inputLabel="Risky below"
           inputValue={safeThresholds.riskyBelowMonths}
           inputMin={RUNWAY_THRESHOLD_MIN_MONTHS}
           inputMax={riskyMax}
@@ -248,13 +225,13 @@ export function RunwayThresholdSlider({ thresholds, onThresholdChange }: RunwayT
         />
         <RunwayBandLegend
           band="low"
-          value={`${formatThresholdMonths(safeThresholds.riskyBelowMonths)} - ${formatThresholdMonths(safeThresholds.healthyAtMonths)}`}
+          label="Low"
+          value={`${formatMonthCount(safeThresholds.riskyBelowMonths)} to ${formatMonthCount(safeThresholds.healthyAtMonths)} months`}
         />
         <RunwayBandLegend
           band="healthy"
+          label="Healthy at"
           value={`>= ${formatThresholdMonths(safeThresholds.healthyAtMonths)}`}
-          inputPrefix=">="
-          inputLabel="Healthy at"
           inputValue={safeThresholds.healthyAtMonths}
           inputMin={healthyMin}
           inputMax={RUNWAY_THRESHOLD_MAX_MONTHS}
@@ -299,11 +276,11 @@ function ThresholdHandle({
         aria-valuemax={maxValue}
         aria-valuenow={currentValue}
         aria-valuetext={value}
-        className={`absolute left-1/2 top-6 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 [transition:transform_var(--app-ease-duration)_var(--app-ease-curve),var(--app-focus-fade)] ${isDragging ? 'scale-110 cursor-grabbing' : disabledReason ? 'cursor-not-allowed' : 'cursor-grab'}`}
+        className={`absolute left-1/2 top-4 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 [transition:transform_var(--app-ease-duration)_var(--app-ease-curve),var(--app-focus-fade)] ${isDragging ? 'scale-110 cursor-grabbing' : disabledReason ? 'cursor-not-allowed' : 'cursor-grab'}`}
         style={{
           background: 'var(--app-bg)',
           borderColor: style.fg,
-          boxShadow: '0 0 0 3px var(--app-surface-soft), var(--app-shadow-soft)',
+          boxShadow: '0 0 0 3px var(--app-bg), var(--app-shadow-soft)',
           color: style.fg,
         }}
         onPointerDown={onPointerDown}
@@ -317,19 +294,8 @@ function ThresholdHandle({
 }
 
 /**
- * Keeps track labels hidden when a segment is too narrow to read cleanly
+ * Writes a month count as a bare number, with one decimal for a half month
  */
-function RunwayTrackLabel({ band, pct, visible }: RunwayTrackLabelProps) {
-  if (!visible) return null
-
-  const style = RUNWAY_BAND_STYLE[band]
-
-  return (
-    <span
-      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.65rem] font-semibold leading-none"
-      style={{ left: `${pct}%`, color: style.fg }}
-    >
-      {style.label}
-    </span>
-  )
+function formatMonthCount(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1)
 }

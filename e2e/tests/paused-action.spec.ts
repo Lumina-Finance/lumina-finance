@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 
 import { asUser, createAccount, signUpUser } from '../support/api'
-import { logInViaApi, nextFrame, openModal, openPage, openPageAfterFirstCacheCheck } from '../support/app'
+import { logInViaApi, nextFrame, openModal, openPage, openPageAfterFirstCacheCheck, readSettledBox } from '../support/app'
+import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL } from '../support/target'
 import { linkToSampleBankAccount, WORKER_RESULT_TIMEOUT_MS } from '../support/bankSync'
 import { NEEDS_BANK_SYNC } from '../support/bankSyncServer'
@@ -178,6 +179,7 @@ test('greys out Save once the email is edited, and no password dialogue opens', 
   await openPage(page, '/settings#security')
 
   const card = page.locator('#security')
+  await openSecurityFields(card, { password: false })
   const save = card.getByRole('button', { name: 'Save', exact: true })
   // Nothing about the limit shows before the form has an edit to save. The ask has to have been answered
   // first, or this would hold before the answer ever came
@@ -187,8 +189,12 @@ test('greys out Save once the email is edited, and no password dialogue opens', 
   const email = card.getByLabel('Email', { exact: true })
   const newAddress = `e2e-${crypto.randomUUID()}@example.com`
   await email.fill(newAddress)
+  // A key press, since focus moved right after the click on Edit counts as the mouse's and shows no reason
+  await email.press('End')
 
   await expectGreyedOut(save)
+  // The email field and Save ease open and push Save down, so the pointer goes to where it comes to rest
+  await readSettledBox(save)
   await expectSentenceOnHoverAndFocus(page, save)
   const confirm = page.getByRole('dialog', { name: "Confirm it's you" })
   await expect(confirm).toHaveCount(0)
@@ -196,6 +202,7 @@ test('greys out Save once the email is edited, and no password dialogue opens', 
   // The fence: Save is held off for lack of an edit too, so the edit is made again once the action is open
   await page.unroute('**/me/action-status?*')
   await page.reload()
+  await openSecurityFields(card, { password: false })
   await email.fill(newAddress)
   await expect(save).not.toHaveAttribute('aria-disabled', 'true')
   await save.click()

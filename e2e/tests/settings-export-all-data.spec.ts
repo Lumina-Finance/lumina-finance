@@ -6,7 +6,7 @@ import { logInViaApi, openPage, pinToday, typeDate, waitPastExit } from '../supp
 
 // Runs on desktop only: it sets the 1280px and 390px widths it checks itself
 
-// The archive's contents are the backend's tests. These cover the Export all data item in the settings menus
+// The archive's contents are the backend's tests. These cover the Export all data button in Settings
 // and the dialogue it opens. The dialogue starts on Export all, with the dates locked, and unticking it lets a range be chosen
 
 const EXPORT_BUTTON = { name: 'Export all data', exact: true } as const
@@ -22,16 +22,9 @@ async function clearDate(page: Page, label: 'From' | 'To') {
   for (const part of ['Year', 'Month', 'Day']) await field.getByRole('textbox', { name: part, exact: true }).fill('')
 }
 
-/** Opens the dialogue from the settings sidebar, or from the compact menu on a phone */
+/** Opens the dialogue from the button beside the settings tabs, or under the list of sections on a phone */
 async function openExportDialogue(page: Page) {
-  const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
-  const menu = page.locator('#settings-mobile-section-menu')
-  if (await menuToggle.isVisible()) {
-    if (!(await menu.isVisible())) await menuToggle.click()
-    await menu.getByRole('button', EXPORT_BUTTON).click()
-  } else {
-    await page.getByRole('button', EXPORT_BUTTON).click()
-  }
+  await page.getByRole('button', EXPORT_BUTTON).click()
   const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
   await expect(dialogue).toBeVisible()
   return dialogue
@@ -624,7 +617,7 @@ test('says nothing was downloaded when the export fails, and Export works again'
   await expect(dialogue.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
 })
 
-test('sits under Migrate in the settings sidebar, at its width', async ({ page, request }) => {
+test('sits beside Migrate at the end of the settings tabs, at its height', async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   const user = await signUpUser(request)
   await logInViaApi(page, user)
@@ -633,13 +626,13 @@ test('sits under Migrate in the settings sidebar, at its width', async ({ page, 
   const migrateBox = (await page.getByRole('button', { name: 'Migrate', exact: true }).boundingBox())!
   const exportButton = page.getByRole('button', EXPORT_BUTTON)
   const exportBox = (await exportButton.boundingBox())!
-  expect(exportBox.y).toBeGreaterThan(migrateBox.y + migrateBox.height - 1)
-  expect(exportBox.x).toBe(migrateBox.x)
-  expect(exportBox.width).toBe(migrateBox.width)
+  expect(exportBox.x).toBeGreaterThan(migrateBox.x + migrateBox.width - 1)
+  expect(exportBox.y).toBe(migrateBox.y)
+  expect(exportBox.height).toBe(migrateBox.height)
 })
 
-// The compact menu unmounts its items when it closes, so the page has to own the dialogue and the download
-test('opens the dialogue from the compact settings menu and finishes the download', async ({ page, request }) => {
+// Opening a section unmounts the list and its buttons, so the page has to own the dialogue and the download
+test('opens the dialogue from the list of settings on a phone and finishes the download', async ({ page, request }) => {
   const today = await pinToday(page)
   await page.setViewportSize({ width: 390, height: 844 })
   const user = await signUpUser(request)
@@ -653,23 +646,21 @@ test('opens the dialogue from the compact settings menu and finishes the downloa
     await route.continue()
   })
 
-  const menuToggle = page.locator('[aria-controls="settings-mobile-section-menu"]')
-  await menuToggle.click()
-  const menu = page.locator('#settings-mobile-section-menu')
-  const migrateBox = (await menu.getByRole('button', { name: 'Migrate', exact: true }).boundingBox())!
-  const exportButton = menu.getByRole('button', EXPORT_BUTTON)
+  const migrateBox = (await page.getByRole('button', { name: 'Migrate', exact: true }).boundingBox())!
+  const exportButton = page.getByRole('button', EXPORT_BUTTON)
   expect((await exportButton.boundingBox())!.y).toBeGreaterThan(migrateBox.y + migrateBox.height - 1)
 
   await exportButton.click()
   const dialogue = page.getByRole('dialog', DIALOGUE_NAME)
   await dialogue.getByRole('button', { name: 'Export', exact: true }).click()
 
-  // The dialogue turns into the export's progress. A press anywhere outside the menu closes it, a press in
-  // the progress included, and the closed menu unmounts the button that opened the dialogue
+  // The dialogue turns into the export's progress. A link to a section followed meanwhile, as Back or Forward
+  // can, takes the list with the button that opened the dialogue off the page
   const progress = page.getByRole('dialog', { name: 'Exporting your data' })
   await expect(progress.getByRole('progressbar', { name: 'Export' })).toBeVisible()
-  await progress.getByRole('heading', { name: 'Exporting your data' }).click()
-  await expect(menu).toBeHidden()
+  await page.evaluate(() => { window.location.hash = 'profile' })
+  await expect(page.locator('#profile')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toHaveCount(0)
 
   const downloadStarted = page.waitForEvent('download')
   releaseExport()

@@ -22,6 +22,7 @@ import {
   type SeededConnection,
 } from '../support/bankSync'
 import { expectMessageInCorner, readBoxes } from '../support/selectors'
+import { expectSectionAtTop, getSettingsEntry } from '../support/settings'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
 import { API_BASE_URL, BASE_URL } from '../support/target'
 import { ensureAuthenticator } from '../support/totp'
@@ -649,7 +650,7 @@ test("draws a connection's name, status dot and actions in the list", AT_EVERY_S
   let dialog: Locator
 
   await test.step("fits a connection's name in the list at every size, so the columns never squeeze it", async () => {
-    // The list takes its columns from its own width, and the sidebar and settings menu narrow that, so at
+    // The list takes its columns from its own width, and the sidebar and the section's title narrow that, so at
     // 1280 wide a screen-wide switch left the name 50px for its 70
     // The name scrolls in place only when it overflows, and its data-overflow marks that. The component says
     // false until it has measured, so the page waits for the fonts its measurement waits on and for two
@@ -1386,15 +1387,15 @@ test('opens a link to the section with it at the top, though it shows only once 
   })
   await logInViaApi(page, user)
   await openPage(page, '/settings#bank-connections')
-  await expect(page.locator('#runway')).toBeVisible()
+  // Its group opens meanwhile, with the section above it
+  await expect(page.locator('#import-rules')).toBeVisible()
   const section = page.locator('#bank-connections')
   await expect(section).toHaveCount(0)
 
   releaseProviders()
   await expect(section.getByRole('status', { name: 'Loading bank connections' })).toHaveCount(0)
   await expect(page.getByRole('status', { name: /^Loading/ })).toHaveCount(0)
-  // Beside the side list the section sits 32px from the top of the window
-  await expect.poll(async () => Math.round((await section.boundingBox())?.y ?? -1)).toBe(32)
+  await expectSectionAtTop(page, section)
 })
 
 // Settings is as it is without bank sync wherever the deployment offers none, or before that is known
@@ -1407,10 +1408,10 @@ for (const [when, answer] of [
     await page.route(`${API_BASE_URL}/bank-sync/providers`, answer)
     const providersAnswered = page.waitForResponse(`${API_BASE_URL}/bank-sync/providers`)
     await logInViaApi(page, user)
-    await openPage(page, '/settings')
+    await openPage(page, '/settings#import-rules')
     await providersAnswered
 
-    await expect(page.locator('#runway')).toBeVisible()
+    await expect(page.locator('#import-rules')).toBeVisible()
     await expect(page.locator('#bank-connections')).toHaveCount(0)
   })
 }
@@ -1431,17 +1432,15 @@ test('leaves the section out for a user who may not link bank accounts', NEEDS_B
   await changeProviders(page, (body) => {
     body.may_link = false
   })
-  // Below 1200px the sections are listed in the compact menu, named after the section on screen, so
-  // this runs at a width that shows it
+  // Below 1200px Settings opens on the list of its sections, so this runs at a width that shows it
   await page.setViewportSize({ width: 1000, height: page.viewportSize()!.height })
   await logInViaApi(page, user)
   await openPage(page, '/settings')
 
-  await expect(page.locator('#runway')).toBeVisible()
-  await expect(page.locator('#bank-connections')).toHaveCount(0)
+  await expect(getSettingsEntry(page, 'Import rules')).toBeVisible()
+  await expect(getSettingsEntry(page, 'Bank connections')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Profile', exact: true, expanded: false }).click()
-  const sections = page.getByRole('navigation', { name: 'Settings sections' })
-  await expect(sections.getByRole('button', { name: 'Runway' })).toBeVisible()
-  await expect(sections.getByRole('button', { name: 'Bank connections' })).toHaveCount(0)
+  await getSettingsEntry(page, 'Import rules').click()
+  await expect(page.locator('#import-rules')).toBeVisible()
+  await expect(page.locator('#bank-connections')).toHaveCount(0)
 })

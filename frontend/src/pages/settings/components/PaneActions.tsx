@@ -30,7 +30,7 @@ export function SettingsPaneActions({
   const saveBlockedReason = dirty ? saveBlockedByForm : 'There are no changes to save'
 
   return (
-    <div className="space-y-2 border-t pt-4" style={{ borderColor: 'var(--app-border)' }}>
+    <div className="settings-pane-actions space-y-2 border-t pt-4" style={{ borderColor: 'var(--app-border)' }}>
       {error && (
         <p className="text-sm" style={{ color: 'var(--app-negative)' }}>
           {error}
