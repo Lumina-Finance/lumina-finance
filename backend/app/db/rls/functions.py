@@ -31,6 +31,10 @@ ADMINISTERED_GROUP_IDS = "public.administered_group_ids"
 ACCESSIBLE_GROUP_IDS = "public.accessible_group_ids"
 ACCESSIBLE_ACCOUNT_IDS = "public.accessible_account_ids"
 ACCESSIBLE_BASE_BUDGET_IDS = "public.accessible_base_budget_ids"
+MANAGEABLE_ACCOUNT_IDS = "public.manageable_account_ids"
+WRITABLE_ACCOUNT_IDS = "public.writable_account_ids"
+MANAGEABLE_BASE_BUDGET_IDS = "public.manageable_base_budget_ids"
+KEEPS_TRANSACTION_IN = "public.keeps_transaction_in"
 FIND_LOGIN_USER = "public.find_login_user"
 FIND_LOGIN_ACCOUNT = "public.find_login_account"
 USER_TZ = "public.user_tz"
@@ -260,6 +264,73 @@ _HELPERS: tuple[_Helper, ...] = (
     $$
     """,
         f"{ACCESSIBLE_BASE_BUDGET_IDS}()",
+    ),
+    # The sets the write rules test, by the permission level a change needs. An owner and a group's
+    # admin pass at every level, as check_account_access and check_base_budget_access decide
+    #
+    # The accounts the current user may change or delete, needing the admin level
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {MANAGEABLE_ACCOUNT_IDS}() RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
+            SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
+            UNION
+            SELECT a.id FROM public.accounts a WHERE a.group_id = ANY({ADMINISTERED_GROUP_IDS}())
+            UNION
+            SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level = 'ADMIN'
+        ) manageable
+    $$
+    """,
+        f"{MANAGEABLE_ACCOUNT_IDS}()",
+    ),
+    # The accounts whose transactions the current user may change, needing the write level or above
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {WRITABLE_ACCOUNT_IDS}() RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT coalesce(array_agg(writable.id), '{{}}') FROM (
+            SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
+            UNION
+            SELECT a.id FROM public.accounts a WHERE a.group_id = ANY({ADMINISTERED_GROUP_IDS}())
+            UNION
+            SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level IN ('WRITE', 'ADMIN')
+        ) writable
+    $$
+    """,
+        f"{WRITABLE_ACCOUNT_IDS}()",
+    ),
+    # The base budgets the current user may change. Every route changing one, its periods or its
+    # categories asks for the admin level, so no set holds the write level
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {MANAGEABLE_BASE_BUDGET_IDS}() RETURNS uuid[]
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
+            SELECT b.id FROM public.base_budgets b WHERE b.owner_id = {CURRENT_USER_ID}()
+            UNION
+            SELECT b.id FROM public.base_budgets b WHERE b.group_id = ANY({ADMINISTERED_GROUP_IDS}())
+            UNION
+            SELECT bp.base_budget_id FROM public.budget_permissions bp WHERE bp.user_id = {CURRENT_USER_ID}() AND bp.level = 'ADMIN'
+        ) manageable
+    $$
+    """,
+        f"{MANAGEABLE_BASE_BUDGET_IDS}()",
+    ),
+    # Whether an update leaves a transaction on one of the given accounts and found it on one. A write rule
+    # sees only the row as changed, so testing that alone would let a transaction be moved out of an
+    # account the user can only read. The stored row is found by id, so this holds only while no update
+    # may change an id. The rule passes the set, so it is worked out once a statement. The answer tells a
+    # caller nothing without both random ids
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {KEEPS_TRANSACTION_IN}(p_transaction_id uuid, p_account_id uuid, p_account_ids uuid[]) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT p_account_id = ANY(p_account_ids)
+            AND EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = p_transaction_id AND t.account_id = ANY(p_account_ids))
+    $$
+    """,
+        f"{KEEPS_TRANSACTION_IN}(uuid, uuid, uuid[])",
     ),
     # Resolve a user id by email for the pre-identity login and signup flows, which run
     # before a request identity exists. Returns only the id so the definer never exposes
@@ -682,12 +753,15 @@ _HELPERS: tuple[_Helper, ...] = (
 )
 
 
-# The set helpers the read rules test membership in, administered_group_ids first since the others call it
+# The set helpers the access rules test membership in, each after the ones it calls
 _SET_HELPER_SIGNATURES = (
     f"{ADMINISTERED_GROUP_IDS}()",
     f"{ACCESSIBLE_GROUP_IDS}()",
     f"{ACCESSIBLE_ACCOUNT_IDS}()",
     f"{ACCESSIBLE_BASE_BUDGET_IDS}()",
+    f"{MANAGEABLE_ACCOUNT_IDS}()",
+    f"{WRITABLE_ACCOUNT_IDS}()",
+    f"{MANAGEABLE_BASE_BUDGET_IDS}()",
 )
 
 
@@ -706,7 +780,7 @@ def create_helper_functions(connection: Connection) -> None:
 
 
 def create_set_helpers(connection: Connection) -> None:
-    """Create the set helpers the read rules name, from the same definitions as every other helper
+    """Create the set helpers the access rules name, from the same definitions as every other helper
 
     A migration that secures a table builds its rule from the app's source. That rule can name a set
     helper a database from before the helpers' own revision doesn't have yet. Their bodies read only

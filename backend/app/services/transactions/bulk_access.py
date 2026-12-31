@@ -161,8 +161,8 @@ async def load_writable_accounts(
 ) -> list[Account]:
     """Return the given accounts, refusing any the caller cannot write to
 
-    Row-level security secures ``transactions`` with a check that passes any account permission
-    whatever its level, so this application check is the only thing separating read from write
+    Row-level security also refuses these changes, but with a database error, or by deleting nothing.
+    This check comes first so the caller gets a clear refusal, and it alone refuses an archived account
 
     Args:
         db: Active database session

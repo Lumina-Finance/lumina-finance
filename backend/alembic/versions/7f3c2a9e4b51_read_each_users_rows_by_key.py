@@ -125,12 +125,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Restore the per-row access rules and the category-first budget spending, and drop the new indexes.
+    """Restore the per-row read rules and the category-first budget spending, and drop the new indexes.
 
     No data changes. Reads go back to checking every user's rows, so they slow again as the tables grow.
 
-    The four set helpers stay, unused. Earlier revisions that add a table build its rule from the
-    app's source, which names them, so migrating back up through those revisions needs them. The
+    The set helpers stay. The rules for changing rows still test them, and earlier revisions that add a
+    table build its rule from the app's source, so migrating back up through those needs them too. The
     downgrade past the revision enabling row-level security drops them with every other helper
     """
     for policy, table, using_expr in _PREVIOUS_READ_RULES:

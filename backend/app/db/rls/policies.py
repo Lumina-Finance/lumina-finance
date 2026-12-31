@@ -5,6 +5,8 @@ flows through here without a separate edit. Function calls are schema-qualified 
 changed search_path cannot route them to a different function
 """
 
+from typing import NamedTuple
+
 from sqlalchemy import Connection, text
 
 from app.config.database import APP_DB_USER
@@ -17,15 +19,29 @@ from app.db.rls.functions import (
     CAN_ACCESS_BASE_BUDGET,
     CAN_ACCESS_GROUP,
     CURRENT_USER_ID,
+    KEEPS_TRANSACTION_IN,
+    MANAGEABLE_ACCOUNT_IDS,
+    MANAGEABLE_BASE_BUDGET_IDS,
+    WRITABLE_ACCOUNT_IDS,
     create_set_helpers,
 )
 
 # Table privileges the app role holds on the data it serves
 APP_TABLE_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 
+# The columns the app role may set on a new row and never update, by table. A policy judges an update
+# without the stored row beside it, so someone allowed to change a shared record could otherwise make it
+# their own, and a changed id would let a row pass for another
+_FIXED_COLUMNS = {
+    "accounts": ("id", "owner_id", "group_id"),
+    "base_budgets": ("id", "owner_id", "group_id"),
+    "groups": ("id", "owner_id"),
+    "transactions": ("id",),
+}
+
 
 def _in_set(column: str, helper: str) -> str:
-    """Return a read rule's test that a column's value is in the set a helper works out
+    """Return a rule's test that a column's value is in the set a helper works out
 
     The subquery makes Postgres run the helper once per statement, before any row is read, so the
     test can be looked up in an index on the column rather than checked against every user's rows.
@@ -38,6 +54,25 @@ def _in_set(column: str, helper: str) -> str:
 _SEES_ACCOUNT = _in_set("account_id", ACCESSIBLE_ACCOUNT_IDS)
 _SEES_BASE_BUDGET = _in_set("base_budget_id", ACCESSIBLE_BASE_BUDGET_IDS)
 _SEES_GROUP = _in_set("group_id", ACCESSIBLE_GROUP_IDS)
+
+# Write tests, by the level the change needs: an account's transactions and what follows from them need
+# the write level, and a budget needs the admin level
+_WRITES_ACCOUNT = _in_set("account_id", WRITABLE_ACCOUNT_IDS)
+_MANAGES_BASE_BUDGET = _in_set("base_budget_id", MANAGEABLE_BASE_BUDGET_IDS)
+_ADMINISTERS_GROUP = _in_set("group_id", ADMINISTERED_GROUP_IDS)
+
+
+def _names(column: str, table: str, condition: str) -> str:
+    """Return a rule's test that a column names a row the current user can see and that meets a condition
+
+    The condition calls that row named
+    """
+    # Built only from this module's own table, column and helper names, never user input
+    return f"EXISTS (SELECT 1 FROM public.{table} named WHERE named.id = {column} AND {condition})"  # noqa: S608
+
+
+# Whether the current user owns the group a row names
+_OWNS_GROUP = _names("group_id", "groups", f"named.owner_id = {CURRENT_USER_ID}()")
 
 # Whether the bank connection a row names is one the current user can see
 _SEES_CONNECTION = "EXISTS (SELECT 1 FROM public.bank_connections c WHERE c.id = connection_id)"
@@ -54,33 +89,112 @@ _SEES_NAMED_CATEGORY = "(category_id IS NULL OR EXISTS (SELECT 1 FROM public.cat
 # from before the column existed is secured without it (see _check_expression)
 _SEES_NAMED_IMPORT_RUN_CLAUSE = " AND (import_run_id IS NULL OR EXISTS (SELECT 1 FROM public.import_runs r WHERE r.id = import_run_id))"
 
+
+class _CommandRules(NamedTuple):
+    """The rule each command follows on a table people share, where reading a row doesn't allow changing it"""
+
+    read: str
+    insert: str
+
+    # Which rows an update reaches, and what they must pass once changed. Locking a row, such as with
+    # SELECT ... FOR UPDATE, follows update_using too
+    update_using: str
+    update_check: str
+    delete: str
+
+
+def _shared(read: str, write: str) -> _CommandRules:
+    """Return the rules of a table whose every change follows one test"""
+    return _CommandRules(read, insert=write, update_using=write, update_check=write, delete=write)
+
+
+def _grants(read: str, resources: str, resource_id: str) -> _CommandRules:
+    """Return the rules of a table of grants, which only the resource's owner or its group's admin changes
+
+    A grant of the admin level doesn't count, so nobody raises their own or passes theirs on
+    """
+    controls = f"(named.owner_id = {CURRENT_USER_ID}() OR {_in_set('named.group_id', ADMINISTERED_GROUP_IDS)})"
+    return _shared(read, _names(resource_id, resources, controls))
+
+
+_READS_ACCOUNT_ROW = f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP} OR {_in_set('id', ACCESSIBLE_ACCOUNT_IDS)}"
+_SEES_REFUND = "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = refund_transaction_id)"
+_SEES_REFUNDED = "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = original_transaction_id)"
+_ON_WRITABLE_ACCOUNT = _in_set("named.account_id", WRITABLE_ACCOUNT_IDS)
+_WRITES_TAGGED = _names("transaction_id", "transactions", _ON_WRITABLE_ACCOUNT)
+_SEES_TAG = "EXISTS (SELECT 1 FROM public.tags g WHERE g.id = tag_id)"
+_CREATES_FOR_SELF_OR_GROUP = f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP}"
+
+# Tables holding what people share, whose policies tell reading from changing. A single policy can't:
+# its USING clause covers reads, updates and deletes alike
+#
+# An update of an account or a transaction reaches every row the user reads, and its check then refuses
+# a change they may not make. Recording a transfer or a refund against a row someone can only read locks
+# it, and a lock follows the same clause. It also makes the refusal an error rather than an update of no rows
+COMMAND_SECURED_TABLES = {
+    "accounts": _CommandRules(
+        read=_READS_ACCOUNT_ROW,
+        insert=_CREATES_FOR_SELF_OR_GROUP,
+        update_using=_READS_ACCOUNT_ROW,
+        update_check=_in_set("id", MANAGEABLE_ACCOUNT_IDS),
+        delete=_in_set("id", MANAGEABLE_ACCOUNT_IDS),
+    ),
+    "account_balance_snapshots": _shared(_SEES_ACCOUNT, _WRITES_ACCOUNT),
+    "account_permissions": _grants(f"{CAN_ACCESS_ACCOUNT}(account_id)", "accounts", "account_id"),
+    "account_import_layouts": _shared(_SEES_ACCOUNT, _WRITES_ACCOUNT),
+    "account_import_sources": _shared(_SEES_ACCOUNT, _WRITES_ACCOUNT),
+    "transactions": _CommandRules(
+        read=_SEES_ACCOUNT,
+        insert=_WRITES_ACCOUNT,
+        update_using=_SEES_ACCOUNT,
+        update_check=f"{KEEPS_TRANSACTION_IN}(id, account_id, (SELECT {WRITABLE_ACCOUNT_IDS}()))",
+        delete=_WRITES_ACCOUNT,
+    ),
+    "base_budgets": _CommandRules(
+        read=f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP} OR {_in_set('id', ACCESSIBLE_BASE_BUDGET_IDS)}",
+        insert=_CREATES_FOR_SELF_OR_GROUP,
+        update_using=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
+        update_check=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
+        delete=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
+    ),
+    "budgets": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
+    "budget_tracked_categories": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
+    "budget_permissions": _grants(f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)", "base_budgets", "base_budget_id"),
+    # Only the owner makes an admin. An admin adds and removes plain members and other admins but not
+    # the owner, and anyone may leave
+    "group_members": _CommandRules(
+        read=f"{CAN_ACCESS_GROUP}(group_id)",
+        insert=f"{_OWNS_GROUP} OR ({_ADMINISTERS_GROUP} AND NOT is_admin)",
+        update_using=_OWNS_GROUP,
+        update_check=_OWNS_GROUP,
+        delete=(
+            f"user_id = {CURRENT_USER_ID}() OR {_OWNS_GROUP}"
+            f" OR ({_ADMINISTERS_GROUP} AND NOT {_names('group_id', 'groups', 'named.owner_id = user_id')})"
+        ),
+    ),
+    # A link belongs to its refund, so linking one needs write access to the refund's account and only
+    # a view of the expense
+    "transaction_links": _shared(
+        f"{_SEES_REFUND} AND {_SEES_REFUNDED}",
+        f"{_names('refund_transaction_id', 'transactions', _ON_WRITABLE_ACCOUNT)} AND {_SEES_REFUNDED}",
+    ),
+    "transaction_tags": _CommandRules(
+        read=_SEES_LEDGER_ROW,
+        insert=f"{_WRITES_TAGGED} AND {_SEES_TAG}",
+        update_using=_WRITES_TAGGED,
+        update_check=f"{_WRITES_TAGGED} AND {_SEES_TAG}",
+        delete=_WRITES_TAGGED,
+    ),
+}
+
 # (table, USING, WITH CHECK) for tables secured by a single policy. A read rule on a table
 # holding personal rows tests membership in a set worked out once per statement, so a read
-# narrows to the caller's rows by key. A write rule checks only the rows written, so it calls
-# the row helper. Where a table's set is worked out by reading the table itself, the USING
-# clause also lists the direct owner and group-admin tests so a creator can read back the row
+# narrows to the caller's rows by key. A write rule checks only the rows written, so it may call
+# the row helper. Where a table's set is worked out by reading the table itself, the read rule
+# also lists the direct owner and group-admin tests so a creator can read back the row
 # it just inserted, since the set comes from a snapshot that predates the row inside the same
 # INSERT ... RETURNING statement. Tables only grouped resources fill keep their row helpers
 SECURED_TABLES = (
-    (
-        "accounts",
-        f"owner_id = {CURRENT_USER_ID}() OR {_in_set('group_id', ADMINISTERED_GROUP_IDS)} OR {_in_set('id', ACCESSIBLE_ACCOUNT_IDS)}",
-        f"owner_id = {CURRENT_USER_ID}() OR {CAN_ACCESS_GROUP}(group_id)",
-    ),
-    ("account_balance_snapshots", _SEES_ACCOUNT, f"{CAN_ACCESS_ACCOUNT}(account_id)"),
-    ("account_permissions", f"{CAN_ACCESS_ACCOUNT}(account_id)", f"{CAN_ACCESS_ACCOUNT}(account_id)"),
-    ("account_import_layouts", _SEES_ACCOUNT, f"{CAN_ACCESS_ACCOUNT}(account_id)"),
-    ("account_import_sources", _SEES_ACCOUNT, f"{CAN_ACCESS_ACCOUNT}(account_id)"),
-    ("transactions", _SEES_ACCOUNT, f"{CAN_ACCESS_ACCOUNT}(account_id)"),
-    (
-        "base_budgets",
-        f"owner_id = {CURRENT_USER_ID}() OR {_in_set('group_id', ADMINISTERED_GROUP_IDS)} OR {_in_set('id', ACCESSIBLE_BASE_BUDGET_IDS)}",
-        f"owner_id = {CURRENT_USER_ID}() OR {CAN_ACCESS_GROUP}(group_id)",
-    ),
-    ("budgets", _SEES_BASE_BUDGET, f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)"),
-    ("budget_tracked_categories", _SEES_BASE_BUDGET, f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)"),
-    ("budget_permissions", f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)", f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)"),
-    ("group_members", f"{CAN_ACCESS_GROUP}(group_id)", f"{CAN_ACCESS_GROUP}(group_id)"),
     ("group_cache_states", f"{CAN_ACCESS_GROUP}(group_id)", f"{CAN_ACCESS_GROUP}(group_id)"),
     # The one row is every user's to read and move, but never without a signed-in identity
     ("shared_cache_state", f"{CURRENT_USER_ID}() IS NOT NULL", f"{CURRENT_USER_ID}() IS NOT NULL"),
@@ -93,32 +207,34 @@ SECURED_TABLES = (
     ("institution_submissions", f"user_id = {CURRENT_USER_ID}()", f"user_id = {CURRENT_USER_ID}()"),
     ("import_runs", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}()"),
     ("import_staged_rows", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}()"),
-    # Bank sync records belong to their owner, and those tied to an account also need
-    # access to it. Foreign keys skip row-level security, so a write naming a connection or a
-    # ledger row also has to see it. That keeps one user from attaching rows to another's
+    # Bank sync records belong to their owner. Those tied to an account also need access to it, write
+    # access to add or change one. Each keeps a single policy, since its rows are only ever one
+    # person's and a migration replaces the bank_transactions policy by its name. Foreign keys skip
+    # row-level security, so a write naming a connection or a ledger row also has to see it. That
+    # keeps one user from attaching rows to another's
     ("bank_connections", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}()"),
     ("bank_provider_requests", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}"),
     ("bank_external_accounts", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}"),
     (
         "bank_account_links",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
-        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id) AND (connection_id IS NULL OR {_SEES_CONNECTION})",
+        f"owner_id = {CURRENT_USER_ID}() AND {_WRITES_ACCOUNT} AND (connection_id IS NULL OR {_SEES_CONNECTION})",
     ),
     (
         "bank_transactions",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
-        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id) AND (transaction_id IS NULL OR {_SEES_LEDGER_ROW})"
+        f"owner_id = {CURRENT_USER_ID}() AND {_WRITES_ACCOUNT} AND (transaction_id IS NULL OR {_SEES_LEDGER_ROW})"
         + _SEES_NAMED_IMPORT_RUN_CLAUSE,
     ),
     (
         "bank_pending_transactions",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
-        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id)",
+        f"owner_id = {CURRENT_USER_ID}() AND {_WRITES_ACCOUNT}",
     ),
     (
         "bank_holds",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
-        f"owner_id = {CURRENT_USER_ID}() AND {CAN_ACCESS_ACCOUNT}(account_id)",
+        f"owner_id = {CURRENT_USER_ID}() AND {_WRITES_ACCOUNT}",
     ),
     ("bank_sync_jobs", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}"),
     (
@@ -142,18 +258,6 @@ SECURED_TABLES = (
         "tax_advantaged_category_limits",
         "EXISTS (SELECT 1 FROM public.tax_advantaged_categories t WHERE t.id = tax_advantaged_category_id)",
         "EXISTS (SELECT 1 FROM public.tax_advantaged_categories t WHERE t.id = tax_advantaged_category_id)",
-    ),
-    (
-        "transaction_links",
-        "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = refund_transaction_id) "
-        "AND EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = original_transaction_id)",
-        "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = refund_transaction_id) "
-        "AND EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = original_transaction_id)",
-    ),
-    (
-        "transaction_tags",
-        "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = transaction_id)",
-        "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = transaction_id) AND EXISTS (SELECT 1 FROM public.tags g WHERE g.id = tag_id)",
     ),
     # Foreign keys skip row-level security, so a rule naming a merchant or category also has to see
     # it. That keeps one user from putting another's, found by id, on a rule of their own
@@ -212,6 +316,10 @@ def apply_policies(connection: Connection) -> None:
         if not _table_exists(connection, table):
             continue
         _secure_table(connection, table, using_expr, _check_expression(connection, table, check_expr))
+    for table, rules in COMMAND_SECURED_TABLES.items():
+        if not _table_exists(connection, table):
+            continue
+        _secure_table_by_command(connection, table, rules)
     _secure_categories(connection)
     _secure_merchants(connection)
     _secure_groups(connection)
@@ -269,11 +377,16 @@ def _check_expression(connection: Connection, table: str, check_expr: str) -> st
 def secure_registered_table(connection: Connection, table: str) -> None:
     """Enable row-level security on one already-created table using its registered policy
 
-    Incremental migrations that add a secured table call this so the single SECURED_TABLES
-    definition stays the only source of the table's access rule. That rule is today's, so it can
-    name a helper newer than the migration. The set helpers are created first for that reason, and a
-    rule naming any other new helper needs it created here too, or upgrading an older database fails
+    Incremental migrations that add a secured table call this so its single definition, in
+    SECURED_TABLES or COMMAND_SECURED_TABLES, stays the only source of the table's access rule. That
+    rule is today's, so it can name a helper newer than the migration. The set helpers are created
+    first for that reason, and a rule naming any other new helper needs it created here too, or
+    upgrading an older database fails
     """
+    if table in COMMAND_SECURED_TABLES:
+        create_set_helpers(connection)
+        _secure_table_by_command(connection, table, COMMAND_SECURED_TABLES[table])
+        return
     for name, using_expr, check_expr in SECURED_TABLES:
         if name == table:
             create_set_helpers(connection)
@@ -326,6 +439,40 @@ def _secure_table(connection: Connection, table: str, using_expr: str, check_exp
     connection.execute(text(f'GRANT {APP_TABLE_PRIVILEGES} ON public.{table} TO "{APP_DB_USER}"'))
 
 
+def _secure_table_by_command(connection: Connection, table: str, rules: _CommandRules) -> None:
+    """Enable RLS on a table, add a policy for each command, and grant the app role
+
+    The read policy has the name a single policy has, since an older migration's downgrade alters it by that name
+    """
+    connection.execute(text(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY"))
+    connection.execute(text(f"CREATE POLICY {table}_access ON public.{table} FOR SELECT USING ({rules.read})"))
+    connection.execute(text(f"CREATE POLICY {table}_insert ON public.{table} FOR INSERT WITH CHECK ({rules.insert})"))
+    connection.execute(
+        text(f"CREATE POLICY {table}_update ON public.{table} FOR UPDATE USING ({rules.update_using}) WITH CHECK ({rules.update_check})")
+    )
+    connection.execute(text(f"CREATE POLICY {table}_delete ON public.{table} FOR DELETE USING ({rules.delete})"))
+    connection.execute(text(f'GRANT {APP_TABLE_PRIVILEGES} ON public.{table} TO "{APP_DB_USER}"'))
+    if table in _FIXED_COLUMNS:
+        _fix_columns(connection, table)
+
+
+def _fix_columns(connection: Connection, table: str) -> None:
+    """Replace the app role's update of a whole table with one of every column but the fixed ones
+
+    A grant names the columns the table has now. One added later is updatable from the next start,
+    since every start applies the policies after migrating
+    """
+    columns = connection.execute(
+        text(
+            "SELECT string_agg(quote_ident(column_name), ', ') FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = :table AND column_name <> ALL(:fixed)"
+        ),
+        {"table": table, "fixed": list(_FIXED_COLUMNS[table])},
+    ).scalar()
+    connection.execute(text(f'REVOKE UPDATE ON public.{table} FROM "{APP_DB_USER}"'))
+    connection.execute(text(f'GRANT UPDATE ({columns}) ON public.{table} TO "{APP_DB_USER}"'))
+
+
 def _secure_categories(connection: Connection) -> None:
     """Enable RLS on categories, keeping system rows readable but app-immutable"""
     connection.execute(text("ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY"))
@@ -373,16 +520,17 @@ def _secure_merchants(connection: Connection) -> None:
 
 
 def _secure_groups(connection: Connection) -> None:
-    """Enable RLS on groups, created by their owner and managed by their members"""
+    """Enable RLS on groups, read by their members, changed by their admins and deleted by their owner"""
     connection.execute(text("ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY"))
-    access = f"{CAN_ACCESS_GROUP}(id)"
+    owns = f"owner_id = {CURRENT_USER_ID}()"
+    administers = _in_set("id", ADMINISTERED_GROUP_IDS)
 
     # The read policy also accepts the direct owner check so a creator can read back
     # the group it just inserted, before the access helper can observe the new row in
     # the same INSERT ... RETURNING statement
-    read_access = f"owner_id = {CURRENT_USER_ID}() OR {access}"
-    connection.execute(text(f"CREATE POLICY groups_read ON public.groups FOR SELECT USING ({read_access})"))
-    connection.execute(text(f"CREATE POLICY groups_insert ON public.groups FOR INSERT WITH CHECK (owner_id = {CURRENT_USER_ID}())"))
-    connection.execute(text(f"CREATE POLICY groups_update ON public.groups FOR UPDATE USING ({access}) WITH CHECK ({access})"))
-    connection.execute(text(f"CREATE POLICY groups_delete ON public.groups FOR DELETE USING ({access})"))
+    connection.execute(text(f"CREATE POLICY groups_read ON public.groups FOR SELECT USING ({owns} OR {CAN_ACCESS_GROUP}(id))"))
+    connection.execute(text(f"CREATE POLICY groups_insert ON public.groups FOR INSERT WITH CHECK ({owns})"))
+    connection.execute(text(f"CREATE POLICY groups_update ON public.groups FOR UPDATE USING ({administers}) WITH CHECK ({administers})"))
+    connection.execute(text(f"CREATE POLICY groups_delete ON public.groups FOR DELETE USING ({owns})"))
     connection.execute(text(f'GRANT {APP_TABLE_PRIVILEGES} ON public.groups TO "{APP_DB_USER}"'))
+    _fix_columns(connection, "groups")
