@@ -875,7 +875,7 @@ async def test_get_runway_uses_viewer_timezone_for_window_start(client, monkeypa
                 currency="CAD",
             )
         )
-        session.add(AccountBalanceSnapshot(account_id=account_id, dt=date(2026, 12, 31), balance=120000))
+        session.add(AccountBalanceSnapshot(account_id=account_id, dt=date(2025, 12, 31), balance=120000))
         await session.commit()
 
     await client.put("/me/runway-accounts", json={"account_ids": [account_id]}, headers=headers)
