@@ -9,8 +9,23 @@ import {
   signUpUser,
   todayInTestTimezone,
 } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openModal, openPage, readSettledBox, typeDate, waitForInitialFocus } from '../support/app'
-import { addImportedItem, answerLinksWith, linkToSampleBankAccount } from '../support/bankSync'
+import {
+  chooseFromDropdown,
+  logInViaApi,
+  openModal,
+  openPage,
+  readSettledBox,
+  readSettledScrollingBox,
+  typeDate,
+  waitForInitialFocus,
+} from '../support/app'
+import {
+  addImportedItem,
+  answerLinksWith,
+  linkToSampleBankAccount,
+  readLastSuccess,
+  WORKER_RESULT_TIMEOUT_MS,
+} from '../support/bankSync'
 import { faintestText } from '../support/contrast'
 import { getAccountRow } from '../support/selectors'
 import { AT_EVERY_SIZE_NEEDS_BANK_SYNC, NEEDS_BANK_SYNC } from '../support/bankSyncServer'
@@ -415,6 +430,10 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
     date: daysFromTodayInTestTimezone(3),
   })
   await linkToSampleBankAccount(request, user, { accountId: account.id, bankAccountName: SAMPLE_CHEQUING })
+
+  // The bank section above Archive grows once the import ends. That growth scrolls the dialogue, and a scroll
+  // puts away a reason already showing, so the import is over before the dialogue opens
+  await expect.poll(() => readLastSuccess(request, user, account.id), { timeout: WORKER_RESULT_TIMEOUT_MS }).not.toBeNull()
   await logInViaApi(page, user)
   const dialog = page.getByRole('dialog', { name: 'Edit account', exact: true })
   const archive = dialog.getByRole('switch', { name: /^Archive account/ })
@@ -463,6 +482,11 @@ test('greys out Archive on a linked account, and offers it again once unlinked',
         return [style.getPropertyValue('--app-switch-off'), style.getPropertyValue('--app-switch-on'), style.backgroundColor]
       })
     const restingFill = await trackFill()
+
+    // A scroll puts the reason away, and hover scrolls to the row before it points at it, so that scroll could
+    // land after the reason had shown. Scrolled to first, nothing is left to scroll
+    await row.scrollIntoViewIfNeeded()
+    await readSettledScrollingBox(row)
     await row.hover()
     expect(await trackFill()).toEqual(restingFill)
     await expect(
