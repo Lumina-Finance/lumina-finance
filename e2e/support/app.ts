@@ -630,7 +630,7 @@ export async function filterTransactions(
   if (await isAtLeast(page, TOOLBAR_BREAKPOINT_PX)) {
     await page.getByRole('button', { name: 'Transaction filters' }).click()
     await page.getByRole('tab', { name: facet }).click()
-    await page.getByRole('checkbox', { name: valueName }).click()
+    await page.getByRole('checkbox', { name: valueName, exact: true }).click()
     await page.getByRole('button', { name: 'Apply filters' }).click()
     return
   }
@@ -646,7 +646,7 @@ export async function filterTransactions(
   const sheet = page.getByRole('dialog', { name: 'Transaction filters' })
   await sheet.getByRole('combobox', { name: 'Filters', exact: true }).click()
   await sheet.getByRole('option', { name: facet }).click()
-  await sheet.getByRole('checkbox', { name: valueName }).click()
+  await sheet.getByRole('checkbox', { name: valueName, exact: true }).click()
   await sheet.getByRole('button', { name: 'Apply filters' }).click()
 }
 
