@@ -6,6 +6,7 @@
 </div>
 
 <p align="center">
+  <a href="https://demo.luminafinance.co"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-Try%20it-white?style=flat&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0MCAxNDAgNjgwIDc5MCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTI5MCAxODZIMzM0QzQyNiAxODYgNDk5IDI1OSA0OTkgMzUxVjQ4NkM0OTkgNzAwIDQxOCA4NzggMzAwIDg3OEgyOTBaTTg3MiA2MDBDNzE0IDYwNiA1NDIgNjkwIDM5NiA4NzhINjI4Qzc2MiA4NzggODcyIDc3MiA4NzIgNjQ2WiIvPjwvc3ZnPg%3D%3D&labelColor=6B7F5C"></a>&nbsp;&nbsp;
   <a href="https://docs.luminafinance.co"><img alt="Documentation" src="https://img.shields.io/badge/Docs-docs.luminafinance.co-white?style=flat&logo=docusaurus&logoColor=white&labelColor=C9A96A"></a>&nbsp;&nbsp;
   <a href="https://www.reddit.com/r/LuminaFinance/"><img alt="Reddit community" src="https://img.shields.io/badge/Reddit-r%2FLuminaFinance-white?style=flat&logo=reddit&logoColor=white&labelColor=FF4500"></a>&nbsp;&nbsp;
   <a href="https://hub.docker.com/r/luminahq/lumina-finance"><img alt="Docker Pulls" src="https://img.shields.io/docker/pulls/luminahq/lumina-finance?label=Docker%20Pulls&style=flat&logo=docker&logoColor=white&labelColor=2496ED&color=white"></a>&nbsp;&nbsp;
@@ -28,14 +29,15 @@ If Lumina Finance looks useful to you, star it on GitHub so more people can find
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero_dark.png">
   <img alt="Lumina Finance shown on desktop, tablet, and mobile" src="docs/screenshots/hero_light.png">
 </picture>
-<!-- markdownlint-enable MD033 -->
 
-## Demo
-
-<!-- markdownlint-disable MD033 -->
-
-https://github.com/user-attachments/assets/5d12a813-86c7-47ee-aee7-10f641aa172a
-
+<p align="center">
+  <a href="https://demo.luminafinance.co">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo_button_dark.svg">
+      <img alt="Try the demo" src="docs/demo_button_light.svg">
+    </picture>
+  </a>
+</p>
 <!-- markdownlint-enable MD033 -->
 
 ## Features
