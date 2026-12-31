@@ -10,12 +10,13 @@ import { waitForScreen, watchPage } from './watch.ts'
 
 // Each screen in the navigation, with something only the server's data puts on it. Reached through
 // the navigation, since loading an address afresh starts a new demo
-const SCREENS: { link: string; shows: (page: Page) => Locator }[] = [
+const SCREENS: { link: string; section?: string; shows: (page: Page) => Locator }[] = [
   { link: 'Accounts', shows: (page) => page.getByText('RRSP Investments') },
   { link: 'Transactions', shows: (page) => page.locator('[data-testid^="transaction-row-"]') },
   { link: 'Budgets', shows: (page) => page.getByText('Monthly Groceries') },
   { link: 'Insights', shows: (page) => page.getByText(/^\$[\d,]+\.\d\d$/) },
-  { link: 'Settings', shows: (page) => page.getByLabel('First name') },
+  // On a phone, Settings opens on a list of its sections, so one is opened to reach the data
+  { link: 'Settings', section: 'Profile', shows: (page) => page.getByLabel('First name') },
   { link: 'Dashboard', shows: (page) => page.getByText(/^\$[\d,]+\.\d\d$/) },
 ]
 
@@ -36,6 +37,17 @@ async function openFromNavigation(page: Page, name: string): Promise<void> {
   await page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
 }
 
+/**
+ * Opens a section of Settings, at a phone's width from the list of sections Settings opens on. On the
+ * desktop the first sections are already open, so there is nothing to press
+ */
+async function openSettingsSection(page: Page, name: string): Promise<void> {
+  const list = page.getByRole('navigation', { name: 'Settings sections' })
+  const tabs = page.getByRole('navigation', { name: 'Settings groups' })
+  await expect(list.or(tabs)).toBeVisible({ timeout: 60_000 })
+  if (await list.isVisible()) await list.getByRole('button', { name, exact: true }).click()
+}
+
 test('shows the loading screen, then opens signed in on the dashboard with every screen loading from the page', { tag: '@every-size' }, async ({ page, baseURL }) => {
   const checkPage = watchPage(page)
 
@@ -44,8 +56,9 @@ test('shows the loading screen, then opens signed in on the dashboard with every
   await waitForDashboard(page)
   await expect(page).toHaveURL(`${baseURL}/`)
 
-  for (const { link, shows } of SCREENS) {
+  for (const { link, section, shows } of SCREENS) {
     await openFromNavigation(page, link)
+    if (section) await openSettingsSection(page, section)
     await expect(shows(page).filter({ visible: true }).first()).toBeVisible()
     await waitForScreen(page)
   }
@@ -153,7 +166,8 @@ test('opens again on the dashboard when the visitor signs out, without the sign-
     if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname)
   })
   await page.goto('/settings')
-  await expect(page.getByLabel('First name')).toHaveValue('Demo', { timeout: 60_000 })
+  await openSettingsSection(page, 'Profile')
+  await expect(page.getByLabel('First name')).toHaveValue('Demo')
 
   const menu = page.getByRole('button', { name: /menu/i })
   if (await menu.isVisible()) await menu.click()

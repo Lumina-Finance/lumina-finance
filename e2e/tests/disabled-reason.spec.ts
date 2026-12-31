@@ -252,6 +252,8 @@ test('swaps a reason shown under the pointer for the next one when the form move
 
   await pane.getByRole('button', { name: 'Change', exact: true }).click()
   await pane.getByLabel('New password', { exact: true }).fill('abc')
+  // The fields, the rules and Save ease open and push Save down, so the pointer goes to where it comes to rest
+  await readSettledBox(save)
   await save.hover()
   await expect(tooltip.getByText('Enter your current password to save', { exact: true })).toBeVisible()
 

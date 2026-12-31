@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 
 import { asUser, createAccount, signUpUser } from '../support/api'
-import { logInViaApi, nextFrame, openModal, openPage, openPageAfterFirstCacheCheck } from '../support/app'
+import { logInViaApi, nextFrame, openModal, openPage, openPageAfterFirstCacheCheck, readSettledBox } from '../support/app'
 import { openSecurityFields } from '../support/settings'
 import { API_BASE_URL } from '../support/target'
 import { linkToSampleBankAccount, WORKER_RESULT_TIMEOUT_MS } from '../support/bankSync'
@@ -193,6 +193,8 @@ test('greys out Save once the email is edited, and no password dialogue opens', 
   await email.press('End')
 
   await expectGreyedOut(save)
+  // The email field and Save ease open and push Save down, so the pointer goes to where it comes to rest
+  await readSettledBox(save)
   await expectSentenceOnHoverAndFocus(page, save)
   const confirm = page.getByRole('dialog', { name: "Confirm it's you" })
   await expect(confirm).toHaveCount(0)
