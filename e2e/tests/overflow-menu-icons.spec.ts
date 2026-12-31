@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { asUser, signUpUser } from '../support/api'
 import { logInViaApi, openPage } from '../support/app'
 import { ICON_ALIGNMENT_TOLERANCE_PX, ICON_LABEL_GAP_PX, measureIconBesideText } from '../support/iconBesideText'
+import { openRowMenu } from '../support/importRules'
 import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only: the menu's items are the same at every width, and only where the menu is placed changes
@@ -38,12 +39,7 @@ test('draws the icon of each overflow menu item 8px from its label, centred on t
   const section = page.locator('#import-rules')
   await expect(section.getByRole('listitem')).toHaveCount(2)
 
-  // A menu closes on any scroll, so the page is scrolled to the button and shown there before the press
-  const trigger = section.getByRole('button', { name: 'Actions for First rule', exact: true })
-  await trigger.scrollIntoViewIfNeeded()
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-  await trigger.click()
-  const menu = page.getByRole('menu', { name: 'Actions for First rule' })
+  const menu = await openRowMenu(page, section, 'First rule')
   await expect(menu.getByRole('menuitem')).toHaveCount(4)
 
   // The menu grows out of its corner as it opens, and its items are measured once it has stopped
