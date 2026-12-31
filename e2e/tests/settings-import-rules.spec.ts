@@ -6,6 +6,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { asUser, createAccount, createCategory, signUpUser, type TestUser } from '../support/api'
 import { chooseFromDropdown, logInViaApi, openPage, readSettledBox } from '../support/app'
+import { openRowMenu } from '../support/importRules'
 import { AT_EVERY_SIZE } from '../support/sizes'
 import { API_BASE_URL } from '../support/target'
 
@@ -183,17 +184,6 @@ async function readShownOrder(section: Locator, names: string[]): Promise<string
 /** Presses the row's name and sentence, the one button that opens the editor, whose name starts with the rule's */
 async function openRuleEditor(section: Locator, name: string) {
   await section.getByRole('button', { name: new RegExp(`^${name}\\s`) }).click()
-}
-
-async function openRowMenu(page: Page, section: Locator, name: string) {
-  const trigger = section.getByRole('button', { name: `Actions for ${name}`, exact: true })
-  // A menu closes on any scroll. A click that has to scroll its button into view first opens the menu in the
-  // same frame. The browser delivers the scroll event with the next frame, and it then closes the menu. A person
-  // scrolls first and presses after, so the scroll is made and shown before the press
-  await trigger.scrollIntoViewIfNeeded()
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-  await trigger.click()
-  return page.getByRole('menu', { name: `Actions for ${name}` })
 }
 
 test('creates a rule in the editor and shows it with its sentence and what it sets', AT_EVERY_SIZE, async ({ page, request }) => {
