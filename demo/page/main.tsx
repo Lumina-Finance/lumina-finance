@@ -64,5 +64,7 @@ const notices = document.createElement('div')
 document.body.append(notices)
 createRoot(notices).render(<EmailNotices />)
 
+// The screen shows its last step in full before the app takes its place
+await new Promise<void>((resolve) => root.render(<DemoLoadingScreen step={step} onFinished={resolve} />))
 root.unmount()
 await import('@/main')

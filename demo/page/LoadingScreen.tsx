@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { NavigationBrand } from '@/components/navigation/parts/Brand'
 import { START_STEPS, type StartStep } from './protocol'
+import './LoadingScreen.css'
 
 // What the screen says while each step runs, in the visitor's words
 const STEP_LABELS: Record<StartStep | 'signing-in', string> = {
@@ -15,6 +17,9 @@ const BAR_STEPS = [...START_STEPS, 'signing-in'] as const
 
 export type LoadingStep = (typeof BAR_STEPS)[number]
 
+// How full the bar is once that many steps are done, in percent
+const getBarPercent = (done: number) => Math.round((done / BAR_STEPS.length) * 100)
+
 // Why the demo couldn't start, by the step it failed on: the steps before the server's start load
 // files, and the rest run the server
 const FAILURE_REASONS: Record<LoadingStep, string> = {
@@ -25,20 +30,63 @@ const FAILURE_REASONS: Record<LoadingStep, string> = {
   'signing-in': 'Oops, something went wrong while the demo was starting. Please reload to try again.',
 }
 
+// How long the lighter fill takes to grow and fade once, in milliseconds
+const STEP_CYCLE_MS = 1500
+
+// The fewest times the lighter fill plays on a step the bar shows, so a quick step still reads as a
+// repeating movement
+const STEP_MIN_CYCLES = 2
+
 type DemoLoadingScreenProps = {
   step: LoadingStep
   /** Whether the demo couldn't start, on the step it was on */
   failed?: boolean
+  /** Given once the demo is ready, and called when the screen has shown that last step in full */
+  onFinished?: () => void
+}
+
+/**
+ * The step the screen shows. It moves on to the one the start has reached only once the lighter fill
+ * has played its fewest cycles, and then only as a cycle ends, so the fill is never cut off. The cycles
+ * are timed by the fill's own animation, since that animation starts late in a tab nobody has looked at
+ * yet
+ */
+function useShownStep(step: LoadingStep, fill: RefObject<HTMLDivElement | null>, onFinished?: () => void): LoadingStep {
+  const [shownStep, setShownStep] = useState(step)
+
+  useEffect(() => {
+    if (shownStep === step && !onFinished) return
+
+    // With reduced motion the fill has no animation, and in a background tab nobody sees one
+    const [animation] = fill.current?.getAnimations() ?? []
+    const getPlayedMs = () => Number(animation?.currentTime ?? 0)
+    const cycleEndMs = Math.max(STEP_MIN_CYCLES, Math.floor(getPlayedMs() / STEP_CYCLE_MS) + 1) * STEP_CYCLE_MS
+    let timer: ReturnType<typeof setTimeout>
+    const moveAtCycleEnd = () => {
+      // Reduced motion turned on during the wait cancels the animation, and a cancelled one has no time
+      const leftMs = animation?.currentTime != null && !document.hidden ? cycleEndMs - getPlayedMs() : 0
+      if (leftMs > 0) timer = setTimeout(moveAtCycleEnd, leftMs)
+      else if (shownStep === step) onFinished?.()
+      else setShownStep(step)
+    }
+    timer = setTimeout(moveAtCycleEnd)
+    return () => clearTimeout(timer)
+  }, [shownStep, step, fill, onFinished])
+
+  return shownStep
 }
 
 /**
  * Covers the page while the demo's server starts, with the brand, a bar for how far along the start
  * is and the step it is on
  */
-export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenProps) {
-  // The bar shows the steps done, so it fills as the last one finishes rather than before
-  const done = BAR_STEPS.indexOf(step)
-  const percent = Math.round((done / BAR_STEPS.length) * 100)
+export function DemoLoadingScreen({ step, failed = false, onFinished }: DemoLoadingScreenProps) {
+  const stepFill = useRef<HTMLDivElement>(null)
+  const shownStep = useShownStep(step, stepFill, onFinished)
+
+  // The solid fill shows the steps done, so it fills as the last one finishes rather than before
+  const done = BAR_STEPS.indexOf(shownStep)
+  const percent = getBarPercent(done)
 
   return (
     <main
@@ -63,17 +111,33 @@ export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenPro
       ) : (
         <div className="flex w-72 max-w-full flex-col items-center gap-3">
           <div
-            className="h-1.5 w-full overflow-hidden rounded-full"
+            className="relative h-1.5 w-full overflow-hidden rounded-full"
             style={{ background: 'var(--app-border)' }}
             role="progressbar"
             aria-label="Starting the demo"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            aria-valuetext={STEP_LABELS[step]}
+            aria-valuetext={STEP_LABELS[shownStep]}
           >
+            {/* Keyed by the step, so each step's fill starts from that step's own beginning */}
             <div
-              className="h-full rounded-full transition-[width] motion-reduce:transition-none"
+              key={shownStep}
+              ref={stepFill}
+              className="demo-loading-step-fill"
+              style={
+                {
+                  '--demo-step-start': `${percent}%`,
+                  '--demo-step-end': `${getBarPercent(done + 1)}%`,
+                  '--demo-step-cycle': `${STEP_CYCLE_MS}ms`,
+                } as CSSProperties
+              }
+              aria-hidden="true"
+              data-testid="loading-step-fill"
+            />
+            {/* Positioned too, so it draws over the lighter fill */}
+            <div
+              className="relative h-full rounded-full transition-[width] motion-reduce:transition-none"
               style={{ background: 'var(--app-accent)', width: `${percent}%` }}
             />
           </div>
@@ -82,7 +146,7 @@ export function DemoLoadingScreen({ step, failed = false }: DemoLoadingScreenPro
             style={{ color: 'var(--app-text-muted)' }}
             aria-live="polite"
           >
-            {STEP_LABELS[step]}
+            {STEP_LABELS[shownStep]}
           </p>
         </div>
       )}
