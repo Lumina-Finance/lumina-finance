@@ -101,15 +101,16 @@ async def add_review_item_to_ledger(db: AsyncSession, user: User, item_id: uuid.
     so it is checked for those days like a hand-entered one. A transfer's counterparty has to be one
     of the user's own personal accounts, as for the item itself. The ledger transaction is aligned
     with the bank's date and amount, so a date or amount the user changed counts as edited, and so
-    does any amount entered for one the bank sent that couldn't be stored. An item already added
-    answers with its transaction, so a double submission adds it once. A row of an imported file is
-    deleted when it is added, so a repeat of its add finds nothing
+    does any amount entered for one the bank sent that couldn't be stored. An item sent with parts is
+    added split into them. An item already added answers with its transaction, so a double submission
+    adds it once. A row of an imported file is deleted when it is added, so a repeat of its add finds
+    nothing
 
     Args:
         db: Active database session
         user: The user reviewing
         item_id: The item to add: its bank transaction's id
-        request: The date, amount, merchant, category and other values to add it with
+        request: The date, amount, merchant, category and other values to add it with, and any parts to split it into
 
     Returns:
         The ledger transaction, with its bank source

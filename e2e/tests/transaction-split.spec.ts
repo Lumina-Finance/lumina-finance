@@ -12,14 +12,14 @@ import {
   todayInTestTimezone,
   type TestUser,
 } from '../support/api'
-import { chooseFromDropdown, logInViaApi, openModal, openPage } from '../support/app'
+import { chooseFromDropdown, logInViaApi, openModal, openPage, readScrollingBox } from '../support/app'
 import { answerAsBankImported, BANK_SOURCE } from '../support/bankSync'
 import { untilBoxStill } from '../support/layout'
 import { getTransactionRowButton } from '../support/selectors'
 import { API_BASE_URL } from '../support/target'
 
-// Runs on desktop only: the split's wiring is the same at every width. The layout test sets a phone's size
-// itself for what changes there
+// Runs on desktop only: the split's wiring is the same at every width. The layout and scrolling tests
+// set their own sizes for what changes there
 
 /**
  * Guards splitting a transaction in its edit window. Save waits until the parts add up to the amount
@@ -27,11 +27,12 @@ import { API_BASE_URL } from '../support/target'
  * shows the parts in the transaction's place, each a row of its own that says the split's whole amount and opens the split.
  * While split, the window is a folder for its parts: Category, Tags, Currency, the refunds and the Refund
  * button go, and the parts sit under the date and amount. These catch a split saved with parts short of the
- * amount, parts saved with the wrong values or left out of the list, a part opening anything but its split,
+ * amount, parts saved with the wrong values or left out of the list, a merchant or category chosen or
+ * created while split that misses the parts it is for, a part opening anything but its split,
  * a field left behind or not coming back on Remove split, and a field that eases in or out under reduced motion
  */
 
-type SavedPart = { id: string; category_id: string; amount: number }
+type SavedPart = { id: string; category_id: string; merchant_id: string | null; amount: number }
 
 async function readParts(request: APIRequestContext, user: TestUser, id: string): Promise<SavedPart[]> {
   const saved = await request.get(`${API_BASE_URL}/transactions/${id}`, { headers: asUser(user) })
@@ -359,6 +360,113 @@ test('ticks every part of a split transaction together in selection mode', async
   await expect(ticks.nth(1)).toBeChecked()
   await expect(page.getByTestId(`transaction-row-${groceriesPart.id}`)).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Edit transaction', exact: true })).toHaveCount(0)
+})
+
+test('gives every part a merchant created while the transaction is split', async ({ page, request }) => {
+  const { user, id, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const edit = await openEdit(page, groceriesPart.id)
+  const merchant = edit.getByRole('combobox', { name: 'Merchant', exact: true })
+  await expect(merchant).toContainText('Unknown')
+  await merchant.click()
+  await page.keyboard.type('Corner Bakery')
+  await page.getByRole('button', { name: 'Create merchant "Corner Bakery"', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Add merchant' }).getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(merchant).toContainText('Corner Bakery')
+  await edit.getByTestId('transaction-submit').click()
+  await expect(edit).toBeHidden()
+
+  const bakeryId = await findReferenceId(request, user, 'merchants', 'Corner Bakery')
+  expect((await readParts(request, user, id)).map((part) => part.merchant_id)).toEqual([bakeryId, bakeryId])
+
+  // An existing merchant chosen while split goes to every part too
+  const again = await openEdit(page, groceriesPart.id)
+  await chooseFromDropdown(again, 'Merchant', 'Unknown')
+  await again.getByTestId('transaction-submit').click()
+  await expect(again).toBeHidden()
+  expect((await readParts(request, user, id)).map((part) => part.merchant_id)).toEqual([
+    groceriesPart.merchant_id,
+    groceriesPart.merchant_id,
+  ])
+})
+
+test('gives a category created from a part to that part alone, and keeps the parts when it is a transfer category', async ({ page, request }) => {
+  const { user, id, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const edit = await openEdit(page, groceriesPart.id)
+  const secondPart = edit.getByTestId('split-part-1').getByRole('combobox', { name: 'Part 2 category' })
+  const createCategoryFromPart = async (name: string, kind?: string) => {
+    await secondPart.click()
+    await page.keyboard.type(name)
+    await page.getByRole('button', { name: `Create category "${name}"`, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add category' })
+    await dialog.getByRole('button', { name: `Select ${name} icon`, exact: true }).click()
+    const icons = page.getByRole('dialog', { name: `Select ${name} icon`, exact: true })
+    await icons.getByRole('searchbox').fill('red heart')
+    await icons.getByRole('button', { name: '❤️', exact: true }).click()
+    if (kind) await chooseFromDropdown(dialog, 'Category type', kind)
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(dialog).toBeHidden()
+  }
+
+  // A part can't be a transfer, so the category it holds stays
+  await createCategoryFromPart('Between accounts', 'Transfer')
+  await expect(edit.getByRole('group', { name: 'Parts' })).toBeVisible()
+  await expect(secondPart).toContainText('Garden supplies')
+
+  await createCategoryFromPart('Gifts')
+  await expect(secondPart).toContainText('Gifts')
+  await edit.getByTestId('transaction-submit').click()
+  await expect(edit).toBeHidden()
+
+  const giftsId = await findReferenceId(request, user, 'categories', 'Gifts')
+  expect((await readParts(request, user, id)).map((part) => part.category_id)).toEqual([groceriesPart.category_id, giftsId])
+})
+
+test('scrolls the parts into view when Split opens them off screen, and leaves the form where it is when they show or were saved', async ({ page, request }) => {
+  const { user, groceriesPart } = await seedSplit(request)
+  await logInViaApi(page, user)
+  await openPage(page, '/transactions')
+
+  const splitNew = async () => {
+    const add = await openModal(page, ['Add transaction'], 'Add transaction')
+    const kind = add.getByRole('tab', { name: 'Expense', exact: true })
+    // From the window's own top, since the window grows from its middle as the parts open
+    const readOffset = async () => Math.round((await kind.boundingBox())!.y - (await add.boundingBox())!.y)
+    await untilBoxStill(kind)
+    const before = await readOffset()
+    await add.getByTestId('split-transaction').click()
+    const parts = add.getByRole('group', { name: 'Parts' })
+    await untilBoxStill(parts)
+    return { add, parts, moved: before - (await readOffset()) }
+  }
+
+  // Tall enough to show the parts, with more of the form below them to scroll to
+  await page.setViewportSize({ width: 1512, height: 982 })
+  const tall = await splitNew()
+  await expect(tall.parts).toBeInViewport({ ratio: 1 })
+  expect((await readScrollingBox(tall.parts)).remaining).toBeGreaterThan(20)
+  expect(tall.moved).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(tall.add).toBeHidden()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const phone = await splitNew()
+  await expect(phone.parts).toBeInViewport({ ratio: 1 })
+  expect(phone.moved).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect(phone.add).toBeHidden()
+
+  // A saved split's window opens at its top, since nothing was pressed to open the parts
+  const edit = await openEdit(page, groceriesPart.id)
+  const merchant = edit.getByRole('combobox', { name: 'Merchant', exact: true })
+  await untilBoxStill(merchant)
+  await expect(edit.getByRole('group', { name: 'Parts' })).not.toBeInViewport({ ratio: 1 })
+  await expect(merchant).toBeInViewport({ ratio: 1 })
 })
 
 // A saved transaction's type can't change, so only a new one can be split and then made a transfer

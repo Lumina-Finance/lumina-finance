@@ -135,6 +135,37 @@ async def test_adding_tesco_writes_one_bank_sourced_transaction_and_empties_the_
     assert "user_cache_states" in _writes(statements)[-1]
 
 
+async def test_adding_split_into_parts_waits_until_they_add_up_then_writes_one_split_transaction(client):
+    """Parts of 15.00 and 5.00 leave the -23.40 waiting, and 15.00 and 8.40 add it split, still from the bank and moving the balance once"""
+    inbox = await _tesco_waiting(client)
+    personal_care_id = await _get_system_category_id(client, inbox.headers, "Personal Care")
+
+    def parts(second_amount: int) -> list[dict]:
+        """Return a -15.00 Groceries part and a Personal Care part of this amount"""
+        return [
+            {"category_id": inbox.category_id, "merchant_id": inbox.merchant_id, "amount": -1500, "notes": "food"},
+            {"category_id": personal_care_id, "merchant_id": inbox.merchant_id, "amount": second_amount},
+        ]
+
+    short = await _add(client, inbox, parts=parts(-500))
+    assert (short.status_code, short.json()["detail"]) == (422, "The parts must add up to the transaction's amount")
+    assert await _ledger_rows(inbox.account_id) == [], "a refused split leaves nothing in the ledger"
+    assert (await _stored_item(inbox.item_id)).disposition == BankTransactionDisposition.AWAITING_REVIEW
+
+    added = await _add(client, inbox, parts=parts(-840))
+
+    assert added.status_code == 201, added.text
+    body = added.json()
+    assert (body["is_split"], body["amount"], body["bank_source"]) == (True, -2340, _tesco_source())
+    assert [(part["category_id"], part["amount"], part["notes"], part["dt"]) for part in body["parts"]] == [
+        (inbox.category_id, -1500, "food", "2026-10-03"),
+        (personal_care_id, -840, None, "2026-10-03"),
+    ]
+    assert (await _stored_item(inbox.item_id)).transaction_id == uuid.UUID(body["id"]), "the split transaction holds the bank tie"
+    assert await _balances(inbox.account_id) == [(BANK_DATE, -2340)], "the balance moves by the amount once"
+    assert _without_progress(await _review_page(client, inbox.headers)) == EMPTY_REVIEW_PAGE
+
+
 async def test_adding_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):
     """A failure once the transaction and the acceptance are written leaves neither, so the item still waits"""
 

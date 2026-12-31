@@ -60,7 +60,10 @@ export type SplitFieldProps = {
   onAddPart: () => void
   onRemovePart: (key: string) => void
   onRemoveSplit: () => void
-  onCreateCategory: (name: string) => void
+  onCreateCategory: (key: string, name: string) => void
+
+  // Told once the parts box has opened, since on a short screen it opens below the fold
+  onShown: (box: HTMLElement | null) => void
 }
 
 type TransactionDetailsSectionProps = {
@@ -121,9 +124,9 @@ type TransactionDetailsSectionProps = {
   amountNoteSpansRow?: boolean
 
   /**
-   * The transaction's split, absent where the form can't split, such as a part's own window or a bank
-   * item under review. While its parts are set, the parts box sits under the date and amount, and
-   * Currency leaves the row, since the account decides it and every part shows its symbol
+   * The transaction's split, absent in a part's own window, where the form can't split. While its parts
+   * are set, the parts box sits under the date and amount, and Currency leaves the row, since the
+   * account decides it and every part shows its symbol
    */
   split?: SplitFieldProps
 }
@@ -408,7 +411,7 @@ export default function TransactionDetailsSection({
         </div>
         <AnimatePresence initial={false}>
           {split?.parts && (
-            <RevealRow key="parts" spacingClassName="pt-3">
+            <RevealRow key="parts" spacingClassName="pt-3" onShown={split.onShown}>
               <CreateModalFieldLabelRow label="Parts" error={split.error} errorId={undefined}>
                 <PartsBox
                   parts={split.parts}

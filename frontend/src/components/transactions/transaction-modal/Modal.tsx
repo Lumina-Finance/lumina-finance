@@ -8,7 +8,7 @@ import { useAccounts } from '@/api/accounts'
 import { useTransaction } from '@/api/transactions'
 import { useBankLinksByAccount, useRestoreBankValue, type EditableBankField } from '@/api/bank-sync'
 import type { Transaction } from '@/api/transactions'
-import { useCategories } from '@/api/categories'
+import { useCategories, type Category } from '@/api/categories'
 import { useCurrencies } from '@/api/currency'
 import { useCurrencyListState } from '@/hooks/useCurrencyListState'
 import { CURRENCY_LIST_LOADING } from '@/utils/currencyStatus'
@@ -398,14 +398,18 @@ export default function CreateTransactionModal({
   const reviewHold = getReviewSubmitHold(reviewAccount, refusal.blockedReason, readOnly)
   const showError = (field: keyof TransactionFormFieldErrors) => refusal.errors[field]
 
-  // A part is changed in its own window but split only from its split transaction, and a bank item
-  // under review is split once it is in the ledger
+  // A part is changed in its own window but split only from its split transaction
   const isPart = Boolean(storedTransaction?.split_parent_id)
   const splitRemainder = getSplitRemainder(form, knownCurrencyExponent)
   const updateParts = (
     update: (parts: TransactionPartForm[], current: TransactionFormValues) => TransactionPartForm[],
   ) => setForm((current) => (current.parts ? { ...current, parts: update(current.parts, current) } : current))
-  const canSplitHere = !reviewItem && !isPart
+  const changePart = (key: string, change: Partial<TransactionPartForm>) =>
+    updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part)))
+
+  // The part whose dropdown opened the category dialogue, so the category it creates goes to that part
+  const [creatingPartKey, setCreatingPartKey] = useState('')
+  const canSplitHere = !isPart
   const splitField: SplitFieldProps | undefined = !canSplitHere
     ? undefined
     : {
@@ -423,19 +427,28 @@ export default function CreateTransactionModal({
               ? `${formatFormAmount(splitRemainder)} left to split`
               : `${formatFormAmount(-splitRemainder)} over the total`,
         isUnbalanced: splitRemainder !== null && splitRemainder !== 0,
-        onPartChange: (key, change) =>
-          updateParts((parts) => parts.map((part) => (part.key === key ? { ...part, ...change } : part))),
+        onPartChange: changePart,
         onAddPart: () => updateParts((parts, current) => [...parts, newPart(current)]),
         onRemovePart: (key) => updateParts((parts) => parts.filter((part) => part.key !== key)),
         onRemoveSplit: () => setForm(removeSplit),
-        onCreateCategory: categoryModal.openModal,
+        onCreateCategory: (key, name) => {
+          setCreatingPartKey(key)
+          categoryModal.openModal(name)
+        },
+        // On a phone the parts open far below Split, where the press would seem to do nothing
+        onShown: (box) => revealIfHidden(box, Boolean(prefersReducedMotion)),
       }
 
-  // While split, the merchant chosen above goes to every part
-  const handleMerchantChange = (merchantId: string) => {
-    merchantField.handleMerchantChange(merchantId)
-    updateParts((parts) => parts.map((part) => ({ ...part, merchant_id: merchantId })))
+  // While split, only a part's dropdown creates a category. A transfer category can't go on a part, so
+  // the part is left as it was
+  const giveCategoryToPart = (category: Category) => {
+    if (category.kind !== 'transfer') changePart(creatingPartKey, { category_id: category.id })
+    categoryModal.closeModal()
   }
+
+  // While split, the merchant chosen or created above goes to every part
+  const giveMerchantToParts = (merchantId: string) =>
+    updateParts((parts) => parts.map((part) => ({ ...part, merchant_id: merchantId })))
 
   // Going on to the next item swaps the item under the open modal, so the form starts over from it and
   // slides in. The first item doesn't, since it arrives with the modal
@@ -929,7 +942,10 @@ export default function CreateTransactionModal({
                 onAccountChange={topAccountField.onChange}
                 onSymmetricTransferChange={accountField.handleSymmetricTransferChange}
                 onCounterpartyAccountChange={secondAccountField.onChange}
-                onMerchantChange={handleMerchantChange}
+                onMerchantChange={(merchantId) => {
+                  merchantField.handleMerchantChange(merchantId)
+                  giveMerchantToParts(merchantId)
+                }}
                 onMerchantSearchChange={merchantField.setSearch}
                 onMerchantSearchCommit={merchantField.setActiveSearch}
                 onMerchantLoadMore={merchantField.loadMore}
@@ -1045,13 +1061,16 @@ export default function CreateTransactionModal({
         merchantInitialName={merchantModal.name}
         merchantCategoryOptions={merchantField.merchantDefaultCategoryOptions}
         onCloseMerchant={merchantModal.closeModal}
-        onMerchantCreated={merchantField.handleMerchantCreated}
+        onMerchantCreated={(merchant) => {
+          merchantField.handleMerchantCreated(merchant)
+          giveMerchantToParts(merchant.id)
+        }}
         categoryModalKey={categoryModal.remountKey}
         categoryOpen={categoryModal.open}
         categoryInitialName={categoryModal.name}
         categoryInitialKind={form.kind}
         onCloseCategory={categoryModal.closeModal}
-        onCategoryCreated={categoryField.handleCategoryCreated}
+        onCategoryCreated={form.parts ? giveCategoryToPart : categoryField.handleCategoryCreated}
         tagModalKey={tagModal.remountKey}
         tagOpen={tagModal.open}
         tagInitialName={tagModal.name}

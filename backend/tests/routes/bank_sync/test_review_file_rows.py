@@ -166,6 +166,20 @@ async def test_adding_one_file_row_writes_the_ledger_row_once_and_a_repeat_finds
     assert (await _review_page(client, inbox.headers))["items"] == []
 
 
+async def test_adding_a_file_row_split_into_parts_keeps_its_bank_id_on_the_split_transaction_alone(client):
+    """The -12.50 is added as one split transaction holding the file's bank ID and two parts without it, and the row is gone"""
+    inbox = await _rules_inbox(client)
+    item_id = await _commit_file_row(inbox, bank_transaction_hash=_HASH)
+    part = {"category_id": inbox.category_id, "merchant_id": inbox.merchant_id}
+
+    added = await _add(client, inbox, item_id, parts=[{**part, "amount": -1000}, {**part, "amount": -250}])
+
+    assert added.status_code == 201, added.text
+    written = [(txn.is_split, txn.amount, txn.bank_transaction_hash) for txn in await _ledger()]
+    assert sorted(written, key=lambda row: row[1]) == [(True, -1250, _HASH), (False, -1000, None), (False, -250, None)]
+    assert not await _still_stored(item_id)
+
+
 async def test_adding_a_file_row_whose_bank_id_the_account_already_holds_is_refused(client):
     """A ledger transaction already carrying the hash makes the add a 409 that says so, and the row keeps waiting"""
     inbox = await _rules_inbox(client)

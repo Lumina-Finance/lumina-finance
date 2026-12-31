@@ -28,7 +28,8 @@ import { API_BASE_URL } from '../support/target'
 
 // Runs on desktop only, apart from the filing card test and the short phone screen test. Those run at
 // every size: the card and the footer take their own layouts at each width, and a phone gives the dialogue
-// its whole screen. The card test's dark theme and its footer on desktop follow its light theme
+// its whole screen. The card test's dark theme and its footer on desktop follow its light theme. The test of
+// where Split leaves the parts sets a phone's size itself
 
 // A new bank item opens from its row in the review block in the transaction modal. The item is filed
 // into the ledger or dismissed.
@@ -353,6 +354,75 @@ test('adds an item with its date and amount changed, and with the window kept op
     bank_source: { edited_fields: ['date', 'amount'] },
   })
   expect(await readWaiting(request, user, everyday.id)).toEqual([])
+})
+
+test('splits an item under review into parts and adds them in its place, and opens the next item and a closed one unsplit', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  const { user, everyday } = await start(page, request, [COUNTDOWN, HARBOUR])
+  const [groceriesId, personalCareId] = await Promise.all([
+    findReferenceId(request, user, 'categories', 'Groceries'),
+    findReferenceId(request, user, 'categories', 'Personal Care'),
+  ])
+  await openPage(page, '/transactions')
+
+  // Closing the window drops the split with everything else entered
+  let dialog = await openReview(page, COUNTDOWN.description)
+  await dialog.getByTestId('split-transaction').click()
+  await expect(dialog.getByRole('group', { name: 'Parts' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  dialog = await openReview(page, COUNTDOWN.description)
+  const form = formOf(dialog)
+  const parts = dialog.getByRole('group', { name: 'Parts' })
+  await expect(form.category).toBeVisible()
+  await expect(parts).toHaveCount(0)
+  await form.keepOpen.check()
+  await chooseFromDropdown(dialog, 'Merchant', 'Unknown')
+  await dialog.getByTestId('split-transaction').click()
+  await chooseFromDropdown(parts.getByTestId('split-part-0'), 'Part 1 category', 'Groceries')
+  await chooseFromDropdown(parts.getByTestId('split-part-1'), 'Part 2 category', 'Personal Care')
+  await parts.getByLabel('Part 1 amount').fill('30.00')
+  await parts.getByLabel('Part 2 amount').fill('12.00')
+  await expect(parts).toContainText('$0.10 left to split')
+
+  // Parts short of the amount stop the add in the window
+  const decisions = watchDecisions(page)
+  await form.add.click()
+  await expect(parts).toContainText('Please split the $0.10 left across the parts')
+
+  await parts.getByLabel('Part 2 amount').fill('12.10')
+  const id = await addToLedger(page, dialog)
+  expect(decisions).toEqual(['add'])
+
+  await expect(filingCard(page)).toContainText(HARBOUR.description)
+  await expect(form.amount).toHaveValue('12.50')
+  await expect(parts).toHaveCount(0)
+  await expectMerchantAndCategoryEmpty(dialog)
+
+  expect(await readTransaction(request, user, id)).toMatchObject({
+    amount: -4210,
+    is_split: true,
+    bank_source: { edited_fields: [] },
+    parts: [
+      { category_id: groceriesId, amount: -3000 },
+      { category_id: personalCareId, amount: -1210 },
+    ],
+  })
+  expect(await readWaiting(request, user, everyday.id)).toEqual([HARBOUR.description])
+})
+
+test('brings the parts into view when Split is pressed on a phone screen, where the filing card fills it', NEEDS_BANK_SYNC, async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page, request, [COUNTDOWN])
+  await openPage(page, '/transactions')
+
+  const dialog = await openReview(page, COUNTDOWN.description)
+  await expect(formOf(dialog).amount).not.toBeInViewport()
+  await dialog.getByTestId('split-transaction').click()
+
+  const parts = dialog.getByRole('group', { name: 'Parts' })
+  await expect(parts.getByLabel('Part 1 amount')).toBeInViewport({ ratio: 1 })
+  await expect(parts.getByRole('button', { name: 'Remove split', exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test('records money in from Savings as one transfer that names Savings, kept as money in, and closes with the window not kept open', NEEDS_BANK_SYNC, async ({ page, request }) => {
