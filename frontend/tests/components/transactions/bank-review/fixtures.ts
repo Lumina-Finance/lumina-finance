@@ -8,8 +8,18 @@ import type {
   PendingBankTransaction,
 } from '@/api/bank-sync/types'
 import type { Currency } from '@/api/currency'
+import type { ReviewRowSelection } from '@/components/transactions/bank-review/ReviewBlock'
 
 export const MINUS = String.fromCodePoint(0x2212)
+
+/** The ticks of a block where nothing is ticked and every new item can be */
+export const NO_TICKS: ReviewRowSelection = {
+  markFor: () => 'none',
+  isSelectable: () => true,
+  onToggle: () => {},
+  onPointerEnter: () => {},
+  onPointerLeaveList: () => {},
+}
 
 /** US dollars and yen. Neither has a minor unit */
 export const TEST_CURRENCIES: Currency[] = [
@@ -152,6 +162,11 @@ function countOf(items: BankReviewItem[]): BankReviewPage['counts'] {
 /** The text a reader sees, without the markup that keeps parts of it together */
 export function textOf(markup: string): string {
   return markup.replace(/<[^>]+>/g, '')
+}
+
+/** The markup with each button's label in one piece, without the element round the one word of it that animates */
+export function joinLabels(markup: string): string {
+  return markup.replace(/<span data-crossfade-word="">([^<]*)<\/span>/g, '$1')
 }
 
 /** How many item rows a rendered block holds */

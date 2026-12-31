@@ -1,25 +1,35 @@
-"""Adding every waiting new item whose saved rule values give it a merchant and a category, in one save
+"""Adding waiting new items with the merchant and category saved on each, every one of them or those the user ticked, in one save
 
-The press matches no rules. It adds what each item holds at the moment of the press, rebuilt from
+A press matches no rules. It adds what each item holds at the moment of the press, rebuilt from
 its saved values and the records as they are then, so a rule edited since the item arrived changes
 nothing here until the rules are applied again. It takes new items only, never a correction or a
-removal, over the accounts the list shows. The candidates are read without a lock, newest first, and
-the first 1,000 that can be added are locked by their ids in the single decisions' order, connections
-and links, then bank transactions in id order. What was decided elsewhere before the lock is left
-out, and the rest are rebuilt and checked again as the lock read them. Items are then written
+removal. Approve all covers the accounts the list shows. Its candidates are read without a lock, newest
+first, and the first 1,000 that can be added are locked by their ids in the single decisions' order,
+connections and links, then bank transactions in id order. What was decided elsewhere before the lock is
+left out, and the rest are rebuilt and checked again as the lock read them. Items are then written
 account by account, in the order the bulk add takes, and one failure of any write undoes the whole press
+
+Approve selected locks and writes the same way. Each item comes at the version it had when the user
+ticked it, so one that changed since keeps waiting rather than being added with values the user never saw
 """
 
 import uuid
 from collections.abc import Sequence
 from contextlib import aclosing
 
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.account import Account
+from app.models.bank_connection import BankAccountLink
 from app.models.bank_transaction import BankTransaction, BankTransactionDisposition
 from app.models.user import User
-from app.schemas.bank_review import ApproveAllReviewItemsRequest, ApproveAllReviewItemsResponse
+from app.schemas.bank_review import (
+    ApproveAllReviewItemsRequest,
+    ApproveAllReviewItemsResponse,
+    BulkApproveReviewItemsRequest,
+    BulkApproveReviewItemsResponse,
+)
 from app.schemas.transaction import MAX_BULK_UPDATE_TRANSACTIONS, TransactionEntry
 from app.services.accounts.access import own_personal_accounts_scope
 from app.services.accounts.snapshots import sort_by_snapshot_lock
@@ -91,7 +101,73 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
         return _nothing_added()
 
     rows, links = await lock_bank_transactions(db, user, BankTransaction.id.in_(picked))
-    waiting = [(record, account) for record, account in rows if record.disposition == BankTransactionDisposition.AWAITING_REVIEW]
+    added = await _add_ready_items(db, user, _still_waiting(rows), links)
+    newest_first = {item_id: place for place, item_id in enumerate(picked)}
+    return ApproveAllReviewItemsResponse(
+        added_ids=sorted((record.id for record, _ in added), key=newest_first.__getitem__),
+        account_ids=sorted({account.id for _, account in added}),
+        more_to_add=more_to_add and bool(added),
+    )
+
+
+async def approve_ticked_review_items(db: AsyncSession, user: User, request: BulkApproveReviewItemsRequest) -> BulkApproveReviewItemsResponse:
+    """Add the ticked new items whose saved values give a merchant and a category to the ledger, each with its own values and no notes
+
+    An item that isn't ready, one that changed since it was ticked and one of an account the installed
+    check keeps read-only stay waiting
+
+    Args:
+        db: Active database session
+        user: The user reviewing
+        request: The items, each at the version it had when the user ticked it
+
+    Returns:
+        The items added, and how many of the others still wait for review
+
+    Raises:
+        HTTPException 403: The installed allowance check refused the items together, so nothing was added
+        HTTPException 422: Any write of an item failed, so nothing was added
+    """
+    versions = {item.id: item.version for item in request.items}
+    rows, links = await lock_bank_transactions(db, user, BankTransaction.id.in_(versions))
+    waiting = _still_waiting(rows)
+    writable = await _writable_account_ids(db, user, {account.id for _, account in waiting})
+    unchanged = [(record, account) for record, account in waiting if record.version == versions[record.id] and account.id in writable]
+    waiting_ids = {record.id for record, _ in waiting}
+    added_ids = {record.id for record, _ in await _add_ready_items(db, user, unchanged, links)}
+    return BulkApproveReviewItemsResponse(
+        added_ids=[item_id for item_id in versions if item_id in added_ids],
+        still_waiting_count=len(waiting_ids - added_ids),
+    )
+
+
+def _still_waiting(rows: Sequence[tuple[BankTransaction, Account]]) -> list[tuple[BankTransaction, Account]]:
+    """Return the locked rows that are new items nobody has decided"""
+    return [(record, account) for record, account in rows if record.disposition == BankTransactionDisposition.AWAITING_REVIEW]
+
+
+async def _writable_account_ids(db: AsyncSession, user: User, account_ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Return the accounts the installed check doesn't keep read-only"""
+    scope = await writable_accounts_scope(db, user)
+    if not scope:
+        return account_ids
+    return set(await db.scalars(select(Account.id).where(Account.id.in_(account_ids), *scope)))
+
+
+async def _add_ready_items(
+    db: AsyncSession, user: User, waiting: Sequence[tuple[BankTransaction, Account]], links: list[BankAccountLink]
+) -> list[tuple[BankTransaction, Account]]:
+    """Add each locked waiting item that is ready, with its own saved values, committing once, and leave the others as they are
+
+    Args:
+        db: Active database session
+        user: The user reviewing
+        waiting: The waiting new items, locked as lock_bank_transactions locks them, each with its account
+        links: The accounts' locked links, for a lift of a review pause to take
+
+    Returns:
+        The items added, each with its account. Nothing is written when none was ready
+    """
     items = await read_saved_items(db, [(record, account.is_archived) for record, account in waiting])
     targets = await read_saved_targets(db, user.id, items)
     chosen = []
@@ -100,7 +176,7 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
         if is_addable(item, fill):
             chosen.append((record, account, fill))
     if not chosen:
-        return _nothing_added()
+        return []
 
     await require_stored_transactions(db, user.id, (account.group_id for _, account, _ in chosen))
     account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(account.id for _, account, _ in chosen))}
@@ -118,9 +194,4 @@ async def approve_all_review_items(db: AsyncSession, user: User, request: Approv
     await lift_review_pauses(db, user.id, links)
     await mark_user_cache_changed(db, user.id)
     await db.commit()
-    newest_first = {item_id: place for place, item_id in enumerate(picked)}
-    return ApproveAllReviewItemsResponse(
-        added_ids=sorted((record.id for record, _, _ in chosen), key=newest_first.__getitem__),
-        account_ids=sorted({account.id for _, account, _ in chosen}),
-        more_to_add=more_to_add,
-    )
+    return [(record, account) for record, account, _ in chosen]

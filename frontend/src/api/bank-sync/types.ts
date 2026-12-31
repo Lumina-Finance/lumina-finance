@@ -864,6 +864,16 @@ export type ApproveAllResult = {
 }
 
 /**
+ * What a press of Approve selected added
+ */
+export type ApproveSelectedResult = {
+  added_ids: string[]
+
+  /** The items sent that weren't added and still wait, since they weren't ready or changed after they were ticked */
+  still_waiting_count: number
+}
+
+/**
  * What a press of Reapply updated rules did to the waiting items
  */
 export type ApplyRulesResult = {

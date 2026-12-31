@@ -5,6 +5,7 @@ import type {
   AddReviewItemPayload,
   ApplyRulesResult,
   ApproveAllResult,
+  ApproveSelectedResult,
   BankAccountLink,
   BankConnection,
   BankHistoryReminder,
@@ -328,6 +329,16 @@ export function bulkAddReviewItems({ items, values }: { items: BankReviewItem[];
  */
 export function approveAllReviewItems({ accountIds }: { accountIds: string[] | undefined }) {
   return post<ApproveAllResult>('/bank-review/items/approve-all', { account_ids: accountIds ?? null })
+}
+
+/**
+ * Adds the ticked new items whose saved values hold a merchant and a category, each with its own
+ * values, leaving any that isn't ready or changed since it was ticked
+ *
+ * @param items - The items, each at the version it had when the user ticked it
+ */
+export function bulkApproveReviewItems({ items }: { items: BankReviewItem[] }) {
+  return post<ApproveSelectedResult>('/bank-review/items/bulk-approve', { items: toSentItems(items) })
 }
 
 /**

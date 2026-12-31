@@ -158,6 +158,15 @@ export function useBulkSelection(
     dispatch({ type: 'clear' })
   }, [])
 
+  // Drops the ticks of a decision once it settles, leaving any made while it ran
+  const untick = useCallback((ids: string[]) => {
+    const dropped = new Set(ids)
+    dispatch({
+      type: 'keepDisplayed',
+      ids: eligibleSelectionIds(rowsRef.current).filter((id) => !dropped.has(id)),
+    })
+  }, [])
+
   const selectedIds = useMemo(() => [...state.selectedIds], [state.selectedIds])
 
   return {
@@ -170,6 +179,7 @@ export function useBulkSelection(
     handleGroupPointerMove,
     handleGroupPointerLeave,
     handlePointerLeaveList,
+    untick,
     clear,
   }
 }

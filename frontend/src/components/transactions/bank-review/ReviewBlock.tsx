@@ -10,7 +10,7 @@ import { CONTENT_EASE_CURVE, QUICK_EASE_S } from '@/utils/widthEase'
 import { describeTickLimit } from '@/components/transactions/bulk-edit/reviewSelection'
 import type { RowSelectionMark } from '@/components/transactions/bulk-edit/selection'
 import { ApplyRulesButton } from '@/components/transactions/bank-review/ApplyRulesButton'
-import { ApproveAllButton } from '@/components/transactions/bank-review/ApproveAllButton'
+import { ApproveButton } from '@/components/transactions/bank-review/ApproveButton'
 import { DetailPhrases } from '@/components/transactions/bank-review/DetailPhrases'
 import { ReadFailureNotice, type BankReadFailure } from '@/components/transactions/bank-review/ReadFailureNotice'
 import {
@@ -23,7 +23,10 @@ import {
   DEFAULT_TRANSACTION_CATEGORY_ICON,
   ICON_SLOT_BESIDE_THE_CHECKBOX_RAIL,
   TEXT_INSET_PAST_THE_CHECKBOX_RAIL,
+  TRANSACTION_CHECKBOX_RAIL_DURATION_S,
+  TRANSACTION_CHECKBOX_RAIL_VARIABLE,
   TRANSACTION_CHECKBOX_RAIL_WIDTH,
+  TRANSACTION_LIST_EASE,
 } from '@/components/transactions/constants/transactionList'
 import { useFocusAfterRetry } from '@/components/transactions/hooks/useFocusAfterRetry'
 import {
@@ -31,6 +34,7 @@ import {
   formatReviewDate,
   getReviewItemAmount,
   type BacklogNotice,
+  type TickedReviewItem,
 } from '@/components/transactions/utils/bankReview'
 
 // How many items show before the block is opened, so a long backlog doesn't push the ledger away
@@ -43,8 +47,9 @@ const ITEMS_SUBJECT = 'Bank items to review'
 // less motion, so closing on hundreds of loaded items animates only the rows anyone can see
 const LEAVE_AT_ONCE = REVIEW_MOTION.reduced.leave
 
-// What the block says, and its rows, start level with the day headings' dates, moving past the checkbox
-// rail as the list opens it in selection mode, where a new item's checkbox sits in the rail
+// What the block says starts level with the day headings' dates, moving past the checkbox rail as the
+// list opens it in selection mode. The block's own rows keep the rail open while a new item waits,
+// since its checkbox always shows there
 const PAST_THE_RAIL = { paddingLeft: TEXT_INSET_PAST_THE_CHECKBOX_RAIL }
 
 /** The account a bank item belongs to, as its row names it and writes its amount */
@@ -54,8 +59,8 @@ export type ReviewItemAccount = {
 }
 
 /**
- * What the block needs while the transaction list is in selection mode. Only new items can be
- * ticked, since a correction or a removal is decided beside its ledger transaction
+ * What the block needs for its rows' checkboxes. Only new items can be ticked, since a correction or
+ * a removal is decided beside its ledger transaction
  */
 export type ReviewRowSelection = {
   /** How a new item's row is marked once any pending shift-click is taken into account */
@@ -126,17 +131,23 @@ type BankReviewBlockProps = {
   /** Opens an item for review */
   onOpenItem: (item: BankReviewItem) => void
 
+  /** The ticks of the new items. Each new item's row shows a checkbox */
+  selection: ReviewRowSelection
+
   /** Set while the transaction list is in selection mode. A new item's row then ticks it rather than opening it */
-  selection?: ReviewRowSelection
+  rowsTick: boolean
 
   /**
-   * The Approve all button and the offer to apply the rules again. Their rules come from the first
-   * page of the list and are null while that page has none. Both are left out then. Only one press
-   * runs at a time, and `busy` says which, so the other button is held off
+   * The button that approves every item, or the ticked ones, and the offer to apply the rules again.
+   * Their rules come from the first page of the list and are null while that page has none. Both are left
+   * out then. Only one press runs at a time, and `busy` says which, so the other button is held off
    */
   ruleActions?: {
     rules: BankReviewRules | null
-    busy: 'approve' | 'apply' | null
+    busy: 'all' | 'selected' | 'apply' | null
+
+    /** The ticked new items. With any, the button approves only those */
+    tickedItems: TickedReviewItem[]
 
     /**
      * Whether the person applies their rules themselves, so the offer's button applies the rules rather than
@@ -184,6 +195,7 @@ export function BankReviewBlock({
   registerRow,
   onOpenItem,
   selection,
+  rowsTick,
   ruleActions,
   prefersReducedMotion,
 }: BankReviewBlockProps) {
@@ -191,6 +203,7 @@ export function BankReviewBlock({
   const titleId = useId()
   const listId = useId()
   const visibleItems = expanded ? items : items.slice(0, COLLAPSED_ITEM_COUNT)
+  const opensRail = rowsTick || visibleItems.some((item) => item.kind === 'new')
   const toggleLabel = expanded ? 'Show fewer' : `Show all ${total.toLocaleString()}`
   const { collapsed, enterTransition, leave } = REVIEW_MOTION[prefersReducedMotion ? 'reduced' : 'full']
 
@@ -209,9 +222,10 @@ export function BankReviewBlock({
   // Beside the line under the header, or on a line of its own under it on a phone, so the header keeps
   // only the title, the count and the caret, and the button ends where the rows' amounts end
   const approveButton = ruleActions?.rules && itemsFailure === null && (
-    <ApproveAllButton
+    <ApproveButton
       rules={ruleActions.rules}
-      isApproving={ruleActions.busy === 'approve'}
+      tickedItems={ruleActions.tickedItems}
+      approving={ruleActions.busy === 'apply' ? null : ruleActions.busy}
       isHeldOff={ruleActions.busy === 'apply'}
       onApprove={ruleActions.onApprove}
     />
@@ -369,7 +383,7 @@ export function BankReviewBlock({
                 <ApplyRulesButton
                   label={ruleActions.appliesRulesByHand ? 'Apply rules' : undefined}
                   isApplying={ruleActions.busy === 'apply'}
-                  isHeldOff={ruleActions.busy === 'approve'}
+                  isHeldOff={ruleActions.busy === 'all' || ruleActions.busy === 'selected'}
                   onApply={ruleActions.onApplyRules}
                 />
               </div>
@@ -432,8 +446,20 @@ export function BankReviewBlock({
       )}
 
       {/* One list, so a screen reader counts every loaded item, with each row past the first few
-          growing in as the block opens. The last row meets the box's bottom edge, as the Upcoming box's does */}
-      <div ref={listRef} id={listId} role="list" onMouseLeave={selection?.onPointerLeaveList}>
+          growing in as the block opens. The last row meets the box's bottom edge, as the Upcoming box's does.
+          The rail opens over these rows alone while a new item waits, and with the list's in selection mode */}
+      <motion.div
+        ref={listRef}
+        id={listId}
+        role="list"
+        onMouseLeave={selection.onPointerLeaveList}
+        initial={false}
+        animate={{ [TRANSACTION_CHECKBOX_RAIL_VARIABLE]: opensRail ? TRANSACTION_CHECKBOX_RAIL_WIDTH : '0rem' }}
+        transition={{
+          duration: prefersReducedMotion ? 0 : TRANSACTION_CHECKBOX_RAIL_DURATION_S,
+          ease: TRANSACTION_LIST_EASE,
+        }}
+      >
         {/* A leaving row reads which rows were on screen from here rather than from its own props,
             since those stop updating once it has left the list */}
         <AnimatePresence initial={false} custom={rowsInViewAtClose} onExitComplete={onRowsLeft}>
@@ -446,10 +472,12 @@ export function BankReviewBlock({
             const icon = (text.categoryId && categoryIconFor(text.categoryId)) || DEFAULT_TRANSACTION_CATEGORY_ICON
             const details = [formatReviewDate(item.bank.date, today), showAccountNames && account.name]
 
-            // In selection mode a new item's row ticks it, and every row makes room for the box so
-            // the text of corrections and removals lines up with the rest. A range being picked takes the
-            // hover wash made for a shaded surface, since the plain hover fill matches this card in light
-            const tick = selection && item.kind === 'new' ? selection : null
+            // A new item has a checkbox, and every row makes room for the box so the text of corrections
+            // and removals lines up with the rest. A press anywhere on the row ticks it too in selection
+            // mode, and opens the item otherwise. A range being picked takes the hover wash made for a
+            // shaded surface, since the plain hover fill matches this card in light
+            const tick = item.kind === 'new' ? selection : null
+            const rowTick = rowsTick ? tick : null
             const mark = tick ? tick.markFor(item.id) : 'none'
             const isSelectable = tick ? tick.isSelectable(item.id) : false
             const selectionBackground =
@@ -566,7 +594,8 @@ export function BankReviewBlock({
                     rail as wide as the list's, so it lines up with the list's checkboxes */}
                 {tick && (
                   <span
-                    className="absolute inset-y-0 left-0 z-10 flex items-center justify-center"
+                    // The box takes a tap 12px past its own edges, 44px in all, since a tap beside it opens the item
+                    className="absolute inset-y-0 left-0 z-10 flex items-center justify-center [&>button]:before:absolute [&>button]:before:-inset-[0.8125rem] [&>button]:before:content-['']"
                     style={{ width: TRANSACTION_CHECKBOX_RAIL_WIDTH }}
                     title={isSelectable ? undefined : (tick.readOnlyReasonFor?.(item.id) ?? describeTickLimit(true))}
                   >
@@ -581,15 +610,15 @@ export function BankReviewBlock({
                 <button
                   type="button"
 
-                  // A ticked row's button takes the tick rather than opening the item. A shift-click
-                  // runs even on a row past the limit, since the range it takes steps over that row
+                  // In selection mode the row's button takes the tick rather than opening the item. A
+                  // shift-click runs even on a row past the limit, since the range it takes steps over that row
                   onClick={(event) => {
-                    if (!tick) onOpenItem(item)
-                    else if (isSelectable || event.shiftKey) tick.onToggle(item.id, event.shiftKey)
+                    if (!rowTick) onOpenItem(item)
+                    else if (isSelectable || event.shiftKey) rowTick.onToggle(item.id, event.shiftKey)
                   }}
-                  onMouseEnter={tick ? () => tick.onPointerEnter(item.id) : undefined}
-                  tabIndex={tick ? -1 : undefined}
-                  className={`group relative block w-full px-3 text-left focus-visible:outline-none ${tick ? 'select-none' : ''}`}
+                  onMouseEnter={rowTick ? () => rowTick.onPointerEnter(item.id) : undefined}
+                  tabIndex={rowTick ? -1 : undefined}
+                  className={`group relative block w-full px-3 text-left focus-visible:outline-none ${rowTick ? 'select-none' : ''}`}
                   style={PAST_THE_RAIL}
                 >
                   {/* A ticked or picked row's fill takes the hover fill's shape */}
@@ -615,7 +644,7 @@ export function BankReviewBlock({
             )
           })}
         </AnimatePresence>
-      </div>
+      </motion.div>
 
       {expanded && hasMoreItems && (
         <>

@@ -17,6 +17,7 @@ import {
   describeAddedButNotUpdated,
   describeAppliedRules,
   describeApproveAllAnswer,
+  describeApproveSelectedAnswer,
   describeApprovedAll,
   describeBulkAdd,
   describeBulkDismiss,
@@ -173,6 +174,27 @@ describe('the toasts after a bulk decision', () => {
       'Added 2 items to your ledger. More items are left to add, so please press Approve all again.',
     )
     expect(describeApproveAllAnswer({ added_ids: [], more_to_add: false })).toBe(describeApprovedAll(0, false))
+  })
+
+  it('says how many ticked items a press of Approve selected added and how many still wait', () => {
+    expect(describeApproveSelectedAnswer({ added_ids: ['a', 'b'], still_waiting_count: 0 })).toBe(
+      'Added 2 items to your ledger.',
+    )
+    expect(describeApproveSelectedAnswer({ added_ids: ['a'], still_waiting_count: 1 })).toBe(
+      "Added 1 item to your ledger. 1 ticked item still waits for review, because it wasn't ready or it changed after you ticked it.",
+    )
+    expect(describeApproveSelectedAnswer({ added_ids: ['a'], still_waiting_count: 2 })).toBe(
+      "Added 1 item to your ledger. 2 ticked items still wait for review, because they weren't ready or they changed after you ticked them.",
+    )
+  })
+
+  it('says why a press of Approve selected added nothing, whether the ticked items still wait or were decided elsewhere', () => {
+    expect(describeApproveSelectedAnswer({ added_ids: [], still_waiting_count: 2 })).toBe(
+      "No items were added to your ledger: none of the ticked items was ready, or they changed after you ticked them. They're still waiting for review.",
+    )
+    expect(describeApproveSelectedAnswer({ added_ids: [], still_waiting_count: 0 })).toBe(
+      'No items were added to your ledger: none of the ticked items is waiting for review any more.',
+    )
   })
 
   it('says how many waiting items a press of Reapply updated rules updated, and that none changed when none did', () => {
