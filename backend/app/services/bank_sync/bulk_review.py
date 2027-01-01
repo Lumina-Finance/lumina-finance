@@ -28,7 +28,7 @@ from app.services.allowance.require import require_stored_transactions
 from app.services.bank_sync.review_decisions import lock_bank_transactions, mark_dismissals, write_dismissal, write_new_item
 from app.services.bank_sync.review_pause import lift_review_pauses
 from app.services.bank_sync.saved_fills import file_row_notes
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed
 
 
 async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddReviewItemsRequest) -> BulkReviewResultResponse:
@@ -52,7 +52,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
     if without_amount:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_describe_missing_amounts(without_amount))
 
-    await require_stored_transactions(db, user.id, (account.group_id for _, account in rows))
+    await require_stored_transactions(db, user.id, (account.owner_id for _, account in rows))
     account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(account.id for _, account in rows))}
     for record, account in sorted(rows, key=lambda row: (account_order[row[1].id], row[0].id)):
         entry = TransactionEntry(
@@ -69,7 +69,7 @@ async def bulk_add_review_items(db: AsyncSession, user: User, request: BulkAddRe
     decided = {record.id for record, _ in rows}
     if decided:
         await lift_review_pauses(db, user.id, links)
-        await mark_user_cache_changed(db, user.id)
+        await mark_accounts_changed(db, [account.id for _, account in rows])
         await db.commit()
     return _result(request, decided)
 

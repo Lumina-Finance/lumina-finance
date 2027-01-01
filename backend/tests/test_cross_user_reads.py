@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account, AccountPermission, TaxAdvantagedCategory
 from app.models.bank_connection import BankAccountLink
-from app.models.base import AccountKind, AccountType, CategoryKind, PermissionLevel, RecurrenceFreq, TaxTreatment
+from app.models.base import CategoryKind, PermissionLevel, RecurrenceFreq, TaxTreatment
 from app.models.budget import BaseBudget, Budget, BudgetPermission, BudgetTrackedCategory
 from app.models.category import Category
 from app.models.currency import Currency
@@ -83,11 +83,6 @@ def _build_transaction(user_id: uuid.UUID, account_id: uuid.UUID, category_id: u
         amount=amount,
         currency="CAD",
     )
-
-
-def _build_group_account(group_id: uuid.UUID) -> Account:
-    """Return an unsaved chequing account held by a group"""
-    return Account(group_id=group_id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Joint", currency="CAD")
 
 
 @pytest.fixture
@@ -279,7 +274,7 @@ async def test_reading_a_table_reads_none_of_another_users_rows(ledgers, model, 
 
 @pytest.fixture
 async def crowded_grants(ledgers):
-    """Give the other user MANY_ROWS groups they administer, each granting them an account and a budget
+    """Give the other user MANY_ROWS groups they administer, each holding grants in their name on their account and budget
 
     Three of these tables have a key that leads on the group, which Postgres can walk whole while
     returning only the user's entries, so only many groups make such a walk show. The user
@@ -299,18 +294,13 @@ async def crowded_grants(ledgers):
                 GroupMember(group_id=shared_group.id, user_id=user_id),
             ]
         )
-        own_group_account = _build_group_account(own_group.id)
-        shared_account = _build_group_account(shared_group.id)
-        shared_budget = BaseBudget(group_id=shared_group.id, name="Shared", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY)
+        shared_account = _build_account(other_id, "Joint")
+        shared_budget = BaseBudget(owner_id=other_id, name="Shared", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY)
         shared_tag = Tag(owner_id=other_id, group_id=shared_group.id, name="Shared")
-        session.add_all([own_group_account, shared_account, shared_budget, shared_tag])
+        session.add_all([shared_account, shared_budget, shared_tag])
         await session.flush()
-        session.add_all(
-            [
-                AccountPermission(group_id=shared_group.id, user_id=user_id, account_id=shared_account.id, level=PermissionLevel.READ),
-                BudgetPermission(group_id=shared_group.id, user_id=user_id, base_budget_id=shared_budget.id, level=PermissionLevel.READ),
-            ]
-        )
+        grant = {"group_id": shared_group.id, "user_id": user_id, "owner_id": other_id, "level": PermissionLevel.READ}
+        session.add_all([AccountPermission(account_id=shared_account.id, **grant), BudgetPermission(base_budget_id=shared_budget.id, **grant)])
         await session.flush()
 
         await session.execute(
@@ -326,16 +316,16 @@ async def crowded_grants(ledgers):
         )
         await session.execute(
             text(
-                "INSERT INTO account_permissions (id, group_id, user_id, account_id, level)"
-                " SELECT gen_random_uuid(), id, owner_id, :account_id, 'WRITE' FROM public.groups"
+                "INSERT INTO account_permissions (id, group_id, user_id, account_id, owner_id, level)"
+                " SELECT gen_random_uuid(), id, owner_id, :account_id, owner_id, 'WRITE' FROM public.groups"
                 " WHERE owner_id = :other_id AND name = 'Other'"
             ),
             {"other_id": other_id, "account_id": ledgers["other_account"].id},
         )
         await session.execute(
             text(
-                "INSERT INTO budget_permissions (id, group_id, user_id, base_budget_id, level)"
-                " SELECT gen_random_uuid(), g.id, g.owner_id, b.id, 'READ'"
+                "INSERT INTO budget_permissions (id, group_id, user_id, base_budget_id, owner_id, level)"
+                " SELECT gen_random_uuid(), g.id, g.owner_id, b.id, g.owner_id, 'READ'"
                 " FROM public.groups g CROSS JOIN LATERAL (SELECT id FROM public.base_budgets WHERE owner_id = :other_id LIMIT 1) b"
                 " WHERE g.owner_id = :other_id AND g.name = 'Other'"
             ),
@@ -344,7 +334,7 @@ async def crowded_grants(ledgers):
         await session.execute(text("ANALYZE"))
         await session.commit()
     # The rows each read reaches only through the user's group or grants
-    reached = {Account: {own_group_account.id, shared_account.id}, BaseBudget: {shared_budget.id}, Tag: {shared_tag.id}}
+    reached = {Account: {shared_account.id}, BaseBudget: {shared_budget.id}, Tag: {shared_tag.id}}
     return {**ledgers, "reached": reached}
 
 

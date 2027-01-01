@@ -16,11 +16,11 @@ from tests.conftest import TestSession
 from tests.routes.accounts._account_helpers import _FixedClock
 from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, seed_usd_currency
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 
 
 async def test_list_accounts_leaves_out_a_personal_account_in_another_currency_the_check_refuses_converting(client, monkeypatch):
-    """A personal US account has no converted balance and says why, while a group's converts and a Canadian one needs no conversion"""
+    """The user's own US account has no converted balance and says why, while a shared one converts and a Canadian one needs no conversion"""
     account_routes = importlib.import_module("app.routes.accounts.router")
     from app.services.fx import FrankfurterProvider
 
@@ -32,11 +32,11 @@ async def test_list_accounts_leaves_out_a_personal_account_in_another_currency_t
 
     headers = _get_auth_header(await _create_user(client))
     await seed_usd_currency()
-    group_id = await create_group(client, headers)
+    partner_headers = await add_partner(client, headers)
     created = {
         "CAD Cash": (await _create_account(client, headers, name="CAD Cash")).json()["id"],
         "USD Cash": (await _create_account(client, headers, name="USD Cash", currency="USD")).json()["id"],
-        "USD Joint": await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD"),
+        "USD Joint": await seed_shared_account(client, partner_headers, headers, name="USD Joint", currency="USD"),
     }
     async with TestSession() as session:
         for account_id in created.values():

@@ -1,8 +1,8 @@
 """What a converter does with amounts in another currency while the installed check refuses converting them
 
 An amount in another currency is left out, not converted and not reported as a missing rate, and the
-status says why only when an amount was left out. An amount from a group-owned record converts as it
-does with no check, and a user's requests share one ask of the check
+status says why only when an amount was left out. An amount from a record someone else owns converts as
+it does with no check, and a user's requests share one ask of the check
 """
 
 import uuid
@@ -21,6 +21,7 @@ from tests.services.fx.fakes import FakeProvider
 
 _RATE_DATE = date(2026, 5, 30)
 _EXPONENTS = {"USD": 2, "CAD": 2, "EUR": 2}
+_USER_ID = uuid.uuid4()
 
 
 def _provider() -> FakeProvider:
@@ -29,8 +30,8 @@ def _provider() -> FakeProvider:
 
 
 def _withholding(provider: FakeProvider) -> FxConverter:
-    """Return a US to Canadian dollar converter the check refused conversion for"""
-    return FxConverter(provider=provider, currency_exponents=_EXPONENTS, withheld_reason=ALLOWANCE_REASON)
+    """Return a US to Canadian dollar converter the check refused the user conversion for"""
+    return FxConverter(provider=provider, currency_exponents=_EXPONENTS, user_id=_USER_ID, withheld_reason=ALLOWANCE_REASON)
 
 
 @pytest.fixture
@@ -68,27 +69,28 @@ async def test_withheld_conversion_gives_no_reason_when_nothing_needed_convertin
     assert converter.get_status() == FxStatus(state="none", withheld_reason=None)
 
 
-async def test_withheld_conversion_still_converts_an_amount_from_a_group_owned_record():
-    """A group-owned amount converts at the rate, and a total with only such amounts reads as complete without a reason"""
+@pytest.mark.parametrize("own_record", [{}, {"owner_id": _USER_ID}], ids=["no-record", "own-record"])
+async def test_withheld_conversion_still_converts_an_amount_from_a_record_someone_else_owns(own_record):
+    """Someone else's amount converts at the rate, and a total with only such amounts reads as complete without a reason"""
     converter = _withholding(_provider())
 
-    group_owned = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE, group_id=uuid.uuid4())
+    someone_elses = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE, owner_id=uuid.uuid4())
 
-    assert group_owned == 15_00
+    assert someone_elses == 15_00
     assert converter.get_status() == FxStatus(state="complete")
 
-    own = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE)
+    own = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE, **own_record)
 
     assert own is None
     assert converter.get_status() == FxStatus(state="complete", withheld_reason=ALLOWANCE_REASON)
 
 
-async def test_withheld_conversion_keeps_the_pairs_a_group_owned_amount_could_not_convert_beside_the_reason():
-    """A personal US amount left out beside a group-owned euro amount with no rate reads as incomplete, naming the pair and the reason"""
+async def test_withheld_conversion_keeps_the_pairs_someone_elses_amount_could_not_convert_beside_the_reason():
+    """The user's own US amount left out beside someone else's euro amount with no rate reads as incomplete, naming the pair and the reason"""
     converter = _withholding(_provider())
 
     left_out = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE)
-    no_rate = await converter.convert_minor_units(10_00, base="EUR", quote="CAD", rate_date=_RATE_DATE, group_id=uuid.uuid4())
+    no_rate = await converter.convert_minor_units(10_00, base="EUR", quote="CAD", rate_date=_RATE_DATE, owner_id=uuid.uuid4())
 
     assert (left_out, no_rate) == (None, None)
     assert converter.get_status() == FxStatus(
@@ -132,15 +134,15 @@ async def test_user_converter_asks_the_check_once_for_every_converter_a_request_
     assert [request.kind for request in asked] == [AllowanceKind.FOREIGN_CURRENCIES] * asks
 
 
-async def test_withheld_conversion_keeps_the_reason_beside_a_group_owned_conversion_the_provider_could_not_make():
-    """A personal US amount left out beside a group-owned one the provider fails on reads as unavailable, naming the pair and the reason"""
+async def test_withheld_conversion_keeps_the_reason_beside_a_conversion_the_provider_could_not_make():
+    """The user's own US amount left out beside someone else's the provider fails on reads as unavailable, naming the pair and the reason"""
     from app.services.fx import FxProviderUnavailableError
 
     provider = FakeProvider(errors={("EUR", "CAD"): FxProviderUnavailableError()})
     converter = _withholding(provider)
 
     left_out = await converter.convert_minor_units(10_00, base="USD", quote="CAD", rate_date=_RATE_DATE)
-    failed = await converter.convert_minor_units(10_00, base="EUR", quote="CAD", rate_date=_RATE_DATE, group_id=uuid.uuid4())
+    failed = await converter.convert_minor_units(10_00, base="EUR", quote="CAD", rate_date=_RATE_DATE, owner_id=uuid.uuid4())
 
     assert (left_out, failed) == (None, None)
     assert converter.get_status() == FxStatus(

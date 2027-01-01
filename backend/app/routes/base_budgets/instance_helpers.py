@@ -16,7 +16,7 @@ from app.services.allowance.currency import require_writable_record
 from app.services.budgets.limits import lock_base_budget_periods, remove_oldest_periods_for_new_one
 from app.services.budgets.periods import compute_period_end, iter_period_starts_through, validate_period_start
 from app.services.budgets.response_helpers import get_budget_response
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_base_budgets_changed
 
 
 def _get_initial_budget_period_starts(base_budget: BaseBudget, period_start: date, today: date) -> list[date]:
@@ -132,7 +132,7 @@ async def create_budget_instance_and_get_response(
         overall_limit=data.overall_limit,
     )
     db.add(budget)
-    await mark_cache_changed_for_scope(db, user_id=base_budget.owner_id, group_id=base_budget.group_id)
+    await mark_base_budgets_changed(db, [base_budget_id])
     await db.commit()
     await db.refresh(budget)
 

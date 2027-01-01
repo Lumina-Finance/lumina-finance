@@ -21,7 +21,7 @@ from app.services.accounts.balance_adjustments import (
 )
 from app.services.allowance.currency import require_writable_record
 from app.services.bank_sync.manual_entries import refuse_archiving_a_linked_account
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 
 
 async def update_account_for_user(
@@ -58,15 +58,14 @@ async def update_account_for_user(
     if changed - {"is_archived"}:
         await require_writable_record(db, user, account)
     await validate_update_account_request(db, account, updates)
-    await validate_update_account_tax_advantaged_category_link(db, account, updates, user.id)
+    await validate_update_account_tax_advantaged_category_link(db, account, updates)
     await apply_account_updates(db, account, updates, user, response_date)
 
-    # Mark the account scope stale before returning the account with derived fields
-    await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+    # Mark the account changed before returning it with derived fields
+    await mark_accounts_changed(db, [account_id])
 
     # Build the response before committing, since a delete of the account may take the row the moment
     # this commits
-    await db.flush()
     response_account = await get_account_for_response(
         db,
         user,

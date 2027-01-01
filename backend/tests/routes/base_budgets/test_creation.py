@@ -555,13 +555,8 @@ async def test_create_base_budget_unauthenticated_returns_401(client):
     assert resp.status_code == 401
 
 
-async def test_create_personal_base_budget_with_group_category_returns_422(client):
-    """A personal base budget cannot track a group category — symmetry of the group rule
-
-    Even if the user is a member of the group that owns the category, mixing a
-    group category into a personal base budget would let them aggregate spend
-    other group members can also see, blurring the personal/group boundary
-    """
+async def test_create_base_budget_with_group_category_returns_422(client):
+    """A new base budget cannot track a category belonging to a group, even for the group's owner."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 

@@ -63,7 +63,8 @@ async def list_refund_link_candidates(
 
     An expense that can be refunded is offered the money that came in and is not yet the refund of
     anything. A transaction that can be a refund is offered the expenses. Anything else, a transfer,
-    a refund already linked, money going out of an income category or a group account, has none
+    a refund already linked, money going out of an income category or an account someone else owns,
+    has none
 
     Args:
         db: Active database session
@@ -82,11 +83,11 @@ async def list_refund_link_candidates(
     anchor = await check_transaction_access(db, transaction_id, user.id, PermissionLevel.READ)
     account = await get_parent_account_for_transaction(db, anchor)
     category = await db.get(Category, anchor.category_id)
-    if anchor.is_split or account.group_id is not None or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
+    if anchor.is_split or account.owner_id != user.id or account.is_archived or category is None or category.kind == CategoryKind.TRANSFER:
         return []
 
-    # Linking accepts individually owned, unarchived accounts only
-    linkable_account = Transaction.account_id.in_(select(Account.id).where(Account.group_id.is_(None), Account.is_archived.is_(False)))
+    # Linking accepts the user's own unarchived accounts only
+    linkable_account = Transaction.account_id.in_(select(Account.id).where(Account.owner_id == user.id, Account.is_archived.is_(False)))
     conditions: list[ColumnElement[bool]] = [
         Transaction.id != anchor.id,
         Transaction.currency == anchor.currency,

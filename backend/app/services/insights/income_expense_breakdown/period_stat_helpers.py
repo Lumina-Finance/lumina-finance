@@ -71,7 +71,7 @@ async def get_income_expense_breakdown_period_stats(
             Transaction.account_id,
             rate_date.label("date"),
             Account.currency.label("account_currency"),
-            Account.group_id,
+            Account.owner_id,
             func.sum(Transaction.amount).label("total"),
             func.count(Transaction.id).label("transaction_count"),
         )
@@ -91,7 +91,7 @@ async def get_income_expense_breakdown_period_stats(
             Transaction.account_id,
             rate_date,
             Account.currency,
-            Account.group_id,
+            Account.owner_id,
         ),
     )
     rows = result.all()
@@ -110,7 +110,7 @@ async def get_income_expense_breakdown_period_stats(
             base=row.account_currency,
             quote=base_currency,
             rate_date=row.date,
-            group_id=row.group_id,
+            owner_id=row.owner_id,
         )
         if converted_total is None:
             continue

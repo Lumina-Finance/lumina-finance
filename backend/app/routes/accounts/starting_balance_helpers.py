@@ -31,10 +31,9 @@ async def record_starting_balance_response(
         Account with derived balance fields
 
     Raises:
-        HTTPException: The account isn't visible to the user, isn't their own personal account or a
-            group account they administer, or can't take a starting balance, or a stored timezone does
-            not resolve
+        HTTPException: The account isn't visible to the user, isn't their own, or can't take a starting
+            balance, or the stored timezone does not resolve
     """
-    now = datetime.now(resolve_timezone(user.tz))
-    await record_starting_balance_for_user(db, account_id, data, user, now)
-    return await get_account_for_response(db, user, account_id, now.date())
+    today = datetime.now(resolve_timezone(user.tz)).date()
+    await record_starting_balance_for_user(db, account_id, data, user, today)
+    return await get_account_for_response(db, user, account_id, today)

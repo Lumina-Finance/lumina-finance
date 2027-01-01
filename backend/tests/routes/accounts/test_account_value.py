@@ -17,7 +17,7 @@ from tests.conftest import TestSession
 from tests.routes.accounts._account_helpers import _create_second_user
 from tests.routes.support import _create_account, _create_user, _get_auth_header, _record_starting_balance
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, limit_stored_transactions
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # The zone every test signup stores. Its evening is already the next day in UTC
@@ -79,10 +79,10 @@ async def test_update_value_dates_the_adjustment_on_the_users_day(client, freeze
     assert [txn.dt for txn, _ in await _adjustments(account_id)] == [date(2026, 6, 15)]
 
 
-async def test_update_value_refuses_a_group_account(client):
-    """A house a group owns is refused saying why, since values belong to one person's accounts."""
+async def test_update_value_refuses_someone_elses_account(client):
+    """A house someone shares with the user is refused saying why, even at the highest level they can give."""
     headers = _get_auth_header(await _create_user(client))
-    account_id = await seed_group_account(client, headers, await create_group(client, headers), account_type="property")
+    account_id = await seed_shared_account(client, await add_partner(client, headers), headers, level="admin", account_type="property")
 
     resp = await _update_value(client, headers, account_id, 1_00)
 

@@ -15,7 +15,7 @@ from app.models.transaction import Transaction
 from app.models.transaction_link import TransactionLink
 from app.models.user import User
 from app.permissions import check_transaction_access
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
     require_writable_account,
@@ -119,18 +119,18 @@ async def validate_refund_original(
     Raises:
         HTTPException: 404 when the expense is missing or not the user's, 422 when the expense is not
             an outflow in an expense category, the refund is not an inflow or is a transfer, either
-            account is in a group, the two are in different currencies, or its refunds would total
-            more than the expense
+            account isn't the user's own, the two are in different currencies, or its refunds would
+            total more than the expense
     """
     # Locked so an edit or delete of the expense cannot slip past the link being made
     original = await check_transaction_access(db, original_id, user.id, PermissionLevel.READ, lock_for_update=True)
     refuse_linking_split(original)
     original_account = await get_parent_account_for_transaction(db, original)
     await require_writable_account(db, user, original_account)
-    if original_account.group_id is not None or refund_account.group_id is not None:
+    if original_account.owner_id != user.id or refund_account.owner_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Refunds can't be linked in group accounts",
+            detail="Refunds can only be linked in your own accounts",
         )
     category = await db.get(Category, original.category_id)
     if original.amount >= 0 or category is None or category.kind != CategoryKind.EXPENSE:
@@ -178,7 +178,7 @@ async def refuse_broken_links(db: AsyncSession, transaction_ids: Collection[uuid
 
     Raises:
         HTTPException: 422 when a link of one of them no longer joins an inflow, outside a transfer
-            category, to an outflow in an expense category, or reaches a group account
+            category, to an outflow in an expense category, or joins accounts of two people
     """
     refund = aliased(Transaction)
     original = aliased(Transaction)
@@ -201,8 +201,7 @@ async def refuse_broken_links(db: AsyncSession, transaction_ids: Collection[uuid
                 | (original.amount >= 0)
                 | (refund_category.kind == CategoryKind.TRANSFER)
                 | (original_category.kind != CategoryKind.EXPENSE)
-                | refund_account.group_id.is_not(None)
-                | original_account.group_id.is_not(None),
+                | (refund_account.owner_id != original_account.owner_id),
             )
             .limit(1),
         )
@@ -213,7 +212,7 @@ async def refuse_broken_links(db: AsyncSession, transaction_ids: Collection[uuid
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 "A refund link needs money in that isn't a transfer, and an expense in an expense category that is money out, "
-                "and neither can be in a group account. Unlink it first to make this change"
+                "and both must be in accounts the same person owns. Unlink it first to make this change"
             ),
         )
 
@@ -273,11 +272,14 @@ async def link_existing_refund(
     await validate_refund_original(db, user, original_id, refund.amount, refund.currency, refund_account, refund_category)
 
     db.add(TransactionLink(refund_transaction_id=refund_id, original_transaction_id=original_id))
-    await db.flush()
-
-    # Both accounts are the user's own, so one scope holds every list showing the link
-    await mark_cache_changed_for_scope(db, user_id=refund_account.owner_id, group_id=refund_account.group_id)
+    await _mark_linked_accounts_changed(db, [refund_id, original_id])
     await db.commit()
+
+
+async def _mark_linked_accounts_changed(db: AsyncSession, transaction_ids: Collection[uuid.UUID]) -> None:
+    """Mark the accounts of both sides of a link changed, since each may be shared with different people"""
+    account_ids = await db.scalars(select(Transaction.account_id).where(Transaction.id.in_(transaction_ids)))
+    await mark_accounts_changed(db, account_ids)
 
 
 async def unlink_refund(db: AsyncSession, user: User, refund_id: uuid.UUID) -> None:
@@ -304,8 +306,5 @@ async def unlink_refund(db: AsyncSession, user: User, refund_id: uuid.UUID) -> N
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
 
     await db.execute(delete(TransactionLink).where(TransactionLink.id == link.id))
-    await db.flush()
-
-    # Both accounts are the user's own, so one scope holds every list showing the link
-    await mark_cache_changed_for_scope(db, user_id=refund_account.owner_id, group_id=refund_account.group_id)
+    await mark_accounts_changed(db, [refund_account.id])
     await db.commit()

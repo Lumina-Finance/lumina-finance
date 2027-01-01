@@ -1,4 +1,5 @@
-"""Base budget permission routes"""
+"""Base budget permission routes, left unmounted until sharing is built"""
+
 import uuid
 from typing import Annotated
 
@@ -9,8 +10,8 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
 from app.routes.base_budgets.permissions.grant_helpers import grant_base_budget_permission_to_member
-from app.routes.base_budgets.permissions.listing_helpers import get_base_budget_permissions_for_admin
-from app.routes.base_budgets.permissions.revoke_helpers import revoke_base_budget_permission_for_admin
+from app.routes.base_budgets.permissions.listing_helpers import get_base_budget_permissions_for_owner
+from app.routes.base_budgets.permissions.revoke_helpers import revoke_base_budget_permission_for_owner
 from app.schemas.permission import BudgetPermissionResponse, GrantBudgetPermissionRequest
 
 router = APIRouter()
@@ -27,11 +28,11 @@ async def grant_base_budget_permission(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Grant or update a member's access level on a group base budget
+    """Give a member of one of the owner's groups access to a base budget, or change the access they have
 
     Args:
         base_budget_id: Base budget identifier from the route path
-        data: Requested member and permission level
+        data: Requested group, member and permission level
         user: Authenticated user making the change
         db: Active database session
 
@@ -39,7 +40,7 @@ async def grant_base_budget_permission(
         Created or updated budget permission row
 
     Raises:
-        HTTPException: Base budget is not group-scoped, actor is not admin, or target member is invalid
+        HTTPException: The base budget isn't the user's own, or the user or the member isn't in the group
     """
     permission = await grant_base_budget_permission_to_member(db, base_budget_id, user.id, data)
     return permission
@@ -55,7 +56,7 @@ async def revoke_base_budget_permission(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Revoke a member's access to a group base budget
+    """Take back someone's access to one of the user's base budgets
 
     Args:
         base_budget_id: Base budget identifier from the route path
@@ -64,9 +65,9 @@ async def revoke_base_budget_permission(
         db: Active database session
 
     Raises:
-        HTTPException: Base budget is not group-scoped, actor is not admin, or permission is missing
+        HTTPException: The base budget isn't the user's own, or the permission is missing
     """
-    await revoke_base_budget_permission_for_admin(db, base_budget_id, permission_id, user.id)
+    await revoke_base_budget_permission_for_owner(db, base_budget_id, permission_id, user.id)
 
 
 @router.get(
@@ -79,7 +80,7 @@ async def list_base_budget_permissions(
     db: Annotated[AsyncSession, Depends(get_db)],
     user_id: uuid.UUID | None = None,
 ):
-    """Return permissions for a group base budget
+    """Return who the user shares one of their base budgets with
 
     Args:
         base_budget_id: Base budget identifier from the route path
@@ -91,7 +92,7 @@ async def list_base_budget_permissions(
         Budget permissions ordered by creation time
 
     Raises:
-        HTTPException: Base budget is not group-scoped or actor is not admin
+        HTTPException: The base budget isn't the user's own
     """
-    permissions = await get_base_budget_permissions_for_admin(db, base_budget_id, user.id, user_id)
+    permissions = await get_base_budget_permissions_for_owner(db, base_budget_id, user.id, user_id)
     return permissions

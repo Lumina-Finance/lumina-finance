@@ -1,14 +1,21 @@
-"""The server serves no group routes and refuses a request that names a group, until groups are built
+"""The server serves no group or sharing routes and refuses a request that names a group, until groups are built
 
-Shared groups are not built yet, so no group route is served. A request that names a group is
-refused rather than made personal, since a dropped field would quietly create a record the user did
-not ask for
+Shared groups are not built yet, so no group route is served, nor any route sharing an account or a
+budget through one. A request that names a group is refused rather than made personal, since a
+dropped field would quietly create a record the user did not ask for
 """
 
 import pytest
 
 from tests.routes.support import ACCOUNT_PAYLOAD, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_tax_advantaged_category
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_account,
+    seed_base_budget,
+    seed_group_tax_advantaged_category,
+    setup_group_with_member,
+)
+from tests.routes.support.transaction_helpers import _get_system_category_id
 
 GROUP_REFUSAL = "Shared groups aren't available yet. Please leave group_id out"
 
@@ -23,6 +30,13 @@ GROUP_ROUTES = [
     ("POST", "/groups/{group_id}/members", {"user_id": "00000000-0000-0000-0000-000000000001"}),
     ("PATCH", "/groups/{group_id}/members/00000000-0000-0000-0000-000000000001", {"is_admin": True}),
     ("DELETE", "/groups/{group_id}/members/00000000-0000-0000-0000-000000000001", None),
+]
+
+# Routes sharing one of the user's own accounts or budgets, with the methods each would have answered
+SHARING_ROUTES = [
+    (method, f"/{records}/{{record_id}}/permissions{suffix}")
+    for records in ("accounts", "base-budgets")
+    for method, suffix in (("GET", ""), ("POST", ""), ("DELETE", "/00000000-0000-0000-0000-000000000001"))
 ]
 
 # Each route that creates a record a group could own, with a personal request for it
@@ -52,6 +66,22 @@ async def test_group_routes_answer_not_found_as_an_unknown_path_does(client, met
     group_id = await create_group(client, headers)
 
     resp = await client.request(method, path.format(group_id=group_id), json=body, headers=headers)
+
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "Not Found"}
+
+
+@pytest.mark.parametrize(("method", "path"), SHARING_ROUTES, ids=[f"{method} {path}" for method, path in SHARING_ROUTES])
+async def test_sharing_routes_answer_not_found_as_an_unknown_path_does(client, method, path):
+    """Nothing can be shared over the server yet, even by the owner of the account or budget with a member of their group"""
+    headers, _, member_id, group_id = await setup_group_with_member(client)
+    if path.startswith("/accounts"):
+        record_id = await seed_account(client, headers)
+    else:
+        record_id = await seed_base_budget(client, headers, [await _get_system_category_id(client, headers)])
+    body = {"group_id": group_id, "user_id": member_id, "level": "read"} if method == "POST" else None
+
+    resp = await client.request(method, path.format(record_id=record_id), json=body, headers=headers)
 
     assert resp.status_code == 404
     assert resp.json() == {"detail": "Not Found"}

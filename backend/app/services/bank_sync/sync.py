@@ -544,7 +544,7 @@ class _JobRun:
         """
         async with async_session() as db:
             rows = await db.execute(
-                select(BankAccountLink, Account.currency, Account.group_id, BankExternalAccount.login_key)
+                select(BankAccountLink, Account.currency, BankExternalAccount.login_key)
                 .join(Account, Account.id == BankAccountLink.account_id)
                 .outerjoin(BankExternalAccount, LINK_LISTING)
                 .where(BankAccountLink.connection_id == self.connection.id)
@@ -552,7 +552,8 @@ class _JobRun:
             links = rows.all()
         self.account_currencies = {link.account_id: currency for link, currency, *_ in links}
         self.bank_logins = {link.external_account_id: login for link, *_, login in links}
-        other_currency = {link.id for link, currency, group_id, _ in links if is_other_currency(self.base_currency, currency, group_id)}
+        # A connection links only its owner's own accounts, so every one of them is asked about
+        other_currency = {link.id for link, currency, _ in links if is_other_currency(self.base_currency, currency)}
         if other_currency and not self.asked_read_only:
             self.read_only_reason = await find_foreign_currencies_reason(self.job.owner_id)
             self.asked_read_only = True

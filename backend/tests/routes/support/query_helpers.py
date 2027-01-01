@@ -5,9 +5,13 @@ from contextlib import contextmanager
 
 from sqlalchemy import event
 
+from app.db.rls.functions import MARK_ACCOUNTS_CHANGED, MARK_BASE_BUDGETS_CHANGED
 from tests.conftest import scoped_engine
 
 _WRITES = ("INSERT", "UPDATE", "DELETE")
+
+# The functions that mark records changed are called with a SELECT
+_MARKS = (f"SELECT {MARK_ACCOUNTS_CHANGED}(", f"SELECT {MARK_BASE_BUDGETS_CHANGED}(")
 
 
 @contextmanager
@@ -27,8 +31,13 @@ def _recorded_statements() -> Iterator[list[str]]:
 
 
 def _writes(statements: list[str]) -> list[str]:
-    """Return the statements that insert, update or delete rows, in the order they ran"""
-    return [statement for statement in statements if statement.upper().startswith(_WRITES)]
+    """Return the statements that insert, update or delete rows, or mark records changed, in the order they ran"""
+    return [statement for statement in statements if statement.upper().startswith(_WRITES) or statement.startswith(_MARKS)]
+
+
+def _marks_accounts_last(statements: list[str]) -> bool:
+    """Return whether the last write told the accounts' owner, and everyone they are shared with, of the change"""
+    return _writes(statements)[-1].startswith(f"SELECT {MARK_ACCOUNTS_CHANGED}(")
 
 
 async def _get_with_selects(client, path: str, headers, **params) -> tuple[list | dict, list[str]]:

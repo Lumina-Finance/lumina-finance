@@ -447,19 +447,16 @@ async def test_credit_exclusions_on_a_shared_account_stay_each_users_own(users):
         session.add_all(
             [
                 GroupMember(group_id=group.id, user_id=user_a.id, is_admin=True),
-                GroupMember(group_id=group.id, user_id=user_b.id, is_admin=True),
+                GroupMember(group_id=group.id, user_id=user_b.id),
             ]
         )
-        account = Account(
-            group_id=group.id,
-            account_kind=AccountKind.ASSET,
-            account_type=AccountType.CHECKING,
-            name="Shared card",
-            currency="CAD",
-        )
+        account = _build_account(user_a.id, "Shared card")
         session.add(account)
         await session.flush()
-        session.add(UserCreditExcludedAccount(user_id=user_a.id, account_id=account.id))
+        grant = {"group_id": group.id, "user_id": user_b.id, "owner_id": user_a.id, "level": PermissionLevel.READ}
+        session.add_all(
+            [AccountPermission(account_id=account.id, **grant), UserCreditExcludedAccount(user_id=user_a.id, account_id=account.id)]
+        )
         await session.commit()
 
     async with _act_as(user_b.id) as session:
@@ -679,8 +676,8 @@ async def test_bank_transaction_naming_another_users_ledger_row_is_refused(users
 
 
 @pytest.fixture
-async def group_account(users):
-    """Seed a group account A administers and B holds a write grant on, returning the account
+async def shared_account(users):
+    """Seed an account A owns and B holds a write grant on, returning the account
 
     Both users pass the account check on it, so only the owner condition keeps A's bank rows from B
     """
@@ -690,10 +687,11 @@ async def group_account(users):
         session.add(group)
         await session.flush()
         session.add_all([GroupMember(group_id=group.id, user_id=user_a.id, is_admin=True), GroupMember(group_id=group.id, user_id=user_b.id)])
-        account = Account(group_id=group.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Joint", currency="CAD")
+        account = _build_account(user_a.id, "Joint")
         session.add(account)
         await session.flush()
-        session.add(AccountPermission(group_id=group.id, user_id=user_b.id, account_id=account.id, level=PermissionLevel.WRITE))
+        grant = {"group_id": group.id, "user_id": user_b.id, "owner_id": user_a.id, "level": PermissionLevel.WRITE}
+        session.add(AccountPermission(account_id=account.id, **grant))
         await session.commit()
     return account
 
@@ -707,24 +705,24 @@ def _unlinked(link: BankAccountLink) -> BankAccountLink:
 
 # Bank rows on an account, owned by the given user, none of which names a connection, so the
 # account check and the owner condition are all their policies weigh
-_GROUP_ACCOUNT_ROWS = [
+_SHARED_ACCOUNT_ROWS = [
     pytest.param(lambda account, owner_id: _owned_by(_unlinked(_build_bank_link(account, None)), owner_id), id="account_link"),
     pytest.param(lambda account, owner_id: _owned_by(_build_bank_transaction(account), owner_id), id="bank_transaction"),
     pytest.param(lambda account, owner_id: _owned_by(_build_pending_transaction(account, "P-1"), owner_id), id="pending_transaction"),
 ]
 
 
-@pytest.mark.parametrize("build", _GROUP_ACCOUNT_ROWS)
-async def test_bank_rows_on_a_shared_group_account_stay_with_their_owner(users, group_account, build):
-    """B can use the joint account but sees none of the bank rows A owns on it"""
+@pytest.mark.parametrize("build", _SHARED_ACCOUNT_ROWS)
+async def test_bank_rows_on_a_shared_account_stay_with_their_owner(users, shared_account, build):
+    """B can use the shared account but sees none of the bank rows A owns on it"""
     user_a, user_b = users
-    row = build(group_account, user_a.id)
+    row = build(shared_account, user_a.id)
     async with TestSession() as session:
         session.add(row)
         await session.commit()
 
     async with _act_as(user_b.id) as session:
-        assert group_account.id in (await session.scalars(select(Account.id))).all()
+        assert shared_account.id in (await session.scalars(select(Account.id))).all()
         assert await _count_visible(session, type(row)) == 0
 
     async with _act_as(user_a.id) as session:
@@ -748,11 +746,11 @@ async def _refused_as(user_id, row) -> None:
             await _insert_without_returning(session, row)
 
 
-@pytest.mark.parametrize("build", _GROUP_ACCOUNT_ROWS)
-async def test_bank_row_owned_by_another_user_on_a_shared_group_account_is_refused(users, group_account, build):
-    """B can't write a bank row in A's name on the joint account they both use"""
+@pytest.mark.parametrize("build", _SHARED_ACCOUNT_ROWS)
+async def test_bank_row_owned_by_another_user_on_a_shared_account_is_refused(users, shared_account, build):
+    """B can't write a bank row in A's name on the shared account they both use"""
     user_a, user_b = users
-    await _refused_as(user_b.id, build(group_account, user_a.id))
+    await _refused_as(user_b.id, build(shared_account, user_a.id))
 
 
 async def test_bank_connection_owned_by_another_user_is_refused(users):

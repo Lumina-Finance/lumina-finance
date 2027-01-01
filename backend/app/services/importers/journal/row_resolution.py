@@ -22,7 +22,7 @@ from app.services.importers.journal.constants import (
 from app.services.importers.shared.row_mappings import (
     get_import_row_account,
     get_import_row_category,
-    validate_import_category_can_be_used_for_account,
+    validate_import_category_can_be_used,
 )
 from app.utils.money import (
     DecimalAmountParseError,
@@ -124,7 +124,7 @@ def resolve_journal_row(row: JournalTransactionRow, context: JournalResolutionCo
     if row.type == JOURNAL_TYPE_WITHDRAWAL:
         if source_account is None:
             raise JournalRowRefusedError("Withdrawal source is not an imported account")
-        category = _resolve_row_category(row, source_account, context)
+        category = _resolve_row_category(row, context)
         return [
             JournalLeg(
                 account=source_account,
@@ -140,7 +140,7 @@ def resolve_journal_row(row: JournalTransactionRow, context: JournalResolutionCo
     if row.type == JOURNAL_TYPE_DEPOSIT:
         if destination_account is None:
             raise JournalRowRefusedError("Deposit destination is not an imported account")
-        category = _resolve_row_category(row, destination_account, context)
+        category = _resolve_row_category(row, context)
         return [
             JournalLeg(
                 account=destination_account,
@@ -196,9 +196,9 @@ def _resolve_transfer_pair(
 
     source_category = destination_category = context.transfer_category
     if row.category_leg in ("source", "both"):
-        source_category = _resolve_transfer_leg_category(row, "source", source_account, context)
+        source_category = _resolve_transfer_leg_category(row, "source", context)
     if row.category_leg in ("destination", "both"):
-        destination_category = _resolve_transfer_leg_category(row, "destination", destination_account, context)
+        destination_category = _resolve_transfer_leg_category(row, "destination", context)
 
     source_records_counterparty = does_category_record_counterparty_account(source_category)
     destination_records_counterparty = does_category_record_counterparty_account(destination_category)
@@ -229,7 +229,6 @@ def _resolve_transfer_pair(
 def _resolve_transfer_leg_category(
     row: JournalTransactionRow,
     leg: Literal["source", "destination"],
-    account: Account,
     context: JournalResolutionContext,
 ) -> Category:
     """Return the category a transfer row gives the leg it names
@@ -242,7 +241,6 @@ def _resolve_transfer_leg_category(
     Args:
         row: Journal row naming a category leg
         leg: Which leg the category is resolved for
-        account: Account the named leg is written to
         context: Lookups needed to resolve the row
 
     Returns:
@@ -253,7 +251,7 @@ def _resolve_transfer_leg_category(
             record a counterparty account, or is not a transfer category on a row naming both legs
         HTTPException: Raised with 422 when the category is not mapped or not usable
     """
-    category = _resolve_row_category(row, account, context)
+    category = _resolve_row_category(row, context)
     if row.category_leg == "both" and category.kind != CategoryKind.TRANSFER:
         raise JournalRowRefusedError(
             f"Both legs of a transfer can only share a transfer category, and category source {row.category} maps to {category.name}",
@@ -328,16 +326,11 @@ def _get_tracked_account(account_source: str | None, context: JournalResolutionC
     return get_import_row_account(context.accounts_by_source, account_source)
 
 
-def _resolve_row_category(
-    row: JournalTransactionRow,
-    account: Account,
-    context: JournalResolutionContext,
-) -> Category:
+def _resolve_row_category(row: JournalTransactionRow, context: JournalResolutionContext) -> Category:
     """Return the mapped category for a categorized row
 
     Args:
         row: Journal row from the import payload
-        account: Account the resulting transaction is written to
         context: Lookups needed to resolve the row
 
     Returns:
@@ -348,7 +341,7 @@ def _resolve_row_category(
     """
     category_name = row.category if row.category is not None else JOURNAL_NO_CATEGORY_SOURCE
     category = get_import_row_category(context.categories_by_source, category_name)
-    validate_import_category_can_be_used_for_account(category, account, context.user_id)
+    validate_import_category_can_be_used(category, context.user_id)
     return category
 
 

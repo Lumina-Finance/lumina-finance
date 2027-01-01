@@ -1,4 +1,5 @@
 """Base budget permission revoke helpers"""
+
 import uuid
 
 from fastapi import HTTPException, status
@@ -6,20 +7,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.budget import BudgetPermission
-from app.routes.base_budgets.permissions.access_helpers import (
-    get_base_budget_admin_membership_or_403,
-    get_group_base_budget_or_404,
-)
-from app.services.cache_state import mark_group_cache_changed
+from app.routes.base_budgets.permissions.grant_helpers import NOT_OWN_BUDGET_DETAIL
+from app.services.budgets.access import get_own_base_budget
+from app.services.cache_state import mark_base_budgets_changed
 
 
-async def revoke_base_budget_permission_for_admin(
+async def revoke_base_budget_permission_for_owner(
     db: AsyncSession,
     base_budget_id: uuid.UUID,
     permission_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> None:
-    """Revoke a member's access to a group base budget after checking admin access
+    """Take back the access someone has to one of the user's base budgets through a group
 
     Args:
         db: Active database session
@@ -28,43 +27,18 @@ async def revoke_base_budget_permission_for_admin(
         user_id: Authenticated user making the change
 
     Raises:
-        HTTPException: Base budget is not group-scoped, actor is not admin, or permission is missing
+        HTTPException: The base budget isn't the user's own, or the permission is missing
     """
-    base_budget = await get_group_base_budget_or_404(db, base_budget_id)
-    await get_base_budget_admin_membership_or_403(db, base_budget.group_id, user_id)
-    budget_permission = await _get_base_budget_permission_or_404(db, base_budget_id, permission_id)
-
-    await db.delete(budget_permission)
-    await mark_group_cache_changed(db, base_budget.group_id)
-    await db.commit()
-
-
-async def _get_base_budget_permission_or_404(
-    db: AsyncSession,
-    base_budget_id: uuid.UUID,
-    permission_id: uuid.UUID,
-) -> BudgetPermission:
-    """Return a permission row within a base budget or raise not found
-
-    Args:
-        db: Active database session
-        base_budget_id: Base budget identifier from the route path
-        permission_id: Budget permission identifier from the route path
-
-    Returns:
-        Budget permission row
-
-    Raises:
-        HTTPException: Permission does not exist within the base budget
-    """
-    permission_query = select(BudgetPermission).where(
-        BudgetPermission.id == permission_id,
-        BudgetPermission.base_budget_id == base_budget_id,
-    )
+    await get_own_base_budget(db, base_budget_id, user_id, not_own_detail=NOT_OWN_BUDGET_DETAIL)
 
     # Fetch the permission row within the base budget so revocation cannot cross budget boundaries
-    result = await db.execute(permission_query)
-    budget_permission = result.scalar_one_or_none()
-    if not budget_permission:
+    permission = await db.scalar(
+        select(BudgetPermission).where(BudgetPermission.id == permission_id, BudgetPermission.base_budget_id == base_budget_id)
+    )
+    if permission is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Permission not found")
-    return budget_permission
+
+    # Marked while the permission still names the group, whose members may be losing their last way in
+    await mark_base_budgets_changed(db, [base_budget_id])
+    await db.delete(permission)
+    await db.commit()

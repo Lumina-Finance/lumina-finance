@@ -57,7 +57,7 @@ from app.services.bank_sync.review_state import (
     edited_fields,
     mark_dismissed,
 )
-from app.services.cache_state import mark_user_cache_changed, mark_user_status_changed
+from app.services.cache_state import mark_accounts_changed, mark_user_cache_changed, mark_user_status_changed
 from app.services.transactions.creation import insert_transaction
 from app.services.transactions.deletion import delete_transaction
 from app.services.transactions.response_helpers import get_transaction_response
@@ -135,7 +135,7 @@ async def add_review_item_to_ledger(db: AsyncSession, user: User, item_id: uuid.
 
     txn = await write_new_item(db, user, record, account, request)
     await lift_review_pauses(db, user.id, links)
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id])
     return await _commit_with_response(db, txn)
 
 
@@ -215,8 +215,7 @@ async def accept_bank_change(
     align_with_bank(record, record.previous_values)
     record.open_kind = None
     record.previous_values = None
-    await db.flush()
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id])
     return await _commit_with_response(db, txn)
 
 
@@ -283,14 +282,14 @@ async def remove_from_ledger(db: AsyncSession, user: User, item_id: uuid.UUID) -
             held the transaction too long
         HTTPException 422: The account is archived
     """
-    record, _, _ = await _lock_review_item(db, user, item_id)
+    record, account, _ = await _lock_review_item(db, user, item_id)
     _refuse_unless_in_ledger(record)
     if record.open_kind != OpenReviewKind.REMOVAL:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_NO_REMOVAL_DETAIL)
 
     txn = await check_transaction_access(db, record.transaction_id, user.id, PermissionLevel.WRITE, lock_for_update=True)
     await delete_transaction(db, txn)
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id])
     await db.commit()
 
 
@@ -383,7 +382,7 @@ async def restore_bank_value(
     # A removal stays open, keeping what is left of a correction it took the place of
     if record.open_kind == OpenReviewKind.CORRECTION and record.previous_values is None:
         record.open_kind = None
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id])
     return await _commit_with_response(db, txn)
 
 

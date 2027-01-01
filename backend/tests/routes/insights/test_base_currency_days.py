@@ -79,10 +79,10 @@ async def test_base_currency_totals_convert_once_a_category_not_once_a_day(clien
     base_currency_conversions = []
     convert = FxConverter.convert_minor_units
 
-    async def counted(self, amount, *, base, quote, rate_date, group_id=None):
+    async def counted(self, amount, *, base, quote, rate_date, owner_id=None):
         if base.upper() == quote.upper():
             base_currency_conversions.append(rate_date)
-        return await convert(self, amount, base=base, quote=quote, rate_date=rate_date, group_id=group_id)
+        return await convert(self, amount, base=base, quote=quote, rate_date=rate_date, owner_id=owner_id)
 
     monkeypatch.setattr(FxConverter, "convert_minor_units", counted)
 

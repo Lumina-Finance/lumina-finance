@@ -1,23 +1,22 @@
 """Base budget permission listing helpers"""
+
 import uuid
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.budget import BudgetPermission
-from app.routes.base_budgets.permissions.access_helpers import (
-    get_base_budget_admin_membership_or_403,
-    get_group_base_budget_or_404,
-)
+from app.routes.base_budgets.permissions.grant_helpers import NOT_OWN_BUDGET_DETAIL
+from app.services.budgets.access import get_own_base_budget
 
 
-async def get_base_budget_permissions_for_admin(
+async def get_base_budget_permissions_for_owner(
     db: AsyncSession,
     base_budget_id: uuid.UUID,
     user_id: uuid.UUID,
     filtered_user_id: uuid.UUID | None = None,
 ) -> list[BudgetPermission]:
-    """Return permissions for a group base budget after checking admin access
+    """Return who the user shares one of their base budgets with
 
     Args:
         db: Active database session
@@ -29,16 +28,11 @@ async def get_base_budget_permissions_for_admin(
         Budget permissions ordered by creation time
 
     Raises:
-        HTTPException: Base budget is not group-scoped or actor is not admin
+        HTTPException: The base budget isn't the user's own
     """
-    base_budget = await get_group_base_budget_or_404(db, base_budget_id)
-    await get_base_budget_admin_membership_or_403(db, base_budget.group_id, user_id)
+    await get_own_base_budget(db, base_budget_id, user_id, not_own_detail=NOT_OWN_BUDGET_DETAIL)
 
     permissions_query = select(BudgetPermission).where(BudgetPermission.base_budget_id == base_budget_id)
     if filtered_user_id:
         permissions_query = permissions_query.where(BudgetPermission.user_id == filtered_user_id)
-
-    # Fetch permission rows for the group base budget, optionally narrowed to one member
-    result = await db.execute(permissions_query.order_by(BudgetPermission.created_at))
-    permissions = result.scalars().all()
-    return permissions
+    return list(await db.scalars(permissions_query.order_by(BudgetPermission.created_at)))

@@ -176,7 +176,7 @@ async def test_only_a_credit_cards_bank_balance_can_be_read_the_other_way_round(
 
 
 async def test_setting_the_sign_for_an_unlinked_account_a_group_account_or_another_users_account_is_refused(client):
-    """Savings isn't linked, Joint belongs to the Smith Family group and Theirs to another user"""
+    """Savings isn't linked, Joint is someone else's shared with the user, and Theirs is another user's"""
     headers, _ = await _sign_up(client)
     savings_id = await _new_account(client, headers, "Savings")
     joint_id = await _new_group_account(client, headers)

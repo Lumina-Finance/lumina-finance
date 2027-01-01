@@ -2,7 +2,6 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.allowance_hook import AllowanceKind
 from app.models.account import Account
 from app.models.base import PermissionLevel
 from app.models.transaction import Transaction
@@ -11,9 +10,9 @@ from app.models.user import User
 from app.permissions import check_account_access
 from app.schemas.transaction import CreateTransactionRequest, TransactionResponse
 from app.services.accounts.snapshots import recompute_account_snapshots, refuse_unstorable_balance
-from app.services.allowance.require import require_allowance
+from app.services.allowance.require import require_stored_transactions
 from app.services.bank_sync.manual_entries import refuse_days_a_bank_supplies
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.transactions.accounts import require_writable_account
 from app.services.transactions.links import validate_refund_original
 from app.services.transactions.response_helpers import get_transaction_response
@@ -63,11 +62,10 @@ async def create_transaction_and_get_response(
     await refuse_days_a_bank_supplies(db, [(account.id, data.dt)])
     txn = await insert_transaction(db, user, account, data)
 
-    # Mark the affected user or group cache after all transaction writes are flushed
-    await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+    await mark_accounts_changed(db, [account.id])
+
     # Build the response before committing, since a delete of the account may take the row the moment
     # this commits
-    await db.flush()
     await db.refresh(txn)
     response = await get_transaction_response(db, txn, just_created=True)
     await db.commit()
@@ -114,8 +112,7 @@ async def insert_transaction(
     await validate_transaction_currency_exists(db, data.currency)
     validate_transaction_fx_rate_for_account_currency(data.currency, account.currency, data.fx_rate)
 
-    # Confirm related records belong to the same accessible group as the account
-    category = await validate_transaction_category_access(db, data.category_id, user.id, account.group_id)
+    category = await validate_transaction_category_access(db, data.category_id, user.id)
     refuse_unless_balance_adjustment(account, category)
     refuse_value_change_after_today(account, data.dt, user)
 
@@ -129,10 +126,10 @@ async def insert_transaction(
         data.counterparty_account_id,
         data.counterparty_account_scope,
     )
-    await validate_transaction_merchant_access(db, data.merchant_id, user.id, account.group_id)
+    await validate_transaction_merchant_access(db, data.merchant_id, user.id)
     validated_tag_ids = []
     if data.tag_ids:
-        validated_tag_ids = await get_valid_transaction_tag_ids(db, user.id, data.tag_ids, account.group_id)
+        validated_tag_ids = await get_valid_transaction_tag_ids(db, user.id, data.tag_ids)
 
     # A refund names its expense up front, so a pairing that is not a refund fails before any write
     original = None
@@ -149,7 +146,7 @@ async def insert_transaction(
 
     # Asked once the transaction has passed every check, so a mistake in it is answered before a refusal
     if not asked:
-        await require_allowance(db, user.id, AllowanceKind.TRANSACTION, group_id=account.group_id)
+        await require_stored_transactions(db, user.id, [account.owner_id])
 
     # Insert the transaction first so optional tag assignments can reference its id
     txn = Transaction(
@@ -174,7 +171,7 @@ async def insert_transaction(
     if validated_tag_ids:
         await replace_transaction_tag_assignments(db, txn.id, validated_tag_ids)
 
-    # Both accounts of a refund are the user's own, so one scope holds every list showing the link
+    # Both accounts of a refund are the user's own, so marking one refreshes every list showing the link
     if original is not None:
         db.add(TransactionLink(refund_transaction_id=txn.id, original_transaction_id=original.id))
 

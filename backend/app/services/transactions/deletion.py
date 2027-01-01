@@ -17,7 +17,7 @@ from app.permissions import check_transaction_access
 from app.schemas.transaction import BulkDeleteTransactionsRequest, BulkDeleteTransactionsResponse
 from app.services.accounts.snapshots import recompute_account_snapshots
 from app.services.bank_sync.manual_entries import dismiss_deleted_bank_imports, lock_bank_imports
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
     validate_transaction_account_is_not_archived,
@@ -70,8 +70,7 @@ async def delete_transaction_for_user(
     await dismiss_deleted_bank_imports(db, [txn])
     account = await delete_transaction(db, txn)
 
-    # Mark the affected user or group cache after all delete writes are flushed
-    await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+    await mark_accounts_changed(db, [account.id])
 
     # Commit tag deletion, transaction deletion, snapshot updates, and cache updates together
     await db.commit()
@@ -137,15 +136,15 @@ async def bulk_delete_transactions(
         The count of rows deleted and the accounts they were in
 
     Raises:
-        HTTPException: A transaction was not found, an account refuses the write, an account
-            belongs to a group, or another change reached one of the transactions first
+        HTTPException: A transaction was not found, an account refuses the write or isn't the
+            user's own, or another change reached one of the transactions first
     """
     requested_ids = list(dict.fromkeys(data.transaction_ids))
     await lock_stated_values(db, transaction_ids=requested_ids)
     await lock_bank_imports(db, requested_ids)
     transactions = await load_locked_transactions(db, user, requested_ids)
     accounts = await load_writable_accounts(db, user, {t.account_id for t in transactions})
-    _refuse_grouped_accounts(accounts)
+    _refuse_shared_accounts(accounts, user)
     refuse_deleting_parts(transactions)
     await dismiss_deleted_bank_imports(db, transactions)
 
@@ -155,7 +154,7 @@ async def bulk_delete_transactions(
         [(transaction.account_id, transaction.dt) for transaction in transactions],
         stated_values=await read_stated_values(db, accounts),
     )
-    await mark_accounts_changed(db, accounts)
+    await mark_accounts_changed(db, [account.id for account in accounts])
     await db.commit()
 
     return BulkDeleteTransactionsResponse(
@@ -205,29 +204,14 @@ async def delete_locked_transactions(
     await recompute_account_snapshots(db, snapshot_starts)
 
 
-async def mark_accounts_changed(db: AsyncSession, accounts: list[Account]) -> None:
-    """Mark the cache of each scope these accounts are in changed, without committing
-
-    Args:
-        db: Active database session
-        accounts: The accounts a write changed
-    """
-    # One mark per scope rather than one per account, since every account in a scope shares it
-    for owner_id, group_id in {(account.owner_id, account.group_id) for account in accounts}:
-        await mark_cache_changed_for_scope(db, user_id=owner_id, group_id=group_id)
-
-
-def _refuse_grouped_accounts(accounts: list[Account]) -> None:
-    """Refuse a bulk delete reaching a group account
-
-    Lumina builds for individually owned resources, so bulk delete leaves group accounts out here,
-    in one place, until grouped resources are taken on
+def _refuse_shared_accounts(accounts: list[Account], user: User) -> None:
+    """Refuse a bulk delete reaching an account someone else shares with the user
 
     Raises:
-        HTTPException: One of the accounts belongs to a group
+        HTTPException: One of the accounts isn't the user's own
     """
-    if any(account.group_id is not None for account in accounts):
+    if any(account.owner_id != user.id for account in accounts):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Transactions in group accounts can't be deleted in bulk",
+            detail="Only transactions in your own accounts can be deleted in bulk",
         )

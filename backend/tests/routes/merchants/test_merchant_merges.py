@@ -1,6 +1,11 @@
+import uuid
+from datetime import date
+
+from app.models.transaction import Transaction
+from tests.conftest import TestSession
 from tests.routes.merchants._helpers import _create_merchant, _get_system_category_id
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
-from tests.routes.support.group_helpers import seed_group_account, seed_group_category, seed_group_merchant, setup_group_with_member
+from tests.routes.support.group_helpers import seed_account, seed_group_merchant, setup_group_with_member, user_id_of
 
 # --- POST /merchants/{merchant_id}/merge ---
 
@@ -120,22 +125,25 @@ async def test_merge_merchant_rejects_same_merchant_replacement(client):
 async def test_merge_group_merchant_reassigns_transactions_as_admin(client):
     """Group admin can merge a group merchant into another group merchant."""
     admin_headers, _, _, group_id = await setup_group_with_member(client)
-    category_id = await seed_group_category(client, admin_headers, group_id, name="Group Groceries")
+    category_id = await _get_system_category_id(client, admin_headers)
     source_id = await seed_group_merchant(client, admin_headers, group_id, "Old Shared Store")
     replacement_id = await seed_group_merchant(client, admin_headers, group_id, "New Shared Store")
-    account_id = await seed_group_account(client, admin_headers, group_id)
-    await client.post(
-        "/transactions",
-        json={
-            "account_id": account_id,
-            "category_id": category_id,
-            "merchant_id": source_id,
-            "dt": "2026-03-15",
-            "amount": -5000,
-            "currency": "CAD",
-        },
-        headers=admin_headers,
-    )
+    account_id = await seed_account(client, admin_headers)
+
+    # A new transaction can't name a group's merchant, so this one is stored as an earlier version left it
+    async with TestSession() as session:
+        session.add(
+            Transaction(
+                created_by_user_id=uuid.UUID(user_id_of(admin_headers)),
+                account_id=uuid.UUID(account_id),
+                category_id=uuid.UUID(category_id),
+                merchant_id=uuid.UUID(source_id),
+                dt=date(2026, 3, 15),
+                amount=-5000,
+                currency="CAD",
+            )
+        )
+        await session.commit()
 
     resp = await client.post(
         f"/merchants/{source_id}/merge",

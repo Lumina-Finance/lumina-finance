@@ -41,7 +41,7 @@ def test_the_refusal_quotes_the_stored_value():
 
 
 def test_the_refusal_says_whose_profile_the_value_came_from():
-    """A group account reads its owner's zone, so the reader is not sent to their own settings"""
+    """An account shared with the reader reads its owner's zone, so the reader is not sent to their own settings"""
     with pytest.raises(HTTPException) as raised:
         resolve_timezone(UNRESOLVABLE_IDENTIFIER, stored_on=ACCOUNT_OWNER_PROFILE)
 

@@ -1,18 +1,19 @@
 """Cascade deletion tests for the Group model
 
-Verifies that deleting a group cascades through its accounts to their
-transactions at the DB level
+Verifies that deleting a group ends the sharing done through it at the DB level,
+and takes nothing its members own
 """
+
 from datetime import date
 
 import pytest
 from sqlalchemy import select
 
-from app.models.account import Account
-from app.models.base import AccountKind, AccountType, CategoryKind
+from app.models.account import Account, AccountPermission
+from app.models.base import AccountKind, AccountType, CategoryKind, PermissionLevel
 from app.models.category import Category
 from app.models.currency import Currency
-from app.models.group import Group
+from app.models.group import Group, GroupMember
 from app.models.transaction import Transaction
 from app.models.user import User
 
@@ -56,14 +57,22 @@ async def group(db, user):
 
 
 @pytest.fixture
-async def group_account(db, group):
-    """Seed a group-scoped checking account."""
+async def shared_account(db, user, group):
+    """Seed a checking account its owner shares with a second member of the group."""
+    member = User(email="member@example.com", first_name="Member", tz="America/Toronto", base_currency="CAD")
+    db.add(member)
+    await db.flush()
+    db.add_all([GroupMember(group_id=group.id, user_id=person.id) for person in (user, member)])
     a = Account(
-        group_id=group.id, owner_id=None,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING,
-        name="Joint Chequing", currency="CAD",
+        owner_id=user.id,
+        account_kind=AccountKind.ASSET,
+        account_type=AccountType.CHECKING,
+        name="Joint Chequing",
+        currency="CAD",
     )
     db.add(a)
+    await db.flush()
+    db.add(AccountPermission(group_id=group.id, user_id=member.id, account_id=a.id, owner_id=user.id, level=PermissionLevel.WRITE))
     await db.flush()
     return a
 
@@ -71,30 +80,24 @@ async def group_account(db, group):
 # --- Tests ---
 
 
-async def test_delete_group_cascades_to_accounts_and_transactions(
-    db, user, group, group_account, category,
-):
-    """Deleting a group cascades through its accounts to their transactions."""
-    t1 = Transaction(
-        created_by_user_id=user.id, account_id=group_account.id, category_id=category.id,
-        dt=date.today(), amount=-1000, currency="CAD",
+async def test_delete_group_ends_sharing_and_leaves_the_account_to_its_owner(db, user, group, shared_account, category):
+    """Deleting a group takes the access given through it, and keeps the account shared and its transactions."""
+    transaction = Transaction(
+        created_by_user_id=user.id,
+        account_id=shared_account.id,
+        category_id=category.id,
+        dt=date.today(),
+        amount=-1000,
+        currency="CAD",
     )
-    t2 = Transaction(
-        created_by_user_id=user.id, account_id=group_account.id, category_id=category.id,
-        dt=date.today(), amount=-2000, currency="CAD",
-    )
-    db.add_all([t1, t2])
+    db.add(transaction)
     await db.flush()
-    account_id = group_account.id
-    txn_ids = [t1.id, t2.id]
+    account_id, transaction_id = shared_account.id, transaction.id
 
     await db.delete(group)
     await db.flush()
     db.expire_all()
 
-    # Group account should be gone
-    assert await db.get(Account, account_id) is None
-
-    # Transactions should also be gone
-    result = await db.execute(select(Transaction).where(Transaction.id.in_(txn_ids)))
-    assert result.scalars().all() == []
+    assert (await db.scalars(select(AccountPermission))).all() == []
+    assert await db.get(Account, account_id) is not None
+    assert await db.get(Transaction, transaction_id) is not None

@@ -70,7 +70,7 @@ async def test_backlogs_for_every_account_leave_out_group_and_other_users_accoun
 
     Naming either one is refused.
 
-    Joint's item is recorded as its admin's own, so only the group scope leaves it out
+    Joint's item is recorded as the user's own, so only the account being someone else's leaves it out
     """
     headers, user_id = await _sign_up(client)
     everyday_id = await _new_account(client, headers, "Everyday")
@@ -89,7 +89,7 @@ async def test_backlogs_for_every_account_leave_out_group_and_other_users_accoun
     assert sorted(response.json(), key=lambda backlog: backlog["account_id"]) == sorted(
         [_backlog(everyday_id, 1), _backlog(savings_id, 0)], key=lambda backlog: backlog["account_id"]
     )
-    assert with_group.status_code == 403, f"Everyday named with the group account, even for its admin: {with_group.text}"
+    assert with_group.status_code == 403, f"Everyday named with the shared account: {with_group.text}"
     assert with_group.json()["detail"] == _NOT_OWN_DETAIL
     assert with_theirs.status_code == 404, f"Everyday named with another user's account: {with_theirs.text}"
     assert with_theirs.json()["detail"] == "Account not found"

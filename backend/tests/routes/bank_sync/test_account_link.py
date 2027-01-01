@@ -263,8 +263,8 @@ async def test_account_bank_link_shows_no_progress_without_a_recorded_import_sta
     assert (catching_up_status.json()["link"]["state"], catching_up_status.json()["link"]["import"]) == ("active", None)
 
 
-async def test_account_bank_link_of_a_group_account_is_refused_to_its_admin(client):
-    """A group account isn't the user's own, so even the group's admin has no bank link to read"""
+async def test_bank_link_of_an_account_shared_with_the_user_is_refused(client):
+    """An account someone else shares isn't the user's own, so even write access gives no bank link to read"""
     headers, _ = await _sign_up(client)
     account_id = await _new_group_account(client, headers)
 

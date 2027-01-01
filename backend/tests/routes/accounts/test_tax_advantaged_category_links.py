@@ -8,9 +8,9 @@ from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
 from tests.routes.support.group_helpers import (
     create_group,
-    seed_group_account,
-    seed_group_member,
     seed_group_tax_advantaged_category,
+    seed_shared_account,
+    setup_group_with_member,
 )
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
@@ -252,94 +252,35 @@ async def test_create_personal_account_rejects_group_scoped_tax_advantaged_categ
     assert resp.json()["detail"] == "Invalid tax-advantaged category"
 
 
-async def test_group_account_rejects_personal_tax_advantaged_category(client):
-    """Group accounts cannot link personal tax-advantaged categorys."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    group_id = await create_group(client, headers)
-    personal_tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
-    account_id = await seed_group_account(client, headers, group_id)
+async def test_shared_account_rejects_the_tax_advantaged_category_of_someone_it_is_shared_with(client):
+    """An account only links a category its owner has, even when someone with the highest access links their own."""
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="admin")
+    members_category_id = (await _create_tax_advantaged_category(client, member_headers)).json()["id"]
+
+    resp = await client.patch(f"/accounts/{account_id}", json={"tax_advantaged_category_id": members_category_id}, headers=member_headers)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Invalid tax-advantaged category"
+    assert (await client.get(f"/accounts/{account_id}", headers=owner_headers)).json()["tax_advantaged_category_id"] is None
+
+
+async def test_account_keeps_a_group_tax_advantaged_category_it_already_links(client):
+    """An account a group owned before keeps its link to the group's category when another field is saved beside it."""
+    headers = _get_auth_header(await _create_user(client))
+    group_category_id = await seed_group_tax_advantaged_category(client, headers, await create_group(client, headers))
+    account_id = (await _create_account(client, headers)).json()["id"]
+    async with TestSession() as session:
+        await session.execute(
+            update(Account).where(Account.id == UUID(account_id)).values(tax_advantaged_category_id=UUID(group_category_id)),
+        )
+        await session.commit()
 
     resp = await client.patch(
         f"/accounts/{account_id}",
-        json={"tax_advantaged_category_id": personal_tax_advantaged_category_id},
+        json={"name": "Renamed", "tax_advantaged_category_id": group_category_id},
         headers=headers,
     )
 
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Invalid tax-advantaged category"
-
-
-async def test_group_account_link_requires_acting_tax_advantaged_category_owner_admin(client):
-    """Group account tax-advantaged categories can only be linked by the category owner when they are an account admin."""
-    owner_resp = await _create_user(client)
-    owner_headers = _get_auth_header(owner_resp)
-    group_id = await create_group(client, owner_headers)
-
-    member_resp = await _create_second_user(client)
-    member_headers = _get_auth_header(member_resp)
-    member_user_id = member_resp.json()["user"]["id"]
-    await seed_group_member(group_id, member_user_id, is_admin=True)
-
-    member_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, member_headers, group_id)
-    account_id = await seed_group_account(client, owner_headers, group_id)
-
-    owner_link_resp = await client.patch(
-        f"/accounts/{account_id}",
-        json={"tax_advantaged_category_id": member_tax_advantaged_category_id},
-        headers=owner_headers,
-    )
-    member_link_resp = await client.patch(
-        f"/accounts/{account_id}",
-        json={"tax_advantaged_category_id": member_tax_advantaged_category_id},
-        headers=member_headers,
-    )
-
-    assert owner_link_resp.status_code == 422
-    assert owner_link_resp.json()["detail"] == "Only the category owner can link this tax-advantaged category to a group account"
-    assert member_link_resp.status_code == 200
-    assert member_link_resp.json()["tax_advantaged_category_id"] == member_tax_advantaged_category_id
-
-
-async def test_group_account_rejects_tax_advantaged_category_owner_without_account_admin_access(client):
-    """A group category owner still needs account admin access to link their tax-advantaged category"""
-    owner_resp = await _create_user(client)
-    owner_headers = _get_auth_header(owner_resp)
-    group_id = await create_group(client, owner_headers)
-
-    member_resp = await _create_second_user(client)
-    member_headers = _get_auth_header(member_resp)
-    member_user_id = member_resp.json()["user"]["id"]
-    await seed_group_member(group_id, member_user_id)
-
-    member_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, member_headers, group_id)
-    account_id = await seed_group_account(client, owner_headers, group_id)
-
-    resp = await client.patch(
-        f"/accounts/{account_id}",
-        json={"tax_advantaged_category_id": member_tax_advantaged_category_id},
-        headers=member_headers,
-    )
-    account_resp = await client.get(f"/accounts/{account_id}", headers=owner_headers)
-
-    assert resp.status_code == 404
-    assert account_resp.json()["tax_advantaged_category_id"] is None
-
-
-async def test_group_account_rejects_tax_advantaged_category_from_different_group(client):
-    """Group account can only link tax-advantaged categories scoped to the same group."""
-    owner_resp = await _create_user(client)
-    owner_headers = _get_auth_header(owner_resp)
-    first_group_id = await create_group(client, owner_headers)
-    second_group_id = await create_group(client, owner_headers, name="Other Household")
-    other_group_tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, owner_headers, second_group_id)
-    account_id = await seed_group_account(client, owner_headers, first_group_id)
-
-    resp = await client.patch(
-        f"/accounts/{account_id}",
-        json={"tax_advantaged_category_id": other_group_tax_advantaged_category_id},
-        headers=owner_headers,
-    )
-
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Invalid tax-advantaged category"
+    assert resp.status_code == 200, resp.text
+    assert (resp.json()["name"], resp.json()["tax_advantaged_category_id"]) == ("Renamed", group_category_id)

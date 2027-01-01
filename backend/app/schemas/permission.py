@@ -10,8 +10,9 @@ from app.schemas.request_model import RequestModel
 
 
 class GrantAccountPermissionRequest(RequestModel):
-    """Grant or update a member's access level on a group account."""
+    """Give a member of a group access to one of the caller's accounts, or change the access they have."""
 
+    group_id: uuid.UUID
     user_id: uuid.UUID
     level: PermissionLevel
 
@@ -30,8 +31,9 @@ class AccountPermissionResponse(BaseModel):
 
 
 class GrantBudgetPermissionRequest(RequestModel):
-    """Grant or update a member's access level on a group budget."""
+    """Give a member of a group access to one of the caller's budgets, or change the access they have."""
 
+    group_id: uuid.UUID
     user_id: uuid.UUID
     level: PermissionLevel
 

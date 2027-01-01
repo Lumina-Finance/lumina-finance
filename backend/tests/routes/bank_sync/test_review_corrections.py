@@ -42,7 +42,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import _commit_link, _Ledger, _ledger
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements, _writes
 from tests.routes.support.transaction_helpers import _create_transaction
 from tests.routes.transactions._helpers import _refund
 
@@ -164,7 +164,7 @@ async def test_accepting_writes_the_banks_amount_to_the_same_transaction_and_kee
     assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
     assert await _balances(correction.account_id) == [(date(2026, 10, 2), -475)]
     assert await _changed_at(client, correction.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_accepting_a_new_date_on_a_linked_account_moves_the_transaction_and_its_balances(client):
@@ -246,10 +246,13 @@ async def test_accepting_after_keeping_an_earlier_value_forgets_the_values_decli
 
 
 @pytest.mark.parametrize(
-    ("decision", "declined"),
-    [("accept-change", None), ("keep-current", {"date": BANK_DATE.isoformat(), "amount": -450, "description": "BLUE BOTTLE COFFEE"})],
+    ("decision", "declined", "mark"),
+    [
+        ("accept-change", None, "mark_accounts_changed"),
+        ("keep-current", {"date": BANK_DATE.isoformat(), "amount": -450, "description": "BLUE BOTTLE COFFEE"}, "user_cache_states"),
+    ],
 )
-async def test_deciding_a_new_bank_description_closes_the_correction_and_leaves_the_ledger(client, decision, declined):
+async def test_deciding_a_new_bank_description_closes_the_correction_and_leaves_the_ledger(client, decision, declined, mark):
     """The bank renamed SQ *BLUE BOTTLE to BLUE BOTTLE COFFEE and changed nothing else
 
     The ledger has no description, so either decision only closes the correction, writing nothing
@@ -264,10 +267,10 @@ async def test_deciding_a_new_bank_description_closes_the_correction_and_leaves_
 
     assert decided.status_code == 200, decided.text
     assert (decided.json()["id"], decided.json()["dt"], decided.json()["amount"]) == (correction.transaction_id, BANK_DATE.isoformat(), -450)
-    assert {re.match(r"(?:UPDATE|INSERT INTO|DELETE FROM) (\w+)", write, re.IGNORECASE)[1] for write in _writes(statements)} == {
-        "bank_transactions",
-        "user_cache_states",
+    written = {
+        re.match(r"(?:UPDATE|INSERT INTO|DELETE FROM|SELECT public\.)\s*(\w+)", write, re.IGNORECASE)[1] for write in _writes(statements)
     }
+    assert written == {"bank_transactions", mark}
     stored = await _stored_item(correction.item_id)
     assert (stored.open_kind, stored.previous_values, stored.declined_observation) == (None, None, declined)
     assert _without_progress(await _review_page(client, correction.headers)) == EMPTY_REVIEW_PAGE
@@ -451,12 +454,12 @@ async def test_accepting_an_amount_that_cant_be_stored_is_refused_and_keeping_th
 async def test_accepting_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):
     """A failure once the ledger row and its balances are written leaves the coffee at -4.50 and the correction open"""
 
-    async def fail(db, user_id):
+    async def fail(db, account_ids):
         """Fail where the cache is marked, after every other write"""
         raise RuntimeError("cache mark failed")
 
     correction = await _correction_waiting(client)
-    monkeypatch.setattr(review_decisions, "mark_user_cache_changed", fail)
+    monkeypatch.setattr(review_decisions, "mark_accounts_changed", fail)
 
     with pytest.raises(RuntimeError, match="cache mark failed"):
         await _decide(client, correction, "accept-change")

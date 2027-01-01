@@ -1,6 +1,7 @@
 """Transaction related-entity validation services"""
 
 import uuid
+from collections.abc import Collection
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
@@ -149,39 +150,29 @@ async def validate_transaction_category_access(
     db: AsyncSession,
     category_id: uuid.UUID,
     user_id: uuid.UUID,
-    group_id: uuid.UUID | None = None,
+    *,
+    stored_ids: Collection[uuid.UUID] = (),
 ) -> Category:
     """Ensure a transaction can use the requested category
 
-    Personal-account transactions may use system categories and the user's own
-    personal categories. Group-account transactions may also use categories
-    owned by the account's group. Categories from another user's personal scope
-    or an unrelated group are rejected
+    A transaction may use the categories built into the app and the user's own. One filed under any other,
+    such as a category of a group, keeps it until the user picks another
 
     Args:
         db: Active database session
         category_id: Category identifier submitted on the transaction
         user_id: User identifier creating or updating the transaction
-        group_id: Optional group identifier from the transaction account
+        stored_ids: Categories the transaction or its parts are already filed under
 
     Returns:
         Category row the transaction may use, so callers can read its kind without a second lookup
 
     Raises:
-        HTTPException: Category is missing or outside the transaction account scope
+        HTTPException: Category is missing, or isn't built in, the user's own or already stored
     """
-    # Build a category lookup that accepts only categories valid for the transaction account scope
     query = select(Category).where(Category.id == category_id)
-    if group_id is not None:
-        query = query.where(
-            Category.is_system.is_(True) | ((Category.owner_id == user_id) & (Category.group_id.is_(None))) | (Category.group_id == group_id),
-        )
-    else:
-        query = query.where(
-            Category.is_system.is_(True) | ((Category.owner_id == user_id) & (Category.group_id.is_(None))),
-        )
-
-    # Confirm the category exists inside the transaction account scope
+    if category_id not in stored_ids:
+        query = query.where(Category.is_system.is_(True) | ((Category.owner_id == user_id) & (Category.group_id.is_(None))))
     category = (await db.execute(query)).scalar_one_or_none()
     if not category:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Category not found")
@@ -192,38 +183,30 @@ async def validate_transaction_merchant_access(
     db: AsyncSession,
     merchant_id: uuid.UUID,
     user_id: uuid.UUID,
-    group_id: uuid.UUID | None = None,
+    *,
+    stored_ids: Collection[uuid.UUID | None] = (),
 ) -> None:
     """Ensure a transaction can use the requested merchant
 
-    Every transaction may use a system merchant, since those ship with the app.
-    Personal-account transactions may otherwise use only the user's personal
-    merchants. Group-account transactions may also use merchants owned by the
-    account's group. Merchants from another user's personal scope or an
-    unrelated group are rejected
+    A transaction may use the merchants built into the app and the user's own. One naming any other,
+    such as a merchant of a group, keeps it until the user picks another
 
     Args:
         db: Active database session
         merchant_id: Merchant identifier submitted on the transaction
         user_id: User identifier creating or updating the transaction
-        group_id: Optional group identifier from the transaction account
+        stored_ids: Merchants the transaction or its parts already name
 
     Raises:
-        HTTPException: Merchant is missing or outside the transaction account scope
+        HTTPException: Merchant is missing, or isn't built in, the user's own or already stored
     """
-    # Build a merchant lookup that accepts only merchants valid for the transaction account scope
-    query = select(Merchant).where(Merchant.id == merchant_id)
-    if group_id is not None:
-        query = query.where(
-            Merchant.is_system.is_(True) | ((Merchant.owner_id == user_id) & (Merchant.group_id.is_(None))) | (Merchant.group_id == group_id),
-        )
-    else:
-        query = query.where(
-            Merchant.is_system.is_(True) | ((Merchant.owner_id == user_id) & (Merchant.group_id.is_(None))),
-        )
-
-    # Confirm the merchant exists inside the transaction account scope
-    if not (await db.execute(query)).scalar_one_or_none():
+    if merchant_id in stored_ids:
+        return
+    query = select(Merchant.id).where(
+        Merchant.id == merchant_id,
+        Merchant.is_system.is_(True) | ((Merchant.owner_id == user_id) & (Merchant.group_id.is_(None))),
+    )
+    if await db.scalar(query) is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Merchant not found")
 
 
@@ -231,39 +214,31 @@ async def get_valid_transaction_tag_ids(
     db: AsyncSession,
     user_id: uuid.UUID,
     tag_ids: list[uuid.UUID],
-    group_id: uuid.UUID | None = None,
+    *,
+    stored_ids: Collection[uuid.UUID] = (),
 ) -> list[uuid.UUID]:
     """Return tag identifiers a transaction can safely attach
 
-    The submitted tag list is deduplicated while preserving order. Personal
-    accounts may attach the user's personal tags, while group accounts may also
-    attach tags owned by the account's group. Any missing or out-of-scope tag
-    rejects the whole request
+    The submitted tag list is deduplicated while preserving order. A transaction takes the user's own
+    tags and keeps any other it already has, such as a group's. Any other tag rejects the whole request
 
     Args:
         db: Active database session
         user_id: User identifier creating or updating the transaction
         tag_ids: Tag identifiers submitted on the transaction
-        group_id: Optional group identifier from the transaction account
+        stored_ids: Tags the transaction or its parts already have
 
     Returns:
         Deduplicated tag identifiers that preserve the submitted order
 
     Raises:
-        HTTPException: At least one tag is missing or outside the transaction account scope
+        HTTPException: At least one tag is missing, or is neither the user's own nor already stored
     """
     # Deduplicate to avoid attaching the same tag more than once
     unique_tag_ids = list(dict.fromkeys(tag_ids))
-    tag_filter = (Tag.owner_id == user_id) & (Tag.group_id.is_(None))
-    if group_id is not None:
-        tag_filter = tag_filter | (Tag.group_id == group_id)
-
-    # Fetch tags visible in the transaction account's personal or group scope
-    result = await db.execute(
-        select(Tag.id).where(Tag.id.in_(unique_tag_ids), tag_filter),
-    )
-    found_tag_ids = set(result.scalars().all())
-    if found_tag_ids != set(unique_tag_ids):
+    new_tag_ids = set(unique_tag_ids) - set(stored_ids)
+    own_tags = select(Tag.id).where(Tag.id.in_(new_tag_ids), Tag.owner_id == user_id, Tag.group_id.is_(None))
+    if set(await db.scalars(own_tags)) != new_tag_ids:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Tag not found")
     return unique_tag_ids
 

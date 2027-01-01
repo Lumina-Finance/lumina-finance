@@ -203,7 +203,7 @@ async def _get_converted_daily_expenses(
             base=accounts_by_id[daily_expense_total.account_id].currency,
             quote=base_currency,
             rate_date=daily_expense_total.transaction_date,
-            group_id=accounts_by_id[daily_expense_total.account_id].group_id,
+            owner_id=accounts_by_id[daily_expense_total.account_id].owner_id,
         )
         if converted_total is None:
             continue

@@ -40,7 +40,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import NOW, _Ledger, _ledger
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements, _writes
 from tests.routes.support.transaction_helpers import _get_system_category_id
 
 
@@ -117,7 +117,7 @@ async def test_adding_three_items_writes_each_at_its_bank_amount_with_the_values
         assert (stored.aligned_date, stored.aligned_amount) == (stored.observed_date, stored.observed_amount)
     assert _without_progress(await _review_page(client, ledger.headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, ledger.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_adding_with_a_date_writes_every_item_on_that_date_and_marks_it_edited(client):
@@ -231,7 +231,7 @@ async def test_a_double_submitted_bulk_add_adds_each_item_once(client):
 
 
 async def test_a_bulk_decision_skips_items_that_arent_the_users_own_and_leaves_them_alone(client):
-    """Another user's item and one on a Smith Family account the user administers are skipped, and only the user's own is decided"""
+    """Another user's item and one on an account shared with the user are skipped, and only the user's own is decided"""
     ledger, merchant_id, (tesco_id, *_) = await _three_waiting(client)
     theirs = await _commit_other_users_account()
     their_id = await _commit_review_item(theirs.id, "TRN-2001")

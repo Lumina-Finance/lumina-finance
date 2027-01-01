@@ -8,8 +8,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.rls.functions import BUDGET_SPEND_ROWS
-from app.models.budget import BaseBudget, Budget, BudgetPermission, BudgetTrackedCategory
-from app.models.group import GroupMember
+from app.models.budget import BaseBudget, Budget, BudgetTrackedCategory
+from app.permissions.budgets import visible_base_budget_condition
 
 
 async def get_tracked_category_ids_by_budget(
@@ -96,16 +96,7 @@ async def get_latest_budget_rows(db: AsyncSession, user_id: uuid.UUID) -> list[t
             rank_window.label("rank"),
         )
         .join(BaseBudget, Budget.base_budget_id == BaseBudget.id)
-        .outerjoin(GroupMember, BaseBudget.group_id == GroupMember.group_id)
-        .outerjoin(
-            BudgetPermission,
-            (BudgetPermission.base_budget_id == BaseBudget.id) & (BudgetPermission.user_id == user_id),
-        )
-        .where(
-            (BaseBudget.owner_id == user_id)
-            | ((GroupMember.user_id == user_id) & (GroupMember.is_admin.is_(True)))
-            | (BudgetPermission.user_id == user_id),
-        )
+        .where(visible_base_budget_condition(user_id))
         .subquery()
     )
 

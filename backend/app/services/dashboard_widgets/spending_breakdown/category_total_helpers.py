@@ -100,7 +100,7 @@ async def _convert_category_totals(
             base=accounts_by_id[row.account_id].currency,
             quote=base_currency,
             rate_date=row.transaction_date,
-            group_id=accounts_by_id[row.account_id].group_id,
+            owner_id=accounts_by_id[row.account_id].owner_id,
         )
         if converted_amount is None:
             continue

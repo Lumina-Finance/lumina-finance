@@ -26,9 +26,8 @@ _LAYOUT_LOCK_NAMESPACE = b"lumina:account-import-layouts:"
 async def list_import_layouts(db: AsyncSession, user: User) -> list[CsvImportLayoutResponse]:
     """Return the layouts saved for the user's own accounts, the most recently saved first
 
-    Row-level security lets anyone who reaches an account read its layouts, so a member of a group
-    would see them for a group account. Layouts are only ever saved for personal accounts, and the
-    owner filter here keeps the list to those whatever the table holds
+    Row-level security lets anyone who reaches an account read its layouts, so someone an account is
+    shared with would see its owner's. The owner filter here keeps the list to the user's own accounts
 
     Args:
         db: Active database session
@@ -129,11 +128,7 @@ async def undo_import_layout(db: AsyncSession, run: ImportRun) -> None:
 
 
 async def _is_personal_account(db: AsyncSession, user: User, account_id: uuid.UUID) -> bool:
-    """Whether the user owns the account themselves, which is the one place layouts leave out group accounts
-
-    An account belongs to a user or to a group, never both, so owning it rules out a group account and
-    an account the user reaches only through a grant
-    """
+    """Whether the user owns the account themselves, the one place layouts leave out accounts shared with them"""
     owner_id = await db.scalar(select(Account.owner_id).where(Account.id == account_id))
     return owner_id == user.id
 

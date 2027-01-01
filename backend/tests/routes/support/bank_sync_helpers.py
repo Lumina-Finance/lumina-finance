@@ -43,7 +43,7 @@ from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
 from tests.conftest import ScopedSession, TestSession
 from tests.routes.support.account_helpers import _create_account
 from tests.routes.support.auth_helpers import SIGNUP_PAYLOAD, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 from tests.routes.transactions._import_helpers import _import_run
 from tests.services.bank_sync.fake_provider import FAKE_PROVIDER
@@ -537,8 +537,8 @@ async def _commit_other_users_account() -> Account:
 
 
 async def _new_group_account(client, headers) -> str:
-    """Seed the Smith Family group and its Joint account, the user as its admin, and return the account's id"""
-    return await seed_group_account(client, headers, await create_group(client, headers), name="Joint")
+    """Seed an account named Joint that someone in the user's group shares with them to write to, and return its id"""
+    return await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint")
 
 
 def _build_pending_transaction(account: Account, description: str = "HOLD HARBOUR FUEL", amount: int = -2500) -> BankPendingTransaction:

@@ -36,7 +36,7 @@ async def convert_overview_top_categories(
             base=account.currency,
             quote=base_currency,
             rate_date=row.date,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         if converted_total is None:
             continue

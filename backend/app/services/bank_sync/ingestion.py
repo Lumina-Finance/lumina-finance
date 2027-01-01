@@ -69,7 +69,7 @@ from app.services.bank_sync.range_days import RangeImport, brings_in
 from app.services.bank_sync.review_decisions import write_new_item
 from app.services.bank_sync.saved_fills import is_addable, read_saved_fill, read_saved_targets, saved_item_of
 from app.services.bank_sync.transaction_hash import hash_bank_transaction_id
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed
 
 logger = logging.getLogger(__name__)
 
@@ -342,7 +342,7 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
         batch = chosen[: max(budget.remaining, 0)]
         try:
             async with db.begin_nested():
-                await require_stored_transactions(db, owner_id, (accounts[row.account_id].group_id for row, _ in batch))
+                await require_stored_transactions(db, owner_id, (accounts[row.account_id].owner_id for row, _ in batch))
         except HTTPException, SQLAlchemyError:
             # Asked once for the batch, so a refusal, or a wait for the owner's lock that ran out, leaves each item waiting for review
             logger.info("The allowance check kept a batch of new bank items from the ledger, so they wait for review", exc_info=True)
@@ -367,7 +367,7 @@ async def _add_without_review(db: AsyncSession, created: Sequence[BankTransactio
             earliest[row.account_id] = min(earliest.get(row.account_id, row.observed_date), row.observed_date)
         if earliest:
             await recompute_account_snapshots(db, earliest)
-            await mark_user_cache_changed(db, owner_id)
+            await mark_accounts_changed(db, earliest)
             added = True
     return added
 

@@ -128,7 +128,7 @@ async def write_imported_transactions(
     # Asked once for the rows this write adds, after the file's own mistakes have answered, so a row
     # left out as already in its account takes no room and a file that would pass the ceiling saves
     # nothing at all, the merchants and tags above rolled back with the rest
-    await require_stored_transactions(db, user_id, (transaction.account.group_id for transaction in transactions))
+    await require_stored_transactions(db, user_id, (transaction.account.owner_id for transaction in transactions))
 
     for chunk_start in range(0, len(transactions), IMPORT_WRITE_CHUNK):
         pending: list[tuple[Transaction, list[Tag]]] = []

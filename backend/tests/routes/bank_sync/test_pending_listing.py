@@ -99,7 +99,7 @@ async def test_pending_list_for_some_accounts_lists_only_theirs(client):
 
 
 async def test_pending_list_refuses_accounts_that_arent_the_users_own_and_never_shows_their_items(client):
-    """Another user's hold and a group account's, even one recorded as the admin's own, are in no list, and asking for either is refused"""
+    """Another user's hold and a shared account's, even one recorded as the user's own, are in no list, and asking for either is refused"""
     headers, user_id = await _sign_up(client)
     theirs = await _commit_other_users_account()
     await _commit_pending(theirs.id)

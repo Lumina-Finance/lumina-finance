@@ -73,7 +73,7 @@ async def get_credit_widget(
             base=account.currency,
             quote=base_currency,
             rate_date=rate_date,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         limit_withheld = limit_withheld or converter.withheld_count > withheld_before_limit
         converted_used = await converter.convert_minor_units(
@@ -81,7 +81,7 @@ async def get_credit_widget(
             base=account.currency,
             quote=base_currency,
             rate_date=rate_date,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         if converted_limit is not None:
             credit_limit_total += converted_limit

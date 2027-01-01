@@ -74,8 +74,10 @@ _NEW_INDEXES = {
     "ix_account_permissions_user_id",
     "ix_budget_permissions_user_id",
 }
+# A later revision drops these two with the columns they index, so no model holds them
+_INDEXES_DROPPED_SINCE = {"ix_accounts_group_id", "ix_base_budgets_group_id"}
 # Group columns are mostly empty, so their indexes leave those rows out
-_PARTIAL_INDEXES = {"ix_accounts_group_id", "ix_base_budgets_group_id", "ix_tax_advantaged_categories_group_id"}
+_PARTIAL_INDEXES = {*_INDEXES_DROPPED_SINCE, "ix_tax_advantaged_categories_group_id"}
 
 
 async def _budget_spend_settings(conn: AsyncConnection) -> list[str]:
@@ -120,15 +122,16 @@ async def test_access_rule_sets_migration_round_trips() -> None:
             assert set_helper in read_rule, key
             assert "can_access_" not in read_rule, key
         assert _NEW_HELPERS <= functions.keys()
-        # The route tests build their schema from the models, so each index must match them, column
-        # and condition included
+        # The route tests build their schema from the models, so each index they still hold must match
+        # them, column and condition included
         model_engine = _create_engine_for_database(WORKER_DB_NAME)
         try:
             async with model_engine.connect() as conn:
                 _policies, _functions, model_indexes = await _read_state(conn)
         finally:
             await model_engine.dispose()
-        assert {name: indexes[name] for name in _NEW_INDEXES} == {name: model_indexes[name] for name in _NEW_INDEXES}
+        kept = _NEW_INDEXES - _INDEXES_DROPPED_SINCE
+        assert {name: indexes[name] for name in kept} == {name: model_indexes[name] for name in kept}
         for name in _PARTIAL_INDEXES:
             assert indexes[name].endswith("WHERE (group_id IS NOT NULL)"), name
         assert "LATERAL" in functions["budget_spend_rows"]

@@ -16,14 +16,14 @@ from tests.conftest import TestSession
 from tests.routes.dashboard._helpers import _FixedClock
 from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, seed_usd_currency
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 
 _RATE = Decimal("1.5")
 _TODAY = date(2026, 3, 20)
 
 
 @pytest.mark.parametrize(
-    ("refused", "has_personal_usd", "has_group_usd", "net_worth", "fx_status"),
+    ("refused", "has_personal_usd", "has_shared_usd", "net_worth", "fx_status"),
     [
         pytest.param(
             True,
@@ -39,7 +39,7 @@ _TODAY = date(2026, 3, 20)
             True,
             175_00,
             {"state": "complete", "missing_pairs": [], "withheld_reason": ALLOWANCE_REASON},
-            id="refused-still-converts-the-group-account",
+            id="refused-still-converts-the-shared-account",
         ),
         pytest.param(
             True,
@@ -55,9 +55,9 @@ _TODAY = date(2026, 3, 20)
     ],
 )
 async def test_dashboard_net_worth_leaves_out_accounts_in_another_currency_the_check_refuses_converting(
-    client, monkeypatch, refused, has_personal_usd, has_group_usd, net_worth, fx_status
+    client, monkeypatch, refused, has_personal_usd, has_shared_usd, net_worth, fx_status
 ):
-    """A 100.00 Canadian, a 200.00 US personal and a 50.00 US group account at 1.5 lose only the personal one to the refusal"""
+    """A 100.00 Canadian, a 200.00 US and a 50.00 US account shared with the user at 1.5 lose only the user's own to the refusal"""
     from app.routes import dashboard as dashboard_routes
     from app.services.fx import FrankfurterProvider
 
@@ -72,9 +72,8 @@ async def test_dashboard_net_worth_leaves_out_accounts_in_another_currency_the_c
     balances = {(await _create_account(client, headers, name="CAD Cash")).json()["id"]: 100_00}
     if has_personal_usd:
         balances[(await _create_account(client, headers, name="USD Cash", currency="USD")).json()["id"]] = 200_00
-    if has_group_usd:
-        group_id = await create_group(client, headers)
-        shared_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
+    if has_shared_usd:
+        shared_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="USD Joint", currency="USD")
         balances[shared_id] = 50_00
     async with TestSession() as session:
         session.add_all(

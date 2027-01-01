@@ -10,7 +10,7 @@ from app.models.user import User
 from app.schemas.budget import BudgetResponse
 from app.services.allowance.currency import require_writable_record
 from app.services.budgets.response_helpers import get_budget_response
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_base_budgets_changed
 
 
 async def update_budget_instance(
@@ -56,7 +56,7 @@ async def update_budget_instance(
     for field, value in updates.items():
         setattr(budget, field, value)
 
-    await mark_cache_changed_for_scope(db, user_id=base_budget.owner_id, group_id=base_budget.group_id)
+    await mark_base_budgets_changed(db, [base_budget.id])
     await db.commit()
     await db.refresh(budget)
     return await get_budget_response(db, user, budget, base_budget)

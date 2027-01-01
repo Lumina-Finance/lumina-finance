@@ -83,7 +83,7 @@ async def get_converted_net_worth_balance_total(
             base=account.currency,
             quote=base_currency,
             rate_date=rate_date,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         if converted_balance is not None:
             total += converted_balance

@@ -16,7 +16,7 @@ from app.models.transaction import Transaction
 from app.services.accounts.spending import get_account_spending_breakdown
 from tests.conftest import ScopedSession, TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, _get_system_merchant_id, sign_up_confirmed
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
+from tests.routes.support.group_helpers import seed_account, seed_shared_account, setup_group_with_member, share_account
 
 # --- Helpers ---
 
@@ -92,15 +92,6 @@ async def _create_second_user(client):
         },
     )
     return _get_auth_header(resp), resp.json()["user"]["id"]
-
-
-async def _grant_account_permission(client, admin_headers, account_id, user_id, level):
-    """Grant a user explicit access on a group account."""
-    return await client.post(
-        f"/accounts/{account_id}/permissions",
-        json={"user_id": user_id, "level": level},
-        headers=admin_headers,
-    )
 
 
 async def _seed_usd_currency():
@@ -1657,48 +1648,15 @@ async def test_other_users_personal_account_returns_404(client):
     assert resp.status_code == 404
 
 
-async def test_group_member_without_read_permission_returns_404(client):
-    """A group member without explicit permission on the account gets 404, not 403."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
+async def test_group_member_fetches_the_breakdown_only_once_the_account_is_shared(client):
+    """A member of the owner's group gets 404, not 403, until the owner gives them read access."""
+    owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)
+    account_id = await seed_account(client, owner_headers)
+    assert (await client.get(f"/accounts/{account_id}/spending-breakdown", headers=member_headers)).status_code == 404
 
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
+    await share_account(owner_headers, account_id, member_id)
 
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-
-    resp = await client.get(
-        f"/accounts/{account_id}/spending-breakdown",
-        headers=member_headers,
-    )
-    assert resp.status_code == 404
-
-
-async def test_group_member_with_explicit_read_permission_succeeds(client):
-    """A group member granted explicit READ on an account can fetch the breakdown."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    grant_resp = await _grant_account_permission(
-        client,
-        admin_headers,
-        account_id,
-        member_user_id,
-        "read",
-    )
-    assert grant_resp.status_code == 201
-
-    resp = await client.get(
-        f"/accounts/{account_id}/spending-breakdown",
-        headers=member_headers,
-    )
-    assert resp.status_code == 200
+    assert (await client.get(f"/accounts/{account_id}/spending-breakdown", headers=member_headers)).status_code == 200
 
 
 async def test_merchant_total_leaves_out_a_merchant_the_viewer_cannot_see(client):
@@ -1707,19 +1665,16 @@ async def test_merchant_total_leaves_out_a_merchant_the_viewer_cannot_see(client
     The category is a seeded system one so it stays visible to both users, which leaves the
     merchant as the only thing the member cannot see
     """
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-    categories = (await client.get("/categories", headers=admin_headers)).json()
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="read")
+    categories = (await client.get("/categories", headers=owner_headers)).json()
     shared_category = next(c for c in categories if c["is_system"] and c["kind"] == "expense")
 
-    # A merchant the admin owns personally, which row-level security keeps from the member
-    private_merchant = (await _create_merchant(client, admin_headers, name="Private Diner")).json()
+    # The owner's own merchant, hidden from the member by row-level security
+    private_merchant = (await _create_merchant(client, owner_headers, name="Private Diner")).json()
     create_resp = await _create_transaction(
         client,
-        admin_headers,
+        owner_headers,
         account_id,
         shared_category["id"],
         dt=_today_utc().isoformat(),
@@ -1727,10 +1682,6 @@ async def test_merchant_total_leaves_out_a_merchant_the_viewer_cannot_see(client
         merchant_id=private_merchant["id"],
     )
     assert create_resp.status_code == 201
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
 
     resp = await client.get(
         f"/accounts/{account_id}/spending-breakdown",

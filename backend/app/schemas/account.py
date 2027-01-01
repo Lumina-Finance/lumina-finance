@@ -25,7 +25,9 @@ class AccountsOverview(BaseModel):
 
     id: uuid.UUID
     owner_id: uuid.UUID | None
-    group_id: uuid.UUID | None
+
+    # Always None, since a person owns every account. The apps still read it
+    group_id: uuid.UUID | None = None
     account_kind: str
     account_type: str
     tax_advantaged_category_id: uuid.UUID | None
@@ -52,7 +54,9 @@ class AccountResponse(BaseModel):
 
     id: uuid.UUID
     owner_id: uuid.UUID | None
-    group_id: uuid.UUID | None
+
+    # Always None, since a person owns every account. The apps still read it
+    group_id: uuid.UUID | None = None
     account_kind: str
     account_type: str
     tax_advantaged_category_id: uuid.UUID | None

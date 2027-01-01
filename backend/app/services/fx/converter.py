@@ -8,7 +8,6 @@ from decimal import Decimal
 from itertools import pairwise
 
 from app.schemas.fx import FxIssueReason, FxRateIssue, FxStatus
-from app.services.allowance.require import is_asked_about
 from app.services.fx.errors import FxProviderUnavailableError, FxRateNotFoundError
 from app.services.fx.frankfurter_provider import FrankfurterProvider
 from app.services.fx.provider import FxRateProvider
@@ -66,6 +65,7 @@ class FxConverter:
         *,
         provider: FxRateProvider | None = None,
         currency_exponents: dict[str, int] | None = None,
+        user_id: uuid.UUID | None = None,
         withheld_reason: str | None = None,
         find_withheld_reason: Callable[[], Awaitable[str | None]] | None = None,
     ):
@@ -74,14 +74,16 @@ class FxConverter:
         Args:
             provider: Provider asked for the rates the cache lacks, Frankfurter unless given
             currency_exponents: Minor-unit exponents keyed by currency code
+            user_id: The signed-in user converting, or None outside a signed-in request
             withheld_reason: The sentence the installed check gives for refusing conversion between
                 currencies, or None to convert. While set, an amount in another currency is left out
-                rather than converted, except one from a group-owned record
+                rather than converted, except one from a record someone else owns
             find_withheld_reason: Looks the sentence up, called once before the first conversion between
                 currencies, so a request that converts nothing never asks
         """
         self.cached_provider = CachedFxRateProvider(provider or FrankfurterProvider())
         self.currency_exponents = currency_exponents or {}
+        self.user_id = user_id
         self.withheld_reason = withheld_reason
         self.find_withheld_reason = find_withheld_reason
         self.has_withheld = False
@@ -108,6 +110,7 @@ class FxConverter:
         cloned = FxConverter(
             provider=self.cached_provider.provider,
             currency_exponents=self.currency_exponents,
+            user_id=self.user_id,
             withheld_reason=self.withheld_reason,
             find_withheld_reason=self.find_withheld_reason,
         )
@@ -116,14 +119,14 @@ class FxConverter:
         cloned.recorded_pairs = self.recorded_pairs
         return cloned
 
-    def withholds(self, group_id: uuid.UUID | None = None) -> bool:
+    def withholds(self, owner_id: uuid.UUID | None = None) -> bool:
         """Return whether an amount in another currency from a record is left out instead of converted
 
         Args:
-            group_id: The group owning the record, or None for one the user owns alone, since a
-                group-owned record is never withheld
+            owner_id: The record's owner, or None for an amount that is the user's own, since the
+                check is asked only about what the user owns
         """
-        return self.withheld_reason is not None and is_asked_about(group_id)
+        return self.withheld_reason is not None and owner_id in (None, self.user_id)
 
     async def _settle_withheld_reason(self) -> None:
         """Look the reason up the first time a conversion between currencies is asked for"""
@@ -138,7 +141,7 @@ class FxConverter:
         base: str,
         quote: str,
         rate_date: date,
-        group_id: uuid.UUID | None = None,
+        owner_id: uuid.UUID | None = None,
     ) -> int | None:
         """Convert a minor-unit amount into a target currency
 
@@ -147,8 +150,8 @@ class FxConverter:
             base: Source currency code
             quote: Target currency code
             rate_date: Date for the conversion rate
-            group_id: The group owning the record the amount comes from, which converts even while the
-                converter withholds, or None for an amount from a record the user owns alone
+            owner_id: The owner of the record the amount comes from. Someone else's converts even while
+                the converter withholds. None for an amount that is the user's own
 
         Returns:
             Converted amount in quote currency minor units, or None when the rate is unavailable or the
@@ -161,7 +164,7 @@ class FxConverter:
         if amount == 0:
             return 0
         await self._settle_withheld_reason()
-        if self.withholds(group_id):
+        if self.withholds(owner_id):
             self.has_withheld = True
             self.withheld_count += 1
             return None
@@ -213,8 +216,8 @@ class FxConverter:
         if not dates_by_pair:
             return
 
-        # Prefetching can't tell a group-owned amount from the user's own. While withholding, only group-owned
-        # amounts convert, and each looks its rate up on its own
+        # Prefetching can't tell someone else's amount from the user's own. While withholding, only amounts
+        # others own convert, and each looks its rate up on its own
         await self._settle_withheld_reason()
         if self.withheld_reason is not None:
             return

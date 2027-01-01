@@ -15,7 +15,7 @@ from tests.routes.accounts._balance_snapshot_helpers import (
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 
 # --- Zero snapshot seeding on account creation ---
 
@@ -828,14 +828,12 @@ async def test_failed_move_to_archived_account_leaves_both_account_snapshots_unc
     assert dst_before == dst_after
 
 
-async def test_update_group_account_transaction_recomputes_snapshots(client):
-    """Updating a transaction on a group account recomputes that account's snapshots."""
+async def test_update_shared_account_transaction_recomputes_snapshots(client):
+    """Updating a transaction in someone else's account recomputes that account's snapshots."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await create_group(client, headers)
-
-    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
+    account_id = uuid.UUID(await seed_shared_account(client, await add_partner(client, headers), headers))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]
 
@@ -980,14 +978,12 @@ async def test_delete_transaction_with_later_days_adjusts_balances(client):
     assert len(snapshots) == 2
 
 
-async def test_delete_group_account_transaction_recomputes_snapshots(client):
-    """Deleting a transaction on a group account recomputes that account's snapshots."""
+async def test_delete_shared_account_transaction_recomputes_snapshots(client):
+    """Deleting a transaction in someone else's account recomputes that account's snapshots."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    group_id = await create_group(client, headers)
-
-    account_id = uuid.UUID(await seed_group_account(client, headers, group_id))
+    account_id = uuid.UUID(await seed_shared_account(client, await add_partner(client, headers), headers))
     creation_day = _creation_day(await client.get(f"/accounts/{account_id}", headers=headers))
     cat_resp = await _create_category(client, headers)
     category_id = cat_resp.json()["id"]

@@ -31,11 +31,11 @@ _NOW = datetime(2026, 10, 5, 12, 0, tzinfo=UTC)
 
 # Each review decision and the step it takes just before it commits
 _DECISIONS = [
-    ("add", "mark_user_cache_changed"),
-    ("accept-change", "mark_user_cache_changed"),
+    ("add", "mark_accounts_changed"),
+    ("accept-change", "mark_accounts_changed"),
     ("keep-current", "mark_user_status_changed"),
     ("keep-transaction", "mark_user_status_changed"),
-    ("restore", "mark_user_cache_changed"),
+    ("restore", "mark_accounts_changed"),
 ]
 
 
@@ -105,7 +105,7 @@ async def _delete_while_saving(client, monkeypatch, module, step, headers, accou
 
     monkeypatch.setattr(module, step, hold_before_the_step)
     monkeypatch.setattr(AsyncSession, "commit", commit_then_wait_for_the_delete)
-    _record_pid(monkeypatch, account_deletion_module, "check_account_access", pids, entered)
+    _record_pid(monkeypatch, account_deletion_module, "get_own_personal_account", pids, entered)
 
     changed, removed = await _overlap(change, delete_account, first_held=held, release=release, second_entered=entered, pids=pids)
 
@@ -138,7 +138,7 @@ async def test_an_account_delete_waits_for_a_bank_link_change_saving_to_the_acco
     elif change == "record-balance-match":
         everyday = await _matching_everyday(client, ("2026-09-15", 100000))
         headers, account_id = everyday.headers, everyday.account_id
-        module, step, status = balance_match, "mark_user_cache_changed", 200
+        module, step, status = balance_match, "mark_accounts_changed", 200
         path, body = f"/accounts/{account_id}/bank-link/balance-match", {"offered_amount": 25000}
     else:
         history = change == "dismiss-history-reminder"

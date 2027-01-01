@@ -1,22 +1,27 @@
 """Read rules that test the current user's sets grant what the per-row helpers grant
 
 Runs as the runtime app role, as the isolation tests do, for the grants those tests leave
-unexercised: a group budget's periods, a bank row once its owner loses the account, and a group's
+unexercised: a shared budget's periods, a bank row once its owner loses the account, and a group's
 rows for an owner who isn't among its members
 """
 
 from datetime import date
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
-from app.models.account import Account, AccountPermission
-from app.models.base import AccountKind, AccountType, PermissionLevel, RecurrenceFreq
+from app.models.account import AccountPermission
+from app.models.base import PermissionLevel, RecurrenceFreq
 from app.models.budget import BaseBudget, Budget, BudgetPermission
 from app.models.group import Group, GroupMember
 from app.models.tag import Tag
 from tests.conftest import TestSession
-from tests.routes.support.bank_sync_helpers import _build_bank_transaction, _build_pending_transaction, _build_unlinked_link
+from tests.routes.support.bank_sync_helpers import (
+    _build_account,
+    _build_bank_transaction,
+    _build_pending_transaction,
+    _build_unlinked_link,
+)
 from tests.routes.support.identity_helpers import _act_as, _count_visible, _seed_users
 
 
@@ -46,11 +51,13 @@ async def _visible_count(user_id, model) -> int:
         return await _count_visible(session, model)
 
 
-async def test_group_budget_periods_follow_base_budget_access(users, group):
-    """A group budget's period reads for its group's admin and a permitted member, not a plain one"""
+@pytest.mark.parametrize("admin", [False, True], ids=["plain-member", "group-admin"])
+async def test_shared_budget_periods_follow_base_budget_access(users, group, admin):
+    """A budget's period reads for its owner and a permitted member, not for anyone else in the group, its admins included"""
     owner, member = users
     async with TestSession() as session:
-        base_budget = BaseBudget(group_id=group.id, name="Food", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY)
+        await session.execute(update(GroupMember).where(GroupMember.user_id == member.id).values(is_admin=admin))
+        base_budget = BaseBudget(owner_id=owner.id, name="Food", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY)
         session.add(base_budget)
         await session.flush()
         session.add(Budget(base_budget_id=base_budget.id, period_start=date(2026, 3, 1), period_end=date(2026, 3, 31), overall_limit=100000))
@@ -60,7 +67,8 @@ async def test_group_budget_periods_follow_base_budget_access(users, group):
     assert await _visible_count(member.id, Budget) == 0
 
     async with TestSession() as session:
-        session.add(BudgetPermission(group_id=group.id, user_id=member.id, base_budget_id=base_budget.id, level=PermissionLevel.READ))
+        grant = {"group_id": group.id, "user_id": member.id, "owner_id": owner.id, "level": PermissionLevel.READ}
+        session.add(BudgetPermission(base_budget_id=base_budget.id, **grant))
         await session.commit()
 
     assert await _visible_count(member.id, Budget) == 1
@@ -68,13 +76,14 @@ async def test_group_budget_periods_follow_base_budget_access(users, group):
 
 @pytest.mark.parametrize("build", [_build_unlinked_link, _build_bank_transaction, _build_pending_transaction])
 async def test_bank_rows_leave_with_the_account_they_are_on(users, group, build):
-    """A member's own bank rows on a joint account go out of sight once their grant on it is withdrawn"""
-    _owner, member = users
+    """A member's own bank rows on a shared account go out of sight once their grant on it is withdrawn"""
+    owner, member = users
     async with TestSession() as session:
-        account = Account(group_id=group.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Joint", currency="CAD")
+        account = _build_account(owner.id, "Joint")
         session.add(account)
         await session.flush()
-        session.add(AccountPermission(group_id=group.id, user_id=member.id, account_id=account.id, level=PermissionLevel.WRITE))
+        grant = {"group_id": group.id, "user_id": member.id, "owner_id": owner.id, "level": PermissionLevel.WRITE}
+        session.add(AccountPermission(account_id=account.id, **grant))
         row = build(account)
         row.owner_id = member.id
         session.add(row)

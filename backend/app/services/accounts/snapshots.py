@@ -12,20 +12,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import BigInteger, and_, cast, delete, func, inspect, literal, select
+from sqlalchemy import BigInteger, and_, cast, delete, func, inspect, literal, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
+from app.db.rls.functions import USER_TZ
 from app.models.account import Account, AccountBalanceSnapshot
-from app.models.group import Group
 from app.models.transaction import BALANCE_TRANSACTION, Transaction
-from app.models.user import User
 from app.utils.dates import ACCOUNT_OWNER_PROFILE, resolve_timezone
 from app.utils.money import MAX_MINOR_UNITS, MIN_MINOR_UNITS
-
-PersonalOwner = aliased(User)
-GroupOwner = aliased(User)
 
 # The namespace separates this protocol's lock inputs from other advisory lock protocols
 _SNAPSHOT_LOCK_NAMESPACE = b"lumina:account-snapshots:"
@@ -281,17 +276,14 @@ async def restore_zero_anchor_if_empty(db: AsyncSession, account_id: uuid.UUID) 
     if existing.scalar_one_or_none() is not None:
         return
 
-    # Fetch account creation time and owner timezone so the anchor uses the account owner's local date
+    # Fetch account creation time and owner timezone so the anchor uses the account owner's local date. The
+    # timezone comes through the helper, since someone writing to a shared account can't see its owner's row
     row = (
         await db.execute(
-            select(Account.created_at, func.coalesce(PersonalOwner.tz, GroupOwner.tz).label("tz"))
-            .outerjoin(PersonalOwner, Account.owner_id == PersonalOwner.id)
-            .outerjoin(Group, Account.group_id == Group.id)
-            .outerjoin(GroupOwner, Group.owner_id == GroupOwner.id)
-            .where(Account.id == account_id),
+            select(Account.created_at, literal_column(f"{USER_TZ}(accounts.owner_id)").label("tz")).where(Account.id == account_id),
         )
     ).one_or_none()
-    if row is None or row.created_at is None or row.tz is None:
+    if row is None or row.tz is None:
         return
 
     db.add(

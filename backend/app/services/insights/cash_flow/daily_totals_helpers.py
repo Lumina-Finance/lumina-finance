@@ -52,7 +52,7 @@ async def get_cash_flow_daily_totals(
             Transaction.dt.label("date"),
             account_key.label("account_id"),
             Account.currency.label("account_currency"),
-            Account.group_id,
+            Account.owner_id,
             func.coalesce(
                 func.sum(case((Transaction.amount > 0, Transaction.amount), else_=0)),
                 0,
@@ -74,7 +74,7 @@ async def get_cash_flow_daily_totals(
                 ((Category.kind == CategoryKind.TRANSFER) & (Category.name != _BALANCE_ADJUSTMENT_CATEGORY_NAME)),
             ),
         )
-        .group_by(Transaction.dt, account_key, Account.currency, Account.group_id)
+        .group_by(Transaction.dt, account_key, Account.currency, Account.owner_id)
         .order_by(Transaction.dt),
     )
     rows = result.all()
@@ -93,14 +93,14 @@ async def get_cash_flow_daily_totals(
             base=row.account_currency,
             quote=base_currency,
             rate_date=row.date,
-            group_id=row.group_id,
+            owner_id=row.owner_id,
         )
         converted_outflow = await converter.convert_minor_units(
             int(row.outflow or 0),
             base=row.account_currency,
             quote=base_currency,
             rate_date=row.date,
-            group_id=row.group_id,
+            owner_id=row.owner_id,
         )
         if converted_inflow is None and converted_outflow is None:
             continue

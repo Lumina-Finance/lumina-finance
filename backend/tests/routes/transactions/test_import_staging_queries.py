@@ -4,8 +4,7 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import event, select
-from sqlalchemy.exc import MultipleResultsFound
+from sqlalchemy import delete, event, select
 
 from app.database import current_user_id_ctx
 from app.models.account import Account, AccountPermission
@@ -13,15 +12,16 @@ from app.models.base import PermissionLevel
 from app.models.import_run import ImportRun, ImportStagedRow
 from app.permissions.accounts import check_account_access, load_account_access_lookup
 from tests.conftest import ScopedSession, TestSession, scoped_engine
-from tests.routes.support import _get_system_merchant_id
-from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
-from tests.routes.support.group_helpers import create_group, seed_group_member
-from tests.routes.transactions._helpers import (
-    _create_category,
-    _create_merchant,
-    _get_system_category_id,
-    _setup_user_with_deps,
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
+from tests.routes.support.group_helpers import (
+    create_group,
+    seed_group_category,
+    seed_group_member,
+    seed_group_merchant,
+    share_account,
+    user_id_of,
 )
+from tests.routes.transactions._helpers import _create_category, _create_merchant, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _build_reference_batch, _commit_run, _open_run
 
 # Includes authentication and the run read, while remaining independent of declaration count
@@ -79,10 +79,10 @@ async def test_staging_reference_selects_are_bounded_and_replay_keeps_exact_rows
     assert replay_count <= STAGING_SELECT_LIMIT, {"mode": mode, "count": count, "selects": replay_count}
 
 
-async def test_staging_group_alias_reads_are_bounded_and_read_grant_does_not_authorize_commit(client):
+async def test_staging_shared_alias_reads_are_bounded_and_read_grant_does_not_authorize_commit(client):
     """Staging keeps its weaker read rule while commit independently requires write access"""
     admin, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin, account_id, member_id, "read")
+    await share_account(admin, account_id, member_id, "read")
     count = 10
     batch = {
         "start_row_index": 0,
@@ -159,19 +159,18 @@ async def test_staging_reports_errors_in_declaration_order_without_partial_rows(
 
 @pytest.mark.parametrize("scope", ["system", "personal", "group_category", "group_merchant", "foreign_category", "foreign_merchant"])
 async def test_staging_keeps_category_and_merchant_visibility_distinct(client, scope):
-    """Group categories are usable while group and foreign merchants remain refused"""
-    admin, member, member_id, _group_id, account_id, category_id, group_merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin, account_id, member_id, "read")
-    merchant_id = await _get_system_merchant_id(client, member)
-    if scope == "system":
-        category_id = await _get_system_category_id(client, member, "Groceries")
-    elif scope == "personal":
+    """Group categories can be staged while group and foreign merchants remain refused"""
+    admin, member, member_id, group_id, account_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
+    await share_account(admin, account_id, member_id, "read")
+    if scope == "personal":
         category = await _create_category(client, member, name="Member category")
         merchant = await _create_merchant(client, member, name="Member merchant")
         assert category.status_code == merchant.status_code == 201
         category_id, merchant_id = category.json()["id"], merchant.json()["id"]
+    elif scope == "group_category":
+        category_id = await seed_group_category(client, admin, group_id)
     elif scope == "group_merchant":
-        merchant_id = group_merchant_id
+        merchant_id = await seed_group_merchant(client, admin, group_id)
     elif scope == "foreign_category":
         category = await _create_category(client, admin, name="Private admin category")
         assert category.status_code == 201
@@ -254,8 +253,7 @@ async def test_account_access_lookup_rejects_another_user_and_does_not_refetch_m
 async def test_staging_facts_do_not_survive_permission_revocation_before_commit(client):
     """Each new request uses current authorization rather than facts from successful staging"""
     admin, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    permission = await client.post(f"/accounts/{account_id}/permissions", headers=admin, json={"user_id": member_id, "level": "write"})
-    assert permission.status_code == 201, permission.text
+    permission_id = await share_account(admin, account_id, member_id, "write")
     batch = {
         "start_row_index": 0,
         "accounts": [{"source": "Holding", "account_id": account_id}],
@@ -265,8 +263,9 @@ async def test_staging_facts_do_not_survive_permission_revocation_before_commit(
     run_id = await _open_run(client, member, 1)
     first, _first_count = await _stage_with_select_count(client, member, run_id, batch)
     assert first.status_code == 204, first.text
-    revoked = await client.delete(f"/accounts/{account_id}/permissions/{permission.json()['id']}", headers=admin)
-    assert revoked.status_code == 204, revoked.text
+    async with TestSession() as session:
+        await session.execute(delete(AccountPermission).where(AccountPermission.id == uuid.UUID(permission_id)))
+        await session.commit()
     replay, _replay_count = await _stage_with_select_count(client, member, run_id, batch)
     assert replay.status_code == 404
     assert replay.json()["detail"] == "Account not found"
@@ -276,20 +275,21 @@ async def test_staging_facts_do_not_survive_permission_revocation_before_commit(
     assert (await client.get("/transactions", headers=admin)).json() == []
 
 
-async def test_account_access_lookup_preserves_duplicate_grant_cardinality_error(client):
-    """The lookup retains all grants matched by the original account-and-user query"""
+@pytest.mark.parametrize(("first_level", "second_level"), [("read", "write"), ("write", "read")])
+async def test_an_account_shared_through_two_groups_allows_the_higher_level(client, first_level, second_level):
+    """Someone given read access through one group and write access through another can write, with or without preloaded facts"""
     admin, _member, member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin, account_id, member_id, "read")
+    await share_account(admin, account_id, member_id, first_level)
     second_group_id = await create_group(client, admin, name="Other group")
     await seed_group_member(second_group_id, member_id)
     async with TestSession() as session:
-        # The schema allows a second group's grant for the same account, so preserve the old refusal
         session.add(
             AccountPermission(
                 group_id=uuid.UUID(second_group_id),
                 user_id=uuid.UUID(member_id),
                 account_id=uuid.UUID(account_id),
-                level=PermissionLevel.READ,
+                owner_id=uuid.UUID(user_id_of(admin)),
+                level=PermissionLevel(second_level),
             )
         )
         await session.commit()
@@ -297,9 +297,10 @@ async def test_account_access_lookup_preserves_duplicate_grant_cardinality_error
     try:
         async with ScopedSession() as session:
             lookup = await load_account_access_lookup(session, {uuid.UUID(account_id)}, uuid.UUID(member_id))
-            assert len(lookup.permissions[uuid.UUID(account_id)]) == 2
             for facts in [None, lookup]:
-                with pytest.raises(MultipleResultsFound):
-                    await check_account_access(session, uuid.UUID(account_id), uuid.UUID(member_id), PermissionLevel.READ, access_lookup=facts)
+                account = await check_account_access(
+                    session, uuid.UUID(account_id), uuid.UUID(member_id), PermissionLevel.WRITE, access_lookup=facts
+                )
+                assert account.id == uuid.UUID(account_id)
     finally:
         current_user_id_ctx.reset(token)

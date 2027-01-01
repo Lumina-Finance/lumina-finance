@@ -1,9 +1,9 @@
 """Which rows belong in a user's export of their own data
 
-The export holds what the user owns personally. A group's accounts, budgets, categories, merchants,
-tags and tax-advantaged categories stay out, even those the user administers, and so does every
-row reached only through them. Row-level security still limits every query to what the user can
-read, so these conditions only narrow it further
+The export holds what the user owns personally. Accounts and budgets others share with them stay out,
+and so do a group's categories, merchants, tags and tax-advantaged categories, even those the user
+administers, and every row reached only through any of them. Row-level security still limits every
+query to what the user can read, so these conditions only narrow it further
 """
 
 import uuid
@@ -18,13 +18,13 @@ from app.models.tag import Tag
 
 
 def personal_account_ids(user_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
-    """Select the accounts the user owns, leaving out every group's"""
-    return select(Account.id).where(Account.owner_id == user_id, Account.group_id.is_(None))
+    """Select the accounts the user owns, leaving out those others share with them"""
+    return select(Account.id).where(is_personal_account(user_id))
 
 
 def is_personal_account(user_id: uuid.UUID) -> ColumnElement[bool]:
     """Match an account the user owns, for a query that already reads the accounts table"""
-    return (Account.owner_id == user_id) & Account.group_id.is_(None)
+    return Account.owner_id == user_id
 
 
 def is_personal_category(user_id: uuid.UUID) -> ColumnElement[bool]:
@@ -43,8 +43,8 @@ def is_personal_tag(user_id: uuid.UUID) -> ColumnElement[bool]:
 
 
 def is_personal_budget(user_id: uuid.UUID) -> ColumnElement[bool]:
-    """Match a budget the user owns, leaving out every group's"""
-    return (BaseBudget.owner_id == user_id) & BaseBudget.group_id.is_(None)
+    """Match a budget the user owns, leaving out those others share with them"""
+    return BaseBudget.owner_id == user_id
 
 
 def is_personal_tax_advantaged_category(user_id: uuid.UUID) -> ColumnElement[bool]:

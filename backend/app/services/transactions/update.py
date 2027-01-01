@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.base import PermissionLevel
-from app.models.category import Category, CategoryKind
+from app.models.category import CategoryKind
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.permissions import check_account_access, check_transaction_access
@@ -20,7 +20,7 @@ from app.services.bank_sync.manual_entries import (
     lock_bank_imports,
     refuse_edits_a_bank_supplies,
 )
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.categories.transfer_rules import does_category_record_counterparty_account
 from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
@@ -39,7 +39,7 @@ from app.services.transactions.splits import (
     write_split,
 )
 from app.services.transactions.stated_values import keep_stated_values, lock_stated_values, read_stated_values
-from app.services.transactions.tags import replace_transaction_tag_assignments
+from app.services.transactions.tags import get_attached_tag_ids, replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     COUNTERPARTY_NOT_ALLOWED_DETAIL,
     get_valid_transaction_tag_ids,
@@ -94,13 +94,10 @@ async def update_transaction_and_get_response(
     if not changed_accounts:
         return await get_transaction_response(db, txn)
 
-    # Mark cache scopes for the original account and the new account when moved
-    for account in changed_accounts:
-        await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+    await mark_accounts_changed(db, [account.id for account in changed_accounts])
 
     # Build the response before committing, since a delete of the account may take the row the moment
     # this commits
-    await db.flush()
     await db.refresh(txn)
     response = await get_transaction_response(db, txn)
     await db.commit()
@@ -148,8 +145,6 @@ async def apply_transaction_update(
     previous_date = txn.dt
     new_account = None
 
-    account_group_id = current_account.group_id
-
     # Load the target account and verify it can receive transaction history when the transaction is moved
     if "account_id" in changed_fields:
         new_account = await check_account_access(
@@ -160,7 +155,6 @@ async def apply_transaction_update(
             lock_against_delete=True,
         )
         await require_writable_account(db, user, new_account)
-        account_group_id = new_account.group_id
         # Naming the account it is already in moves nothing, so a stored currency mismatch is not asked about
         if new_account.id != txn.account_id:
             validate_transaction_move_keeps_currency(txn.currency, new_account.currency)
@@ -180,18 +174,14 @@ async def apply_transaction_update(
     await refuse_edits_a_bank_supplies(db, [edit])
     await detach_moved_bank_imports(db, [edit])
 
-    # Confirm changed category and merchant records belong to the selected account group
-    if "category_id" in changed_fields:
-        category = await validate_transaction_category_access(
-            db,
-            changed_fields["category_id"],
-            user.id,
-            account_group_id,
-        )
-    else:
-        # The answer is judged against the category the transaction ends up with, so an unchanged
-        # category is still loaded
-        category = await db.get(Category, txn.category_id)
+    # The answer is judged against the category the transaction ends up with, so an unchanged
+    # category is still loaded
+    category = await validate_transaction_category_access(
+        db,
+        changed_fields.get("category_id", txn.category_id),
+        user.id,
+        stored_ids=[txn.category_id],
+    )
     refuse_unless_balance_adjustment(new_account or current_account, category)
     if (edit.new_account_id, edit.new_dt) != (edit.account_id, edit.dt):
         refuse_value_change_after_today(new_account or current_account, edit.new_dt, user)
@@ -208,7 +198,7 @@ async def apply_transaction_update(
             detail="merchant_id is required",
         )
     if "merchant_id" in changed_fields:
-        await validate_transaction_merchant_access(db, resulting_merchant_id, user.id, account_group_id)
+        await validate_transaction_merchant_access(db, resulting_merchant_id, user.id, stored_ids=[txn.merchant_id])
 
     if does_category_record_counterparty_account(category):
         # Editing a transfer answers the question, whatever else the edit changes. Transactions
@@ -261,7 +251,10 @@ async def apply_transaction_update(
     # Validate requested tags before replacing junction rows
     validated_tag_ids = None
     if new_tag_ids is not None:
-        validated_tag_ids = await get_valid_transaction_tag_ids(db, user.id, new_tag_ids, account_group_id) if new_tag_ids else []
+        validated_tag_ids = []
+        if new_tag_ids:
+            stored_tag_ids = await get_attached_tag_ids(db, [txn.id])
+            validated_tag_ids = await get_valid_transaction_tag_ids(db, user.id, new_tag_ids, stored_ids=stored_tag_ids)
         await replace_transaction_tag_assignments(db, txn.id, validated_tag_ids)
 
     # The parts follow the transaction's own row, so they're written once it is

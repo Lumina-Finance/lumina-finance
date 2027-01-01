@@ -39,6 +39,8 @@ FIND_LOGIN_USER = "public.find_login_user"
 FIND_LOGIN_ACCOUNT = "public.find_login_account"
 USER_TZ = "public.user_tz"
 BUMP_GROUP_MEMBER_CACHE = "public.bump_group_member_cache"
+MARK_ACCOUNTS_CHANGED = "public.mark_accounts_changed"
+MARK_BASE_BUDGETS_CHANGED = "public.mark_base_budgets_changed"
 BUDGET_SPEND_ROWS = "public.budget_spend_rows"
 PRUNE_EXPIRED_IMPORT_RUNS = "public.prune_expired_import_runs"
 CLAIM_BANK_SYNC_JOBS = "public.claim_bank_sync_jobs"
@@ -116,6 +118,51 @@ class _Helper(NamedTuple):
     drop_signature: str
 
 
+def _mark_changed_helper(name: str, table: str, permissions: str, record_id: str, writing_levels: str) -> _Helper:
+    """Return the helper recording a change to some records for their owners and the groups they are shared through
+
+    Someone changing a record shared with them can write neither its owner's marker nor that of another group it
+    is shared through, so this runs past row-level security. It first refuses a record the caller may not change,
+    or anyone holding its id could stamp other people's markers. Markers are written in id order, so two changes
+    at once wait for each other rather than deadlock. An owner never learns the session of someone else who made
+    the change. Written in plpgsql so a refused call raises
+    """
+    # Built only from this module's own names, never user input
+    return _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {name}(p_ids uuid[], p_session_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+    BEGIN
+        IF EXISTS (
+            SELECT 1 FROM unnest(p_ids) wanted(id)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM public.{table} r WHERE r.id = wanted.id AND r.owner_id = {CURRENT_USER_ID}()
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.{permissions} p
+                WHERE p.{record_id} = wanted.id AND p.user_id = {CURRENT_USER_ID}() AND p.level IN ({writing_levels})
+            )
+        ) THEN
+            RAISE EXCEPTION 'Not authorized to record a change to this record'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+
+        INSERT INTO public.user_cache_states (user_id, changed_at, last_changed_session_id)
+        SELECT owners.owner_id, clock_timestamp(), CASE WHEN owners.owner_id = {CURRENT_USER_ID}() THEN p_session_id END
+        FROM (SELECT DISTINCT r.owner_id FROM public.{table} r WHERE r.id = ANY(p_ids) ORDER BY r.owner_id) owners
+        ON CONFLICT (user_id) DO UPDATE
+        SET changed_at = clock_timestamp(), last_changed_session_id = EXCLUDED.last_changed_session_id;
+
+        INSERT INTO public.group_cache_states (group_id, changed_at, last_changed_session_id)
+        SELECT shared.group_id, clock_timestamp(), p_session_id
+        FROM (SELECT DISTINCT p.group_id FROM public.{permissions} p WHERE p.{record_id} = ANY(p_ids) ORDER BY p.group_id) shared
+        ON CONFLICT (group_id) DO UPDATE SET changed_at = clock_timestamp(), last_changed_session_id = p_session_id;
+    END
+    $$
+    """,
+        f"{name}(uuid[], uuid)",
+    )
+
+
 _HELPERS: tuple[_Helper, ...] = (
     # Read the per-request user identity the app sets, or NULL when it is unset so
     # unauthenticated and maintenance connections simply match no rows
@@ -142,8 +189,7 @@ _HELPERS: tuple[_Helper, ...] = (
     """,
         f"{IS_GROUP_ADMIN}(uuid)",
     ),
-    # An account is visible to its personal owner, an admin of its owning group, or
-    # a member holding an explicit account permission
+    # An account is visible to its owner and to anyone the owner gave a permission on it
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {CAN_ACCESS_ACCOUNT}(p_account_id uuid) RETURNS boolean
@@ -151,7 +197,6 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT EXISTS (
             SELECT 1 FROM public.accounts a WHERE a.id = p_account_id AND (
                 a.owner_id = {CURRENT_USER_ID}()
-                OR {IS_GROUP_ADMIN}(a.group_id)
                 OR EXISTS (
                     SELECT 1 FROM public.account_permissions ap
                     WHERE ap.account_id = a.id AND ap.user_id = {CURRENT_USER_ID}()
@@ -180,8 +225,7 @@ _HELPERS: tuple[_Helper, ...] = (
     """,
         f"{CAN_ACCESS_GROUP}(uuid)",
     ),
-    # A base budget is visible to its personal owner, an admin of its owning group,
-    # or a member holding an explicit budget permission
+    # A base budget is visible to its owner and to anyone the owner gave a permission on it
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {CAN_ACCESS_BASE_BUDGET}(p_base_budget_id uuid) RETURNS boolean
@@ -189,7 +233,6 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT EXISTS (
             SELECT 1 FROM public.base_budgets b WHERE b.id = p_base_budget_id AND (
                 b.owner_id = {CURRENT_USER_ID}()
-                OR {IS_GROUP_ADMIN}(b.group_id)
                 OR EXISTS (
                     SELECT 1 FROM public.budget_permissions bp
                     WHERE bp.base_budget_id = b.id AND bp.user_id = {CURRENT_USER_ID}()
@@ -231,8 +274,7 @@ _HELPERS: tuple[_Helper, ...] = (
     """,
         f"{ACCESSIBLE_GROUP_IDS}()",
     ),
-    # The accounts the current user owns, administers through a group, or holds a permission on, as
-    # can_access_account
+    # The accounts the current user owns or holds a permission on, as can_access_account
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {ACCESSIBLE_ACCOUNT_IDS}() RETURNS uuid[]
@@ -240,16 +282,13 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT coalesce(array_agg(visible.id), '{{}}') FROM (
             SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
             UNION
-            SELECT a.id FROM public.accounts a WHERE a.group_id = ANY({ADMINISTERED_GROUP_IDS}())
-            UNION
             SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}()
         ) visible
     $$
     """,
         f"{ACCESSIBLE_ACCOUNT_IDS}()",
     ),
-    # The base budgets the current user owns, administers through a group, or holds a permission on,
-    # as can_access_base_budget
+    # The base budgets the current user owns or holds a permission on, as can_access_base_budget
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {ACCESSIBLE_BASE_BUDGET_IDS}() RETURNS uuid[]
@@ -257,26 +296,22 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT coalesce(array_agg(visible.id), '{{}}') FROM (
             SELECT b.id FROM public.base_budgets b WHERE b.owner_id = {CURRENT_USER_ID}()
             UNION
-            SELECT b.id FROM public.base_budgets b WHERE b.group_id = ANY({ADMINISTERED_GROUP_IDS}())
-            UNION
             SELECT bp.base_budget_id FROM public.budget_permissions bp WHERE bp.user_id = {CURRENT_USER_ID}()
         ) visible
     $$
     """,
         f"{ACCESSIBLE_BASE_BUDGET_IDS}()",
     ),
-    # The sets the write rules test, by the permission level a change needs. An owner and a group's
-    # admin pass at every level, as check_account_access and check_base_budget_access decide
+    # The sets the write rules test, by the permission level a change needs. An owner passes at every
+    # level, as check_account_access and check_base_budget_access decide
     #
-    # The accounts the current user may change or delete, needing the admin level
+    # The accounts the current user may change, needing the admin level. Only an owner deletes one
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {MANAGEABLE_ACCOUNT_IDS}() RETURNS uuid[]
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
         SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
             SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
-            UNION
-            SELECT a.id FROM public.accounts a WHERE a.group_id = ANY({ADMINISTERED_GROUP_IDS}())
             UNION
             SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level = 'ADMIN'
         ) manageable
@@ -292,8 +327,6 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT coalesce(array_agg(writable.id), '{{}}') FROM (
             SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
             UNION
-            SELECT a.id FROM public.accounts a WHERE a.group_id = ANY({ADMINISTERED_GROUP_IDS}())
-            UNION
             SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level IN ('WRITE', 'ADMIN')
         ) writable
     $$
@@ -308,8 +341,6 @@ _HELPERS: tuple[_Helper, ...] = (
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
         SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
             SELECT b.id FROM public.base_budgets b WHERE b.owner_id = {CURRENT_USER_ID}()
-            UNION
-            SELECT b.id FROM public.base_budgets b WHERE b.group_id = ANY({ADMINISTERED_GROUP_IDS}())
             UNION
             SELECT bp.base_budget_id FROM public.budget_permissions bp WHERE bp.user_id = {CURRENT_USER_ID}() AND bp.level = 'ADMIN'
         ) manageable
@@ -403,17 +434,19 @@ _HELPERS: tuple[_Helper, ...] = (
     """,
         f"{BUMP_GROUP_MEMBER_CACHE}(uuid, uuid)",
     ),
+    # Record a change to accounts or to base budgets for everyone who can see them
+    _mark_changed_helper(MARK_ACCOUNTS_CHANGED, "accounts", "account_permissions", "account_id", "'WRITE', 'ADMIN'"),
+    _mark_changed_helper(MARK_BASE_BUDGETS_CHANGED, "base_budgets", "budget_permissions", "base_budget_id", "'ADMIN'"),
     # Aggregate spend per tracked category for budgets the current user can access
     # The visibility check makes the function self-authorizing rather than trusting its
     # callers, and returns category totals over accounts the reader cannot see row by
     # row, the privacy-respecting design of utilization, without ever exposing the
     # individual transactions to the app role
     #
-    # The read starts from the owner's accounts, the personal owner's or the owning group's, and
+    # The read starts from the accounts the budget's owner owns, never one shared with them, and
     # reaches their transactions through the account and date index. A built-in category such as
     # Groceries is shared by every user, so a read starting from the tracked category would visit
-    # every user's transactions in it. Each budget has an owner or a group, never both, so at most
-    # one half of the union returns accounts.
+    # every user's transactions in it.
     #
     # The planner judges an owner's share of the accounts from the number of owners, so on an
     # instance with few users it expects thousands per owner and would rather sort every
@@ -436,17 +469,12 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT b.id, t.category_id, t.account_id, t.dt, a.currency, bb.currency, sum(t.amount)
         FROM public.budgets b
         JOIN public.base_budgets bb ON b.base_budget_id = bb.id
-        LEFT JOIN public.groups owner_group ON bb.group_id = owner_group.id
-        JOIN public.users budget_owner ON budget_owner.id = COALESCE(bb.owner_id, owner_group.owner_id)
+        JOIN public.users budget_owner ON budget_owner.id = bb.owner_id
         JOIN public.budget_tracked_categories btc
             ON btc.base_budget_id = bb.id
             AND btc.added_at <= b.period_end
             AND (btc.removed_at IS NULL OR btc.removed_at > b.period_end)
-        CROSS JOIN LATERAL (
-            SELECT pa.id, pa.currency FROM public.accounts pa WHERE pa.owner_id = bb.owner_id
-            UNION ALL
-            SELECT ga.id, ga.currency FROM public.accounts ga WHERE ga.group_id = bb.group_id
-        ) a
+        JOIN public.accounts a ON a.owner_id = bb.owner_id
         CROSS JOIN LATERAL (
             SELECT spent.category_id, spent.account_id, spent.dt, spent.amount
             FROM public.transactions spent

@@ -97,8 +97,8 @@ class Transaction(Base):
     # The counterparty account of a transfer. Recording it creates no transaction there and
     # moves no balance, so deleting that account has to be refused rather than cascade here.
     #
-    # Deferred to the commit rather than checked per row, because deleting a group cascades into
-    # its accounts and their transactions in one statement, and an immediate check fires or not
+    # Deferred to the commit rather than checked per row, because deleting a user cascades into
+    # their accounts and the transactions of each in one statement, and an immediate check fires or not
     # depending on which physical row the cascade reaches first. RESTRICT cannot be deferred at
     # all, so the refusal comes from NO ACTION at the end of the transaction, by which point a
     # cascade that removed both sides together leaves nothing to complain about

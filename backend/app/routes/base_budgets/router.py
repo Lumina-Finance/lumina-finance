@@ -16,7 +16,6 @@ from app.routes.base_budgets.creation_helpers import create_base_budget_and_get_
 from app.routes.base_budgets.deletion_helpers import delete_base_budget_for_user
 from app.routes.base_budgets.instance_helpers import create_budget_instance_and_get_response
 from app.routes.base_budgets.listing_helpers import get_visible_base_budget_responses
-from app.routes.base_budgets.permissions import router as permissions_router
 from app.routes.base_budgets.response_helpers import get_base_budget_response
 from app.routes.base_budgets.update_helpers import update_base_budget_and_get_response
 from app.routes.base_budgets.utilization_helpers import get_base_budget_utilizations_for_user
@@ -31,7 +30,6 @@ from app.schemas.budget import (
 from app.utils.dates import resolve_timezone
 
 router = APIRouter(prefix="/base-budgets", tags=["base-budgets"])
-router.include_router(permissions_router)
 
 
 @router.patch("/{base_budget_id}", response_model=BaseBudgetResponse)
@@ -73,7 +71,7 @@ async def delete_base_budget(
         db: Active database session
 
     Raises:
-        HTTPException: User lacks admin access
+        HTTPException: The budget isn't visible to the user, or isn't their own
     """
     await delete_base_budget_for_user(db, user.id, base_budget_id)
 
@@ -141,7 +139,7 @@ async def get_base_budgets(
         db: Active database session
 
     Returns:
-        Base budget responses visible through ownership, group admin membership, or explicit permission
+        Responses for the base budgets the user owns and those shared with them
     """
     return await get_visible_base_budget_responses(db, user)
 

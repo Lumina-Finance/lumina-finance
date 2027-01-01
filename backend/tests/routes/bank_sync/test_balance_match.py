@@ -45,7 +45,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.support.merchant_helpers import _get_system_merchant_id
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements
 from tests.routes.support.transaction_helpers import _get_system_category_id
 from tests.services.bank_sync.fake_provider import _bank_account
 
@@ -158,7 +158,7 @@ async def test_recording_the_offered_match_adds_one_balance_adjustment_and_leave
         (date(2026, 5, 31), 25000, "Matched to Fake Bank's balance", "Balance Adjustment", "Myself")
     ]
     assert await _changed_at(client, everyday.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_an_amount_sent_beside_the_offer_is_refused(client):
@@ -613,7 +613,7 @@ async def test_recording_locks_the_connection_before_the_account(client):
 
 
 async def test_recording_for_an_unlinked_account_a_group_account_or_another_users_account_is_refused(client):
-    """Savings isn't linked, Joint belongs to the Smith Family group and Theirs to another user"""
+    """Savings isn't linked, Joint is someone else's shared with the user, and Theirs is another user's"""
     headers, _ = await _sign_up(client)
     savings_id = await _new_account(client, headers, "Savings")
     joint_id = await _new_group_account(client, headers)

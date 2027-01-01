@@ -1,7 +1,7 @@
 """What the transaction routes do on an account the installed check keeps read-only, as its currency is another than the user's main one
 
 Nothing on the account changes and nothing new is added to it, while the server still accepts deleting
-its transactions. An account owned through a group, or in the user's main currency, is never asked about
+its transactions. An account someone else owns, or in the user's main currency, is never asked about
 """
 
 import pytest
@@ -9,7 +9,7 @@ import pytest
 from app.allowance_hook import AllowanceKind
 from tests.routes.read_only_records._helpers import _new_transaction, _open_account, _sign_up_holding_usd
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check, refuse_other_currencies
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 from tests.routes.transactions._import_helpers import _import_run
 
@@ -22,20 +22,19 @@ async def _transaction_ids(client, headers, account_id: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("currency", "in_group", "refused", "added"),
+    ("currency", "is_shared", "refused", "added"),
     [
         pytest.param("USD", False, True, False, id="refused"),
-        pytest.param("USD", True, True, True, id="group-owned"),
+        pytest.param("USD", True, True, True, id="someone-elses"),
         pytest.param("USD", False, False, True, id="no-check"),
         pytest.param("CAD", False, True, True, id="main-currency"),
     ],
 )
-async def test_add_transaction_to_an_account_in_another_currency(client, currency, in_group, refused, added):
-    """Only a personal account in another currency, while the check refuses other currencies, refuses the transaction with its sentence"""
+async def test_add_transaction_to_an_account_in_another_currency(client, currency, is_shared, refused, added):
+    """Only the user's own account in another currency, while the check refuses other currencies, refuses the transaction with its sentence"""
     headers = await _sign_up_holding_usd(client)
-    if in_group:
-        group_id = await create_group(client, headers)
-        account_id = await seed_group_account(client, headers, group_id, name="Travel", currency=currency)
+    if is_shared:
+        account_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Travel", currency=currency)
     else:
         account_id = await _open_account(client, headers, "Travel", currency=currency)
     category_id = await _get_system_category_id(client, headers)
@@ -74,12 +73,11 @@ async def test_edit_transaction_on_a_read_only_account_is_refused_and_changes_no
 async def test_move_transaction_onto_or_off_a_read_only_account_is_refused_and_moves_nothing(client, direction):
     """A move would add to the read-only account or take from it, so the transaction stays where it was
 
-    The other account is a group's, so it is never read-only itself
+    The other account is someone else's, so it is never read-only itself
     """
     headers = await _sign_up_holding_usd(client)
     usd_id = await _open_account(client, headers, "Travel")
-    group_id = await create_group(client, headers)
-    other_id = await seed_group_account(client, headers, group_id, name="Joint", currency="USD")
+    other_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint", currency="USD")
     source_id = other_id if direction == "onto" else usd_id
     target_id = usd_id if direction == "onto" else other_id
     transaction_id = await _new_transaction(client, headers, source_id)
@@ -157,11 +155,10 @@ async def test_unlink_refund_on_a_read_only_account_is_refused_and_keeps_the_lin
 
 
 async def test_bulk_move_onto_a_read_only_account_is_refused_and_moves_nothing(client):
-    """Both transactions stay in the group's account they were picked from"""
+    """Both transactions stay in the shared account they were picked from"""
     headers = await _sign_up_holding_usd(client)
     usd_id = await _open_account(client, headers, "Travel")
-    group_id = await create_group(client, headers)
-    joint_id = await seed_group_account(client, headers, group_id, name="Joint", currency="USD")
+    joint_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint", currency="USD")
     transaction_ids = [await _new_transaction(client, headers, joint_id) for _ in range(2)]
     refuse_other_currencies()
 

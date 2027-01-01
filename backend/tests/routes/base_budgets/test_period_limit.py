@@ -13,7 +13,6 @@ from app.utils import date_window
 from tests.conftest import TestSession
 from tests.routes.base_budgets._helpers import _create_base_budget, _create_budget_instance, _create_category
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_base_budget, seed_group_category
 from tests.routes.support.lock_helpers import _cancel_unfinished, _held_request, _pid, _wait_until_waiting_on
 
 ROUTER = importlib.import_module("app.routes.base_budgets.router")
@@ -205,47 +204,3 @@ async def test_switching_a_one_off_budget_to_recurring_is_refused_past_the_limit
         assert saved["recurs"] is False
     else:
         assert saved["recurs"] is True
-
-
-async def test_group_budget_is_not_held_to_the_period_limit(client):
-    """A group's budget keeps every period, at setup and as new periods arrive
-
-    Removing one would change what each member sees
-    """
-    headers = _get_auth_header(await _create_user(client))
-    group_id = await create_group(client, headers)
-    category_id = await seed_group_category(client, headers, group_id)
-
-    base_id = await seed_group_base_budget(
-        client, headers, group_id, [category_id], recurs=True, overall_limit=75000, period_start=date(1926, 5, 1)
-    )
-    assert len(await _period_starts(base_id)) == 1201
-
-    new_period = await _create_budget_instance(client, headers, base_id, period_start="2026-06-01")
-
-    assert new_period.status_code == 201
-    starts = await _period_starts(base_id)
-    assert (len(starts), starts[0], starts[-1]) == (1202, date(1926, 5, 1), date(2026, 6, 1))
-
-
-async def test_group_one_off_budget_switches_to_recurring_however_far_back_it_starts(client):
-    """A group's one-off weekly budget from 30 years ago can repeat, since a group's budgets keep every period"""
-    headers = _get_auth_header(await _create_user(client))
-    group_id = await create_group(client, headers)
-    category_id = await seed_group_category(client, headers, group_id)
-    base_id = await seed_group_base_budget(
-        client,
-        headers,
-        group_id,
-        [category_id],
-        recurrence_freq="weekly",
-        recurrence_weekday=0,
-        recurrence_dom=None,
-        period_start=date(1996, 5, 6),
-        overall_limit=75000,
-    )
-
-    resp = await client.patch(f"/base-budgets/{base_id}", json={"recurs": True}, headers=headers)
-
-    assert resp.status_code == 200, resp.text
-    assert (await client.get(f"/base-budgets/{base_id}", headers=headers)).json()["recurs"] is True

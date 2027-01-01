@@ -3,12 +3,13 @@
 import hashlib
 import uuid
 from collections.abc import Iterable
-from typing import Protocol
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.allowance_hook import AllowanceKind
+from app.models.account import Account, TaxAdvantagedCategory
+from app.models.budget import BaseBudget
 from app.models.user import User
 from app.services.allowance.require import find_feature_refusal, is_asked_about, require_feature
 
@@ -20,19 +21,20 @@ TOKEN_LENGTH = 16
 _ANSWER_KEY = "foreign_currencies_answer"
 
 
-class CurrencyRecord(Protocol):
-    """A record held in one currency, owned by its user alone or through a group: an account, a recurring budget or a tax-advantaged category"""
-
-    currency: str
-    group_id: uuid.UUID | None
+# A record held in one currency
+type CurrencyRecord = Account | BaseBudget | TaxAdvantagedCategory
 
 
-def is_other_currency(base_currency: str, currency: str, group_id: uuid.UUID | None) -> bool:
-    """Return whether a record's currency is one the check is asked about: another than the user's main one, on a record the user owns alone
+def is_other_currency(base_currency: str, currency: str) -> bool:
+    """Return whether a currency is another than the user's main one"""
+    return currency.upper() != base_currency.upper()
 
-    The one place deciding which records the check's answer about other currencies reaches
-    """
-    return is_asked_about(group_id) and currency.upper() != base_currency.upper()
+
+def _is_own_record(user_id: uuid.UUID, record: CurrencyRecord) -> bool:
+    """Return whether the user owns a record, since the check's answer reaches no record of someone else's or a group's"""
+    if isinstance(record, TaxAdvantagedCategory):
+        return is_asked_about(record.group_id)
+    return record.owner_id == user_id
 
 
 async def require_currency(user_id: uuid.UUID, base_currency: str, currency: str, *, group_id: uuid.UUID | None = None) -> None:
@@ -48,7 +50,7 @@ async def require_currency(user_id: uuid.UUID, base_currency: str, currency: str
     Raises:
         HTTPException 403: The installed check refused, with its reason as the detail
     """
-    if not is_other_currency(base_currency, currency, group_id):
+    if not is_asked_about(group_id) or not is_other_currency(base_currency, currency):
         return
     await require_feature(user_id, AllowanceKind.FOREIGN_CURRENCIES)
 
@@ -78,16 +80,16 @@ async def find_session_foreign_currencies_reason(db: AsyncSession, user_id: uuid
 
 
 async def find_read_only_reason(db: AsyncSession, user: User, record: CurrencyRecord) -> str | None:
-    """Return why a record the user holds is read-only, the check's sentence, or None when it can change
+    """Return why a record the user can reach is read-only, the check's sentence, or None when it can change
 
-    A record in the user's main currency, or owned through a group, is never asked about
+    A record in the user's main currency, or one someone else or a group owns, is never asked about
 
     Args:
         db: The request's session
         user: The signed-in user
         record: The record about to change or be shown
     """
-    if not is_other_currency(user.base_currency, record.currency, record.group_id):
+    if not _is_own_record(user.id, record) or not is_other_currency(user.base_currency, record.currency):
         return None
     return await find_session_foreign_currencies_reason(db, user.id)
 

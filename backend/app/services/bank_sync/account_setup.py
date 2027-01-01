@@ -55,7 +55,7 @@ from app.schemas.bank_sync import (
     SetUpBankAccountResponse,
 )
 from app.services.accounts.access import check_own_personal_accounts
-from app.services.accounts.creation import AccountCreationScope, create_account_with_initial_balance_history
+from app.services.accounts.creation import create_account_with_initial_balance_history
 from app.services.allowance.currency import find_foreign_currencies_reason, is_other_currency, require_currency, require_writable_record
 from app.services.allowance.require import require_allowance
 from app.services.bank_sync.availability import (
@@ -358,7 +358,7 @@ async def _find_create_refusals(db: AsyncSession, user: User, currencies: Collec
     asked = {currency for currency in currencies if is_iso_currency_code(currency)}
     held = set(await db.scalars(select(Currency.id).where(Currency.id.in_(asked))))
     refusals = {currency: f"No account can be in {currency}." for currency in asked - held}
-    others = {currency for currency in held if is_other_currency(user.base_currency, currency, None)}
+    others = {currency for currency in held if is_other_currency(user.base_currency, currency)}
     reason = await find_foreign_currencies_reason(user.id) if others else None
     return refusals | ({currency: reason for currency in others} if reason is not None else {})
 
@@ -404,7 +404,6 @@ async def _create_account(db: AsyncSession, user: User, bank_account: BankExtern
             currency=bank_account.currency,
             starting_balance=None if linked else _read_starting_balance(bank_account.balance, new.account_type),
         ),
-        AccountCreationScope(owner_id=user.id, group_id=None, anchor_tz=user.tz),
         user,
     )
 

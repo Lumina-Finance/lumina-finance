@@ -4,7 +4,6 @@ from sqlalchemy.exc import IntegrityError
 from app.models.account import Account
 from app.models.base import AccountKind, AccountType
 from app.models.currency import Currency
-from app.models.group import Group
 from app.models.user import User
 
 # --- Fixtures ---
@@ -26,15 +25,6 @@ async def user(db, currency):
     db.add(u)
     await db.flush()
     return u
-
-
-@pytest.fixture
-async def group(db, user):
-    """Seed a group for FK references."""
-    g = Group(owner_id=user.id, name="Doe Family")
-    db.add(g)
-    await db.flush()
-    return g
 
 
 # --- Defaults ---
@@ -70,45 +60,11 @@ async def test_nullable_fields_default_to_null(db, user, currency):
     assert result.institution_id is None
 
 
-# --- Owner XOR Group Check Constraint ---
+# --- Constraints ---
 
 
-async def test_personal_account_accepted(db, user, currency):
-    """Account with owner_id and no group_id should be valid."""
-    a = Account(owner_id=user.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Checking", currency="CAD")
-    db.add(a)
-    await db.flush()
-
-    result = await db.get(Account, a.id)
-    assert result is not None
-    assert result.owner_id == user.id
-    assert result.group_id is None
-
-
-async def test_group_account_accepted(db, group, currency):
-    """Account with group_id and no owner_id should be valid."""
-    a = Account(group_id=group.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Joint Checking", currency="CAD")
-    db.add(a)
-    await db.flush()
-
-    result = await db.get(Account, a.id)
-    assert result is not None
-    assert result.owner_id is None
-    assert result.group_id == group.id
-
-
-async def test_both_owner_and_group_rejected(db, user, group, currency):
-    """Account with both owner_id and group_id should be rejected."""
-    db.add(Account(
-        owner_id=user.id, group_id=group.id,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Invalid", currency="CAD",
-    ))
-    with pytest.raises(IntegrityError):
-        await db.flush()
-
-
-async def test_neither_owner_nor_group_rejected(db, currency):
-    """Account with neither owner_id nor group_id should be rejected."""
+async def test_account_without_an_owner_rejected(db, currency):
+    """Every account belongs to a person."""
     db.add(Account(account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Orphan", currency="CAD"))
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError, match="owner_id"):
         await db.flush()
