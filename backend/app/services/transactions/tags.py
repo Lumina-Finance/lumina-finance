@@ -1,4 +1,5 @@
 """Transaction tag assignment services"""
+
 import uuid
 
 from sqlalchemy import delete
