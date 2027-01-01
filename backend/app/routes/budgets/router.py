@@ -126,6 +126,6 @@ async def get_budgets(
         db: Active database session
 
     Returns:
-        One budget instance per base budget visible through ownership, group admin membership, or explicit permission
+        One budget instance for each base budget the user owns or has shared with them
     """
     return await get_visible_budget_responses(db, user)

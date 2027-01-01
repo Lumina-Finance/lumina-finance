@@ -5,13 +5,6 @@ from tests.routes.base_budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import (
-    create_group,
-    create_group_base_budget,
-    seed_group_base_budget,
-    seed_group_category,
-    seed_group_member,
-)
 
 # --- GET /base-budgets/{base_budget_id} ---
 
@@ -67,81 +60,6 @@ async def test_get_base_budget_other_users_returns_404(client):
 
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_get_group_base_budget_as_admin(client):
-    """Admin can retrieve a group base budget."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["id"] == base_budget_id
-    assert data["group_id"] == group_id
-    assert data["owner_id"] is None
-
-
-async def test_get_group_base_budget_as_non_admin_without_permission_returns_404(client):
-    """Non-admin group member without an explicit permission row returns 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.get(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_get_group_base_budget_as_non_member_returns_404(client):
-    """A user who is not a group member at all returns 404 — pins the no-membership branch."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.get(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_get_group_base_budget_with_read_permission(client):
-    """Non-admin member with READ permission gets the same response shape the admin sees."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    group_cat_id = await seed_group_category(client, headers, group_id, name="Shared")
-    base_budget_id = await seed_group_base_budget(client, headers, group_id, [group_cat_id], name="March Budget")
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.get(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["id"] == base_budget_id
-    assert data["group_id"] == group_id
-    assert data["owner_id"] is None
-    assert data["category_ids"] == [group_cat_id]
 
 
 async def test_get_base_budget_excludes_soft_deleted_categories(client):

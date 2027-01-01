@@ -173,55 +173,14 @@ async def test_recurring_base_budget(db, user):
     assert result.recurs is True
 
 
-# --- BaseBudget: Owner XOR Group Check Constraint ---
-
-
-async def test_personal_base_budget_accepted(db, user):
-    """BaseBudget with owner_id and no group_id should be valid."""
-    b = BaseBudget(owner_id=user.id, name="Personal", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1)
-    db.add(b)
-    await db.flush()
-
-    result = await db.get(BaseBudget, b.id)
-    assert result.owner_id == user.id
-    assert result.group_id is None
-
-
-async def test_group_base_budget_accepted(db, group):
-    """BaseBudget with group_id and no owner_id should be valid."""
-    b = BaseBudget(group_id=group.id, name="Family Budget", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1)
-    db.add(b)
-    await db.flush()
-
-    result = await db.get(BaseBudget, b.id)
-    assert result.owner_id is None
-    assert result.group_id == group.id
-
-
-async def test_both_owner_and_group_rejected(db, user, group):
-    """BaseBudget with both owner_id and group_id should be rejected."""
-    db.add(
-        BaseBudget(
-            owner_id=user.id,
-            group_id=group.id,
-            name="Invalid",
-            currency="CAD",
-            recurrence_freq=RecurrenceFreq.MONTHLY,
-            recurrence_dom=1,
-        )
-    )
-    with pytest.raises(IntegrityError):
-        await db.flush()
-
-
-async def test_neither_owner_nor_group_rejected(db, currency):
-    """BaseBudget with neither owner_id nor group_id should be rejected."""
-    db.add(BaseBudget(name="Orphan", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1))
-    with pytest.raises(IntegrityError):
-        await db.flush()
-
-
 # --- BaseBudget: Constraints ---
+
+
+async def test_base_budget_without_an_owner_rejected(db, currency):
+    """Every budget belongs to a person."""
+    db.add(BaseBudget(name="Orphan", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1))
+    with pytest.raises(IntegrityError, match="owner_id"):
+        await db.flush()
 
 
 async def test_null_name_rejected(db, user):
@@ -284,29 +243,18 @@ async def test_invalid_owner_rejected(db, currency):
         await db.flush()
 
 
-async def test_invalid_group_rejected(db, currency):
-    """group_id must reference a valid group."""
-    db.add(BaseBudget(group_id=NONEXISTENT_ID, name="Bad", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1))
-    with pytest.raises(IntegrityError):
-        await db.flush()
-
-
 # --- BaseBudget: Cascades ---
 
 
-async def test_base_budget_cascades_on_group_deletion(db, group):
-    """Deleting a group cascades to its group-owned base budgets."""
-    b = BaseBudget(group_id=group.id, name="Family Budget", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, recurrence_dom=1)
-    db.add(b)
-    await db.flush()
-    bid = b.id
+async def test_base_budget_stays_on_group_deletion(db, group, shared_base_budget):
+    """Deleting the group a budget is shared through leaves the budget to its owner."""
+    budget_id = shared_base_budget.id
 
     await db.delete(group)
     await db.commit()
 
     db.expire_all()
-    result = await db.get(BaseBudget, bid)
-    assert result is None
+    assert await db.get(BaseBudget, budget_id) is not None
 
 
 # --- BudgetTrackedCategory: Basic CRUD ---
@@ -454,11 +402,11 @@ async def group_membership(db, group, member):
 
 
 @pytest.fixture
-async def group_base_budget(db, group):
-    """Seed a group-owned base budget for permission scoping."""
+async def shared_base_budget(db, user, group):
+    """Seed a base budget whose owner belongs to the group, for permission scoping."""
+    db.add(GroupMember(group_id=group.id, user_id=user.id, is_admin=True))
     b = BaseBudget(
-        group_id=group.id,
-        owner_id=None,
+        owner_id=user.id,
         name="Family Budget",
         currency="CAD",
         recurrence_freq=RecurrenceFreq.MONTHLY,
@@ -472,12 +420,13 @@ async def group_base_budget(db, group):
 # --- BudgetPermission: Basic CRUD ---
 
 
-async def test_create_budget_permission(db, group, member, group_membership, group_base_budget):
+async def test_create_budget_permission(db, group, member, group_membership, shared_base_budget):
     """Grant a base-budget permission and verify fields."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.READ,
     )
     db.add(perm)
@@ -487,17 +436,18 @@ async def test_create_budget_permission(db, group, member, group_membership, gro
     assert result is not None
     assert result.group_id == group.id
     assert result.user_id == member.id
-    assert result.base_budget_id == group_base_budget.id
+    assert result.base_budget_id == shared_base_budget.id
     assert result.level == PermissionLevel.READ
     assert result.created_at is not None
 
 
-async def test_delete_budget_permission(db, group, member, group_membership, group_base_budget):
+async def test_delete_budget_permission(db, group, member, group_membership, shared_base_budget):
     """Revoke a base-budget permission by deleting the row."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.WRITE,
     )
     db.add(perm)
@@ -511,12 +461,13 @@ async def test_delete_budget_permission(db, group, member, group_membership, gro
     assert result is None
 
 
-async def test_update_budget_permission_level(db, group, member, group_membership, group_base_budget):
+async def test_update_budget_permission_level(db, group, member, group_membership, shared_base_budget):
     """Permission level is mutable in place — the route layer relies on this for regrants."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.READ,
     )
     db.add(perm)
@@ -532,13 +483,14 @@ async def test_update_budget_permission_level(db, group, member, group_membershi
 # --- BudgetPermission: Constraints ---
 
 
-async def test_duplicate_budget_permission_rejected(db, group, member, group_membership, group_base_budget):
+async def test_duplicate_budget_permission_rejected(db, group, member, group_membership, shared_base_budget):
     """Same (group, user, base_budget) combo cannot have two permission rows."""
     db.add(
         BudgetPermission(
             group_id=group.id,
             user_id=member.id,
-            base_budget_id=group_base_budget.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.READ,
         )
     )
@@ -548,7 +500,8 @@ async def test_duplicate_budget_permission_rejected(db, group, member, group_mem
         BudgetPermission(
             group_id=group.id,
             user_id=member.id,
-            base_budget_id=group_base_budget.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.WRITE,
         )
     )
@@ -556,27 +509,44 @@ async def test_duplicate_budget_permission_rejected(db, group, member, group_mem
         await db.flush()
 
 
-async def test_budget_permission_invalid_base_budget_rejected(db, group, member, group_membership):
+async def test_budget_permission_invalid_base_budget_rejected(db, group, member, group_membership, shared_base_budget):
     """base_budget_id must reference a valid base budget."""
     db.add(
         BudgetPermission(
             group_id=group.id,
             user_id=member.id,
             base_budget_id=NONEXISTENT_ID,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.READ,
         )
     )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError, match="fk_budget_permissions_record_owner"):
         await db.flush()
 
 
-async def test_budget_permission_invalid_group_rejected(db, member, group_base_budget):
+async def test_budget_permission_naming_another_owner_rejected(db, group, member, group_membership, shared_base_budget):
+    """owner_id must be the budget's own owner, even when the person named belongs to the group."""
+    db.add(
+        BudgetPermission(
+            group_id=group.id,
+            user_id=member.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=member.id,
+            level=PermissionLevel.READ,
+        )
+    )
+    with pytest.raises(IntegrityError, match="fk_budget_permissions_record_owner"):
+        await db.flush()
+
+
+async def test_budget_permission_invalid_group_rejected(db, member, shared_base_budget):
     """group_id must reference a valid group."""
     db.add(
         BudgetPermission(
             group_id=NONEXISTENT_ID,
             user_id=member.id,
-            base_budget_id=group_base_budget.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.READ,
         )
     )
@@ -584,13 +554,14 @@ async def test_budget_permission_invalid_group_rejected(db, member, group_base_b
         await db.flush()
 
 
-async def test_budget_permission_invalid_user_rejected(db, group, group_base_budget):
+async def test_budget_permission_invalid_user_rejected(db, group, shared_base_budget):
     """user_id must reference a valid user."""
     db.add(
         BudgetPermission(
             group_id=group.id,
             user_id=NONEXISTENT_ID,
-            base_budget_id=group_base_budget.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.READ,
         )
     )
@@ -598,13 +569,14 @@ async def test_budget_permission_invalid_user_rejected(db, group, group_base_bud
         await db.flush()
 
 
-async def test_budget_permission_non_member_rejected(db, group, member, group_base_budget):
+async def test_budget_permission_non_member_rejected(db, group, member, shared_base_budget):
     """User must be a group member to receive a budget permission."""
     db.add(
         BudgetPermission(
             group_id=group.id,
             user_id=member.id,
-            base_budget_id=group_base_budget.id,
+            base_budget_id=shared_base_budget.id,
+            owner_id=shared_base_budget.owner_id,
             level=PermissionLevel.READ,
         )
     )
@@ -615,18 +587,40 @@ async def test_budget_permission_non_member_rejected(db, group, member, group_ba
 # --- BudgetPermission: Cascades ---
 
 
+async def test_budget_permission_cascades_on_owner_leaving_the_group(db, user, group, member, group_membership, shared_base_budget):
+    """The owner leaving the group ends the access they gave through it, and the budget stays theirs."""
+    perm = BudgetPermission(
+        group_id=group.id,
+        user_id=member.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=user.id,
+        level=PermissionLevel.READ,
+    )
+    db.add(perm)
+    await db.flush()
+    perm_id, budget_id = perm.id, shared_base_budget.id
+
+    await db.delete(await db.get(GroupMember, (group.id, user.id)))
+    await db.commit()
+
+    db.expire_all()
+    assert await db.get(BudgetPermission, perm_id) is None
+    assert await db.get(BaseBudget, budget_id) is not None
+
+
 async def test_budget_permission_cascades_on_member_removal(
     db,
     group,
     member,
     group_membership,
-    group_base_budget,
+    shared_base_budget,
 ):
     """Removing a group member cascades to their budget permissions."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.READ,
     )
     db.add(perm)
@@ -646,20 +640,21 @@ async def test_budget_permission_cascades_on_base_budget_deletion(
     group,
     member,
     group_membership,
-    group_base_budget,
+    shared_base_budget,
 ):
     """Deleting a base budget cascades to its permissions."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.WRITE,
     )
     db.add(perm)
     await db.flush()
     perm_id = perm.id
 
-    await db.delete(group_base_budget)
+    await db.delete(shared_base_budget)
     await db.commit()
 
     db.expire_all()
@@ -672,13 +667,14 @@ async def test_budget_permission_cascades_on_group_deletion(
     group,
     member,
     group_membership,
-    group_base_budget,
+    shared_base_budget,
 ):
     """Deleting a group cascades to all its budget permissions."""
     perm = BudgetPermission(
         group_id=group.id,
         user_id=member.id,
-        base_budget_id=group_base_budget.id,
+        base_budget_id=shared_base_budget.id,
+        owner_id=shared_base_budget.owner_id,
         level=PermissionLevel.ADMIN,
     )
     db.add(perm)

@@ -512,8 +512,8 @@ async def test_link_through_a_provider_turned_off_or_removed_is_refused(client, 
     assert await _stored_links() == []
 
 
-async def test_link_of_a_group_account_is_refused_to_its_admin(client):
-    """A group account isn't the user's own, so even the group's admin can't link it"""
+async def test_link_of_an_account_shared_with_the_user_is_refused(client):
+    """An account someone else shares isn't the user's own, so even write access doesn't let them link it"""
     headers, user_id = await _sign_up(client)
     account_id = await _new_group_account(client, headers)
     connection = await _commit_listed_connection(user_id)

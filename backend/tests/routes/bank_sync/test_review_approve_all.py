@@ -46,7 +46,7 @@ from tests.routes.support.bank_sync_helpers import (
 from tests.routes.support.import_rule_helpers import _make_category, _make_merchant, _make_tag
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import NOW
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements, _writes
 from tests.routes.support.review_rule_helpers import _coffee_rule, _commit_filled_item, _queue_in_order, _rules_inbox, _saved
 
 NOTHING_ADDED = {"added_ids": [], "account_ids": [], "more_to_add": False}
@@ -137,7 +137,7 @@ async def test_an_added_item_carries_the_saved_merchant_category_and_tags_the_ba
     assert stored.disposition == BankTransactionDisposition.ACCEPTED
     assert (stored.transaction_id, stored.aligned_date, stored.aligned_amount) == (row.id, BANK_DATE, -1250)
     assert await _balances(inbox.everyday_id) == [(BANK_DATE, -1250)]
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_a_rule_edited_since_the_item_arrived_changes_nothing_the_press_adds(client):
@@ -350,7 +350,7 @@ async def test_approving_ticked_items_adds_each_with_its_own_saved_values_and_le
         (BANK_DATE, -1250, uuid.UUID(inbox.merchant_id), uuid.UUID(inbox.category_id), uuid.UUID(tag_id)),
     ]
     assert (await _stored_item(unticked)).disposition == BankTransactionDisposition.AWAITING_REVIEW
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_approving_ticked_items_counts_the_ones_still_waiting_and_not_one_decided_elsewhere(client):
@@ -427,7 +427,7 @@ async def test_a_press_that_leaves_50_new_items_waiting_resumes_the_paused_sync_
     assert pressed.status_code == 200, pressed.text
     assert len(pressed.json()["added_ids"]) == 1
     assert await _pause_state(link) == pause_state
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_a_double_submitted_press_adds_each_item_once(client):

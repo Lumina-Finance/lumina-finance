@@ -13,7 +13,8 @@ from app.models.category import Category
 from app.models.transaction import Transaction
 from app.services.importers.shared import categories as import_categories
 from tests.conftest import TestSession, scoped_engine
-from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
+from tests.routes.support.group_helpers import share_account
 from tests.routes.transactions._import_helpers import _build_reference_batch, _commit_run, _open_run
 
 # Reference acquisition must remain bounded independently of necessary snapshot and write work
@@ -106,13 +107,12 @@ async def test_commit_reference_reads_are_bounded_with_exact_financial_rows_and_
     assert replay_counts["references"] <= COMMIT_REFERENCE_SELECT_LIMIT, replay_counts
 
 
-@pytest.mark.parametrize("role", ["admin", "write_member"])
-async def test_commit_batched_group_access_keeps_admin_and_explicit_write_success(client, role):
-    """Shared-account policy still permits both administrators and explicitly writable members"""
-    admin, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    if role == "write_member":
-        await _grant_account_permission(client, admin, account_id, member_id, "write")
-    headers = admin if role == "admin" else member
+@pytest.mark.parametrize("role", ["owner", "write_member"])
+async def test_commit_batched_access_keeps_owner_and_explicit_write_success(client, role):
+    """Both the owner of a shared account and someone given write access can commit an import into it"""
+    owner, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
+    await share_account(owner, account_id, member_id, "write")
+    headers = owner if role == "owner" else member
     batch = {
         "start_row_index": 0,
         "accounts": [{"source": f"Account {index}", "account_id": account_id} for index in range(10)],

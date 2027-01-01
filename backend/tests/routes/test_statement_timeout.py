@@ -39,11 +39,11 @@ async def _count_statements_waiting_for_a_lock() -> int:
         )
 
 
-@pytest.mark.parametrize("route_after_id", [pytest.param("", id="accounts-router"), pytest.param("/permissions", id="permissions-router")])
+@pytest.mark.parametrize("route_after_id", [pytest.param("", id="accounts-router"), pytest.param("/snapshots", id="snapshots-router")])
 async def test_a_request_statement_past_the_cap_is_stopped_by_the_database_and_answers_503(client, caplog, monkeypatch, route_after_id):
     """The cap cancels the statement while the lock is still held, so nothing keeps running, and the next request succeeds
 
-    Run for a route the accounts router holds and for one its permissions router holds. The log line names each by its full template
+    Run for a route the accounts router holds and for one its snapshots router holds. The log line names each by its full template
     """
     headers = _get_auth_header(await _create_user(client))
 

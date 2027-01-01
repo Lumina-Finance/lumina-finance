@@ -9,15 +9,14 @@ import pytest
 from tests.routes.read_only_records._helpers import _currency_asks, _open_account, _sign_up_holding_usd
 from tests.routes.support.account_helpers import _account_names, _record_starting_balance
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, refuse_other_currencies
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 
 
-async def test_list_and_detail_say_why_only_a_personal_account_in_another_currency_is_read_only(client):
-    """The check is asked once for the whole list, and a group's US account and a Canadian one can change"""
+async def test_list_and_detail_say_why_only_the_users_own_account_in_another_currency_is_read_only(client):
+    """The check is asked once for the whole list, and someone else's US account and a Canadian one can change"""
     headers = await _sign_up_holding_usd(client)
-    group_id = await create_group(client, headers)
     travel_id = await _open_account(client, headers, "Travel")
-    await seed_group_account(client, headers, group_id, name="Joint", currency="USD")
+    await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint", currency="USD")
     await _open_account(client, headers, "Everyday", currency="CAD")
     asked = refuse_other_currencies()
 

@@ -85,7 +85,7 @@ async def test_request_refused_before_routing_still_reaches_observers(client, re
         ("POST", "/auth/profile/delete", "/auth/profile/delete"),
         ("POST", "/auth/email/change", "/auth/email/change"),
         ("GET", "/auth/passkeys", "/auth/passkeys"),
-        ("GET", f"/accounts/{_ACCOUNT_ID}/permissions", "/accounts/{account_id}/permissions"),
+        ("GET", f"/accounts/{_ACCOUNT_ID}/snapshots", "/accounts/{account_id}/snapshots"),
         ("POST", "/auth/login", "/auth/login"),
         ("GET", f"/accounts/{_ACCOUNT_ID}", "/accounts/{account_id}"),
     ],

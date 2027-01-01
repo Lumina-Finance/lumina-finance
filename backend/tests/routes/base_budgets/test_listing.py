@@ -4,7 +4,7 @@ from tests.routes.base_budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
+from tests.routes.support.group_helpers import add_partner, seed_shared_base_budget
 
 # --- GET /base-budgets ---
 
@@ -74,61 +74,16 @@ async def test_list_base_budgets_includes_category_ids(client):
     assert resp.json()[0]["category_ids"] == [cat_id]
 
 
-async def test_list_base_budgets_includes_group_base_budgets(client):
-    """User sees both personal and group base budgets they administer."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
+async def test_list_base_budgets_includes_shared_base_budgets(client):
+    """User sees their own base budgets beside one someone in their group shares with them."""
+    headers = _get_auth_header(await _create_user(client))
     await _create_base_budget(client, headers, name="Personal Budget")
-    await create_group_base_budget(client, headers, group_id)
+    await seed_shared_base_budget(client, await add_partner(client, headers), headers, level="read", name="Family Budget")
 
     resp = await client.get("/base-budgets", headers=headers)
 
     assert resp.status_code == 200
-    data = resp.json()
-    assert len(data) == 2
-    assert {b["name"] for b in data} == {"Personal Budget", "Family Budget"}
-
-
-async def test_list_base_budgets_group_member_without_permission_excluded(client):
-    """Non-admin group member without explicit permission does not see group base budgets."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    await create_group_base_budget(client, headers, group_id)
-
-    resp = await client.get("/base-budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-
-async def test_list_base_budgets_group_member_with_permission(client):
-    """Non-admin group member with READ permission sees the group base budget."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    # Grant READ permission
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.get("/base-budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["name"] == "Family Budget"
+    assert [b["name"] for b in resp.json()] == ["Family Budget", "Personal Budget"]
 
 
 async def test_list_base_budgets_excludes_other_users_base_budgets(client):
@@ -143,21 +98,6 @@ async def test_list_base_budgets_excludes_other_users_base_budgets(client):
 
     assert resp.status_code == 200
     assert resp.json() == []
-
-
-async def test_list_base_budgets_no_duplicates_for_group_base_budget(client):
-    """Group base budget appears once even though the user is both owner and member."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    await create_group_base_budget(client, headers, group_id)
-
-    resp = await client.get("/base-budgets", headers=headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["name"] == "Family Budget"
 
 
 async def test_list_base_budgets_excludes_soft_deleted_categories(client):
@@ -185,24 +125,6 @@ async def test_list_base_budgets_excludes_soft_deleted_categories(client):
 
     assert resp.status_code == 200
     assert resp.json()[0]["category_ids"] == [cat_keep]
-
-
-async def test_list_base_budgets_promoted_admin_sees_group_base_budgets(client):
-    """A member promoted to admin (not the group owner) sees the group's base budgets."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id, is_admin=True)
-
-    await create_group_base_budget(client, headers, group_id)
-
-    resp = await client.get("/base-budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["name"] == "Family Budget"
 
 
 async def test_list_base_budgets_unauthenticated_returns_401(client):

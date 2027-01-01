@@ -1,6 +1,6 @@
 """What the allowance check refuses when transactions are added: by hand, by an import and by approving a bank item
 
-The check is told how many transactions the user owns alone and how many the write adds. A refusal
+The check is told how many transactions the user's own accounts hold and how many the write adds. A refusal
 answers 403 with the check's own sentence and adds nothing, an import is refused whole, and deleting
 transactions frees room at once
 """
@@ -14,7 +14,7 @@ from app.models.bank_transaction import BankTransactionDisposition
 from tests.routes.support import _account_names
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, limit_stored_transactions
 from tests.routes.support.bank_sync_helpers import BANK_DATE, _commit_review_item, _ledger_rows, _stored_item
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.support.manual_entry_helpers import _ledger
 from tests.routes.support.review_rule_helpers import _commit_filled_item, _rules_inbox, _saved
 from tests.routes.transactions._helpers import _create_transaction, _setup_user_with_deps
@@ -56,14 +56,12 @@ async def test_a_mistake_in_a_transaction_is_answered_before_the_ceiling(client)
     assert (answered.status_code, answered.json()["detail"]) == (422, "Category not found")
 
 
-async def test_the_check_is_told_only_the_transactions_the_user_owns_alone(client):
-    """Three transactions in a group's account the user reaches are not counted, so the user holding one of their own is told one"""
+async def test_the_check_is_told_only_the_transactions_in_the_users_own_accounts(client):
+    """Three transactions in an account shared with the user are not counted, so the user holding one of their own is told one"""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    group = await create_group(client, headers)
-    shared_account = await seed_group_account(client, headers, group, name="Shared")
-    shared_category = await seed_group_category(client, headers, group, name="Shared food")
+    shared_account = await seed_shared_account(client, await add_partner(client, headers), headers, name="Shared")
     for _ in range(3):
-        assert (await _create_transaction(client, headers, shared_account, shared_category)).status_code == 201
+        assert (await _create_transaction(client, headers, shared_account, category_id)).status_code == 201
     assert (await _create_transaction(client, headers, account_id, category_id)).status_code == 201
     asked = limit_stored_transactions(2)
 
@@ -73,15 +71,13 @@ async def test_the_check_is_told_only_the_transactions_the_user_owns_alone(clien
     assert [(request.held, request.adding) for request in asked] == [(1, 1)]
 
 
-async def test_adding_to_a_groups_account_is_never_asked_about(client):
-    """A transaction the group owns takes no room from the user, so it is added at a ceiling of nothing and the check is not asked"""
-    headers, *_ = await _setup_user_with_deps(client)
-    group = await create_group(client, headers)
-    shared_account = await seed_group_account(client, headers, group, name="Shared")
-    shared_category = await seed_group_category(client, headers, group, name="Shared food")
+async def test_adding_to_someone_elses_account_is_never_asked_about(client):
+    """A transaction there takes no room from the user, so it is added at a ceiling of nothing and the check is not asked"""
+    headers, _, category_id = await _setup_user_with_deps(client)
+    shared_account = await seed_shared_account(client, await add_partner(client, headers), headers, name="Shared")
     asked = limit_stored_transactions(0)
 
-    added = await _create_transaction(client, headers, shared_account, shared_category)
+    added = await _create_transaction(client, headers, shared_account, category_id)
 
     assert added.status_code == 201, added.text
     assert asked == []

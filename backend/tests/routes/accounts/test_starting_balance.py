@@ -12,11 +12,10 @@ from app.models.base import CategoryKind
 from app.models.category import Category
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
-from tests.routes.accounts._account_helpers import _create_second_user, _created_at_in_tz, _FixedClock, _signup_user
+from tests.routes.accounts._account_helpers import _create_second_user, _created_at_in_tz, _FixedClock
 from tests.routes.accounts._balance_snapshot_helpers import (
     _create_category,
     _create_transaction,
-    _grant_account_permission,
 )
 from tests.routes.support import (
     _create_account,
@@ -24,9 +23,8 @@ from tests.routes.support import (
     _get_auth_header,
     _get_system_merchant_id,
     _record_starting_balance,
-    _seed_currency,
 )
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
+from tests.routes.support.group_helpers import promote_member, seed_shared_account, setup_group_with_member
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # The zone every test signup stores. Its evening is already the next day in UTC
@@ -204,49 +202,23 @@ async def test_record_starting_balance_on_another_users_account_returns_404(clie
     assert await _account_transactions(account_id) == []
 
 
-async def test_record_starting_balance_on_a_new_group_account_uses_the_group_owners_day(client, monkeypatch):
-    """A group admin's 50.00 on the group account they just created is dated in the group owner's timezone, not theirs."""
-    await _seed_currency()
+async def test_record_starting_balance_refreshes_what_someone_it_is_shared_with_sees(client):
+    """The owner's 50.00 on an account they share reaches the other person's app."""
+    owner_headers, member_headers, _, group_id = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="read")
+    before = await _group_changed_at(client, member_headers, group_id)
 
-    # Kiritimati and Honolulu stay 24 hours apart without daylight saving time, so the
-    # database creation timestamp falls on different local dates whenever this test runs
-    owner_headers = _get_auth_header(await _signup_user(client, email="owner@example.com", first_name="Owner", tz="Pacific/Kiritimati"))
-    member_resp = await _signup_user(client, email="member@example.com", first_name="Member", tz="Pacific/Honolulu")
-    member_headers = _get_auth_header(member_resp)
-    member_id = member_resp.json()["user"]["id"]
-    group_id = await create_group(client, owner_headers)
-    await seed_group_member(group_id, member_id, is_admin=True)
-    account_id = await seed_group_account(client, member_headers, group_id)
-    account_data = (await client.get(f"/accounts/{account_id}", headers=member_headers)).json()
-    owner_day = _created_at_in_tz(account_data, "Pacific/Kiritimati")
-    assert owner_day != _created_at_in_tz(account_data, "Pacific/Honolulu")
-    created_at = datetime.fromisoformat(account_data["created_at"])
-    monkeypatch.setattr(importlib.import_module("app.routes.accounts.router"), "datetime", _FixedClock(created_at))
-    before = await _group_changed_at(client, owner_headers, group_id)
+    resp = await _record_starting_balance(client, owner_headers, account_id, 50_00)
 
-    resp = await _record_starting_balance(client, member_headers, account_data["id"], 50_00)
-
-    # The account is read back as of the admin's own day. That day is still the day before the owner's
-    # day the balance is dated, so the admin sees no balance yet
-    assert resp.status_code == 200
-    assert (resp.json()["id"], resp.json()["current_balance"]) == (account_data["id"], 0)
-    rows = await _account_transactions(account_data["id"])
-    assert [(txn.dt, txn.amount, txn.notes) for txn, _ in rows] == [(owner_day, 50_00, "Starting balance")]
-    assert await _group_changed_at(client, owner_headers, group_id) != before
+    assert (resp.status_code, resp.json()["current_balance"]) == (200, 50_00)
+    assert await _group_changed_at(client, member_headers, group_id) != before
 
 
-async def test_record_starting_balance_on_an_account_shared_through_a_grant_returns_403(client):
-    """A member with an admin grant on an account of a group they don't administer is told it isn't theirs, though they run a group."""
-    owner_headers = _get_auth_header(await _create_user(client))
-    member_resp = await _create_second_user(client)
-    member_headers = _get_auth_header(member_resp)
-    member_id = member_resp.json()["user"]["id"]
-    await create_group(client, member_headers)
-    group_id = await create_group(client, owner_headers)
-    await seed_group_member(group_id, member_id)
-    account_id = await seed_group_account(client, owner_headers, group_id)
-    granted = await _grant_account_permission(client, owner_headers, account_id, member_id, "admin")
-    assert granted.status_code == 201
+async def test_record_starting_balance_on_someone_elses_account_returns_403(client):
+    """A member who runs the group and has the highest access the owner can give is told the account isn't theirs."""
+    owner_headers, member_headers, member_id, group_id = await setup_group_with_member(client)
+    await promote_member(group_id, member_id)
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="admin")
 
     # The grant lets the member edit the account, so only the ownership rule refuses the starting balance
     edited = await client.patch(f"/accounts/{account_id}", json={"name": "Shared"}, headers=member_headers)

@@ -6,7 +6,6 @@ from tests.routes.budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
 
 # --- POST /base-budgets/{base_budget_id}/budgets ---
 
@@ -273,97 +272,6 @@ async def test_create_budget_instance_other_users_base_returns_404(client):
 
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_create_group_budget_instance_as_admin(client):
-    """Admin can create an instance under a group base budget."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    resp = await _create_budget_instance(client, headers, base_budget_id)
-
-    assert resp.status_code == 201
-    data = resp.json()
-    assert data["base_budget_id"] == base_budget_id
-    assert data["base_budget"]["group_id"] == group_id
-
-
-async def test_create_group_budget_instance_as_non_admin_without_permission_returns_404(client):
-    """Non-admin group member without a permission row cannot create an instance."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    resp = await _create_budget_instance(client, other_headers, base_budget_id)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_create_group_budget_instance_as_non_member_returns_404(client):
-    """A user who is not a group member cannot create an instance — 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    resp = await _create_budget_instance(client, other_headers, base_budget_id)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_create_group_budget_instance_with_read_permission_returns_403(client):
-    """Non-admin with READ permission cannot create an instance (requires ADMIN)."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await _create_budget_instance(client, other_headers, base_budget_id)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
-
-
-async def test_create_group_budget_instance_with_write_permission_returns_403(client):
-    """Non-admin with WRITE permission cannot create an instance (requires ADMIN)."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "write"},
-        headers=headers,
-    )
-
-    resp = await _create_budget_instance(client, other_headers, base_budget_id)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
 
 
 async def test_create_budget_instance_unauthenticated_returns_401(client):

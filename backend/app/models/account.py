@@ -7,7 +7,6 @@ from sqlalchemy import (
     VARCHAR,
     BigInteger,
     Boolean,
-    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -25,23 +24,18 @@ from app.models.institution import Institution
 
 
 class Account(Base):
-    """Represent a real-world financial account owned by either a user or a group"""
+    """Represent a real-world financial account, owned by one person who can share it with members of a group"""
 
     __tablename__ = "accounts"
     __table_args__ = (
-        CheckConstraint(
-            "(owner_id IS NOT NULL AND group_id IS NULL) OR (owner_id IS NULL AND group_id IS NOT NULL)",
-            name="ck_accounts_owner_xor_group",
-        ),
-        # The read rule looks up a group admin's accounts here, and only group accounts have a group
-        Index("ix_accounts_group_id", "group_id", postgresql_where=text("group_id IS NOT NULL")),
+        # Each permission names the account together with its owner, and a foreign key needs the pair unique
+        UniqueConstraint("id", "owner_id", name="uq_accounts_id_owner"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
 
     # Indexed so the read rule and the account helpers find a user's accounts without reading everyone's
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     account_kind: Mapped[AccountKind] = mapped_column(nullable=False)
     account_type: Mapped[AccountType] = mapped_column(nullable=False)
     tax_advantaged_category_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -60,13 +54,30 @@ class Account(Base):
 
 
 class AccountPermission(Base):
-    """Represent per-account permission for a group member"""
+    """Represent the access an account's owner gives a member of a group they both belong to
+
+    A person can hold one through each of several groups, and the highest level counts
+    """
 
     __tablename__ = "account_permissions"
     __table_args__ = (
         ForeignKeyConstraint(
             ["group_id", "user_id"],
             ["group_members.group_id", "group_members.user_id"],
+            ondelete="CASCADE",
+        ),
+        # Ends the access when the owner leaves the group, as the key above does when the member leaves
+        ForeignKeyConstraint(
+            ["group_id", "owner_id"],
+            ["group_members.group_id", "group_members.user_id"],
+            name="fk_account_permissions_owner_member",
+            ondelete="CASCADE",
+        ),
+        # Keeps the owner named here the account's own
+        ForeignKeyConstraint(
+            ["account_id", "owner_id"],
+            ["accounts.id", "accounts.owner_id"],
+            name="fk_account_permissions_record_owner",
             ondelete="CASCADE",
         ),
         UniqueConstraint("group_id", "user_id", "account_id", name="uq_account_perm_member_account"),
@@ -76,7 +87,12 @@ class AccountPermission(Base):
     group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), nullable=False)
     # Indexed so the account helpers find a user's grants without reading everyone's
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
+
+    # Indexed so an account change finds the groups it is shared through without reading everyone's
+    account_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+
+    # Indexed so removing a member finds the access they gave without reading everyone's
+    owner_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     level: Mapped[PermissionLevel] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

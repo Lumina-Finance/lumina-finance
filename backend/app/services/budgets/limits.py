@@ -42,8 +42,8 @@ async def hold_budget_count(db: AsyncSession, user_id: uuid.UUID) -> None:
 async def ensure_room_for_base_budgets(db: AsyncSession, user_id: uuid.UUID, adding: int) -> None:
     """Raise when adding budgets would take a person past the most they keep
 
-    Archived budgets count and group budgets do not. Someone already past the limit keeps
-    everything and adds nothing. Requests adding at once take turns, so together they stay within the limit
+    Archived budgets count and budgets other people share do not. Someone already past the limit
+    keeps everything and adds nothing. Requests adding at once take turns, so together they stay within the limit
 
     Args:
         db: Active database session
@@ -54,7 +54,7 @@ async def ensure_room_for_base_budgets(db: AsyncSession, user_id: uuid.UUID, add
         HTTPException: Raised with 422 when the person would keep more than the limit
     """
     await hold_budget_count(db, user_id)
-    owned_query = select(func.count()).select_from(BaseBudget).where(BaseBudget.owner_id == user_id, BaseBudget.group_id.is_(None))
+    owned_query = select(func.count()).select_from(BaseBudget).where(BaseBudget.owner_id == user_id)
     owned = (await db.execute(owned_query)).scalar_one()
     if owned + adding > MAX_BASE_BUDGETS:
         raise HTTPException(
@@ -77,14 +77,6 @@ def ensure_category_count_within_limit(category_count: int) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"A budget can track up to {MAX_BUDGET_CATEGORIES} categories",
         )
-
-
-def is_period_limited(group_id: uuid.UUID | None) -> bool:
-    """Whether a budget is held to the most periods one keeps, which only a person's own budgets are
-
-    A group's budget keeps every period, since removing one would change what each member sees
-    """
-    return group_id is None
 
 
 def ensure_series_within_period_limit(
@@ -111,14 +103,11 @@ async def ensure_one_off_budget_can_repeat(db: AsyncSession, base_budget: BaseBu
     """Raise when a one-off budget switched to recurring would fill in more periods than a budget keeps
 
     The Budgets page fills in every period from the latest one to today, so a series that long would
-    remove the period the person set up. A group's budget keeps every period, so it can always repeat
+    remove the period the person set up
 
     Raises:
         HTTPException: Raised with 422 when the periods from the latest one to today pass the limit
     """
-    if not is_period_limited(base_budget.group_id):
-        return
-
     latest_start_query = select(func.max(Budget.period_start)).where(Budget.base_budget_id == base_budget.id)
     latest_start = (await db.execute(latest_start_query)).scalar_one()
     if latest_start is None:
@@ -150,9 +139,6 @@ async def remove_oldest_periods_for_new_one(db: AsyncSession, base_budget: BaseB
     Call it with the base budget locked, just before the new period is added. A budget holding more
     than the limit from before the limit existed is brought down to it at its next period
     """
-    if not is_period_limited(base_budget.group_id):
-        return
-
     count_query = select(func.count()).select_from(Budget).where(Budget.base_budget_id == base_budget.id)
     surplus = (await db.execute(count_query)).scalar_one() - MAX_BUDGET_PERIODS + 1
     if surplus <= 0:

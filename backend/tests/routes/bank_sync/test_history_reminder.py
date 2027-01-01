@@ -176,7 +176,7 @@ async def test_a_dismissal_queued_behind_a_sync_raising_a_newer_reminder_leaves_
     ("route", "sent"), [("history-reminder", _SHOWN), ("cut-off-day", {"day": "2026-10-02"})], ids=["history-reminder", "cut-off-day"]
 )
 async def test_dismissing_for_an_unlinked_account_a_group_account_or_another_users_account_is_refused(client, route, sent):
-    """Savings isn't linked, Joint belongs to the Smith Family group and Theirs to another user"""
+    """Savings isn't linked, Joint is someone else's shared with the user, and Theirs is another user's"""
     headers, _ = await _sign_up(client)
     savings_id = await _new_account(client, headers, "Savings")
     joint_id = await _new_group_account(client, headers)

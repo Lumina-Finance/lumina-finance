@@ -11,7 +11,7 @@ from app.services.importers.shared.row_mappings import (
     get_import_row_account,
     get_import_row_category,
     get_import_row_counterparty_account,
-    validate_import_category_can_be_used_for_account,
+    validate_import_category_can_be_used,
 )
 from app.services.importers.shared.row_turns import take_turns
 from app.services.importers.shared.transaction_writer import ImportedTransaction
@@ -119,7 +119,7 @@ def _resolve_import_row(row: TransactionImportRow, import_lookups: ImportLookups
     category = None
     if strip_import_text_or_raise(row.category_source, "Category source") not in import_lookups.left_for_review_sources:
         category = get_import_row_category(import_lookups.categories_by_source, row.category_source)
-        validate_import_category_can_be_used_for_account(category, account, user_id)
+        validate_import_category_can_be_used(category, user_id)
     counterparty_account_id, counterparty_account_scope = get_import_row_counterparty_account(
         import_lookups.accounts_by_source,
         import_lookups.outside_account_sources,

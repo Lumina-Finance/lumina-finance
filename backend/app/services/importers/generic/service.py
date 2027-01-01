@@ -107,7 +107,6 @@ async def import_transactions(
     await mark_import_caches_changed(
         db,
         user.id,
-        import_lookups.accounts_by_source,
         first_import_date_by_account_id,
     )
 
@@ -245,7 +244,7 @@ async def _hold_rows_for_review(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=BANK_TRANSACTION_RACE_DETAIL) from error
 
-    await mark_import_caches_changed(db, user.id, import_lookups.accounts_by_source, first_date_by_account_id)
+    await mark_import_caches_changed(db, user.id, first_date_by_account_id)
     return build_import_summary(
         TransactionImportResponse,
         transactions_created=0,

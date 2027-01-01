@@ -1,12 +1,23 @@
 """Transaction tag assignment services"""
 
 import uuid
+from collections.abc import Collection
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tag import TransactionTag
+
+
+async def get_attached_tag_ids(db: AsyncSession, transaction_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """Return every tag attached to any of some transactions
+
+    Args:
+        db: Active database session
+        transaction_ids: Transactions whose tags to read
+    """
+    return set(await db.scalars(select(TransactionTag.tag_id).where(TransactionTag.transaction_id.in_(transaction_ids))))
 
 
 async def replace_transaction_tag_assignments(

@@ -33,8 +33,8 @@ APP_TABLE_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 # without the stored row beside it, so someone allowed to change a shared record could otherwise make it
 # their own, and a changed id would let a row pass for another
 _FIXED_COLUMNS = {
-    "accounts": ("id", "owner_id", "group_id"),
-    "base_budgets": ("id", "owner_id", "group_id"),
+    "accounts": ("id", "owner_id"),
+    "base_budgets": ("id", "owner_id"),
     "groups": ("id", "owner_id"),
     "transactions": ("id",),
 }
@@ -119,21 +119,21 @@ def _shared(read: str, write: str) -> _CommandRules:
 
 
 def _grants(read: str, resources: str, resource_id: str) -> _CommandRules:
-    """Return the rules of a table of grants, which only the resource's owner or its group's admin changes
+    """Return the rules of a table of grants, which only the resource's owner changes
 
-    A grant of the admin level doesn't count, so nobody raises their own or passes theirs on
+    A grant of the admin level doesn't count, so nobody raises their own or passes theirs on. The rule asks
+    the resource who owns it, since older migrations build this rule before a grant names the owner itself
     """
-    controls = f"(named.owner_id = {CURRENT_USER_ID}() OR {_in_set('named.group_id', ADMINISTERED_GROUP_IDS)})"
-    return _shared(read, _names(resource_id, resources, controls))
+    return _shared(read, _names(resource_id, resources, f"named.owner_id = {CURRENT_USER_ID}()"))
 
 
-_READS_ACCOUNT_ROW = f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP} OR {_in_set('id', ACCESSIBLE_ACCOUNT_IDS)}"
+_OWNS_ROW = f"owner_id = {CURRENT_USER_ID}()"
+_READS_ACCOUNT_ROW = f"{_OWNS_ROW} OR {_in_set('id', ACCESSIBLE_ACCOUNT_IDS)}"
 _SEES_REFUND = "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = refund_transaction_id)"
 _SEES_REFUNDED = "EXISTS (SELECT 1 FROM public.transactions t WHERE t.id = original_transaction_id)"
 _ON_WRITABLE_ACCOUNT = _in_set("named.account_id", WRITABLE_ACCOUNT_IDS)
 _WRITES_TAGGED = _names("transaction_id", "transactions", _ON_WRITABLE_ACCOUNT)
 _SEES_TAG = "EXISTS (SELECT 1 FROM public.tags g WHERE g.id = tag_id)"
-_CREATES_FOR_SELF_OR_GROUP = f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP}"
 
 # Tables holding what people share, whose policies tell reading from changing. A single policy can't:
 # its USING clause covers reads, updates and deletes alike
@@ -144,10 +144,10 @@ _CREATES_FOR_SELF_OR_GROUP = f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_G
 COMMAND_SECURED_TABLES = {
     "accounts": _CommandRules(
         read=_READS_ACCOUNT_ROW,
-        insert=_CREATES_FOR_SELF_OR_GROUP,
+        insert=_OWNS_ROW,
         update_using=_READS_ACCOUNT_ROW,
         update_check=_in_set("id", MANAGEABLE_ACCOUNT_IDS),
-        delete=_in_set("id", MANAGEABLE_ACCOUNT_IDS),
+        delete=_OWNS_ROW,
     ),
     "account_balance_snapshots": _shared(_SEES_ACCOUNT, _WRITES_ACCOUNT),
     "account_permissions": _grants(f"{CAN_ACCESS_ACCOUNT}(account_id)", "accounts", "account_id"),
@@ -161,11 +161,11 @@ COMMAND_SECURED_TABLES = {
         delete=_WRITES_ACCOUNT,
     ),
     "base_budgets": _CommandRules(
-        read=f"owner_id = {CURRENT_USER_ID}() OR {_ADMINISTERS_GROUP} OR {_in_set('id', ACCESSIBLE_BASE_BUDGET_IDS)}",
-        insert=_CREATES_FOR_SELF_OR_GROUP,
+        read=f"{_OWNS_ROW} OR {_in_set('id', ACCESSIBLE_BASE_BUDGET_IDS)}",
+        insert=_OWNS_ROW,
         update_using=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
         update_check=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
-        delete=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
+        delete=_OWNS_ROW,
     ),
     "budgets": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
     "budget_tracked_categories": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
@@ -201,9 +201,9 @@ COMMAND_SECURED_TABLES = {
 # holding personal rows tests membership in a set worked out once per statement, so a read
 # narrows to the caller's rows by key. A write rule checks only the rows written, so it may call
 # the row helper. Where a table's set is worked out by reading the table itself, the read rule
-# also lists the direct owner and group-admin tests so a creator can read back the row
-# it just inserted, since the set comes from a snapshot that predates the row inside the same
-# INSERT ... RETURNING statement. Tables only grouped resources fill keep their row helpers
+# also lists the direct owner test so a creator can read back the row it just inserted, since the
+# set comes from a snapshot that predates the row inside the same INSERT ... RETURNING statement.
+# Tables only grouped resources fill keep their row helpers
 SECURED_TABLES = (
     ("group_cache_states", f"{CAN_ACCESS_GROUP}(group_id)", f"{CAN_ACCESS_GROUP}(group_id)"),
     # The one row is every user's to read and move, but never without a signed-in identity

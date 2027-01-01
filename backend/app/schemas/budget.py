@@ -15,7 +15,7 @@ from app.utils.date_window import WindowDate
 # Longest cadence a base budget stores, the largest value its small-integer column holds
 MAX_BUDGET_INSTANCE_LENGTH = 32767
 
-# Budgets a person keeps, archived ones included and group budgets not counted. It keeps the budget
+# Budgets a person keeps, archived ones included and those shared with them not counted. It keeps the budget
 # list and the home page's latest utilizations small, and the budgets page's add control repeats it
 MAX_BASE_BUDGETS = 100
 
@@ -113,7 +113,9 @@ class BaseBudgetResponse(BaseModel):
 
     id: uuid.UUID
     owner_id: uuid.UUID | None
-    group_id: uuid.UUID | None
+
+    # Always None, since a person owns every budget. The apps still read it
+    group_id: uuid.UUID | None = None
     name: str
     currency: str
     recurrence_freq: RecurrenceFreq

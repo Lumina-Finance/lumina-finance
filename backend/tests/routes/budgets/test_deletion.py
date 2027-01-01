@@ -1,3 +1,10 @@
+import asyncio
+from uuid import UUID
+
+from sqlalchemy import delete, text
+
+from app.models.budget import BaseBudget
+from tests.conftest import TestSession
 from tests.routes.budgets._helpers import (
     NONEXISTENT_ID,
     _create_base_budget,
@@ -6,7 +13,7 @@ from tests.routes.budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
+from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # --- DELETE /budgets/{budget_id} ---
 
@@ -124,6 +131,23 @@ async def test_delete_budget_twice_returns_404(client):
     assert second.json()["detail"] == "Budget not found"
 
 
+async def test_delete_budget_whose_base_is_deleted_while_waiting_returns_404(client):
+    """Deleting a period waits for its budget's delete still saving, then finds it gone rather than failing"""
+    headers = _get_auth_header(await _create_user(client))
+    base_budget_id = (await _create_base_budget(client, headers)).json()["id"]
+    instance_id = (await _create_budget_instance(client, headers, base_budget_id)).json()["id"]
+
+    async with TestSession() as deleting:
+        await deleting.execute(delete(BaseBudget).where(BaseBudget.id == UUID(base_budget_id)))
+        pid = await deleting.scalar(text("SELECT pg_backend_pid()"))
+        request = asyncio.create_task(client.delete(f"/budgets/{instance_id}", headers=headers))
+        await _wait_until_waiting_on(pid, request)
+        await deleting.commit()
+    resp = await request
+
+    assert (resp.status_code, resp.json()["detail"]) == (404, "Budget not found")
+
+
 async def test_delete_budget_nonexistent_returns_404(client):
     """DELETE with a non-existent instance ID returns 404."""
     signup_resp = await _create_user(client)
@@ -150,172 +174,6 @@ async def test_delete_budget_other_users_returns_404(client):
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Budget not found"
 
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_budget_as_admin(client):
-    """Admin can delete a group instance."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=headers)
-
-    assert resp.status_code == 204
-
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 404
-
-
-async def test_delete_group_budget_as_non_admin_without_permission_returns_404(client):
-    """Non-admin member without a permission row cannot delete — 404, instance preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_budget_as_non_member_returns_404(client):
-    """A user who is not a group member cannot delete — 404, instance preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_budget_with_read_permission_returns_403(client):
-    """Non-admin with READ permission cannot delete — 403, instance preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
-
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_budget_with_write_permission_returns_403(client):
-    """Non-admin with WRITE permission cannot delete — 403, instance preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "write"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
-
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_budget_with_admin_permission(client):
-    """Non-admin member with explicit ADMIN permission can delete the instance."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "admin"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 204
-
-    # The instance is gone (verified from the owner's perspective)
-    get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-    assert get_resp.status_code == 404
-
-
-async def test_delete_group_budget_as_admin_of_different_group_returns_404(client):
-    """Admin of group A cannot DELETE an instance belonging to group B — pins the group_id filter."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    # Other user creates their own group (so they're an admin of group B)
-    other_group_id = await create_group(client, other_headers)
-    await create_group_base_budget(client, other_headers, other_group_id, category_name="Other Group Cat")
-
-    # Original user creates group A and an instance the cross-admin shouldn't be able to delete
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.delete(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-    # Side-effect pin: the instance still exists from the owner's perspective
     get_resp = await client.get(f"/budgets/{instance_id}", headers=headers)
     assert get_resp.status_code == 200
 

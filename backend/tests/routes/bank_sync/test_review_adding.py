@@ -43,7 +43,7 @@ from tests.routes.support.bank_sync_helpers import (
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import LATER, NOW, SUPPLIED, _commit_link, _Ledger, _ledger
 from tests.routes.support.merchant_helpers import _get_system_merchant_id
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 
 _TESCO = "TESCO STORES 3297"
@@ -132,7 +132,7 @@ async def test_adding_tesco_writes_one_bank_sourced_transaction_and_empties_the_
     assert _without_progress(await _review_page(client, inbox.headers)) == EMPTY_REVIEW_PAGE
     assert await _balances(inbox.account_id) == [(BANK_DATE, -2340)]
     assert await _changed_at(client, inbox.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_adding_split_into_parts_waits_until_they_add_up_then_writes_one_split_transaction(client):
@@ -169,12 +169,12 @@ async def test_adding_split_into_parts_waits_until_they_add_up_then_writes_one_s
 async def test_adding_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):
     """A failure once the transaction and the acceptance are written leaves neither, so the item still waits"""
 
-    async def fail(db, user_id):
+    async def fail(db, account_ids):
         """Fail where the cache is marked, after every other write"""
         raise RuntimeError("cache mark failed")
 
     inbox = await _tesco_waiting(client)
-    monkeypatch.setattr(review_decisions, "mark_user_cache_changed", fail)
+    monkeypatch.setattr(review_decisions, "mark_accounts_changed", fail)
 
     with pytest.raises(RuntimeError, match="cache mark failed"):
         await _add(client, inbox)
@@ -467,4 +467,4 @@ async def test_adding_the_item_that_leaves_50_new_items_waiting_resumes_the_paus
 
     assert added.status_code == 201, added.text
     assert await _pause_state(link) == pause_state
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)

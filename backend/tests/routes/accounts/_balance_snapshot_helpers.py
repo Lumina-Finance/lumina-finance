@@ -75,15 +75,6 @@ async def _create_second_user(client):
     return _get_auth_header(resp), resp.json()["user"]["id"]
 
 
-async def _grant_account_permission(client, admin_headers, account_id, user_id, level):
-    """Grant a user a permission level on a group account"""
-    return await client.post(
-        f"/accounts/{account_id}/permissions",
-        json={"user_id": user_id, "level": level},
-        headers=admin_headers,
-    )
-
-
 async def _seed_three_day_history(client, headers, account_id):
     """Create transactions on 3/1, 3/5, and 3/10 so the account has 3 snapshots"""
     cat_resp = await _create_category(client, headers)

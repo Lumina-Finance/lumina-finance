@@ -5,7 +5,7 @@ from tests.routes.budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
+from tests.routes.support.group_helpers import add_partner, seed_shared_base_budget
 
 # --- GET /budgets ---
 
@@ -88,67 +88,19 @@ async def test_list_budgets_includes_base_budget_embed(client):
     assert base["category_ids"] == [cat_id]
 
 
-async def test_list_budgets_includes_group_instances(client):
-    """User sees instances from both personal and group base budgets they administer."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
+async def test_list_budgets_includes_shared_instances(client):
+    """User sees the instances of their own budget and of one someone shares with them, each once."""
+    headers = _get_auth_header(await _create_user(client))
     personal_base = (await _create_base_budget(client, headers)).json()["id"]
     await _create_budget_instance(client, headers, personal_base)
-
-    group_id = await create_group(client, headers)
-    group_base = await create_group_base_budget(client, headers, group_id, name="Family Budget")
-    await _create_budget_instance(client, headers, group_base)
+    partner_headers = await add_partner(client, headers)
+    shared_base = await seed_shared_base_budget(client, partner_headers, headers, level="read")
+    await _create_budget_instance(client, partner_headers, shared_base)
 
     resp = await client.get("/budgets", headers=headers)
 
     assert resp.status_code == 200
-    data = resp.json()
-    assert len(data) == 2
-    # Distinct instance IDs — a duplicate-row regression would fail this
-    assert len({row["id"] for row in data}) == 2
-    assert {row["base_budget_id"] for row in data} == {personal_base, group_base}
-
-
-async def test_list_budgets_group_member_without_permission_excluded(client):
-    """Non-admin group member without a permission row does not see group instances."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    await _create_budget_instance(client, headers, base_budget_id)
-
-    resp = await client.get("/budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-
-async def test_list_budgets_group_member_with_permission(client):
-    """Non-admin group member with READ permission sees the group instance."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    await _create_budget_instance(client, headers, base_budget_id)
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.get("/budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["base_budget_id"] == base_budget_id
+    assert sorted(row["base_budget_id"] for row in resp.json()) == sorted([personal_base, shared_base])
 
 
 async def test_list_budgets_excludes_other_users_instances(client):
@@ -201,21 +153,6 @@ async def test_list_budgets_secondary_sort_by_base_name(client):
     assert data[1]["base_budget"]["name"] == "Zebra Budget"
 
 
-async def test_list_budgets_no_duplicates_for_group_instance(client):
-    """A group instance appears once even though the user is owner and admin."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    await _create_budget_instance(client, headers, base_budget_id)
-
-    resp = await client.get("/budgets", headers=headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-
-
 async def test_list_budgets_excludes_soft_deleted_categories(client):
     """The embedded base budget in each instance only lists currently-active categories."""
     signup_resp = await _create_user(client)
@@ -242,41 +179,6 @@ async def test_list_budgets_excludes_soft_deleted_categories(client):
 
     assert resp.status_code == 200
     assert resp.json()[0]["base_budget"]["category_ids"] == [cat_keep]
-
-
-async def test_list_budgets_non_member_outsider_sees_nothing(client):
-    """A user who is not a member of the group owning an instance's base sees nothing."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    await _create_budget_instance(client, headers, base_budget_id)
-
-    resp = await client.get("/budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-
-async def test_list_budgets_promoted_admin_sees_group_instances(client):
-    """A member promoted to admin (not the group owner) sees the group's instances."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id, is_admin=True)
-
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    await _create_budget_instance(client, headers, base_budget_id)
-
-    resp = await client.get("/budgets", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["base_budget"]["group_id"] == group_id
 
 
 async def test_list_budgets_unauthenticated_returns_401(client):

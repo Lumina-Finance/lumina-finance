@@ -75,7 +75,7 @@ async def get_merchant_spend_stats(
             Merchant.name,
             rate_date.label("date"),
             Account.currency.label("account_currency"),
-            Account.group_id,
+            Account.owner_id,
             func.sum(Transaction.amount).label("total"),
             func.count(Transaction.id).label("transaction_count"),
         )
@@ -91,7 +91,7 @@ async def get_merchant_spend_stats(
             Transaction.dt <= to_date,
             *category_filter,
         )
-        .group_by(Merchant.id, Merchant.name, rate_date, Account.currency, Account.group_id),
+        .group_by(Merchant.id, Merchant.name, rate_date, Account.currency, Account.owner_id),
     )
     rows = result.all()
     converter = build_user_fx_converter(
@@ -109,7 +109,7 @@ async def get_merchant_spend_stats(
             base=row.account_currency,
             quote=base_currency,
             rate_date=row.date,
-            group_id=row.group_id,
+            owner_id=row.owner_id,
         )
         if converted_total is None:
             continue

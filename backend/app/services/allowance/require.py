@@ -23,7 +23,7 @@ from app.models.transaction import BALANCE_TRANSACTION, Transaction
 # The namespace separates this protocol's lock inputs from other advisory lock protocols
 _ALLOWANCE_LOCK_NAMESPACE = b"lumina:allowance:"
 
-# What each record kind counts as held: the rows the user owns alone, never one owned through a group
+# What each record kind counts as held: the rows the user owns, never one someone else shares or a group owns
 HELD_QUERIES: dict[AllowanceKind, Callable[[uuid.UUID], Select]] = {
     AllowanceKind.ACCOUNT: lambda user_id: select(func.count()).select_from(Account).where(Account.owner_id == user_id),
     AllowanceKind.BUDGET: lambda user_id: select(func.count()).select_from(BaseBudget).where(BaseBudget.owner_id == user_id),
@@ -51,9 +51,9 @@ HELD_QUERIES: dict[AllowanceKind, Callable[[uuid.UUID], Select]] = {
         select(func.count()).select_from(SavedInsightsRange).where(SavedInsightsRange.user_id == user_id)
     ),
     AllowanceKind.BANK_CONNECTION: lambda user_id: select(func.count()).select_from(BankConnection).where(BankConnection.owner_id == user_id),
-    # An account has an owner or a group and never both, so the owner's accounts are the ones owned alone.
-    # A split transaction counts once, as the one bank line it is, and its parts, at most
-    # MAX_SPLIT_PARTS stored rows each, don't count
+    # Every transaction in an account counts as its owner's, whoever wrote it. A split transaction
+    # counts once, as the one bank line it is, and its parts, at most MAX_SPLIT_PARTS stored rows
+    # each, don't count
     AllowanceKind.TRANSACTION: lambda user_id: (
         select(func.count())
         .select_from(Transaction)
@@ -77,9 +77,9 @@ FEATURES: tuple[AllowanceKind, ...] = (AllowanceKind.BANK_SYNC, AllowanceKind.IN
 
 
 def is_asked_about(group_id: uuid.UUID | None) -> bool:
-    """Return whether a record is asked about, which a record owned through a group never is
+    """Return whether a category, tag, merchant or tax-advantaged category is asked about, which a group's never is
 
-    The one place a group-owned record is left out of every ask
+    The one place a group's record is left out of every ask
 
     Args:
         group_id: The group the record would belong to, or None for a record the user owns alone
@@ -178,7 +178,7 @@ async def require_allowance(
         raise _refuse(refusal)
 
 
-async def require_stored_transactions(db: AsyncSession, user_id: uuid.UUID, group_ids: Iterable[uuid.UUID | None]) -> None:
+async def require_stored_transactions(db: AsyncSession, user_id: uuid.UUID, owner_ids: Iterable[uuid.UUID]) -> None:
     """Refuse a user who may not store the transactions one write adds together, asked once for them all
 
     A write adding many transactions asks here before its first, so it makes one ask however many it
@@ -187,13 +187,13 @@ async def require_stored_transactions(db: AsyncSession, user_id: uuid.UUID, grou
     Args:
         db: The request's session, under the user's row-level security
         user_id: The user adding
-        group_ids: The group each transaction's account belongs to, None for an account the user owns
-            alone. A transaction going to a group's account is never asked about
+        owner_ids: The owner of each transaction's account. A transaction going to someone else's
+            account is never asked about
 
     Raises:
         HTTPException 403: The installed check refused, with its reason as the detail
     """
-    adding = sum(1 for group_id in group_ids if is_asked_about(group_id))
+    adding = sum(1 for owner_id in owner_ids if owner_id == user_id)
     if adding:
         await require_allowance(db, user_id, AllowanceKind.TRANSACTION, adding=adding)
 

@@ -160,8 +160,9 @@ app.add_middleware(RequestObserverMiddleware)
 observe_requests(log_source_address)
 observe_requests(log_request)
 
-# The routes in app.routes.groups stay unmounted until shared groups are built, and a request that
-# names a group is refused on each create schema and on the tax-advantaged category update
+# The routes in app.routes.groups, and those sharing an account or a budget in the permissions package of
+# each, stay unmounted until shared groups are built. A request that names a group is refused on each
+# create schema and on the tax-advantaged category update
 
 app.include_router(auth_router)
 app.include_router(app_version_router)

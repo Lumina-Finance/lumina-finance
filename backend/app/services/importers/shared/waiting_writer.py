@@ -60,21 +60,21 @@ class WaitingRow:
 def refuse_rows_outside_personal_accounts(user_id: uuid.UUID, rows: list[WaitingRow]) -> None:
     """Refuse a row waiting in an account the user does not own themselves
 
-    Only a user's own accounts have review items, so a group's account keeps the ledger import it always
-    had and cannot hold a row for review
+    Only a user's own accounts have review items, so an account shared with them takes imported rows
+    straight into its ledger and cannot hold one for review
 
     Args:
         user_id: Identifier for the user running the import
         rows: Resolved rows in file order
 
     Raises:
-        HTTPException: Raised with 422 naming the first account that is a group's
+        HTTPException: Raised with 422 naming the first account that is someone else's
     """
     for row in rows:
         if row.account.owner_id != user_id:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"{row.account.name} is a group account, so its rows can't wait for review",
+                detail=f"{row.account.name} belongs to someone else, so its rows can't wait for review",
             )
 
 

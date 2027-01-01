@@ -9,7 +9,8 @@ from app.models.account_import_layout import AccountImportLayout
 from app.schemas.import_run import MAX_CSV_LAYOUT_COLUMNS, MAX_CSV_LAYOUT_HEADER_LENGTH, MAX_CSV_LAYOUT_LINE
 from app.services.importers.shared import run_commit as run_commit_module
 from tests.conftest import TestSession
-from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
+from tests.routes.support.group_helpers import share_account
 from tests.routes.transactions._helpers import _create_account, _get_system_category_id, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _csv_batch, _open_run, _stage_batch
 
@@ -225,10 +226,10 @@ async def test_a_transfer_counterparty_does_not_count_as_a_second_account(client
     assert await _list_layouts(client, headers) == [_saved(checking_id, _WEB_EXPORT)]
 
 
-async def test_an_import_into_a_shared_group_account_saves_nothing_for_anyone(client):
-    """Settings were saved on an account the user reaches only through a group, or listed to its other members."""
+async def test_an_import_into_someone_elses_account_saves_nothing_for_anyone(client):
+    """Settings were saved on an account the user doesn't own, or listed to its owner."""
     admin, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin, account_id, member_id, "write")
+    await share_account(admin, account_id, member_id, "write")
 
     _run_id, committed = await _import(client, member, _into(account_id, category_id), _WEB_EXPORT)
 
@@ -238,15 +239,16 @@ async def test_an_import_into_a_shared_group_account_saves_nothing_for_anyone(cl
     assert await _list_layouts(client, admin) == []
 
 
-async def test_a_layout_stored_on_a_shared_group_account_is_listed_to_nobody(client):
-    """A layout row on an account that became shared was listed to the group's members, who can reach the row."""
-    admin, member, _member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
+async def test_a_layout_stored_on_a_shared_account_is_listed_to_its_owner_alone(client):
+    """A layout row on an account that became shared was listed to the people it is shared with, who can reach the row."""
+    admin, member, member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
+    await share_account(admin, account_id, member_id, "write")
     async with TestSession() as session:
         session.add(AccountImportLayout(account_id=uuid.UUID(account_id), header_key="0" * 64, **_WEB_EXPORT))
         await session.commit()
 
     assert await _list_layouts(client, member) == []
-    assert await _list_layouts(client, admin) == []
+    assert await _list_layouts(client, admin) == [_saved(account_id, _WEB_EXPORT)]
 
 
 @pytest.mark.parametrize(

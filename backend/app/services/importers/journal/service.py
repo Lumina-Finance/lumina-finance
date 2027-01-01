@@ -116,7 +116,6 @@ async def write_journal_transactions(
     await mark_import_caches_changed(
         db,
         user.id,
-        import_lookups.accounts_by_source,
         first_import_date_by_account_id,
     )
     return JournalWriteResult(

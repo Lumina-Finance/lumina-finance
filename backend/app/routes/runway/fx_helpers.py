@@ -99,7 +99,7 @@ async def get_converted_runway_account_balances(
             base=account.currency,
             quote=user.base_currency,
             rate_date=today,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         if converted_balance is None:
             continue
@@ -138,7 +138,7 @@ async def get_runway_category_month_totals(
             base=account_by_id[row.account_id].currency,
             quote=user.base_currency,
             rate_date=row.dt,
-            group_id=account_by_id[row.account_id].group_id,
+            owner_id=account_by_id[row.account_id].owner_id,
         )
         if converted_total is None:
             continue

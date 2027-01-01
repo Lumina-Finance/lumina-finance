@@ -1,6 +1,6 @@
 """Linking an existing refund, choosing what deleting a linked transaction takes, and keeping links valid"""
 
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.transactions._helpers import (
     NONEXISTENT_ID,
     _create_account,
@@ -205,20 +205,14 @@ async def test_a_transaction_in_an_archived_account_is_neither_offered_nor_linke
     assert (await _link(client, headers, refund["id"], old_expense["id"])).status_code == 422
 
 
-async def _group_account_id(client, headers):
-    """Create a group and an account belonging to it, and return the account id"""
-    group_id = await create_group(client, headers)
-    return await seed_group_account(client, headers, group_id, name="Shared")
-
-
-async def test_a_transaction_in_a_group_account_is_neither_offered_nor_linked(client):
-    """Linking refuses a group account on either side, an edit cannot move a refund into one, and the picker leaves it out."""
+async def test_a_transaction_in_someone_elses_account_is_neither_offered_nor_linked(client):
+    """Linking refuses an account shared with the user on either side, an edit cannot move a refund into one, and the picker leaves it out."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
-    group_account_id = await _group_account_id(client, headers)
+    shared_account_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Shared")
     expense = (await _create_transaction(client, headers, account_id, category_id)).json()
     refund = (await _create_transaction(client, headers, account_id, category_id, amount=700)).json()
-    shared_expense = (await _create_transaction(client, headers, group_account_id, category_id)).json()
-    shared_refund = (await _create_transaction(client, headers, group_account_id, category_id, amount=700)).json()
+    shared_expense = (await _create_transaction(client, headers, shared_account_id, category_id)).json()
+    shared_refund = (await _create_transaction(client, headers, shared_account_id, category_id, amount=700)).json()
 
     assert await _candidates(client, headers, expense["id"]) == [refund["id"]]
     assert await _candidates(client, headers, refund["id"]) == [expense["id"]]
@@ -227,7 +221,7 @@ async def test_a_transaction_in_a_group_account_is_neither_offered_nor_linked(cl
     assert (await _link(client, headers, refund["id"], shared_expense["id"])).status_code == 422
 
     await _link(client, headers, refund["id"], expense["id"])
-    moved = await client.patch(f"/transactions/{refund['id']}", json={"account_id": group_account_id}, headers=headers)
+    moved = await client.patch(f"/transactions/{refund['id']}", json={"account_id": shared_account_id}, headers=headers)
     assert moved.status_code == 422
     assert (await _get(client, headers, refund["id"]))["account_id"] == account_id
 

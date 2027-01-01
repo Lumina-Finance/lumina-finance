@@ -1,12 +1,10 @@
 """Route tests for the account balance snapshot endpoints and lifecycle hooks."""
 
-from tests.routes.accounts._balance_snapshot_helpers import (
-    NONEXISTENT_ID,
-    _create_second_user,
-    _grant_account_permission,
-)
+import pytest
+
+from tests.routes.accounts._balance_snapshot_helpers import NONEXISTENT_ID, _create_second_user
 from tests.routes.support import _create_account, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
+from tests.routes.support.group_helpers import seed_account, setup_group_with_member, share_account
 
 # --- GET /accounts/{account_id}/snapshots — auth and permissions ---
 
@@ -53,103 +51,15 @@ async def test_list_snapshots_personal_owner_can_read_own_account(client):
     assert resp.json()[0]["balance"] == 0
 
 
-async def test_list_snapshots_group_admin_can_read_group_account(client):
-    """A group admin has implicit access to read group account snapshots."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
+@pytest.mark.parametrize("level", ["read", "write", "admin"])
+async def test_list_snapshots_is_readable_at_every_shared_level(client, level):
+    """A member of the owner's group gets 404, not 403, until the account is shared with them, and then reads it at any level."""
+    owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)
+    account_id = await seed_account(client, owner_headers)
+    assert (await client.get(f"/accounts/{account_id}/snapshots", headers=member_headers)).status_code == 404
 
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    resp = await client.get(f"/accounts/{account_id}/snapshots", headers=admin_headers)
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["balance"] == 0
-
-
-async def test_list_snapshots_non_group_user_returns_404(client):
-    """A user who is not a member of the account's group at all gets 404
-
-    Distinct code path from "group member without permission": this user
-    fails the membership lookup before any AccountPermission check
-    """
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    # Other user is intentionally NOT added to the group
-    other_headers, _ = await _create_second_user(client)
-
-    resp = await client.get(f"/accounts/{account_id}/snapshots", headers=other_headers)
-    assert resp.status_code == 404
-
-
-async def test_list_snapshots_group_member_with_read_permission_can_access(client):
-    """A group member granted explicit READ on the account can read its snapshots."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(owner_headers, account_id, member_id, level)
 
     resp = await client.get(f"/accounts/{account_id}/snapshots", headers=member_headers)
     assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["balance"] == 0
-
-
-async def test_list_snapshots_group_member_without_permission_returns_404(client):
-    """A group member with no explicit permission on the account gets 404, not 403."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-
-    resp = await client.get(f"/accounts/{account_id}/snapshots", headers=member_headers)
-    assert resp.status_code == 404
-
-
-async def test_list_snapshots_group_member_with_write_permission_can_read(client):
-    """WRITE access implies READ — a member with WRITE can read snapshots."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
-
-    resp = await client.get(f"/accounts/{account_id}/snapshots", headers=member_headers)
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["balance"] == 0
-
-
-async def test_list_snapshots_group_member_with_admin_permission_can_read(client):
-    """ADMIN access also implies READ — locks in the WRITE < ADMIN ladder ordering."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "admin")
-
-    resp = await client.get(f"/accounts/{account_id}/snapshots", headers=member_headers)
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-    assert resp.json()[0]["balance"] == 0
+    assert [snapshot["balance"] for snapshot in resp.json()] == [0]

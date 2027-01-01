@@ -15,7 +15,7 @@ from tests.routes.merchants._helpers import (
     _own_merchant_names,
 )
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
-from tests.routes.support.group_helpers import seed_group_account, setup_group_with_member
+from tests.routes.support.group_helpers import seed_shared_account, setup_group_with_member
 
 # --- GET /merchants usage ranking ---
 
@@ -334,15 +334,9 @@ async def test_list_merchants_reads_only_the_users_own_transactions(client, monk
 
 
 async def test_list_merchants_counts_usage_on_an_account_shared_with_the_user(client):
-    """A group account the user was given access to counts toward their ranking like their own."""
-    admin_headers, member_headers, member_user_id, group_id = await setup_group_with_member(client)
-    account_id = await seed_group_account(client, admin_headers, group_id)
-    grant_resp = await client.post(
-        f"/accounts/{account_id}/permissions",
-        json={"user_id": member_user_id, "level": "read"},
-        headers=admin_headers,
-    )
-    assert grant_resp.status_code == 201
+    """Someone else's account the user was given access to counts toward their ranking like their own."""
+    admin_headers, member_headers, _, _ = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, admin_headers, member_headers, level="read")
     category_id = await _get_system_category_id(client, admin_headers)
     unknown_id = await _get_system_merchant_id(client, admin_headers, name="Unknown")
     await _record_merchant_transactions(client, admin_headers, account_id, category_id, unknown_id, 1, _user_today())

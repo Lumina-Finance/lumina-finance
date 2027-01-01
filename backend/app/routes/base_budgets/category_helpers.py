@@ -17,7 +17,6 @@ async def update_tracked_category_links(
     base_budget_id: uuid.UUID,
     category_ids: list[uuid.UUID],
     user_id: uuid.UUID,
-    group_id: uuid.UUID | None,
     changed_at: date,
 ) -> None:
     """Update active tracked category links for a base budget
@@ -27,14 +26,13 @@ async def update_tracked_category_links(
         base_budget_id: Base budget identifier receiving link changes
         category_ids: Requested tracked category identifiers
         user_id: Authenticated user identifier
-        group_id: Optional group scope for the base budget
         changed_at: Date to store when links are added or removed
 
     Raises:
-        HTTPException: A category is missing or outside the base budget scope, or the change leaves
-            more categories than a budget may track
+        HTTPException: A category being added is missing or not one the user may track, or the change
+            leaves more categories than a budget may track
     """
-    valid_category_ids = set(await get_valid_tracked_category_ids(db, category_ids, user_id, group_id))
+    valid_category_ids = set(category_ids)
 
     # Fetch currently active tracked categories so changes can be reconciled without deleting history
     current_result = await db.execute(
@@ -44,6 +42,10 @@ async def update_tracked_category_links(
         ),
     )
     active_category_ids = set(current_result.scalars().all())
+
+    # Only what the change adds is checked, so a budget tracking a category the user can't pick, such as a
+    # group's, still saves with it
+    added_category_ids = await get_valid_tracked_category_ids(db, list(valid_category_ids - active_category_ids), user_id)
 
     # A budget already past the limit saves while its categories stay as they are, such as on a rename
     if valid_category_ids != active_category_ids:
@@ -63,7 +65,6 @@ async def update_tracked_category_links(
         )
 
     # Add only genuinely new links so repeated requests stay idempotent
-    added_category_ids = valid_category_ids - active_category_ids
     for category_id in added_category_ids:
         db.add(
             BudgetTrackedCategory(

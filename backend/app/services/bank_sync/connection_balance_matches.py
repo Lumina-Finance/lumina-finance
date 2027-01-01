@@ -41,7 +41,7 @@ from app.services.bank_sync.balance_match import match_note
 from app.services.bank_sync.balance_sign import ONLY_A_CARD_DETAIL
 from app.services.bank_sync.connections import get_own_connection
 from app.services.bank_sync.review_pause import lock_account_links
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed
 
 
 async def list_connection_balance_matches(db: AsyncSession, user: User, connection_id: uuid.UUID) -> list[ConnectionBalanceMatchResponse]:
@@ -145,7 +145,7 @@ async def record_connection_balance_matches(
     for account_id in sort_by_snapshot_lock(adjusted):
         link, account, amount = adjusted[account_id]
         await add_balance_adjustment(db, account, user=user, amount=amount, adjustment_date=match_adjustment_date(link), note=note)
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id for _, account in linked])
     await db.commit()
     return await list_connection_balance_matches(db, user, connection_id)
 

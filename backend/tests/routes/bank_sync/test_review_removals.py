@@ -47,7 +47,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import _added_id, _commit_link, _Ledger, _ledger, _unlink
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements, _writes
 from tests.routes.support.transaction_helpers import _create_transaction
 
 _GROCERIES = "FRESHCO GROCERIES"
@@ -172,7 +172,7 @@ async def test_removing_deletes_the_transaction_the_bank_removed_and_rebuilds_it
     assert not await _still_stored(removal.item_id)
     assert _without_progress(await _review_page(client, removal.headers)) == EMPTY_REVIEW_PAGE
     assert await _changed_at(client, removal.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_keeping_the_transaction_leaves_the_ledger_and_remembers_the_removal(client):
@@ -499,12 +499,12 @@ async def test_removing_a_transaction_with_no_removal_waiting_is_refused_and_kee
 async def test_removing_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):
     """A failure once the ledger row is deleted and its balances rebuilt leaves the groceries, their balance and the removal as they were"""
 
-    async def fail(db, user_id):
+    async def fail(db, account_ids):
         """Fail where the cache is marked, after every other write"""
         raise RuntimeError("cache mark failed")
 
     removal = await _removal_waiting(client)
-    monkeypatch.setattr(review_decisions, "mark_user_cache_changed", fail)
+    monkeypatch.setattr(review_decisions, "mark_accounts_changed", fail)
 
     with pytest.raises(RuntimeError, match="cache mark failed"):
         await _decide(client, removal, "remove-from-ledger")

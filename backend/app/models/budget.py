@@ -34,10 +34,6 @@ class BaseBudget(Base):
     __tablename__ = "base_budgets"
     __table_args__ = (
         CheckConstraint(
-            "(owner_id IS NOT NULL AND group_id IS NULL) OR (owner_id IS NULL AND group_id IS NOT NULL)",
-            name="ck_base_budgets_owner_xor_group",
-        ),
-        CheckConstraint(
             "instance_length > 0",
             name="ck_base_budgets_instance_length_positive",
         ),
@@ -53,15 +49,14 @@ class BaseBudget(Base):
             "recurrence_month IS NULL OR (recurrence_month >= 1 AND recurrence_month <= 12)",
             name="ck_base_budgets_month_range",
         ),
-        # The read rule looks up a group admin's budgets here, and only group budgets have a group
-        Index("ix_base_budgets_group_id", "group_id", postgresql_where=text("group_id IS NOT NULL")),
+        # Each permission names the budget together with its owner, and a foreign key needs the pair unique
+        UniqueConstraint("id", "owner_id", name="uq_base_budgets_id_owner"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
 
     # Indexed so the read rule and the budget helpers find a user's budgets without reading everyone's
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(VARCHAR(256), nullable=False)
     currency: Mapped[str] = mapped_column(VARCHAR(3), ForeignKey("currencies.id"), nullable=False)
     recurrence_freq: Mapped[RecurrenceFreq] = mapped_column(nullable=False)
@@ -143,13 +138,30 @@ class BudgetTrackedCategory(Base):
 
 
 class BudgetPermission(Base):
-    """Per-base-budget permission for a group member. Admins have implicit full access."""
+    """The access a base budget's owner gives a member of a group they both belong to
+
+    A person can hold one through each of several groups, and the highest level counts
+    """
 
     __tablename__ = "budget_permissions"
     __table_args__ = (
         ForeignKeyConstraint(
             ["group_id", "user_id"],
             ["group_members.group_id", "group_members.user_id"],
+            ondelete="CASCADE",
+        ),
+        # Ends the access when the owner leaves the group, as the key above does when the member leaves
+        ForeignKeyConstraint(
+            ["group_id", "owner_id"],
+            ["group_members.group_id", "group_members.user_id"],
+            name="fk_budget_permissions_owner_member",
+            ondelete="CASCADE",
+        ),
+        # Keeps the owner named here the budget's own
+        ForeignKeyConstraint(
+            ["base_budget_id", "owner_id"],
+            ["base_budgets.id", "base_budgets.owner_id"],
+            name="fk_budget_permissions_record_owner",
             ondelete="CASCADE",
         ),
         UniqueConstraint("group_id", "user_id", "base_budget_id", name="uq_budget_perm_member_base_budget"),
@@ -159,9 +171,11 @@ class BudgetPermission(Base):
     group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), nullable=False)
     # Indexed so the budget helpers find a user's grants without reading everyone's
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    base_budget_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("base_budgets.id", ondelete="CASCADE"),
-        nullable=False,
-    )
+
+    # Indexed so a budget change finds the groups it is shared through without reading everyone's
+    base_budget_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+
+    # Indexed so removing a member finds the access they gave without reading everyone's
+    owner_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     level: Mapped[PermissionLevel] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

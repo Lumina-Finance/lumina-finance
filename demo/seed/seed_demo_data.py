@@ -319,25 +319,17 @@ async def _delete_demo_data(db) -> None:
     """
     demo_users = select(User.id).where(User.email == DEMO_USER_EMAIL).scalar_subquery()
     demo_groups = select(Group.id).where(Group.owner_id.in_(demo_users)).scalar_subquery()
-    demo_accounts = select(Account.id).where(or_(Account.owner_id.in_(demo_users), Account.group_id.in_(demo_groups))).scalar_subquery()
+    demo_accounts = select(Account.id).where(Account.owner_id.in_(demo_users)).scalar_subquery()
     demo_transactions = select(Transaction.id).where(Transaction.account_id.in_(demo_accounts)).scalar_subquery()
 
     # Transaction tags block the account cascade because their foreign key has no delete rule
     await db.execute(delete(TransactionTag).where(TransactionTag.transaction_id.in_(demo_transactions)))
 
     # Base budgets cascade to instances, tracked categories, and budget permissions
-    await db.execute(
-        delete(BaseBudget).where(
-            or_(BaseBudget.owner_id.in_(demo_users), BaseBudget.group_id.in_(demo_groups)),
-        )
-    )
+    await db.execute(delete(BaseBudget).where(BaseBudget.owner_id.in_(demo_users)))
 
     # Accounts cascade to transactions, snapshots, and account permissions
-    await db.execute(
-        delete(Account).where(
-            or_(Account.owner_id.in_(demo_users), Account.group_id.in_(demo_groups)),
-        )
-    )
+    await db.execute(delete(Account).where(Account.owner_id.in_(demo_users)))
 
     # Merchants must go before categories because default_category_id has no delete rule
     await db.execute(

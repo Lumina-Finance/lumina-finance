@@ -58,8 +58,8 @@ async def test_bank_links_list_each_live_link_oldest_first_with_its_status(clien
     assert listed == [(everyday_id, "active", True, "importing"), (savings_id, "choose_account", False, "choose_account")]
 
 
-async def test_bank_links_leave_out_a_group_accounts_link(client):
-    """A link on a group account the user administers isn't one of their own personal accounts' links"""
+async def test_bank_links_leave_out_a_shared_accounts_link(client):
+    """A link on an account someone else shares with the user isn't one of their own accounts' links"""
     headers, user_id = await _sign_up(client)
     group_account_id = await _new_group_account(client, headers)
     connection = await _commit_listed_connection(user_id, discovered_at=_NOW)

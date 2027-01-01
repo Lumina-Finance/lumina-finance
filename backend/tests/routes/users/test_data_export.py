@@ -31,13 +31,14 @@ from tests.routes.support.bank_sync_helpers import (
     _update_connection,
 )
 from tests.routes.support.group_helpers import (
+    add_partner,
     create_group,
-    seed_group_account,
-    seed_group_base_budget,
     seed_group_category,
     seed_group_merchant,
     seed_group_tag,
     seed_group_tax_advantaged_category,
+    seed_shared_account,
+    seed_shared_base_budget,
 )
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 
@@ -99,7 +100,7 @@ async def _commit_rows_to_leave_out(user_id, connection, joint_id) -> None:
     """Commit what the export must leave out
 
     That is another user's connection, import run and saved range, an import run of this user that was never
-    saved, and a bank link and an item needing review on a group's account and on another user's account.
+    saved, and a bank link and an item needing review on an account shared with the user and on one they can't open.
     The link and the item carry this user as their owner, so only the account they sit on keeps them out
     """
     async with TestSession() as session:
@@ -226,13 +227,14 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
     second_checking = (await _create_account(client, headers, name="Checking", account_type="savings", notes="=Spare change")).json()["id"]
     await _create_account(client, headers, name="Visa", account_kind="revolving", account_type="credit_card", credit_limit=500_000)
 
-    # The user administers a group, so they can read everything it holds, none of which is theirs to export
+    # The user can read what a partner shares with them and what their own group holds, none of which is theirs to export
+    partner_headers = await add_partner(client, headers)
+    joint = await seed_shared_account(client, partner_headers, headers, name="Joint")
+    await seed_shared_base_budget(client, partner_headers, headers, name="Shared budget")
     group = await create_group(client, headers)
-    joint = await seed_group_account(client, headers, group, name="Joint")
-    shared_category = await seed_group_category(client, headers, group, name="Shared outings")
+    await seed_group_category(client, headers, group, name="Shared outings")
     await seed_group_merchant(client, headers, group, "Shared shop")
     await seed_group_tag(client, headers, group, "shared-tag")
-    await seed_group_base_budget(client, headers, group, [shared_category], name="Shared budget")
     await seed_group_tax_advantaged_category(client, headers, group, name="Shared TFSA")
 
     groceries = await _get_system_category_id(client, headers)
@@ -253,7 +255,7 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
         counterparty_account_scope="tracked",
         counterparty_account_id=first_checking,
     )
-    group_transfer = await _create_transaction(
+    shared_transfer = await _create_transaction(
         client,
         headers,
         second_checking,
@@ -272,8 +274,8 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
         amount=-500,
         counterparty_account_scope="outside",
     )
-    group_row = await _create_transaction(client, headers, joint, groceries, notes="Joint groceries")
-    assert all(resp.status_code == 201 for resp in (expense, refund, internal_transfer, group_transfer, outside_transfer, group_row)), (
+    shared_row = await _create_transaction(client, headers, joint, groceries, notes="Joint groceries")
+    assert all(resp.status_code == 201 for resp in (expense, refund, internal_transfer, shared_transfer, outside_transfer, shared_row)), (
         "the ledger was seeded"
     )
 
@@ -396,7 +398,7 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
         ["4", "2026-03-17", "Myself", "Transfer", "Checking", "", "-20.00", "CAD", "", "2", "Checking", "1", "", ""],
         ["5", "2026-03-16", "Myself", "Groceries", "Checking", "", "5.00", "CAD", "", "1", "", "", "6", ""],
         ["6", "2026-03-15", "Costco", "Groceries", "Checking", "trip", "-12.50", "CAD", "'=1+1", "1", "", "", "", ""],
-    ], "newest first, an outside transfer, a group transfer without its other side, and a refund naming its expense"
+    ], "newest first, an outside transfer, a transfer with a shared account without its other side, and a refund naming its expense"
     assert files["categories.csv"] == [
         ["Number", "Name", "Kind", "Icon"],
         ["1", "Eating out", "Expense", "🍽️"],
@@ -471,7 +473,7 @@ async def test_data_export_holds_each_kind_of_data_the_user_owns(client):
         "Removed",
         "Source",
     ]
-    assert len(files["bank_items.csv"]) == 2, "only the item on the user's own account, none on a group's or another user's"
+    assert len(files["bank_items.csv"]) == 2, "only the item on the user's own account, none on one shared with them or another user's"
     assert files["bank_items.csv"][1][:5] == ["Checking", "1", "2026-10-03", "-12.50", "CAD"]
     assert files["bank_items.csv"][1][8:] == ["Needs review", "", "Bank"]
     assert _mask_instants(files["imports.csv"]) == [

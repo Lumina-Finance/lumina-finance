@@ -30,7 +30,7 @@ from app.services.accounts.balance_adjustments import (
     zero_account_balance_for_archive,
 )
 from app.services.budgets.limits import hold_budget_count
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.importers.journal.budgets import JournalBudgetImport, write_journal_budgets
 from app.services.importers.journal.constants import JOURNAL_RUN_SOURCES
 from app.services.importers.journal.service import JournalWriteResult, write_journal_transactions
@@ -384,8 +384,7 @@ async def _archive_accounts(
             )
 
         # Archiving takes the same access as it does by hand. Every account created here is the
-        # user's own, so this holds today, and it stays a named check for when an import can
-        # create accounts in a group
+        # user's own, so this always holds, and it stays a named check
         await check_account_access(db, account.id, user.id, PermissionLevel.ADMIN)
 
         try:
@@ -398,6 +397,6 @@ async def _archive_accounts(
         account.is_archived = True
         if await zero_account_balance_for_archive(db, account, user, archive_date, import_run_id=run.id):
             adjustment_count += 1
-        await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+        await mark_accounts_changed(db, [account.id])
 
     return len(run.archive_account_sources), adjustment_count

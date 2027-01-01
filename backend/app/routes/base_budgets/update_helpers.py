@@ -15,7 +15,7 @@ from app.routes.base_budgets.response_helpers import get_base_budget_response
 from app.schemas.budget import BaseBudgetResponse, UpdateBaseBudgetRequest
 from app.services.allowance.currency import find_read_only_reason, require_writable_record
 from app.services.budgets.limits import ensure_one_off_budget_can_repeat
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_base_budgets_changed
 
 
 async def update_base_budget_and_get_response(
@@ -78,7 +78,6 @@ async def update_base_budget_and_get_response(
             base_budget_id,
             new_category_ids,
             user.id,
-            base_budget.group_id,
             today,
         )
 
@@ -87,7 +86,7 @@ async def update_base_budget_and_get_response(
     if is_unarchiving and await find_read_only_reason(db, user, base_budget) is None:
         await resume_budget_generation_at_current_period(db, base_budget, today)
 
-    await mark_cache_changed_for_scope(db, user_id=base_budget.owner_id, group_id=base_budget.group_id)
+    await mark_base_budgets_changed(db, [base_budget_id])
     await db.commit()
     await db.refresh(base_budget)
 

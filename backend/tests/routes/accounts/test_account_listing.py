@@ -26,7 +26,7 @@ from tests.routes.support import (
     _get_system_merchant_id,
     _seed_currency,
 )
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member
+from tests.routes.support.group_helpers import create_group, seed_account, seed_group_member, share_account
 
 # --- GET /accounts ---
 
@@ -60,8 +60,8 @@ async def test_list_accounts_returns_user_accounts(client):
     assert all(account["can_write"] is True for account in data)
 
 
-async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_group(client):
-    """Admin access in one group does not raise a read grant from another group to write."""
+async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_account(client):
+    """Neither running a group, nor owning one account, nor someone else's write access raises a read grant on another to write."""
     await _seed_currency()
     alice = await _signup_user(
         client,
@@ -72,8 +72,8 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     assert alice.status_code == 201, alice.json()
     alice_headers = _get_auth_header(alice)
     alice_id = alice.json()["user"]["id"]
-    household_a = await create_group(client, alice_headers, name="Household A")
-    account_a = await seed_group_account(client, alice_headers, household_a, name="Household A Chequing")
+    await create_group(client, alice_headers, name="Household A")
+    account_a = await seed_account(client, alice_headers, name="Household A Chequing")
 
     bob = await _signup_user(
         client,
@@ -85,12 +85,8 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     bob_headers = _get_auth_header(bob)
     household_b = await create_group(client, bob_headers, name="Household B")
     await seed_group_member(household_b, alice_id)
-    account_b = await seed_group_account(client, bob_headers, household_b, name="Household B Chequing")
-    await client.post(
-        f"/accounts/{account_b}/permissions",
-        json={"user_id": alice_id, "level": "read"},
-        headers=bob_headers,
-    )
+    account_b = await seed_account(client, bob_headers, name="Household B Chequing")
+    await share_account(bob_headers, account_b, alice_id, "read")
     charlie = await _signup_user(
         client,
         email="capability-charlie@example.com",
@@ -100,11 +96,7 @@ async def test_list_accounts_keeps_write_capabilities_bound_to_the_caller_and_gr
     assert charlie.status_code == 201, charlie.json()
     charlie_id = charlie.json()["user"]["id"]
     await seed_group_member(household_b, charlie_id)
-    await client.post(
-        f"/accounts/{account_b}/permissions",
-        json={"user_id": charlie_id, "level": "write"},
-        headers=bob_headers,
-    )
+    await share_account(bob_headers, account_b, charlie_id, "write")
 
     resp = await client.get("/accounts", headers=alice_headers)
 

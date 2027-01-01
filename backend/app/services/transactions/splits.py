@@ -20,7 +20,7 @@ from app.models.transaction_link import TransactionLink
 from app.models.user import User
 from app.schemas.transaction import MIN_SPLIT_PARTS, TransactionPartEntry
 from app.services.transactions.links import refuse_broken_links
-from app.services.transactions.tags import replace_transaction_tag_assignments
+from app.services.transactions.tags import get_attached_tag_ids, replace_transaction_tag_assignments
 from app.services.transactions.validation import (
     get_valid_transaction_tag_ids,
     validate_transaction_category_access,
@@ -33,7 +33,7 @@ PART_DIRECTION_DETAIL = "Each part must be more than zero and go the same way as
 TRANSFER_SPLIT_DETAIL = "Transfers can't be split"
 TRANSFER_PART_DETAIL = "A part can't be a transfer or a balance adjustment"
 PART_SPLIT_DETAIL = "A part can't be split"
-GROUP_ACCOUNT_SPLIT_DETAIL = "Only transactions in your own accounts can be split"
+SHARED_ACCOUNT_SPLIT_DETAIL = "Only transactions in your own accounts can be split"
 LINKED_EXPENSE_SPLIT_DETAIL = "Please unlink this expense's refunds before splitting it"
 LINKED_REFUND_SPLIT_DETAIL = "Please unlink this refund before splitting it"
 LINKED_PART_REMOVAL_DETAIL = "Please unlink this part's refunds before removing it"
@@ -58,17 +58,14 @@ PART_EDITABLE_FIELDS = frozenset({"category_id", "merchant_id", "tag_ids", "note
 _BULK_FIELDS_SPLITS_SHARE = frozenset({"account_id", "dt", "direction", "transfer_direction", "transfer_from", "transfer_to"})
 
 
-def refuse_group_account_split(account: Account) -> None:
-    """Refuse splitting a transaction in a group account
-
-    Lumina builds for individually owned resources, so splitting leaves group accounts out here, in one
-    place, until grouped resources are taken on
+def refuse_split_in_shared_account(account: Account, user: User) -> None:
+    """Refuse splitting a transaction in an account someone else shares with the user
 
     Raises:
-        HTTPException 422: The account belongs to a group
+        HTTPException 422: The account isn't the user's own
     """
-    if account.group_id is not None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=GROUP_ACCOUNT_SPLIT_DETAIL)
+    if account.owner_id != user.id:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=SHARED_ACCOUNT_SPLIT_DETAIL)
 
 
 async def load_parts(db: AsyncSession, split_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, list[Transaction]]:
@@ -125,10 +122,16 @@ async def write_split(
         await db.flush()
         return
 
-    refuse_group_account_split(account)
+    refuse_split_in_shared_account(account, user)
     if len(entries) < MIN_SPLIT_PARTS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TOO_FEW_PARTS_DETAIL)
-    category = await validate_transaction_category_access(db, txn.category_id, user.id, account.group_id)
+
+    # A part keeps what the transaction or one of its parts already uses, even something the user can't newly pick
+    stored = [txn, *existing]
+    stored_category_ids = {transaction.category_id for transaction in stored}
+    stored_merchant_ids = {transaction.merchant_id for transaction in stored if transaction.merchant_id is not None}
+    stored_tag_ids = await get_attached_tag_ids(db, [transaction.id for transaction in stored])
+    category = await validate_transaction_category_access(db, txn.category_id, user.id, stored_ids=stored_category_ids)
     if category.kind == CategoryKind.TRANSFER:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TRANSFER_SPLIT_DETAIL)
     if not txn.is_split:
@@ -140,11 +143,12 @@ async def write_split(
 
     tag_ids_by_entry = []
     for entry in entries:
-        part_category = await validate_transaction_category_access(db, entry.category_id, user.id, account.group_id)
+        part_category = await validate_transaction_category_access(db, entry.category_id, user.id, stored_ids=stored_category_ids)
         if part_category.kind == CategoryKind.TRANSFER:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TRANSFER_PART_DETAIL)
-        await validate_transaction_merchant_access(db, entry.merchant_id, user.id, account.group_id)
-        tag_ids_by_entry.append(await get_valid_transaction_tag_ids(db, user.id, entry.tag_ids, account.group_id) if entry.tag_ids else [])
+        await validate_transaction_merchant_access(db, entry.merchant_id, user.id, stored_ids=stored_merchant_ids)
+        tag_ids = await get_valid_transaction_tag_ids(db, user.id, entry.tag_ids, stored_ids=stored_tag_ids) if entry.tag_ids else []
+        tag_ids_by_entry.append(tag_ids)
 
     existing_by_id = {part.id: part for part in existing}
     kept_ids = {entry.id for entry in entries if entry.id is not None}

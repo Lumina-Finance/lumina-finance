@@ -9,13 +9,6 @@ from tests.routes.budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import (
-    create_group,
-    create_group_base_budget,
-    seed_group_base_budget,
-    seed_group_category,
-    seed_group_member,
-)
 
 # --- GET /budgets/{budget_id} ---
 
@@ -117,92 +110,6 @@ async def test_get_budget_other_users_returns_404(client):
     assert resp.json()["detail"] == "Budget not found"
 
 
-async def test_get_group_budget_as_admin(client):
-    """Admin can retrieve a group instance with all base fields populated."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    group_cat_id = await seed_group_category(client, headers, group_id, name="Shared")
-    base_budget_id = await seed_group_base_budget(client, headers, group_id, [group_cat_id], name="March Budget")
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=headers)
-
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["id"] == instance_id
-    base = data["base_budget"]
-    assert base["group_id"] == group_id
-    assert base["owner_id"] is None
-    assert base["category_ids"] == [group_cat_id]
-
-
-async def test_get_group_budget_as_non_admin_without_permission_returns_404(client):
-    """Non-admin group member without a permission row returns 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_get_group_budget_as_non_member_returns_404(client):
-    """A user who is not a group member at all returns 404."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-
-async def test_get_group_budget_with_read_permission(client):
-    """Non-admin member with READ permission gets the same response shape the admin sees."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    group_cat_id = await seed_group_category(client, headers, group_id, name="Shared")
-    base_budget_id = await seed_group_base_budget(client, headers, group_id, [group_cat_id], name="March Budget")
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["id"] == instance_id
-    assert data["base_budget"]["id"] == base_budget_id
-    assert data["base_budget"]["group_id"] == group_id
-    assert data["base_budget"]["category_ids"] == [group_cat_id]
-
-
 async def test_get_budget_excludes_soft_deleted_categories(client):
     """GET returns only currently-active tracked categories in the embedded base."""
     signup_resp = await _create_user(client)
@@ -229,95 +136,6 @@ async def test_get_budget_excludes_soft_deleted_categories(client):
 
     assert resp.status_code == 200
     assert resp.json()["base_budget"]["category_ids"] == [cat_keep]
-
-
-async def test_get_group_budget_promoted_admin_sees_instance(client):
-    """A member promoted to admin (not the group creator) can GET the instance."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id, is_admin=True)
-
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json()["id"] == instance_id
-
-
-async def test_get_group_budget_with_write_permission(client):
-    """Non-admin with WRITE permission satisfies the READ requirement on GET."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "write"},
-        headers=headers,
-    )
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json()["id"] == instance_id
-
-
-async def test_get_group_budget_with_admin_permission(client):
-    """Non-admin with ADMIN permission satisfies the READ requirement on GET."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "admin"},
-        headers=headers,
-    )
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 200
-    assert resp.json()["id"] == instance_id
-
-
-async def test_get_group_budget_as_admin_of_different_group_returns_404(client):
-    """Admin of group A cannot GET an instance belonging to group B — pins the group_id filter."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    # Other user owns their own group (so they're an admin of group B)
-    other_group_id = await create_group(client, other_headers)
-    await create_group_base_budget(client, other_headers, other_group_id, category_name="Other Group Cat")
-
-    # Original user owns group A and an instance the cross-admin shouldn't see
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id)
-    instance_resp = await _create_budget_instance(client, headers, base_budget_id)
-    instance_id = instance_resp.json()["id"]
-
-    resp = await client.get(f"/budgets/{instance_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
 
 
 async def test_get_budget_with_base_budget_uuid_returns_404(client):

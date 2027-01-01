@@ -40,6 +40,7 @@ from tests.routes.support.bank_sync_helpers import (
     _owner_session,
     _stored_item,
 )
+from tests.routes.support.group_helpers import share_with_partner, shared_changed_at
 from tests.routes.support.import_rule_helpers import (
     _create_rule_ok,
     _description_contains,
@@ -146,6 +147,18 @@ async def test_on_skip_review_a_new_item_the_rules_complete_goes_to_the_ledger_a
         -1250,
     )
     assert library.disposition == BankTransactionDisposition.AWAITING_REVIEW
+
+
+async def test_on_skip_review_a_sync_that_adds_to_a_shared_account_refreshes_it_for_the_partner(client):
+    """The coffee reaches Everyday's ledger with nobody pressing anything, and the marker the partner's app checks moves"""
+    inbox = await _inbox(client, "skip_review")
+    partner_headers = await share_with_partner(client, inbox.headers, inbox.everyday_id)
+    before = await shared_changed_at(client, partner_headers)
+
+    await _sync(inbox, [_record("TRN-1")])
+
+    assert len(await _ledger()) == 1
+    assert await shared_changed_at(client, partner_headers) != before
 
 
 @pytest.mark.parametrize("either_direction", [True, False])
@@ -402,6 +415,8 @@ async def test_two_owners_in_one_call_have_only_the_one_who_skips_review_added(c
     await _commit_link(account_id, await _commit_listed_connection(other_id))
     async with TestSession() as session:
         links = list(await session.scalars(select(BankAccountLink)))
+        # The table owner's session reaches both owners' rows, and only a named person may mark an account changed
+        await session.execute(text("SELECT set_config('app.current_user_id', :user_id, true)"), {"user_id": str(inbox.user_id)})
         await store_booked_records(session, [(link, [_record("TRN-1")]) for link in links], observed_at=_AT)
         await session.commit()
 

@@ -107,23 +107,19 @@ def get_import_row_category(categories_by_source: dict[str, Category], raw_categ
     return category
 
 
-def validate_import_category_can_be_used_for_account(category: Category, account: Account, user_id: uuid.UUID) -> None:
-    """Validate that an import row category can be used for the selected account
+def validate_import_category_can_be_used(category: Category, user_id: uuid.UUID) -> None:
+    """Validate that an import row's category is built in or the user's own
 
     Args:
         category: Category selected for the import row
-        account: Account selected for the import row
         user_id: Identifier for the user running the import
 
     Returns:
         None
 
     Raises:
-        HTTPException: Raised with 422 when the category cannot be used by the account
+        HTTPException: Raised with 422 when the category is someone else's or a group's
     """
-    # The group clause requires a group, since two personal records both carry no group and would
-    # otherwise match each other, admitting another user's personal category
-    shares_a_group = category.group_id is not None and category.group_id == account.group_id
-    if category.is_system or (category.owner_id == user_id and category.group_id is None) or shares_a_group:
+    if category.is_system or (category.owner_id == user_id and category.group_id is None):
         return
     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Category not found")

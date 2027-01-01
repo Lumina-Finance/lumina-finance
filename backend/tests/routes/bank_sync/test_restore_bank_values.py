@@ -39,7 +39,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
 from tests.routes.support.manual_entry_helpers import _commit_link, _Ledger, _ledger
-from tests.routes.support.query_helpers import _recorded_statements, _writes
+from tests.routes.support.query_helpers import _marks_accounts_last, _recorded_statements
 from tests.routes.support.transaction_helpers import _create_transaction
 
 # The bank's own amount for the coffee, -42.10
@@ -129,7 +129,7 @@ async def test_restoring_the_amount_writes_the_banks_amount_and_its_sign_to_the_
     stored = await _stored_item(imported.record_id)
     assert (stored.aligned_date, stored.aligned_amount) == (BANK_DATE, _BANK_AMOUNT)
     assert await _changed_at(client, imported.headers) != before
-    assert "user_cache_states" in _writes(statements)[-1]
+    assert _marks_accounts_last(statements)
 
 
 async def test_restoring_the_date_moves_the_transaction_and_its_balance_to_the_banks_date(client):
@@ -298,12 +298,12 @@ async def test_restoring_waits_for_an_edit_to_the_ledger_row_and_rebuilds_balanc
 async def test_restoring_writes_nothing_when_the_save_fails_after_the_ledger_row(client, monkeypatch):
     """A failure once the ledger row and its balances are written leaves the coffee at the user's -40.00, still edited"""
 
-    async def fail(db, user_id):
+    async def fail(db, account_ids):
         """Fail where the cache is marked, after every other write"""
         raise RuntimeError("cache mark failed")
 
     imported = await _bank_imported(client)
-    monkeypatch.setattr(review_decisions, "mark_user_cache_changed", fail)
+    monkeypatch.setattr(review_decisions, "mark_accounts_changed", fail)
 
     with pytest.raises(RuntimeError, match="cache mark failed"):
         await _restore(client, imported, "amount")

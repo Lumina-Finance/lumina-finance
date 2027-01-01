@@ -3,13 +3,12 @@
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
     _create_category,
-    _create_second_user,
     _create_transaction,
     _get_budget_utilization_entry,
-    _grant_account_permission,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category, seed_group_member
+from tests.routes.support.group_helpers import seed_shared_account, setup_group_with_member
+from tests.routes.support.transaction_helpers import _get_system_category_id
 
 # --- GET /base-budgets/{id}/utilizations — metadata and edge cases ---
 
@@ -92,33 +91,17 @@ async def test_get_budget_utilization_includes_transactions_from_archived_accoun
     assert data["categories"][0]["spent"] == 5000
 
 
-async def test_get_budget_utilization_includes_transactions_created_by_other_group_members(client):
-    """Transactions created by any group member count toward a group budget."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
+async def test_get_budget_utilization_includes_transactions_others_record_in_the_owners_account(client):
+    """What someone with write access records in the owner's account counts toward the owner's budget."""
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, owner_headers, member_headers)
+    groceries = await _get_system_category_id(client, owner_headers)
+    base_id, budget_id = await _create_base_with_instance(client, owner_headers, category_ids=[groceries])
 
-    group_id = await create_group(client, admin_headers)
-    account_id = await seed_group_account(client, admin_headers, group_id, name="Joint")
-    # Group-scoped category so both admin and member can reference it
-    groceries = await seed_group_category(client, admin_headers, group_id)
+    for headers, amount in ((owner_headers, -3000), (member_headers, -2000)):
+        assert (await _create_transaction(client, headers, account_id, groceries, amount=amount)).status_code == 201
 
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    # Add a second member with WRITE on the account so they can post a txn
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
-
-    # Admin posts one txn, member posts another — both should be counted
-    await _create_transaction(client, admin_headers, account_id, groceries, amount=-3000)
-    await _create_transaction(client, member_headers, account_id, groceries, amount=-2000)
-
-    data = await _get_budget_utilization_entry(client, admin_headers, base_id, budget_id)
+    data = await _get_budget_utilization_entry(client, owner_headers, base_id, budget_id)
     assert data["total_spent"] == 5000
     assert data["categories"][0]["category_id"] == groceries
     assert data["categories"][0]["spent"] == 5000

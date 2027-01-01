@@ -24,7 +24,7 @@ from app.services.allowance.require import require_allowance
 from app.services.budgets.limits import ensure_room_for_base_budgets
 from app.services.budgets.periods import compute_period_end, validate_period_start
 from app.services.budgets.tracked_categories import get_allowed_tracked_category_ids
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_user_cache_changed
 from app.utils.money import (
     DecimalAmountParseError,
     DecimalAmountPrecisionError,
@@ -123,7 +123,7 @@ async def write_journal_budgets(
 
     # Every category comes from the run's category mappings, which staging caps at
     # MAX_IMPORT_MAPPINGS, so one query stays within the database's parameter limit
-    allowed_category_ids = await get_allowed_tracked_category_ids(db, list(requested_category_ids), user.id, None)
+    allowed_category_ids = await get_allowed_tracked_category_ids(db, list(requested_category_ids), user.id)
 
     prepared_budgets: list[_PreparedBudget] = []
     for budget in budgets:
@@ -172,7 +172,7 @@ async def write_journal_budgets(
     if pending_children:
         db.add_all(pending_children)
 
-    await mark_cache_changed_for_scope(db, user_id=user.id, group_id=None)
+    await mark_user_cache_changed(db, user.id)
     await db.flush()
 
     return [
@@ -216,7 +216,6 @@ def _prepare_imported_budget(
 
     base_budget = BaseBudget(
         owner_id=user.id,
-        group_id=None,
         name=budget.name,
         currency=budget.currency,
         is_archived=budget.is_archived,

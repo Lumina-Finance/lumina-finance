@@ -4,8 +4,8 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from app.models.account import Account
-from app.models.base import AccountKind, AccountType, CategoryKind
+from app.models.account import Account, AccountPermission
+from app.models.base import AccountKind, AccountType, CategoryKind, PermissionLevel
 from app.models.category import Category
 from app.models.currency import Currency
 from app.models.group import Group, GroupMember
@@ -275,8 +275,7 @@ async def test_merchants_category_filter_covers_shared_accounts(client):
         session.add(GroupMember(group_id=group.id, user_id=owner_id, is_admin=True))
         session.add(GroupMember(group_id=group.id, user_id=user_id, is_admin=True))
         shared_account = Account(
-            group_id=group.id,
-            owner_id=None,
+            owner_id=owner_id,
             account_kind=AccountKind.ASSET,
             account_type=AccountType.CHECKING,
             name="Joint Checking",
@@ -284,6 +283,8 @@ async def test_merchants_category_filter_covers_shared_accounts(client):
         )
         session.add(shared_account)
         await session.flush()
+        grant = {"group_id": group.id, "user_id": user_id, "owner_id": owner_id, "level": PermissionLevel.READ}
+        session.add(AccountPermission(account_id=shared_account.id, **grant))
         session.add_all(
             [
                 _transaction(user_id, own_account_id, food_id, date(2026, 4, 10), -100_000, alpha_id),

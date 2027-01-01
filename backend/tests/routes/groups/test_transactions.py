@@ -1,18 +1,26 @@
-"""Tests for transaction behaviour within group boundaries
+"""Tests for transactions in an account its owner shares with a member of their group
 
-Verifies cross-user isolation holds even when users share a group,
-and documents current limitations around group account transactions
+Cross-user isolation holds even when users belong to the same group, until one of them shares an account
 """
 
+import uuid
+
+import pytest
+
+from app.models.tag import TransactionTag
+from app.models.transaction import Transaction
+from tests.conftest import TestSession
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id, sign_up_confirmed
-from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
 from tests.routes.support.group_helpers import (
     create_group,
     remove_member,
-    seed_group_account,
+    seed_account,
     seed_group_category,
     seed_group_member,
+    seed_group_merchant,
     seed_group_tag,
+    share_account,
 )
 
 # --- Helpers ---
@@ -227,8 +235,8 @@ async def _create_merchant(client, headers, **overrides):
     return await client.post("/merchants", json=payload, headers=headers)
 
 
-async def test_create_transaction_on_group_account_as_admin(client):
-    """Admin can create a transaction on a group account with group category and merchant."""
+async def test_create_transaction_on_shared_account_as_its_owner(client):
+    """The owner can create a transaction on an account they share."""
     admin_headers, _, _, _, account_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
 
     resp = await _create_transaction(
@@ -245,10 +253,10 @@ async def test_create_transaction_on_group_account_as_admin(client):
     assert resp.json()["merchant_id"] == merchant_id
 
 
-async def test_create_transaction_on_group_account_with_write_permission(client):
-    """Member with write permission can create a transaction on a group account."""
+async def test_create_transaction_on_shared_account_with_write_permission(client):
+    """Member with write permission can create a transaction on a shared account."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
 
     resp = await _create_transaction(
         client,
@@ -262,10 +270,10 @@ async def test_create_transaction_on_group_account_with_write_permission(client)
     assert resp.json()["account_id"] == account_id
 
 
-async def test_create_transaction_on_group_account_read_only_returns_403(client):
+async def test_create_transaction_on_shared_account_read_only_returns_403(client):
     """Member with read-only permission cannot create a transaction."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(admin_headers, account_id, member_user_id, "read")
 
     resp = await _create_transaction(client, member_headers, account_id, category_id)
 
@@ -273,8 +281,8 @@ async def test_create_transaction_on_group_account_read_only_returns_403(client)
     assert resp.json()["detail"] == "Insufficient permissions"
 
 
-async def test_create_transaction_on_group_account_no_permission_returns_404(client):
-    """Member with no permission cannot create a transaction on a group account."""
+async def test_create_transaction_on_shared_account_no_permission_returns_404(client):
+    """Member with no permission cannot create a transaction on a shared account."""
     _, member_headers, _, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
 
     resp = await _create_transaction(client, member_headers, account_id, category_id)
@@ -283,88 +291,62 @@ async def test_create_transaction_on_group_account_no_permission_returns_404(cli
     assert resp.json()["detail"] == "Account not found"
 
 
-async def test_create_transaction_with_group_category(client):
-    """Transaction on a group account accepts group-scoped categories."""
-    admin_headers, member_headers, member_user_id, group_id, account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
-
-    # Seed a different group category as the member
-    category_id = await seed_group_category(client, member_headers, group_id, name="Games")
-
-    resp = await _create_transaction(client, member_headers, account_id, category_id)
-
-    assert resp.status_code == 201
-    assert resp.json()["category_id"] == category_id
+async def _seed_group_records(client, headers, group_id) -> dict:
+    """Seed a category, merchant and tag belonging to a group, as the transaction fields naming them"""
+    return {
+        "category_id": await seed_group_category(client, headers, group_id, name="Games"),
+        "merchant_id": await seed_group_merchant(client, headers, group_id),
+        "tag_ids": [await seed_group_tag(client, headers, group_id, "Shared Trip")],
+    }
 
 
-async def test_create_transaction_with_system_category_on_group_account(client):
-    """Transaction on a group account accepts system categories."""
-    admin_headers, member_headers, member_user_id, _, account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
-    category_id = await _get_system_category_id(client, member_headers)
+@pytest.mark.parametrize(
+    ("field", "detail"),
+    [("category_id", "Category not found"), ("merchant_id", "Merchant not found"), ("tag_ids", "Tag not found")],
+)
+async def test_create_transaction_with_a_record_belonging_to_a_group_returns_422(client, field, detail):
+    """Neither the owner nor someone with write access can put a group's category, merchant or tag on a new transaction."""
+    setup = await _setup_group_with_shared_account(client)
+    admin_headers, member_headers, member_user_id, group_id, account_id, category_id, merchant_id = setup
+    await share_account(admin_headers, account_id, member_user_id, "write")
+    records = await _seed_group_records(client, admin_headers, group_id)
+    fields = {"category_id": category_id, "merchant_id": merchant_id, field: records[field]}
 
-    resp = await _create_transaction(client, member_headers, account_id, category_id)
+    for headers in (admin_headers, member_headers):
+        resp = await _create_transaction(client, headers, account_id, **fields)
 
-    assert resp.status_code == 201
-    assert resp.json()["category_id"] == category_id
-
-
-async def test_create_transaction_with_group_merchant(client):
-    """Transaction on a group account accepts group-scoped merchants."""
-    admin_headers, member_headers, member_user_id, _, account_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
-
-    resp = await _create_transaction(
-        client,
-        member_headers,
-        account_id,
-        category_id,
-        merchant_id=merchant_id,
-    )
-
-    assert resp.status_code == 201
-    assert resp.json()["merchant_id"] == merchant_id
+        assert (resp.status_code, resp.json()["detail"]) == (422, detail)
 
 
-async def test_create_transaction_with_group_tag(client):
-    """Transaction on a group account accepts group-scoped tags."""
-    admin_headers, member_headers, member_user_id, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+@pytest.mark.parametrize("in_bulk", [False, True])
+async def test_transaction_keeps_the_records_of_a_group_it_already_has(client, in_bulk):
+    """A transaction a group's account held before keeps the group's category, merchant and tag when other fields are saved."""
+    admin_headers, _, _, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
+    txn_id = (await _create_transaction(client, admin_headers, account_id, category_id)).json()["id"]
+    records = await _seed_group_records(client, admin_headers, group_id)
+    async with TestSession() as session:
+        txn = await session.get(Transaction, uuid.UUID(txn_id))
+        txn.category_id, txn.merchant_id = uuid.UUID(records["category_id"]), uuid.UUID(records["merchant_id"])
+        session.add(TransactionTag(transaction_id=txn.id, tag_id=uuid.UUID(records["tag_ids"][0])))
+        await session.commit()
 
-    tag_id = await seed_group_tag(client, admin_headers, group_id, "Shared Trip")
+    if in_bulk:
+        resp = await client.patch("/transactions/bulk", json={"transaction_ids": [txn_id], "notes": "Kept"}, headers=admin_headers)
+    else:
+        resp = await client.patch(f"/transactions/{txn_id}", json={**records, "notes": "Kept"}, headers=admin_headers)
 
-    resp = await _create_transaction(client, member_headers, account_id, category_id, tag_ids=[tag_id])
-
-    assert resp.status_code == 201
-    assert resp.json()["tag_ids"] == [tag_id]
-    assert resp.json()["tags"] == [{"id": tag_id, "group_id": group_id, "name": "Shared Trip"}]
-
-
-async def test_create_transaction_with_group_tag_on_personal_account_returns_422(client):
-    """Personal-account transactions cannot use group-scoped tags."""
-    admin_headers, _, _, _, _, _, group_id = await _setup_group_with_two_members(client)
-    personal_account = await _create_account(client, admin_headers, name="Personal Chequing")
-    personal_category = await _create_category(client, admin_headers, name="Personal Groceries")
-    tag_id = await seed_group_tag(client, admin_headers, group_id, "Shared Trip")
-
-    resp = await _create_transaction(
-        client,
-        admin_headers,
-        personal_account.json()["id"],
-        personal_category.json()["id"],
-        tag_ids=[tag_id],
-    )
-
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Tag not found"
+    assert resp.status_code == 200, resp.text
+    saved = (await client.get(f"/transactions/{txn_id}", headers=admin_headers)).json()
+    assert saved["notes"] == "Kept"
+    assert {field: saved[field] for field in records} == records
 
 
-async def test_list_transactions_includes_group_account_transactions(client):
-    """Member with read permission sees transactions on group accounts."""
+async def test_list_transactions_includes_shared_account_transactions(client):
+    """Member with read permission sees transactions in the account."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(admin_headers, account_id, member_user_id, "read")
 
-    # Admin creates a transaction on the group account
+    # Admin creates a transaction on the shared account
     await _create_transaction(client, admin_headers, account_id, category_id, amount=-3000)
 
     # Member should see it
@@ -376,10 +358,10 @@ async def test_list_transactions_includes_group_account_transactions(client):
     assert resp.json()[0]["account_id"] == account_id
 
 
-async def test_update_transaction_on_group_account_requires_write(client):
-    """Member with read-only permission cannot update a group transaction."""
+async def test_update_transaction_on_shared_account_requires_write(client):
+    """Member with read-only permission cannot update a transaction in it."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(admin_headers, account_id, member_user_id, "read")
 
     create_resp = await _create_transaction(client, admin_headers, account_id, category_id)
     txn_id = create_resp.json()["id"]
@@ -390,10 +372,10 @@ async def test_update_transaction_on_group_account_requires_write(client):
     assert resp.json()["detail"] == "Insufficient permissions"
 
 
-async def test_delete_transaction_on_group_account_requires_write(client):
-    """Member with read-only permission cannot delete a group transaction."""
+async def test_delete_transaction_on_shared_account_requires_write(client):
+    """Member with read-only permission cannot delete a transaction in it."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(admin_headers, account_id, member_user_id, "read")
 
     create_resp = await _create_transaction(client, admin_headers, account_id, category_id)
     txn_id = create_resp.json()["id"]
@@ -404,10 +386,10 @@ async def test_delete_transaction_on_group_account_requires_write(client):
     assert resp.json()["detail"] == "Insufficient permissions"
 
 
-async def test_update_transaction_on_group_account_with_write_permission(client):
-    """Member with write permission can update a group transaction."""
+async def test_update_transaction_on_shared_account_with_write_permission(client):
+    """Member with write permission can update a transaction in it."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
 
     create_resp = await _create_transaction(client, admin_headers, account_id, category_id)
     txn_id = create_resp.json()["id"]
@@ -418,10 +400,10 @@ async def test_update_transaction_on_group_account_with_write_permission(client)
     assert resp.json()["amount"] == -9999
 
 
-async def test_delete_transaction_on_group_account_with_write_permission(client):
-    """Member with write permission can delete a group transaction."""
+async def test_delete_transaction_on_shared_account_with_write_permission(client):
+    """Member with write permission can delete a transaction in it."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
 
     create_resp = await _create_transaction(client, admin_headers, account_id, category_id)
     txn_id = create_resp.json()["id"]
@@ -435,9 +417,9 @@ async def test_delete_transaction_on_group_account_with_write_permission(client)
 
 
 async def test_create_transaction_with_other_users_personal_category_returns_422(client):
-    """Cannot use another member's personal category on a group account."""
+    """Cannot use another member's personal category on a shared account."""
     admin_headers, member_headers, member_user_id, _, account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
 
     # Admin's personal category (not group-scoped)
     admin_personal_cat = await _create_category(client, admin_headers, name="Admin Personal", kind="expense")
@@ -450,11 +432,11 @@ async def test_create_transaction_with_other_users_personal_category_returns_422
     assert resp.json()["detail"] == "Category not found"
 
 
-# --- Transactions on archived group accounts ---
+# --- Transactions on archived shared accounts ---
 
 
-async def test_create_transaction_on_archived_group_account_returns_422(client):
-    """Admin cannot create a transaction on an archived group account."""
+async def test_create_transaction_on_archived_shared_account_returns_422(client):
+    """Admin cannot create a transaction on an archived shared account."""
     admin_headers, _, _, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
 
     archive_resp = await client.patch(
@@ -470,10 +452,10 @@ async def test_create_transaction_on_archived_group_account_returns_422(client):
     assert resp.json()["detail"] == "Account is archived"
 
 
-async def test_create_transaction_on_archived_group_account_with_write_permission_returns_422(client):
-    """A write-granted member cannot create on an archived group account."""
+async def test_create_transaction_on_archived_shared_account_with_write_permission_returns_422(client):
+    """A write-granted member cannot create on an archived shared account."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
 
     archive_resp = await client.patch(
         f"/accounts/{account_id}",
@@ -488,11 +470,11 @@ async def test_create_transaction_on_archived_group_account_with_write_permissio
     assert resp.json()["detail"] == "Account is archived"
 
 
-async def test_move_transaction_to_archived_group_account_returns_422(client):
-    """Moving a transaction onto an archived group account is rejected."""
-    admin_headers, _, _, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
+async def test_move_transaction_to_archived_shared_account_returns_422(client):
+    """Moving a transaction onto an archived shared account is rejected."""
+    admin_headers, _, _, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
 
-    archived_account_id = await seed_group_account(client, admin_headers, group_id, name="Joint Savings")
+    archived_account_id = await seed_account(client, admin_headers, name="Joint Savings")
     archive_resp = await client.patch(
         f"/accounts/{archived_account_id}",
         json={"is_archived": True},
@@ -516,10 +498,10 @@ async def test_move_transaction_to_archived_group_account_returns_422(client):
 # --- PATCH /transactions/bulk across group boundaries ---
 
 
-async def test_bulk_update_on_group_account_requires_write(client):
-    """One read-only group row refuses the whole request before a writable row changes."""
+async def test_bulk_update_on_shared_account_requires_write(client):
+    """One read-only row refuses the whole request before a writable row changes."""
     admin_headers, member_headers, member_user_id, _, account_id, category_id, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "read")
+    await share_account(admin_headers, account_id, member_user_id, "read")
 
     read_only_id = (await _create_transaction(client, admin_headers, account_id, category_id, amount=-1200)).json()["id"]
     personal_account_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
@@ -546,10 +528,10 @@ async def test_bulk_update_on_group_account_requires_write(client):
     assert (await client.get(f"/transactions/{read_only_id}", headers=member_headers)).json()["notes"] is None
 
 
-async def test_bulk_update_refuses_a_move_into_a_read_only_group_account(client):
+async def test_bulk_update_refuses_a_move_into_a_read_only_shared_account(client):
     """A readable account cannot receive a transaction without write permission."""
-    admin_headers, member_headers, member_user_id, _, group_account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, group_account_id, member_user_id, "read")
+    admin_headers, member_headers, member_user_id, _, shared_account_id, _, _ = await _setup_group_with_shared_account(client)
+    await share_account(admin_headers, shared_account_id, member_user_id, "read")
     personal_account_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
     personal_category_id = (await _create_category(client, member_headers, name="Member Groceries", kind="expense")).json()["id"]
     transaction_id = (
@@ -564,7 +546,7 @@ async def test_bulk_update_refuses_a_move_into_a_read_only_group_account(client)
 
     resp = await client.patch(
         "/transactions/bulk",
-        json={"transaction_ids": [transaction_id], "account_id": group_account_id},
+        json={"transaction_ids": [transaction_id], "account_id": shared_account_id},
         headers=member_headers,
     )
 
@@ -574,10 +556,10 @@ async def test_bulk_update_refuses_a_move_into_a_read_only_group_account(client)
     assert detail.json()["account_id"] == personal_account_id
 
 
-async def test_bulk_update_allows_a_read_only_group_account_as_the_far_side(client):
+async def test_bulk_update_allows_a_read_only_shared_account_as_the_far_side(client):
     """A readable account may be recorded as From when the writable row remains where it is."""
-    admin_headers, member_headers, member_user_id, _, group_account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, group_account_id, member_user_id, "read")
+    admin_headers, member_headers, member_user_id, _, shared_account_id, _, _ = await _setup_group_with_shared_account(client)
+    await share_account(admin_headers, shared_account_id, member_user_id, "read")
     personal_account_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
     transfer_category_id = await _get_system_category_id(client, member_headers, "Transfer")
     transaction_id = (
@@ -595,7 +577,7 @@ async def test_bulk_update_allows_a_read_only_group_account_as_the_far_side(clie
         "/transactions/bulk",
         json={
             "transaction_ids": [transaction_id],
-            "transfer_from": {"scope": "tracked", "account_id": group_account_id},
+            "transfer_from": {"scope": "tracked", "account_id": shared_account_id},
         },
         headers=member_headers,
     )
@@ -603,15 +585,14 @@ async def test_bulk_update_allows_a_read_only_group_account_as_the_far_side(clie
     assert resp.status_code == 200
     detail = await client.get(f"/transactions/{transaction_id}", headers=member_headers)
     assert detail.json()["account_id"] == personal_account_id
-    assert detail.json()["counterparty_account_id"] == group_account_id
+    assert detail.json()["counterparty_account_id"] == shared_account_id
 
 
-async def test_bulk_update_with_group_category_on_personal_transaction_returns_422(client):
-    """A group category does not reach a transaction recorded in a personal account."""
-    admin_headers, _, _, _, _, group_category_id, _ = await _setup_group_with_shared_account(client)
-    personal_account_id = (await _create_account(client, admin_headers, name="Personal Chequing")).json()["id"]
-    personal_category_id = (await _create_category(client, admin_headers, name="Personal Groceries", kind="expense")).json()["id"]
-    txn_id = (await _create_transaction(client, admin_headers, personal_account_id, personal_category_id)).json()["id"]
+async def test_bulk_update_with_group_category_returns_422(client):
+    """A group's category can't be chosen for the selected transactions."""
+    admin_headers, _, _, group_id, account_id, category_id, _ = await _setup_group_with_shared_account(client)
+    group_category_id = await seed_group_category(client, admin_headers, group_id)
+    txn_id = (await _create_transaction(client, admin_headers, account_id, category_id)).json()["id"]
 
     resp = await client.patch(
         "/transactions/bulk",
@@ -626,7 +607,7 @@ async def test_bulk_update_with_group_category_on_personal_transaction_returns_4
 async def test_bulk_update_refuses_a_row_using_a_category_the_caller_cannot_read(client):
     """A shared row can carry the personal category of whoever recorded it, which nobody else reads."""
     admin_headers, member_headers, member_user_id, _, account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, account_id, member_user_id, "write")
+    await share_account(admin_headers, account_id, member_user_id, "write")
     admin_personal_category = (await _create_category(client, admin_headers, name="Admin Only", kind="expense")).json()["id"]
     txn_id = (await _create_transaction(client, admin_headers, account_id, admin_personal_category)).json()["id"]
     merchant_id = (await _create_merchant(client, member_headers, name="Member Costco")).json()["id"]
@@ -641,31 +622,10 @@ async def test_bulk_update_refuses_a_row_using_a_category_the_caller_cannot_read
     assert "cannot open" in resp.json()["detail"]
 
 
-async def test_bulk_update_validates_the_chosen_category_against_the_account_moved_into(client):
-    """After a move the rows sit in the target's scope, so that is what the category has to reach."""
-    admin_headers, _, _, _, group_account_id, group_category_id, _ = await _setup_group_with_shared_account(client)
-    personal_account_id = (await _create_account(client, admin_headers, name="Personal Chequing")).json()["id"]
-    txn_id = (await _create_transaction(client, admin_headers, group_account_id, group_category_id)).json()["id"]
-
-    # The group's own category does not reach a personal account, which is where the move lands it
-    resp = await client.patch(
-        "/transactions/bulk",
-        json={
-            "transaction_ids": [txn_id],
-            "account_id": personal_account_id,
-            "category_id": group_category_id,
-        },
-        headers=admin_headers,
-    )
-
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Category not found"
-
-
 async def test_bulk_update_refuses_a_transfer_recording_an_account_now_out_of_reach(client):
     """Losing access to the account a transfer records refuses the edit, as a single edit does."""
-    admin_headers, member_headers, member_user_id, group_id, group_account_id, _, _ = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin_headers, group_account_id, member_user_id, "read")
+    admin_headers, member_headers, member_user_id, group_id, shared_account_id, _, _ = await _setup_group_with_shared_account(client)
+    await share_account(admin_headers, shared_account_id, member_user_id, "read")
     member_account_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
     categories = await client.get("/categories", headers=member_headers)
     transfer_id = next(row["id"] for row in categories.json() if row["name"] == "Transfer")
@@ -676,7 +636,7 @@ async def test_bulk_update_refuses_a_transfer_recording_an_account_now_out_of_re
             member_account_id,
             transfer_id,
             counterparty_account_scope="tracked",
-            counterparty_account_id=group_account_id,
+            counterparty_account_id=shared_account_id,
         )
     ).json()["id"]
     merchant_id = (await _create_merchant(client, member_headers, name="Member Costco")).json()["id"]

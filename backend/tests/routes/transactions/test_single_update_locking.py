@@ -13,7 +13,7 @@ from app.services.transactions import update as update_module
 from tests.conftest import TestSession
 from tests.routes.support import _wait_until_blocked
 from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
-from tests.routes.support.group_helpers import seed_group_account
+from tests.routes.support.group_helpers import seed_account, share_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
@@ -296,17 +296,9 @@ async def test_row_deleted_while_update_waits_returns_not_found(client, monkeypa
 @pytest.mark.parametrize("revoked_account", ["source", "destination"])
 async def test_permissions_are_rechecked_after_waiting_for_the_row(client, monkeypatch, revoked_account):
     """Source and destination grants are checked after a queued writer gets the row."""
-    admin, member, member_id, group_id, source_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
-    destination_id = await seed_group_account(client, admin, group_id, name="Group savings")
-    grants = {}
-    for account_id in (source_id, destination_id):
-        granted = await client.post(
-            f"/accounts/{account_id}/permissions",
-            json={"user_id": member_id, "level": "write"},
-            headers=admin,
-        )
-        assert granted.status_code == 201
-        grants[account_id] = granted.json()["id"]
+    admin, member, member_id, _group_id, source_id, category_id, merchant_id = await _setup_group_with_shared_account(client)
+    destination_id = await seed_account(client, admin, name="Savings")
+    grants = {account_id: await share_account(admin, account_id, member_id, "write") for account_id in (source_id, destination_id)}
     transaction_id = (
         await _create_transaction(
             client,
@@ -319,8 +311,9 @@ async def test_permissions_are_rechecked_after_waiting_for_the_row(client, monke
     revoked_id = source_id if revoked_account == "source" else destination_id
 
     async def revoke(_holder):
-        response = await client.delete(f"/accounts/{revoked_id}/permissions/{grants[revoked_id]}", headers=admin)
-        assert response.status_code == 204
+        async with TestSession() as session:
+            await session.execute(text("DELETE FROM account_permissions WHERE id = :id"), {"id": uuid.UUID(grants[revoked_id])})
+            await session.commit()
 
     fields = {"notes": "after revoke"} if revoked_account == "source" else {"account_id": destination_id}
     response = await _patch_after_holder_change(

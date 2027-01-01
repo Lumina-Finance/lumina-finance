@@ -1,15 +1,16 @@
 """Route tests for budget utilization endpoints."""
 
+import pytest
+
 from tests.routes.budgets._utilization_helpers import (
     NONEXISTENT_ID,
     _create_base_with_instance,
     _create_second_user,
     _get_base_budget_utilizations,
     _get_budget_utilization_entry,
-    _grant_base_budget_permission,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_category, seed_group_member
+from tests.routes.support.group_helpers import setup_group_with_member, share_base_budget
 
 # --- GET /base-budgets/{id}/utilizations — auth and permissions ---
 
@@ -42,135 +43,15 @@ async def test_get_budget_utilization_personal_owner_can_read_own(client):
     assert entry["budget_id"] == budget_id
 
 
-async def test_get_budget_utilization_group_admin_can_read_group_budget(client):
-    """A group admin has implicit access to read group budget utilization."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
+@pytest.mark.parametrize("level", ["read", "write", "admin"])
+async def test_get_budget_utilization_is_readable_at_every_shared_level(client, level):
+    """A member of the owner's group gets 404 until the budget is shared with them, and then reads it at any level."""
+    owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)
+    base_id, budget_id = await _create_base_with_instance(client, owner_headers)
+    assert (await _get_base_budget_utilizations(client, member_headers, base_id)).status_code == 404
 
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    entry = await _get_budget_utilization_entry(client, admin_headers, base_id, budget_id)
-    assert entry["budget_id"] == budget_id
-    assert len(entry["categories"]) == 1
-    assert entry["categories"][0]["category_id"] == groceries
-    assert entry["categories"][0]["spent"] == 0
-    assert entry["total_spent"] == 0
-
-
-async def test_get_budget_utilization_group_member_with_read_permission_can_access(client):
-    """A group member granted READ on the base budget can read its utilization."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_base_budget_permission(client, admin_headers, base_id, member_user_id, "read")
+    await share_base_budget(owner_headers, base_id, member_id, level)
 
     entry = await _get_budget_utilization_entry(client, member_headers, base_id, budget_id)
-    assert entry["budget_id"] == budget_id
-    assert len(entry["categories"]) == 1
-    assert entry["total_spent"] == 0
-
-
-async def test_get_budget_utilization_group_member_with_write_permission_can_read(client):
-    """WRITE on a base budget implies READ — utilization is accessible."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_base_budget_permission(client, admin_headers, base_id, member_user_id, "write")
-
-    entry = await _get_budget_utilization_entry(client, member_headers, base_id, budget_id)
-    assert entry["budget_id"] == budget_id
-    assert len(entry["categories"]) == 1
-    assert entry["total_spent"] == 0
-
-
-async def test_get_budget_utilization_group_member_with_admin_permission_can_read(client):
-    """ADMIN on a base budget implies READ — locks in the WRITE < ADMIN ladder ordering."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-    await _grant_base_budget_permission(client, admin_headers, base_id, member_user_id, "admin")
-
-    entry = await _get_budget_utilization_entry(client, member_headers, base_id, budget_id)
-    assert entry["budget_id"] == budget_id
-    assert len(entry["categories"]) == 1
-    assert entry["total_spent"] == 0
-
-
-async def test_get_budget_utilization_group_member_without_permission_returns_404(client):
-    """A group member with no explicit permission on the base budget gets 404."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, _ = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    member_headers, member_user_id = await _create_second_user(client)
-    await seed_group_member(group_id, member_user_id)
-
-    resp = await _get_base_budget_utilizations(client, member_headers, base_id)
-    assert resp.status_code == 404
-
-
-async def test_get_budget_utilization_non_group_user_returns_404(client):
-    """A user who is not a member of the budget's group gets 404."""
-    signup_resp = await _create_user(client)
-    admin_headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, admin_headers)
-    groceries = await seed_group_category(client, admin_headers, group_id)
-    base_id, _ = await _create_base_with_instance(
-        client,
-        admin_headers,
-        category_ids=[groceries],
-        group_id=group_id,
-    )
-
-    other_headers, _ = await _create_second_user(client)
-    resp = await _get_base_budget_utilizations(client, other_headers, base_id)
-    assert resp.status_code == 404
+    assert entry == await _get_budget_utilization_entry(client, owner_headers, base_id, budget_id)
+    assert (len(entry["categories"]), entry["total_spent"]) == (1, 0)

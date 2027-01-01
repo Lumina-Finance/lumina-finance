@@ -13,34 +13,26 @@ async def get_valid_tracked_category_ids(
     db: AsyncSession,
     category_ids: list[uuid.UUID],
     user_id: uuid.UUID,
-    group_id: uuid.UUID | None,
 ) -> list[uuid.UUID]:
-    """Return tracked category identifiers allowed for a base budget
-
-    Scope rules:
-    - Personal base budget: system categories or the user's own personal categories
-    - Group base budget: system categories or categories owned by the same group
-
-    Mixing scopes is rejected so every group member sees the same tracked-category set and totals
+    """Return tracked category identifiers the user may add to a base budget, which are the built-in ones and their own
 
     Args:
         db: Active database session
         category_ids: Requested tracked category identifiers
         user_id: Authenticated user identifier
-        group_id: Optional group scope for the base budget
 
     Returns:
         Deduplicated tracked category identifiers
 
     Raises:
-        HTTPException: A category is missing or outside the base budget scope
+        HTTPException: A category is missing, or is neither built in nor the user's own
     """
     if not category_ids:
         return []
 
     # Deduplicate before querying so repeated IDs are not treated as missing
     unique_category_ids = list(set(category_ids))
-    found_category_ids = await get_allowed_tracked_category_ids(db, unique_category_ids, user_id, group_id)
+    found_category_ids = await get_allowed_tracked_category_ids(db, unique_category_ids, user_id)
 
     # Missing and out-of-scope categories use the same client-facing validation error
     if found_category_ids != set(unique_category_ids):
@@ -52,15 +44,13 @@ async def get_allowed_tracked_category_ids(
     db: AsyncSession,
     category_ids: list[uuid.UUID],
     user_id: uuid.UUID,
-    group_id: uuid.UUID | None,
 ) -> set[uuid.UUID]:
-    """Return requested category identifiers allowed for a budget scope
+    """Return which requested category identifiers the user may add to a base budget
 
     Args:
         db: Active database session
         category_ids: Requested tracked category identifiers
         user_id: Authenticated user identifier
-        group_id: Optional group scope for the base budget
 
     Returns:
         Allowed category identifiers without rejecting missing or forbidden IDs
@@ -68,19 +58,7 @@ async def get_allowed_tracked_category_ids(
     if not category_ids:
         return set()
 
-    # Fetch only categories eligible for the requested budget scope
-    query = select(Category.id).where(Category.id.in_(set(category_ids)))
-
-    # Match categories allowed by the budget scope
-    system_category_filter = Category.is_system.is_(True)
-    if group_id is not None:
-        query = query.where(system_category_filter | (Category.group_id == group_id))
-    else:
-        personal_category_filter = (Category.owner_id == user_id) & (Category.group_id.is_(None))
-        query = query.where(
-            system_category_filter | personal_category_filter,
-        )
-
-    # Fetch categories that are valid for the base budget scope
+    own_category = (Category.owner_id == user_id) & (Category.group_id.is_(None))
+    query = select(Category.id).where(Category.id.in_(set(category_ids)), Category.is_system.is_(True) | own_category)
     result = await db.execute(query)
     return set(result.scalars().all())

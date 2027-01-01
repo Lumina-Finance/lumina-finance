@@ -1,7 +1,6 @@
 """The last saved import, and undoing it by deleting everything it wrote"""
 
 import uuid
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,12 +23,12 @@ from app.models.tag import Tag
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.import_run import ImportUndoResponse, LastImportResponse
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed, mark_user_cache_changed
 from app.services.importers.shared.layouts import undo_import_layout
 from app.services.importers.shared.run_locking import load_locked_change_marker, load_locked_run
 from app.services.importers.shared.sources import undo_import_sources
 from app.services.transactions.bulk_access import load_locked_run_transactions, load_writable_accounts
-from app.services.transactions.deletion import delete_locked_transactions, mark_accounts_changed
+from app.services.transactions.deletion import delete_locked_transactions
 
 # The summary field listing what a run created, by the kind of record
 _CREATED_ID_FIELDS = {
@@ -57,7 +56,7 @@ async def get_last_import(db: AsyncSession, user: User) -> LastImportResponse | 
     """Return the caller's last saved import while it can still be undone
 
     It can be undone within the undo window while nothing else has changed the user's data, and
-    never when it wrote into a group account
+    never when it wrote into an account shared with them
 
     Args:
         db: Active database session
@@ -94,7 +93,7 @@ async def get_last_import(db: AsyncSession, user: User) -> LastImportResponse | 
         ).all()
     )
     waiting_counts = await _count_waiting_rows(db, run.id)
-    if _has_group_account((await _load_accounts(db, set(counts) | set(waiting_counts))).values()):
+    if not _owns_every_account(user, await _load_accounts(db, set(counts) | set(waiting_counts))):
         return None
 
     # Nothing has changed since, so everything the import created is still there
@@ -163,8 +162,8 @@ async def undo_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> Im
             listed (an uncommitted run is never listed) or already undone, 409 when it was saved
             longer ago than the undo window, the user's data has changed since, another change
             holds it or one of its rows, a record elsewhere now references what it created or a
-            write racing it deadlocks, and 422 when one of its accounts is in a group or refuses the
-            write
+            write racing it deadlocks, and 422 when one of its accounts isn't the user's own or
+            refuses the write
     """
     run = await load_locked_run(db, run_id)
     if run is None or run.committed_at is None:
@@ -179,19 +178,19 @@ async def undo_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> Im
     waiting_account_ids = set(await _count_waiting_rows(db, run.id))
     accounts_by_id = await _load_accounts(db, {account_id for account_id, _ in deleted_days} | waiting_account_ids)
 
-    # Lumina builds for individually owned resources, so group accounts are left out, as bulk delete
-    # leaves them out
-    if _has_group_account(accounts_by_id.values()):
+    # The refusal of an import changed since reads the user's own marker alone, and someone else's account
+    # can change without moving it, so undoing could take back what its owner did since
+    if not _owns_every_account(user, accounts_by_id):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Imports into group accounts can't be undone",
+            detail="Only an import into your own accounts can be undone",
         )
     # An account the import created goes with it, whether or not the import archived it
     created = _created_ids(run.summary)
     accounts = await load_writable_accounts(db, user, set(accounts_by_id), archived_ok=created["accounts"])
 
-    # A record in a group, which moves only the group's marker, can still reference what the import
-    # created, such as a group transaction filed under its category or a group transfer naming its
+    # A record in someone else's account moves only its owner's marker and can still reference what the
+    # import created, such as a transaction the user filed under its category or a transfer naming its
     # account, and the foreign key refuses the delete rather than leave that record without it. A
     # write racing for the same rows can also end the undo as the deadlock's loser
     try:
@@ -206,7 +205,8 @@ async def undo_import_run(db: AsyncSession, user: User, run_id: uuid.UUID) -> Im
         if not _still_undoable(run, await load_locked_change_marker(db, user.id)):
             await db.rollback()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_NO_LONGER_UNDOABLE)
-        await mark_accounts_changed(db, accounts)
+        # The accounts the import created are gone by now, and only the user ever saw them
+        await mark_accounts_changed(db, set(accounts_by_id) - created["accounts"])
         await mark_user_cache_changed(db, user.id)
         await db.commit()
     except DBAPIError as exc:
@@ -226,9 +226,9 @@ def _still_undoable(run: ImportRun, changed_at: datetime | None) -> bool:
     return run.committed_at is not None and run.committed_at >= datetime.now(UTC) - IMPORT_UNDO_WINDOW and run.committed_at == changed_at
 
 
-def _has_group_account(accounts: Iterable[Account]) -> bool:
-    """Return whether any of the accounts belongs to a group"""
-    return any(account.group_id is not None for account in accounts)
+def _owns_every_account(user: User, accounts_by_id: dict[uuid.UUID, Account]) -> bool:
+    """Return whether every one of the accounts is the user's own"""
+    return all(account.owner_id == user.id for account in accounts_by_id.values())
 
 
 async def _load_accounts(db: AsyncSession, account_ids: set[uuid.UUID]) -> dict[uuid.UUID, Account]:

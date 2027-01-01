@@ -11,15 +11,17 @@ from datetime import UTC, date, datetime
 from typing import NamedTuple
 
 import pytest
-from sqlalchemy import Executable, delete, insert, select, update
+from sqlalchemy import Executable, delete, insert, select, text, update
 from sqlalchemy.exc import ProgrammingError
 
+from app.db.rls.functions import MARK_ACCOUNTS_CHANGED, MARK_BASE_BUDGETS_CHANGED
 from app.models.account import Account, AccountBalanceSnapshot, AccountPermission
 from app.models.account_import_layout import AccountImportLayout
 from app.models.account_import_source import AccountImportSource
 from app.models.bank_hold import BankHold
 from app.models.base import AccountKind, AccountType, PermissionLevel, RecurrenceFreq
 from app.models.budget import BaseBudget, Budget, BudgetPermission, BudgetTrackedCategory
+from app.models.cache_state import GroupCacheState, UserCacheState
 from app.models.category import Category
 from app.models.group import Group, GroupMember
 from app.models.tag import Tag, TransactionTag
@@ -33,6 +35,7 @@ from tests.routes.support.bank_sync_helpers import (
 )
 from tests.routes.support.identity_helpers import _act_as, _seed_users
 
+_SESSION_ID = uuid.uuid4()
 _PERIOD = {"period_start": date(2026, 3, 1), "period_end": date(2026, 3, 31), "overall_limit": 10000}
 _LAYOUT = {
     "header_key": "k" * 64,
@@ -44,18 +47,18 @@ _LAYOUT = {
     "amount_format": {},
 }
 
-# Everyone in the shared world. The owner made the group and administers it, the co-admin only
-# administers it, and the next three hold that level on its account and budget. The guest belongs
-# to the group with no grant, and the stranger doesn't belong to it
+# Everyone in the shared world. The owner made the group, administers it and owns the account and
+# budget shared through it, the co-admin only administers it, and the next three hold that level on the
+# account and budget. The guest belongs to the group with no grant, and the stranger doesn't belong to it
 _ROLES = ("owner", "co_admin", "manager", "writer", "reader", "guest", "stranger")
 _ADMINS = {"owner", "co_admin"}
-_MANAGERS = _ADMINS | {"manager"}
+_MANAGERS = {"owner", "manager"}
 _WRITERS = _MANAGERS | {"writer"}
 _LEVELS = {"manager": PermissionLevel.ADMIN, "writer": PermissionLevel.WRITE, "reader": PermissionLevel.READ}
 
 
 class _Shared(NamedTuple):
-    """A group's account and budget with their records, and each person's own account and budget"""
+    """An account and budget shared through a group, with their records, and each person's own account and budget"""
 
     users: dict[str, uuid.UUID]
     group: Group
@@ -65,7 +68,7 @@ class _Shared(NamedTuple):
     # admin, and the owner is a plain member
     guests_group: Group
     account: Account
-    # A second account of the group with the same grants and nothing on it, so deleting it meets no other rule
+    # A second account with the same owner and grants and nothing on it, so deleting it meets no other rule
     empty_account: Account
     base_budget: BaseBudget
     category_id: uuid.UUID
@@ -83,14 +86,15 @@ class _Shared(NamedTuple):
     own_base_budgets: dict[str, BaseBudget]
 
 
-def _build_base_budget(name: str, **owner) -> BaseBudget:
-    """Return an unsaved monthly budget of a person or a group"""
-    return BaseBudget(id=uuid.uuid4(), name=name, currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY, **owner)
+def _base_budget_values(name: str, owner_id: uuid.UUID) -> dict:
+    """Return the columns of a person's monthly budget"""
+    return {"id": uuid.uuid4(), "owner_id": owner_id, "name": name, "currency": "CAD", "recurrence_freq": RecurrenceFreq.MONTHLY}
 
 
-def _build_account(name: str, **owner) -> Account:
-    """Return an unsaved chequing account of a person or a group"""
-    return Account(id=uuid.uuid4(), account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name=name, currency="CAD", **owner)
+def _account_values(name: str, owner_id: uuid.UUID) -> dict:
+    """Return the columns of a person's chequing account"""
+    kind = {"account_kind": AccountKind.ASSET, "account_type": AccountType.CHECKING}
+    return {"id": uuid.uuid4(), "owner_id": owner_id, "name": name, "currency": "CAD", **kind}
 
 
 def _transaction_values(creator_id: uuid.UUID, account_id: uuid.UUID, category_id: uuid.UUID, amount: int = -1250) -> dict:
@@ -114,11 +118,10 @@ async def shared() -> _Shared:
     group = Group(id=uuid.uuid4(), owner_id=users["owner"], name="Household")
     empty_group = Group(id=uuid.uuid4(), owner_id=users["owner"], name="Friends")
     guests_group = Group(id=uuid.uuid4(), owner_id=users["guest"], name="Others")
-    account = _build_account("Joint", group_id=group.id)
-    empty_account = _build_account("Joint Savings", group_id=group.id)
-    base_budget = _build_base_budget("Food", group_id=group.id)
-    own_accounts = {role: _build_account("Own", owner_id=user_id) for role, user_id in users.items()}
-    own_base_budgets = {role: _build_base_budget("Own", owner_id=user_id) for role, user_id in users.items()}
+    account, empty_account = (Account(**_account_values(name, users["owner"])) for name in ("Joint", "Joint Savings"))
+    base_budget = BaseBudget(**_base_budget_values("Food", users["owner"]))
+    own_accounts = {role: Account(**_account_values("Own", user_id)) for role, user_id in users.items()}
+    own_base_budgets = {role: BaseBudget(**_base_budget_values("Own", user_id)) for role, user_id in users.items()}
     tag, own_rows_tag = (Tag(id=uuid.uuid4(), owner_id=users["owner"], group_id=group.id, name=name) for name in ("Trip", "Work"))
     private_tag = Tag(id=uuid.uuid4(), owner_id=users["stranger"], name="Private")
     async with TestSession() as session:
@@ -144,7 +147,7 @@ async def shared() -> _Shared:
         )
         await session.flush()
         for role, level in _LEVELS.items():
-            grant = {"group_id": group.id, "user_id": users[role], "level": level}
+            grant = {"group_id": group.id, "user_id": users[role], "owner_id": users["owner"], "level": level}
             session.add_all(AccountPermission(account_id=granted.id, **grant) for granted in (account, empty_account))
             session.add(BudgetPermission(base_budget_id=base_budget.id, **grant))
         session.add_all([expense, refund, linked_expense, linked_refund, *own_transactions.values()])
@@ -208,7 +211,7 @@ def _membership(shared: _Shared, role: str) -> tuple:
 def _grant(shared: _Shared, model: type, role: str, level: PermissionLevel) -> dict:
     """Return the columns of a grant to one person on the shared account or budget"""
     resource = {"account_id": shared.account.id} if model is AccountPermission else {"base_budget_id": shared.base_budget.id}
-    return {"group_id": shared.group.id, "user_id": shared.users[role], "level": level, **resource}
+    return {"group_id": shared.group.id, "user_id": shared.users[role], "owner_id": shared.users["owner"], "level": level, **resource}
 
 
 def _cases(*cases: tuple[str, Iterable[str], Callable[[_Shared, str], Executable]]) -> list:
@@ -218,14 +221,8 @@ def _cases(*cases: tuple[str, Iterable[str], Callable[[_Shared, str], Executable
 
 _ACCOUNT_CHANGES = _cases(
     ("rename", _MANAGERS, lambda s, _: update(Account).where(Account.id == s.account.id).values(name="Mine")),
-    ("delete", _MANAGERS, lambda s, _: delete(Account).where(Account.id == s.empty_account.id)),
-    (
-        "add_to_the_group",
-        _ADMINS,
-        lambda s, _: insert(Account).values(
-            group_id=s.group.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="New", currency="CAD"
-        ),
-    ),
+    ("delete", {"owner"}, lambda s, _: delete(Account).where(Account.id == s.empty_account.id)),
+    ("add_in_the_owners_name", {"owner"}, lambda s, _: insert(Account).values(**_account_values("New", s.users["owner"]))),
     (
         "add_transaction",
         _WRITERS,
@@ -331,12 +328,8 @@ _ACCOUNT_CHANGES = _cases(
 
 _BUDGET_CHANGES = _cases(
     ("rename", _MANAGERS, lambda s, _: update(BaseBudget).where(BaseBudget.id == s.base_budget.id).values(name="Mine")),
-    ("delete", _MANAGERS, lambda s, _: delete(BaseBudget).where(BaseBudget.id == s.base_budget.id)),
-    (
-        "add_to_the_group",
-        _ADMINS,
-        lambda s, _: insert(BaseBudget).values(group_id=s.group.id, name="New", currency="CAD", recurrence_freq=RecurrenceFreq.MONTHLY),
-    ),
+    ("delete", {"owner"}, lambda s, _: delete(BaseBudget).where(BaseBudget.id == s.base_budget.id)),
+    ("add_in_the_owners_name", {"owner"}, lambda s, _: insert(BaseBudget).values(**_base_budget_values("New", s.users["owner"]))),
     (
         "add_period",
         _MANAGERS,
@@ -385,19 +378,19 @@ _GROUP_CHANGES = _cases(
 
 @pytest.mark.parametrize(("allowed", "build"), _ACCOUNT_CHANGES)
 async def test_only_people_with_the_level_a_change_needs_change_a_shared_account(shared, allowed, build):
-    """Read access changes nothing, write access changes transactions, and only admins and managers change the account"""
+    """Read access changes nothing, write access changes transactions, a manager changes the account, and only its owner deletes it"""
     assert await _roles_changing(shared, build) == allowed
 
 
 @pytest.mark.parametrize(("allowed", "build"), _BUDGET_CHANGES)
 async def test_only_managers_change_a_shared_budget(shared, allowed, build):
-    """Neither read nor write access changes a budget, as its routes ask for the admin level"""
+    """Neither read nor write access changes a budget, as its routes ask for the admin level, and only its owner deletes it"""
     assert await _roles_changing(shared, build) == allowed
 
 
 @pytest.mark.parametrize("model", [AccountPermission, BudgetPermission], ids=["account", "budget"])
-async def test_only_owners_and_group_admins_change_grants(shared, model):
-    """Nobody holding a grant raises it, passes one on or takes one away, whatever its level"""
+async def test_only_the_owner_changes_grants(shared, model):
+    """Nobody else gives a grant, raises one or takes one away, whatever their level and whether they administer the group"""
 
     def give(s, _):
         return insert(model).values(**_grant(s, model, "guest", PermissionLevel.READ))
@@ -411,15 +404,18 @@ async def test_only_owners_and_group_admins_change_grants(shared, model):
     def take_away(s, _):
         return delete(model).where(model.user_id == s.users["reader"])
 
-    def give_on_own(s, role):
-        own = {"account_id": s.own_accounts[role].id} if model is AccountPermission else {"base_budget_id": s.own_base_budgets[role].id}
-        return insert(model).values(**{**_grant(s, model, "guest", PermissionLevel.READ), **own})
+    assert await _roles_changing(shared, give) == {"owner"}, "giving a grant"
+    assert await _roles_changing(shared, raise_own) == set(), "raising your own, which the owner doesn't have"
+    assert await _roles_changing(shared, raise_readers) == {"owner"}, "raising another's"
+    assert await _roles_changing(shared, take_away) == {"owner"}, "taking one away"
 
-    assert await _roles_changing(shared, give) == _ADMINS, "giving a grant"
-    assert await _roles_changing(shared, raise_own) == set(), "raising your own, which no admin has"
-    assert await _roles_changing(shared, raise_readers) == _ADMINS, "raising another's"
-    assert await _roles_changing(shared, take_away) == _ADMINS, "taking one away"
-    assert await _roles_changing(shared, give_on_own) == set(_ROLES), "giving one on something the person owns outright"
+    # Only someone in the group can share through it, so the stranger isn't asked
+    for role in set(_ROLES) - {"stranger"}:
+        own = (
+            {"account_id": shared.own_accounts[role].id} if model is AccountPermission else {"base_budget_id": shared.own_base_budgets[role].id}
+        )
+        grant = {**_grant(shared, model, "guest", PermissionLevel.READ), "owner_id": shared.users[role], **own}
+        assert await _changes(shared.users[role], insert(model).values(**grant)), f"{role} giving one on something of their own"
 
 
 @pytest.mark.parametrize(("allowed", "build"), _GROUP_CHANGES)
@@ -431,15 +427,15 @@ async def test_only_a_groups_admins_and_owner_change_it(shared, allowed, build):
 @pytest.mark.parametrize(
     ("model", "record", "fixed"),
     [
-        (Account, "account", {"id", "owner_id", "group_id"}),
-        (BaseBudget, "base_budget", {"id", "owner_id", "group_id"}),
+        (Account, "account", {"id", "owner_id"}),
+        (BaseBudget, "base_budget", {"id", "owner_id"}),
         (Group, "group", {"id", "owner_id"}),
         (Transaction, "expense", {"id"}),
     ],
     ids=["account", "budget", "group", "transaction"],
 )
 async def test_nobody_changes_who_owns_a_record_or_its_id(shared, model, record, fixed):
-    """Even its group's owner can't hand a record over or give it another's id, and can still change the rest"""
+    """Even its owner can't hand a record over or give it another's id, and can still change the rest"""
 
     async def set_again(columns):
         """Set columns to the values they hold, which needs the same permission as a new value"""
@@ -483,6 +479,59 @@ async def test_only_people_with_write_access_file_bank_rows_on_a_shared_account(
         return insert(type(row)).values({key: value for key, value in columns.items() if value is not None})
 
     assert await _roles_changing(shared, file) == _WRITERS
+
+
+async def _marked_by(shared: _Shared, role: str, function: str, record_id: uuid.UUID) -> tuple[dict, dict] | None:
+    """Return the people and groups whose figures one person's call marks changed, or nothing when it is refused"""
+    async with _act_as(shared.users[role]) as session:
+        try:
+            await session.execute(text(f"SELECT {function}(:ids, :session_id)"), {"ids": [record_id], "session_id": _SESSION_ID})
+        except ProgrammingError as error:
+            assert "Not authorized to record a change" in str(error), error
+            return None
+        await session.commit()
+    # Read past row-level security, since nobody sees another person's marker
+    async with TestSession() as session:
+        people = dict((await session.execute(select(UserCacheState.user_id, UserCacheState.last_changed_session_id))).all())
+        groups = dict((await session.execute(select(GroupCacheState.group_id, GroupCacheState.last_changed_session_id))).all())
+        await session.execute(delete(UserCacheState))
+        await session.execute(delete(GroupCacheState))
+        await session.commit()
+    return people, groups
+
+
+@pytest.mark.parametrize(
+    ("function", "record", "allowed"),
+    [(MARK_ACCOUNTS_CHANGED, "account", _WRITERS), (MARK_BASE_BUDGETS_CHANGED, "base_budget", _MANAGERS)],
+    ids=["account", "budget"],
+)
+async def test_only_people_who_may_change_a_record_mark_it_changed(shared, function, record, allowed):
+    """Marking reaches the owner and the group, hides someone else's session from the owner, and is refused to everyone else"""
+    record_id = getattr(shared, record).id
+    for role in _ROLES:
+        marked = await _marked_by(shared, role, function, record_id)
+        if role not in allowed:
+            assert marked is None, role
+            continue
+        seen_by_owner = _SESSION_ID if role == "owner" else None
+        assert marked == ({shared.users["owner"]: seen_by_owner}, {shared.group.id: _SESSION_ID}), role
+
+
+@pytest.mark.parametrize(
+    ("function", "own"),
+    [(MARK_ACCOUNTS_CHANGED, "own_accounts"), (MARK_BASE_BUDGETS_CHANGED, "own_base_budgets")],
+    ids=["account", "budget"],
+)
+async def test_marking_is_refused_when_one_of_the_records_is_not_the_persons_to_change(shared, function, own):
+    """Naming someone else's record or one that doesn't exist beside your own refuses the whole call"""
+    records = getattr(shared, own)
+    async with _act_as(shared.users["guest"]) as session:
+        for other_id in (records["stranger"].id, uuid.uuid4()):
+            with pytest.raises(ProgrammingError, match="Not authorized to record a change"):
+                async with session.begin_nested():
+                    await session.execute(
+                        text(f"SELECT {function}(:ids, :session_id)"), {"ids": [records["guest"].id, other_id], "session_id": _SESSION_ID}
+                    )
 
 
 async def test_a_person_changes_everything_on_their_own_account_and_budget(shared):

@@ -14,7 +14,6 @@ from app.routes.accounts.cash_flow_helpers import get_account_cash_flow_for_user
 from app.routes.accounts.creation_helpers import create_account_for_user
 from app.routes.accounts.deletion_helpers import delete_account_for_user
 from app.routes.accounts.listing_helpers import get_account_overviews_for_user
-from app.routes.accounts.permissions import router as permissions_router
 from app.routes.accounts.response_loading_helpers import get_account_response_for_user
 from app.routes.accounts.snapshots import router as snapshots_router
 from app.routes.accounts.spending_breakdown_helpers import get_account_spending_breakdown_for_user
@@ -34,7 +33,6 @@ from app.schemas.dashboard import MonthlyIncomeExpense, RangeKind
 from app.utils.dates import resolve_timezone
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
-router.include_router(permissions_router)
 router.include_router(snapshots_router)
 
 
@@ -43,7 +41,7 @@ async def list_accounts(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Return accounts accessible through ownership, group admin, or permission
+    """Return the accounts the user owns and those shared with them
 
     Args:
         user: Authenticated user requesting accounts
@@ -187,9 +185,8 @@ async def record_starting_balance(
         Account with derived balance fields
 
     Raises:
-        HTTPException: The account isn't visible to the user, isn't their own personal account or a
-            group account they administer, or already has transactions, or a stored timezone does
-            not resolve
+        HTTPException: The account isn't visible to the user, isn't their own, or already has
+            transactions, or a stored timezone does not resolve
     """
     return await record_starting_balance_response(db, account_id, data, user)
 
@@ -259,6 +256,7 @@ async def delete_account(
         db: Active database session
 
     Raises:
-        HTTPException: User does not have admin access
+        HTTPException: The account isn't visible to the user, isn't their own, or is recorded by
+            transfers in other accounts
     """
     await delete_account_for_user(db, account_id, user.id)

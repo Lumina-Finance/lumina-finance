@@ -7,7 +7,8 @@ from sqlalchemy import text
 from app.models.account_import_source import AccountImportSource
 from tests.conftest import TestSession
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_account_helpers import _grant_account_permission, _setup_group_with_shared_account
+from tests.routes.support.group_account_helpers import _setup_group_with_shared_account
+from tests.routes.support.group_helpers import share_account
 from tests.routes.transactions._helpers import _create_account, _setup_user_with_deps
 from tests.routes.transactions._import_helpers import _commit_run, _csv_batch, _firefly_batch, _import_run
 
@@ -154,10 +155,10 @@ async def test_undo_restores_the_source_the_import_replaced(client):
     assert await _list_sources(client, headers) == [{"account_id": account_id, "source": "ofx"}]
 
 
-async def test_an_import_into_a_shared_group_account_remembers_nothing_for_anyone(client):
-    """A source was remembered for an account the user reaches only through a group, or listed to its other members."""
+async def test_an_import_into_someone_elses_account_remembers_nothing_for_anyone(client):
+    """A source was remembered for an account the user doesn't own, or listed to its owner."""
     admin, member, member_id, _group_id, account_id, category_id, _merchant_id = await _setup_group_with_shared_account(client)
-    await _grant_account_permission(client, admin, account_id, member_id, "write")
+    await share_account(admin, account_id, member_id, "write")
 
     committed = await _import_run(client, member, _into(account_id, category_id), source="ofx")
 
@@ -166,15 +167,16 @@ async def test_an_import_into_a_shared_group_account_remembers_nothing_for_anyon
     assert await _list_sources(client, admin) == []
 
 
-async def test_a_source_stored_on_a_shared_group_account_is_listed_to_nobody(client):
-    """A row on an account that became shared was listed to the group's members, who can reach the row."""
-    admin, member, _member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
+async def test_a_source_stored_on_a_shared_account_is_listed_to_its_owner_alone(client):
+    """A row on an account that became shared was listed to the people it is shared with, who can reach the row."""
+    admin, member, member_id, _group_id, account_id, _category_id, _merchant_id = await _setup_group_with_shared_account(client)
+    await share_account(admin, account_id, member_id, "write")
     async with TestSession() as session:
         session.add(AccountImportSource(account_id=uuid.UUID(account_id), source="ofx"))
         await session.commit()
 
     assert await _list_sources(client, member) == []
-    assert await _list_sources(client, admin) == []
+    assert await _list_sources(client, admin) == [{"account_id": account_id, "source": "ofx"}]
 
 
 async def test_another_user_is_not_listed_the_sources_of_accounts_they_do_not_own(client):

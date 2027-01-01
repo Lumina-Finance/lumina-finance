@@ -24,11 +24,12 @@ from tests.routes.support import (
     _system_category_id,
 )
 from tests.routes.support.group_helpers import (
+    add_partner,
     create_group,
-    seed_group_account,
     seed_group_category,
     seed_group_merchant,
     seed_group_tag,
+    seed_shared_account,
 )
 
 NO_ACTION = "Choose a merchant, a category or at least one tag"
@@ -164,14 +165,14 @@ async def test_a_transfer_category_is_refused_on_the_category(client):
 
 
 async def test_what_a_rule_names_must_be_the_users_own_and_never_another_users_or_a_groups(client):
-    """Each merchant, category, tag and account that isn't the user's own is refused on its field, group ones included"""
+    """Each merchant, category, tag and account that isn't the user's own is refused on its field, group and shared ones included"""
     headers = await _signed_in(client)
     group_id = await create_group(client, headers)
     group = {
         "merchant": await seed_group_merchant(client, headers, group_id, "Group shop"),
         "category": await seed_group_category(client, headers, group_id, name="Group category"),
         "tag": await seed_group_tag(client, headers, group_id, "Group tag"),
-        "account": await seed_group_account(client, headers, group_id, name="Joint"),
+        "account": await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint"),
     }
     other_headers = _get_auth_header(await _create_second_user(client))
     other = {

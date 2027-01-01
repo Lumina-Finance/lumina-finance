@@ -11,9 +11,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.models.account import Account
+from app.models.account import Account, AccountPermission
 from app.models.bank_connection import BankExternalAccount, BankLinkState, UnavailableReason
-from app.models.base import AccountKind, AccountType
+from app.models.base import AccountType, PermissionLevel
 from app.models.currency import Currency
 from app.models.group import Group, GroupMember
 from app.services.bank_sync.availability import (
@@ -55,7 +55,7 @@ def _account(name: str, currency: str) -> Account:
 
 
 async def test_link_candidates_are_the_users_own_personal_accounts_not_archived_or_linked(db):
-    """Everyday and Travel are candidates, while Household, an archived account, a linked one and another user's aren't"""
+    """Everyday and Travel are candidates, while an archived account, a linked one, another user's and the shared Household aren't"""
     db.add_all(
         [
             Currency(id="CAD", name="Canadian Dollar", symbol="$", minor_unit_exponent=2),
@@ -70,7 +70,7 @@ async def test_link_candidates_are_the_users_own_personal_accounts_not_archived_
     group = Group(owner_id=user.id, name="Family")
     db.add(group)
     await db.flush()
-    db.add(GroupMember(group_id=group.id, user_id=user.id, is_admin=True))
+    db.add_all([GroupMember(group_id=group.id, user_id=person.id, is_admin=person is user) for person in (user, other)])
 
     everyday = _build_account(user.id, "Everyday")
     everyday.currency = "USD"
@@ -82,10 +82,12 @@ async def test_link_candidates_are_the_users_own_personal_accounts_not_archived_
     linked = _build_account(user.id, "Chequing")
     others = _build_account(other.id, "Their Everyday")
     others.currency = "USD"
-    household = Account(group_id=group.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Household", currency="USD")
+    household = _build_account(other.id, "Household")
+    household.currency = "USD"
     connection = _build_bank_connection(user.id)
     db.add_all([everyday, travel, archived, linked, others, household, connection])
     await db.flush()
+    db.add(AccountPermission(group_id=group.id, user_id=user.id, account_id=household.id, owner_id=other.id, level=PermissionLevel.WRITE))
     db.add(_build_bank_link(linked, connection))
     await db.flush()
 

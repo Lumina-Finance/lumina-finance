@@ -1,11 +1,9 @@
 """Route tests for budget utilization endpoints."""
 
-import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
 from app.models.currency import Currency
-from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.budgets._utilization_helpers import (
     _create_base_with_instance,
@@ -17,7 +15,8 @@ from tests.routes.budgets._utilization_helpers import (
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
+from tests.routes.support.group_helpers import add_partner, seed_shared_account, share_base_budget
+from tests.routes.support.transaction_helpers import _get_system_category_id
 
 # --- GET /base-budgets/{id}/utilizations — currency and scope filtering ---
 
@@ -143,23 +142,21 @@ async def test_get_budget_utilization_reports_incomplete_fx(client, monkeypatch)
     }
 
 
-async def test_get_budget_utilization_personal_budget_excludes_group_account_transactions(client):
-    """A personal budget must not pick up transactions made on a group account
+async def test_get_budget_utilization_excludes_transactions_in_an_account_shared_with_the_owner(client):
+    """A budget must not pick up what its owner records in someone else's account
 
-    The transaction route allows a user's personal category to be used on a group
-    account (an `OR` branch in `_check_category_access_or_422`), so without a
-    scope filter a personal budget tracking that category would include group
-    spending. The utilization query constrains accounts to those owned by the
-    base budget's owner, blocking the leak
+    The transaction route allows a user's own category in an account shared with
+    them, so without a filter a budget tracking that category would include the
+    other person's spending. The utilization query constrains accounts to those
+    owned by the base budget's owner, blocking the leak
     """
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
-    personal_account_id = (await _create_account(client, headers)).json()["id"]
-    group_id = await create_group(client, headers)
-    group_account_id = await seed_group_account(client, headers, group_id, name="Joint Chequing")
+    own_account_id = (await _create_account(client, headers)).json()["id"]
+    shared_account_id = await seed_shared_account(client, await add_partner(client, headers), headers)
 
-    # Personal category, used on both the personal account and the group account
+    # The user's own category, used in both their account and the shared one
     groceries = await _create_category(client, headers, name="Test Groceries")
 
     base_id, budget_id = await _create_base_with_instance(
@@ -168,8 +165,8 @@ async def test_get_budget_utilization_personal_budget_excludes_group_account_tra
         category_ids=[groceries],
     )
 
-    await _create_transaction(client, headers, personal_account_id, groceries, amount=-5000)
-    await _create_transaction(client, headers, group_account_id, groceries, amount=-3000)
+    for account_id, amount in ((own_account_id, -5000), (shared_account_id, -3000)):
+        assert (await _create_transaction(client, headers, account_id, groceries, amount=amount)).status_code == 201
 
     data = await _get_budget_utilization_entry(client, headers, base_id, budget_id)
     assert data["total_spent"] == 5000
@@ -177,62 +174,20 @@ async def test_get_budget_utilization_personal_budget_excludes_group_account_tra
     assert by_id[groceries] == 5000
 
 
-async def test_get_budget_utilization_group_budget_excludes_personal_account_transactions(client):
-    """The utilization query keeps personal-account spend out of a group budget even if upstream validators are bypassed
-
-    Two checks normally make this impossible to construct via the public API:
-    `_validate_category_ids` rejects personal categories on group base budgets, and
-    `_check_category_access_or_422` rejects group categories on personal-account
-    txns. If either ever loosens — say, a future bulk-import endpoint skips the
-    validators — the `Account.group_id == base_budget.group_id` filter on the
-    utilization query is the backstop. This test bypasses both validators by
-    inserting the row directly via TestSession and asserts the query still
-    filters it out
-    """
+async def test_get_budget_utilization_shared_budget_excludes_the_viewers_own_spending(client):
+    """Someone a budget is shared with sees the owner's spending alone, never their own in the same category"""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
-    user_id = uuid.UUID(signup_resp.json()["user"]["id"])
+    partner_headers = await add_partner(client, headers)
+    groceries = await _get_system_category_id(client, headers)
+    base_id, budget_id = await _create_base_with_instance(client, partner_headers, category_ids=[groceries])
+    await share_base_budget(partner_headers, base_id, signup_resp.json()["user"]["id"])
 
-    group_id = await create_group(client, headers)
-    group_account_id = uuid.UUID(await seed_group_account(client, headers, group_id, name="Joint"))
-    personal_account_id = uuid.UUID(
-        (await _create_account(client, headers, name="Personal Chequing")).json()["id"],
-    )
-    group_groceries = uuid.UUID(await seed_group_category(client, headers, group_id, name="Test Groceries"))
-
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        headers,
-        category_ids=[str(group_groceries)],
-        group_id=group_id,
-    )
-
-    # Legitimate group account txn — should be counted
-    await _create_transaction(
-        client,
-        headers,
-        str(group_account_id),
-        str(group_groceries),
-        amount=-3000,
-    )
-
-    # Direct DB insert: personal-account txn referencing the group category
-    # Bypasses _check_category_access_or_422 which would normally block it
-    async with TestSession() as session:
-        session.add(
-            Transaction(
-                created_by_user_id=user_id,
-                account_id=personal_account_id,
-                category_id=group_groceries,
-                dt=date(2026, 3, 15),
-                amount=-9999,
-                currency="CAD",
-            )
-        )
-        await session.commit()
+    for spender_headers, amount in ((partner_headers, -3000), (headers, -9999)):
+        account_id = (await _create_account(client, spender_headers)).json()["id"]
+        assert (await _create_transaction(client, spender_headers, account_id, groceries, amount=amount)).status_code == 201
 
     data = await _get_budget_utilization_entry(client, headers, base_id, budget_id)
-    # 3000 from the group account, NOT 12999 — the personal-account row is filtered out
     assert data["total_spent"] == 3000
     assert data["categories"][0]["spent"] == 3000
 

@@ -98,7 +98,7 @@ async def get_rates_status(
     withholds_conversion = (
         other_currencies
         and await find_foreign_currencies_reason(user.id) is not None
-        and not await holds_other_currencies(db, user.base_currency, group_owned_only=True)
+        and not await holds_other_currencies(db, user.base_currency, except_owned_by=user.id)
     )
     return RatesStatus(
         digest=await get_rates_digest(user.id, holds_other_currencies=other_currencies, withholds_conversion=withholds_conversion)

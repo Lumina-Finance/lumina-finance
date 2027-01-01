@@ -44,7 +44,6 @@ async def create_import_account(
 
     account = Account(
         owner_id=user.id,
-        group_id=None,
         account_kind=ACCOUNT_KIND_BY_TYPE[account_type],
         account_type=account_type,
         tax_advantaged_category_id=None,

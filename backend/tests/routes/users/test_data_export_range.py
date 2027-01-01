@@ -17,7 +17,7 @@ from app.services.data_export import date_range
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import install_check
 from tests.routes.support.bank_sync_helpers import _DISMISSED, _commit_other_users_account, _commit_review_item
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_base_budget, seed_group_category
+from tests.routes.support.group_helpers import add_partner, seed_shared_account, seed_shared_base_budget
 from tests.routes.support.transaction_helpers import _create_transaction
 from tests.routes.transactions._helpers import _setup_user_with_deps
 
@@ -360,15 +360,14 @@ async def test_a_user_with_no_dated_rows_exports_from_the_day_their_profile_bega
     assert resp.json() == {"first": "2026-01-09", "last": "2026-03-14"}
 
 
-async def test_the_days_of_an_export_leave_out_the_rows_of_a_group_the_user_can_read(client):
-    """Rows on a group's or another user's account are not the user's to export, so none widens the span or counts toward the ceiling."""
+async def test_the_days_of_an_export_leave_out_the_rows_shared_with_the_user(client):
+    """Rows on an account shared with the user, or one they can't open, are not theirs to export, so none widens the span or is counted."""
     headers, account_id, category_id = await _setup_user_with_deps(client)
     assert (await _create_transaction(client, headers, account_id, category_id, dt="2024-03-10")).status_code == 201
     await _commit_review_item(account_id, "TRN-mine", observed_date=date(2025, 6, 1))
-    group = await create_group(client, headers)
-    joint = await seed_group_account(client, headers, group, name="Joint")
-    shared_category = await seed_group_category(client, headers, group, name="Shared outings")
-    await seed_group_base_budget(client, headers, group, [shared_category], name="Shared budget", period_start=date(2012, 1, 1))
+    partner_headers = await add_partner(client, headers)
+    joint = await seed_shared_account(client, partner_headers, headers, name="Joint")
+    await seed_shared_base_budget(client, partner_headers, headers, name="Shared budget", period_start=date(2012, 1, 1))
     assert (await _create_transaction(client, headers, joint, category_id, dt="2013-02-02")).status_code == 201
     # A bank item can name this user as its owner while it sits on an account that is not theirs, so only its account keeps it out
     user_id = uuid.UUID((await client.get("/me", headers=headers)).json()["id"])

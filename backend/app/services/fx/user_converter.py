@@ -29,4 +29,4 @@ def build_user_fx_converter(
     """
     user_id = current_user_id_ctx.get()
     find_withheld_reason = partial(find_session_foreign_currencies_reason, db, user_id) if user_id is not None else None
-    return FxConverter(provider=provider, currency_exponents=currency_exponents, find_withheld_reason=find_withheld_reason)
+    return FxConverter(provider=provider, currency_exponents=currency_exponents, user_id=user_id, find_withheld_reason=find_withheld_reason)

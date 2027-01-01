@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from app.models.tag import TransactionTag
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_tag,
@@ -60,7 +60,7 @@ async def test_bulk_delete_removes_the_selected_rows_and_rebuilds_every_balance(
     [
         ("archived", 422, "Account is archived"),
         ("other_user", 404, "1 of 2 transactions were not found"),
-        ("group", 422, "Transactions in group accounts can't be deleted in bulk"),
+        ("shared", 422, "Only transactions in your own accounts can be deleted in bulk"),
     ],
 )
 async def test_bulk_delete_is_all_or_nothing_when_a_selected_row_refuses(client, failure, expected_status, expected_detail):
@@ -74,10 +74,8 @@ async def test_bulk_delete_is_all_or_nothing_when_a_selected_row_refuses(client,
             email="other@example.com",
             name_prefix="Other",
         )
-    if failure == "group":
-        group = await create_group(client, second_headers)
-        second_account = await seed_group_account(client, second_headers, group, name="Shared")
-        second_category = await seed_group_category(client, second_headers, group, name="Shared food")
+    if failure == "shared":
+        second_account = await seed_shared_account(client, await add_partner(client, headers), headers, name="Shared")
     if failure == "archived":
         second_account = (await _create_account(client, headers, name="Old Chequing")).json()["id"]
     second = (await _create_transaction(client, second_headers, second_account, second_category)).json()["id"]

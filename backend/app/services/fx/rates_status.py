@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account, TaxAdvantagedCategory
@@ -32,14 +32,21 @@ logger = logging.getLogger(__name__)
 CONVERTED_CURRENCY_COLUMNS = (Account.currency, TaxAdvantagedCategory.currency, BaseBudget.currency, Transaction.currency)
 
 
-async def holds_other_currencies(db: AsyncSession, base_currency: str, *, group_owned_only: bool = False) -> bool:
+def _get_others_condition(model: type, user_id: UUID) -> ColumnElement[bool]:
+    """Select the rows that convert even while the user's own are left out, which someone else or a group owns"""
+    if model is TaxAdvantagedCategory:
+        return TaxAdvantagedCategory.group_id.is_not(None)
+    return (Account if model is Transaction else model).owner_id != user_id
+
+
+async def holds_other_currencies(db: AsyncSession, base_currency: str, *, except_owned_by: UUID | None = None) -> bool:
     """Return whether any row the user can see holds a currency other than their own, counting only recent transactions
 
     Args:
         db: Session scoped to the user by row-level security
         base_currency: The user's own currency
-        group_owned_only: Count only rows a group owns, which convert even while amounts the user
-            owns alone are left out. A transaction counts through its account
+        except_owned_by: The user, to count only rows that aren't their own, which convert even while
+            theirs are left out. A transaction counts through its account
 
     Returns:
         True as soon as one such row is found
@@ -51,10 +58,10 @@ async def holds_other_currencies(db: AsyncSession, base_currency: str, *, group_
             # An older transaction converts at a settled rate the digest never covers, and the date bound
             # keeps the read on the account and date index instead of every transaction the user sees
             query = query.where(Transaction.dt >= window_start)
-            if group_owned_only:
-                query = query.join(Account, Account.id == Transaction.account_id).where(Account.group_id.is_not(None))
-        elif group_owned_only:
-            query = query.where(column.class_.group_id.is_not(None))
+            if except_owned_by is not None:
+                query = query.join(Account, Account.id == Transaction.account_id)
+        if except_owned_by is not None:
+            query = query.where(_get_others_condition(column.class_, except_owned_by))
         if await db.scalar(select(query.exists())):
             return True
     return False
@@ -128,8 +135,8 @@ async def get_rates_digest(
         holds_other_currencies: Whether any row the user sees holds a currency other than their
             own, so their figures need conversions
         withholds_conversion: Whether every amount in another currency the user sees is theirs
-            alone and left out of their totals, so no rate was looked up for them and no pair
-            recorded. False when a group-owned one remains, since that still converts
+            and left out of their totals, so no rate was looked up for them and no pair
+            recorded. False when one that isn't theirs remains, since that still converts
         provider: Source of rates the cache lacks, the usual provider when omitted
 
     Returns:

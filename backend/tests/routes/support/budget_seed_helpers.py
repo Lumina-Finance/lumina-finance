@@ -7,21 +7,19 @@ from app.models.budget import BaseBudget
 from tests.conftest import TestSession
 
 
-async def seed_base_budgets(owner_id, count, *, group_id=None, is_archived=False):
-    """Insert base budgets for a user, or for a group when no owner is given
+async def seed_base_budgets(owner_id, count, *, is_archived=False):
+    """Insert base budgets for a user
 
     Args:
-        owner_id: Owning user's id as text, or None for group budgets
+        owner_id: Owning user's id as text
         count: Number of budgets to insert
-        group_id: Owning group's id as text, for group budgets
         is_archived: Whether the budgets are archived
     """
     async with TestSession() as session:
         session.add_all(
             [
                 BaseBudget(
-                    owner_id=uuid.UUID(owner_id) if owner_id else None,
-                    group_id=uuid.UUID(group_id) if group_id else None,
+                    owner_id=uuid.UUID(owner_id),
                     name=f"Seeded {index}",
                     currency="CAD",
                     recurrence_freq=RecurrenceFreq.MONTHLY,

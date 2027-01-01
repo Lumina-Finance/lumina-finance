@@ -14,7 +14,7 @@ from app.services.accounts.access import get_own_personal_account
 from app.services.accounts.balance_adjustments import add_balance_adjustment
 from app.services.accounts.snapshots import get_current_balances, lock_account_snapshots, refuse_unstorable_balance
 from app.services.allowance.require import require_allowance
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.transactions.accounts import require_writable_account
 from app.services.transactions.stated_values import lock_stated_values
 from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
@@ -73,7 +73,7 @@ async def update_account_value_for_user(db: AsyncSession, account_id: uuid.UUID,
         adjustment_date=today,
         note=_VALUE_UPDATED_NOTE,
     )
-    await mark_cache_changed_for_scope(db, user_id=account.owner_id, group_id=account.group_id)
+    await mark_accounts_changed(db, [account_id])
     await db.commit()
 
 

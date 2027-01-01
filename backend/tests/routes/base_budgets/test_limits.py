@@ -15,7 +15,7 @@ from tests.routes.base_budgets._helpers import (
 )
 from tests.routes.support import _create_user, _get_auth_header
 from tests.routes.support.budget_seed_helpers import seed_base_budgets
-from tests.routes.support.group_helpers import create_group
+from tests.routes.support.group_helpers import add_partner, seed_shared_base_budget
 
 BUDGET_LIMIT_DETAIL = f"You can keep up to {MAX_BASE_BUDGETS} budgets"
 CATEGORY_LIMIT_DETAIL = f"A budget can track up to {MAX_BUDGET_CATEGORIES} categories"
@@ -86,13 +86,12 @@ async def test_another_persons_budgets_do_not_count_toward_the_budget_limit(clie
     assert resp.status_code == 201
 
 
-async def test_a_group_budget_beside_99_personal_ones_does_not_stop_a_personal_create(client):
-    """The count has to leave a group's budget out, or 99 and 1 would read as the limit."""
+async def test_a_shared_budget_beside_99_personal_ones_does_not_stop_a_personal_create(client):
+    """The count has to leave out a budget shared with the user, or 99 and 1 would read as the limit."""
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
     await seed_base_budgets(signup_resp.json()["user"]["id"], MAX_BASE_BUDGETS - 1)
-    group_id = await create_group(client, headers)
-    await seed_base_budgets(None, 1, group_id=group_id)
+    await seed_shared_base_budget(client, await add_partner(client, headers), headers)
 
     resp = await _create_base_budget(client, headers)
     assert resp.status_code == 201

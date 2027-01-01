@@ -21,7 +21,7 @@ async def _read_range(client, headers, account_id, provider: str = FAKE_PROVIDER
 
 
 async def test_import_range_of_accounts_that_arent_the_users_own_is_refused(client):
-    """Even the group's admin can't link a group account, and another user's account reads as one that doesn't exist"""
+    """Even write access doesn't let the user link an account shared with them, and another user's account reads as one that doesn't exist"""
     headers, _ = await _sign_up(client)
     group_account_id = await _new_group_account(client, headers)
     async with TestSession() as session:

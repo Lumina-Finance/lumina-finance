@@ -38,7 +38,7 @@ from app.services.bank_sync.manual_entries import (
     lock_bank_imports,
     refuse_edits_a_bank_supplies,
 )
-from app.services.cache_state import mark_cache_changed_for_scope
+from app.services.cache_state import mark_accounts_changed
 from app.services.categories.transfer_rules import does_category_record_counterparty_account
 from app.services.transactions.access_helpers import accessible_account_ids_subquery
 from app.services.transactions.accounts import require_writable_account
@@ -123,16 +123,12 @@ async def bulk_update_transactions(
     if "account_id" in sent:
         target_account = await _load_move_target(db, user, data.account_id)
 
-    # Loaded by identifier alone, ahead of the scope check below, since which rows resolve a
-    # transfer end at all turns on whether their resulting category records a far side
-    chosen_category = await _load_chosen_category(db, data, sent)
+    chosen_category = await _validate_chosen_records(db, user, data, sent)
     refuse_bulk_split_edit(transactions, sent, sets_tags=bool(data.add_tag_ids) or data.override_tags, part_category=chosen_category)
     categories_by_id = await _load_current_categories(db, transactions) if chosen_category is None else {}
 
-    if target_account is not None:
-        group_ids: set[uuid.UUID | None] = {target_account.group_id}
-        own_end_accounts: dict[uuid.UUID, Account] = {}
-    else:
+    own_end_accounts: dict[uuid.UUID, Account] = {}
+    if target_account is None:
         own_end_accounts = await _load_own_end_accounts(
             db,
             user,
@@ -141,19 +137,6 @@ async def bulk_update_transactions(
             chosen_category,
             categories_by_id,
         )
-        group_ids = set()
-        for transaction in transactions:
-            own_account = _candidate_own_account(
-                transaction,
-                data,
-                chosen_category,
-                categories_by_id,
-                own_end_accounts,
-            )
-            group_ids.add(
-                own_account.group_id if own_account is not None else source_accounts_by_id[transaction.account_id].group_id,
-            )
-    await _validate_chosen_scope(db, user, data, sent, group_ids)
 
     resolutions = _resolve_rows(transactions, data, chosen_category, categories_by_id, target_account)
     _refuse_transfer_fields_reaching_no_row(data, resolutions)
@@ -215,9 +198,7 @@ async def bulk_update_transactions(
             affected_accounts.append(account)
             seen_account_ids.add(account.id)
 
-    # One mark per scope rather than one per transaction, since every row in a scope shares it
-    for owner_id, group_id in {(account.owner_id, account.group_id) for account in affected_accounts}:
-        await mark_cache_changed_for_scope(db, user_id=owner_id, group_id=group_id)
+    await mark_accounts_changed(db, [account.id for account in affected_accounts])
 
     await db.commit()
 
@@ -388,47 +369,17 @@ async def _load_own_end_accounts(
     return accounts
 
 
-def _candidate_own_account(
-    transaction: Transaction,
-    data: BulkUpdateTransactionsRequest,
-    chosen_category: Category | None,
-    categories_by_id: dict[uuid.UUID, Category],
-    own_end_accounts: dict[uuid.UUID, Account],
-) -> Account | None:
-    """Return the account a row's own transfer end names, when that end is a tracked account
-
-    Args:
-        transaction: Transaction the request covers
-        data: Transactions to change and the details to set
-        chosen_category: Category the request sets, or None when it sets none
-        categories_by_id: Stored categories keyed by identifier, used when the request sets none
-        own_end_accounts: Accounts a tracked own end may move a row into, keyed by identifier
-
-    Returns:
-        The account the row's own end names, or None when the row resolves no own end
-    """
-    if not _row_records_far_side(transaction, chosen_category, categories_by_id):
-        return None
-    own_end = _own_end(data, _resulting_direction(transaction, data))
-    if own_end is None or own_end.scope != TransferCounterpartyScope.TRACKED:
-        return None
-    return own_end_accounts[own_end.account_id]
-
-
-async def _load_chosen_category(
+async def _validate_chosen_records(
     db: AsyncSession,
+    user: User,
     data: BulkUpdateTransactionsRequest,
     sent: set[str],
 ) -> Category | None:
-    """Return the category the request sets, ahead of checking it reaches any particular group
-
-    Which rows resolve a transfer end at all turns on whether their resulting category records a far
-    side, and that has to be known before `group_ids` can be computed, so this loads the category by
-    identifier alone. `_validate_chosen_scope` runs the full per-group check once the groups the rows
-    actually land in are known
+    """Confirm the user may file transactions under the chosen category, merchant and tags
 
     Args:
         db: Active database session
+        user: Authenticated user applying the change
         data: Transactions to change and the details to set
         sent: Names of the fields the request carried
 
@@ -436,45 +387,14 @@ async def _load_chosen_category(
         The chosen category, or None when the request sets none
 
     Raises:
-        HTTPException: The chosen category does not exist or is not visible to the caller
+        HTTPException: A chosen record is missing, or is neither built in nor the user's own
     """
-    if "category_id" not in sent:
-        return None
-    category = await db.get(Category, data.category_id)
-    if category is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Category not found")
+    category = await validate_transaction_category_access(db, data.category_id, user.id) if "category_id" in sent else None
+    if "merchant_id" in sent:
+        await validate_transaction_merchant_access(db, data.merchant_id, user.id)
+    if data.add_tag_ids:
+        await get_valid_transaction_tag_ids(db, user.id, data.add_tag_ids)
     return category
-
-
-async def _validate_chosen_scope(
-    db: AsyncSession,
-    user: User,
-    data: BulkUpdateTransactionsRequest,
-    sent: set[str],
-    group_ids: set[uuid.UUID | None],
-) -> None:
-    """Confirm the chosen category, merchant and tags reach every group in play
-
-    A selection can span a personal account and a group account, and a record reaching one of them
-    does not reach the other, so each scope is checked in its own right
-
-    Args:
-        db: Active database session
-        user: Authenticated user applying the change
-        data: Transactions to change and the details to set
-        sent: Names of the fields the request carried
-        group_ids: Groups the rows end up in, with None for a personal account
-
-    Raises:
-        HTTPException: A chosen record does not reach one of the groups
-    """
-    for group_id in group_ids:
-        if "category_id" in sent:
-            await validate_transaction_category_access(db, data.category_id, user.id, group_id)
-        if "merchant_id" in sent:
-            await validate_transaction_merchant_access(db, data.merchant_id, user.id, group_id)
-        if data.add_tag_ids:
-            await get_valid_transaction_tag_ids(db, user.id, data.add_tag_ids, group_id)
 
 
 async def _load_current_categories(

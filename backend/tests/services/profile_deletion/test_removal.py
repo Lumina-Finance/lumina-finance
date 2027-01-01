@@ -5,13 +5,14 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.db.rls.functions import LIST_PROFILES_TO_DELETE
-from app.models.account import TaxAdvantagedCategory
-from app.models.base import Base, RecurrenceFreq, TaxTreatment
+from app.models.account import Account, AccountPermission, TaxAdvantagedCategory
+from app.models.base import Base, CategoryKind, PermissionLevel, RecurrenceFreq, TaxTreatment
 from app.models.budget import BaseBudget, Budget, BudgetTrackedCategory
+from app.models.category import Category
 from app.models.currency import Currency
 from app.models.group import Group, GroupMember
 from app.models.merchant import Merchant
@@ -103,6 +104,41 @@ async def test_deleting_a_profile_leaves_every_table_as_it_was_without_the_user(
     await delete_profile(ScopedSession, user.id)
 
     assert await _row_counts() == without_user
+    assert [deletion.user_id for deletion in profile_deletions] == [user.id]
+
+
+async def test_deleting_a_profile_ends_what_it_shared_and_leaves_what_others_own(two_ledgers, profile_deletions):
+    """A user who shared an account using their group's category goes with what was on it, and others' sharing carries on without them"""
+    user, without_user = two_ledgers
+    friend = _build_user("friend@example.com")
+    async with TestSession() as session:
+        other = (await session.scalars(select(User).where(User.email == "other@example.com"))).one()
+        groups = {group.owner_id: group for group in await session.scalars(select(Group))}
+        accounts = {account.owner_id: account for account in await session.scalars(select(Account))}
+        category = Category(group_id=groups[user.id].id, name="Shared", kind=CategoryKind.EXPENSE)
+        session.add_all([friend, category])
+        await session.flush()
+        session.add_all(
+            [
+                GroupMember(group_id=groups[user.id].id, user_id=other.id),
+                GroupMember(group_id=groups[other.id].id, user_id=user.id),
+                GroupMember(group_id=groups[other.id].id, user_id=friend.id),
+            ]
+        )
+        await session.flush()
+        for owner, member in ((user, other), (other, user), (other, friend)):
+            grant = {"group_id": groups[owner.id].id, "user_id": member.id, "owner_id": owner.id, "level": PermissionLevel.WRITE}
+            session.add(AccountPermission(account_id=accounts[owner.id].id, **grant))
+        added_by_other = _build_ledger_transaction(accounts[user.id], category.id, -700)
+        added_by_other.created_by_user_id = other.id
+        session.add(added_by_other)
+        await session.commit()
+
+    await delete_profile(ScopedSession, user.id)
+
+    # The friend, who joined the other user's group and can still use the account shared with them there
+    with_friend = {table: without_user[table] + 1 for table in ("users", "group_members", "account_permissions")}
+    assert await _row_counts() == {**without_user, **with_friend}
     assert [deletion.user_id for deletion in profile_deletions] == [user.id]
 
 

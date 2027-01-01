@@ -11,9 +11,8 @@ from uuid import UUID
 import pytest
 
 from app.allowance_hook import AllowanceKind
-from app.models.account import AccountBalanceSnapshot, TaxAdvantagedCategory
-from app.models.base import Base, RecurrenceFreq, TaxTreatment
-from app.models.budget import BaseBudget
+from app.models.account import AccountBalanceSnapshot
+from app.models.base import Base
 from app.models.currency import Currency
 from app.routes import dashboard as dashboard_routes
 from app.services.fx import FrankfurterProvider, used_pairs
@@ -23,7 +22,13 @@ from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.allowance_helpers import install_check
 from tests.routes.support.authorization_helpers import _sign_up_other_user
 from tests.routes.support.clock_helpers import _FixedClock
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import (
+    add_partner,
+    create_group,
+    seed_group_tax_advantaged_category,
+    seed_shared_account,
+    seed_shared_base_budget,
+)
 from tests.routes.support.transaction_helpers import _create_transaction, _get_system_category_id
 
 
@@ -123,12 +128,14 @@ async def test_rates_status_requires_sign_in(client):
 
 
 async def test_rates_status_holds_steady_for_a_user_whose_other_currencies_are_refused(client, published_valkey):
-    """A user with a USD account whose conversions the check refuses has no recorded pair, and still gets one digest each visit"""
+    """A user holding an account and a 401(k) in US dollars, whose conversions the check refuses, has no recorded pair and one steady digest"""
     headers = _get_auth_header(await _create_user(client))
     async with TestSession() as session:
         session.add(Currency(id="USD", name="US Dollar", symbol="$", minor_unit_exponent=2))
         await session.commit()
     assert (await _create_account(client, headers, name="USD Cash", currency="USD")).status_code == 201
+    retirement = {"name": "401(k)", "tax_treatment": "tax_deferred", "currency": "USD"}
+    assert (await client.post("/tax-advantaged-categories", json=retirement, headers=headers)).status_code == 201
     install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})
 
     first = await client.get("/me/rates-status", headers=headers)
@@ -139,36 +146,28 @@ async def test_rates_status_holds_steady_for_a_user_whose_other_currencies_are_r
     assert second.json() == first.json()
 
 
-@pytest.mark.parametrize("group_row", ["account", "tax_advantaged_category", "budget", "transaction"])
-async def test_rates_status_stays_unknown_for_a_group_member_whose_group_amounts_still_convert(client, published_valkey, group_row):
-    """A group's row in US dollars still converts for a refused member, and no pair is recorded yet, so the digest stays unknown"""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    user_id = UUID(signup_resp.json()["user"]["id"])
+@pytest.mark.parametrize("shared_row", ["account", "tax_advantaged_category", "budget", "transaction"])
+async def test_rates_status_stays_unknown_for_a_user_whose_shared_amounts_still_convert(client, published_valkey, shared_row):
+    """A US dollar row not the refused user's own still converts for them, and no pair is recorded yet, so the digest stays unknown"""
+    headers = _get_auth_header(await _create_user(client))
     async with TestSession() as session:
         session.add(Currency(id="USD", name="US Dollar", symbol="$", minor_unit_exponent=2))
         await session.commit()
     assert (await _create_account(client, headers, name="USD Cash", currency="USD")).status_code == 201
-    group_id = await create_group(client, headers)
-    if group_row == "account":
-        await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
-    elif group_row == "transaction":
-        joint_id = await seed_group_account(client, headers, group_id, name="CAD Joint")
+    partner_headers = await add_partner(client, headers)
+    if shared_row == "account":
+        await seed_shared_account(client, partner_headers, headers, name="USD Joint", currency="USD")
+    elif shared_row == "budget":
+        await seed_shared_base_budget(client, partner_headers, headers, name="Joint", currency="USD")
+    elif shared_row == "tax_advantaged_category":
+        await seed_group_tax_advantaged_category(client, headers, await create_group(client, headers), name="Joint", currency="USD")
+    else:
+        joint_id = await seed_shared_account(client, partner_headers, headers, name="CAD Joint")
         category_id = await _get_system_category_id(client, headers)
         created = await _create_transaction(
             client, headers, joint_id, category_id, amount=-1_000, currency="USD", fx_rate=1.4, dt=datetime.now(UTC).date().isoformat()
         )
         assert created.status_code == 201, created.text
-    async with TestSession() as session:
-        if group_row == "tax_advantaged_category":
-            session.add(
-                TaxAdvantagedCategory(
-                    category_owner_user_id=user_id, group_id=UUID(group_id), name="Joint", tax_treatment=TaxTreatment.TAX_FREE, currency="USD"
-                )
-            )
-        if group_row == "budget":
-            session.add(BaseBudget(group_id=UUID(group_id), name="Joint", currency="USD", recurrence_freq=RecurrenceFreq.MONTHLY))
-        await session.commit()
     install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})
 
     response = await client.get("/me/rates-status", headers=headers)

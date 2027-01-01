@@ -25,7 +25,7 @@ from app.services.bank_sync.account_link import commit_with_account_bank_status
 from app.services.bank_sync.availability import read_provider_labels
 from app.services.bank_sync.balance_comparison import compare_bank_balance, describe_balance_match, match_adjustment_date
 from app.services.bank_sync.links import lock_live_link
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed
 
 # Why recording is refused while nothing is offered, or once the offer the user was shown has moved
 NOTHING_TO_MATCH = "There is no difference between the balances"
@@ -73,7 +73,7 @@ async def record_balance_match(db: AsyncSession, user: User, account_id: uuid.UU
         adjustment_date=match_adjustment_date(link),
         note=match_note(provider_name),
     )
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id])
     return await commit_with_account_bank_status(db, user, account.id)
 
 

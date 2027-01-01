@@ -1,3 +1,10 @@
+import asyncio
+from uuid import UUID
+
+from sqlalchemy import delete, text
+
+from app.models.budget import BaseBudget
+from tests.conftest import TestSession
 from tests.routes.base_budgets._helpers import (
     NONEXISTENT_ID,
     _create_base_budget,
@@ -5,7 +12,7 @@ from tests.routes.base_budgets._helpers import (
     _create_second_user,
 )
 from tests.routes.support import _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, create_group_base_budget, seed_group_member
+from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # --- DELETE /base-budgets/{base_budget_id} ---
 
@@ -43,31 +50,6 @@ async def test_delete_base_budget_with_tracked_categories_succeeds(client):
     assert get_resp.status_code == 404
 
 
-async def test_delete_group_base_budget_with_permissions_cascades(client):
-    """Deleting a base budget cascades to its permission rows (FK cascade, not 500)."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=headers)
-
-    assert resp.status_code == 204
-
-    # Verify the member can no longer see the base budget
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=other_headers)
-    assert get_resp.status_code == 404
-
-
 async def test_delete_base_budget_twice_returns_404(client):
     """Deleting the same base budget twice — first call 204, second call 404."""
     signup_resp = await _create_user(client)
@@ -82,6 +64,22 @@ async def test_delete_base_budget_twice_returns_404(client):
     second = await client.delete(f"/base-budgets/{base_budget_id}", headers=headers)
     assert second.status_code == 404
     assert second.json()["detail"] == "Budget not found"
+
+
+async def test_delete_base_budget_deleted_while_waiting_returns_404(client):
+    """A repeated delete waits for the first one still saving, then finds the budget gone rather than failing"""
+    headers = _get_auth_header(await _create_user(client))
+    base_budget_id = (await _create_base_budget(client, headers)).json()["id"]
+
+    async with TestSession() as deleting:
+        await deleting.execute(delete(BaseBudget).where(BaseBudget.id == UUID(base_budget_id)))
+        pid = await deleting.scalar(text("SELECT pg_backend_pid()"))
+        request = asyncio.create_task(client.delete(f"/base-budgets/{base_budget_id}", headers=headers))
+        await _wait_until_waiting_on(pid, request)
+        await deleting.commit()
+    resp = await request
+
+    assert (resp.status_code, resp.json()["detail"]) == (404, "Budget not found")
 
 
 async def test_delete_base_budget_nonexistent_returns_404(client):
@@ -110,110 +108,6 @@ async def test_delete_base_budget_other_users_returns_404(client):
     assert resp.json()["detail"] == "Budget not found"
 
     # Confirm the budget still exists from the owner's perspective
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_base_budget_as_admin(client):
-    """Admin can delete a group base budget."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=headers)
-
-    assert resp.status_code == 204
-
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-    assert get_resp.status_code == 404
-
-
-async def test_delete_group_base_budget_as_non_admin_without_permission_returns_404(client):
-    """Non-admin member without a permission row cannot delete — 404, base budget preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-    # The base budget must still exist from the admin's perspective
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_base_budget_as_non_member_returns_404(client):
-    """A user who is not a group member cannot delete — 404, base budget preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, _ = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "Budget not found"
-
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_base_budget_with_read_permission_returns_403(client):
-    """Non-admin with READ permission cannot delete — 403, base budget preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "read"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
-
-    get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
-    assert get_resp.status_code == 200
-
-
-async def test_delete_group_base_budget_with_write_permission_returns_403(client):
-    """Non-admin with WRITE permission cannot delete — 403, base budget preserved."""
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-    other_headers, other_user_id = await _create_second_user(client)
-
-    group_id = await create_group(client, headers)
-    await seed_group_member(group_id, other_user_id)
-    base_budget_id = await create_group_base_budget(client, headers, group_id, name="March Budget")
-
-    await client.post(
-        f"/base-budgets/{base_budget_id}/permissions",
-        json={"user_id": other_user_id, "level": "write"},
-        headers=headers,
-    )
-
-    resp = await client.delete(f"/base-budgets/{base_budget_id}", headers=other_headers)
-
-    assert resp.status_code == 403
-    assert resp.json()["detail"] == "Insufficient permissions"
-
     get_resp = await client.get(f"/base-budgets/{base_budget_id}", headers=headers)
     assert get_resp.status_code == 200
 

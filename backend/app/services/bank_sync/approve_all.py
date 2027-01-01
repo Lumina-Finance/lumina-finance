@@ -47,7 +47,7 @@ from app.services.bank_sync.saved_fills import (
     stream_candidates,
     writable_accounts_scope,
 )
-from app.services.cache_state import mark_user_cache_changed
+from app.services.cache_state import mark_accounts_changed
 
 # The most items one press adds, as many as a bulk add takes
 MAX_ADDED_PER_PRESS = MAX_BULK_UPDATE_TRANSACTIONS
@@ -178,7 +178,7 @@ async def _add_ready_items(
     if not chosen:
         return []
 
-    await require_stored_transactions(db, user.id, (account.group_id for _, account, _ in chosen))
+    await require_stored_transactions(db, user.id, (account.owner_id for _, account, _ in chosen))
     account_order = {account_id: place for place, account_id in enumerate(sort_by_snapshot_lock(account.id for _, account, _ in chosen))}
     for record, account, fill in sorted(chosen, key=lambda row: (account_order[row[1].id], row[0].id)):
         entry = TransactionEntry(
@@ -192,6 +192,6 @@ async def _add_ready_items(
         await write_new_item(db, user, record, account, entry, asked=True)
 
     await lift_review_pauses(db, user.id, links)
-    await mark_user_cache_changed(db, user.id)
+    await mark_accounts_changed(db, [account.id for _, account, _ in chosen])
     await db.commit()
     return [(record, account) for record, account, _ in chosen]

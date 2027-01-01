@@ -1,6 +1,7 @@
 """Cache state update service"""
 
 import uuid
+from collections.abc import Iterable
 
 import sqlalchemy as sa
 from sqlalchemy import text
@@ -8,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import current_session_id_ctx
-from app.db.rls.functions import BUMP_GROUP_MEMBER_CACHE
+from app.db.rls.functions import BUMP_GROUP_MEMBER_CACHE, MARK_ACCOUNTS_CHANGED, MARK_BASE_BUDGETS_CHANGED
 from app.models.cache_state import GroupCacheState, SharedCacheState, UserCacheState
 
 
@@ -104,13 +105,56 @@ async def mark_group_cache_changed(db: AsyncSession, group_id: uuid.UUID) -> Non
     await _upsert_cache_state(db, GroupCacheState, "group_id", group_id)
 
 
+async def mark_accounts_changed(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -> None:
+    """Record a change to accounts, or to what they hold, for their owners and every group they are shared through
+
+    Call it after a write's other locks, since every writer takes these markers last. A deleted account
+    can't be named here, so deleting one marks its owner and groups itself
+
+    Args:
+        db: Active database session
+        account_ids: The accounts a write changed, each one the caller may write to
+
+    Raises:
+        ProgrammingError: The caller may not write to one of the accounts
+    """
+    await _mark_records_changed(db, MARK_ACCOUNTS_CHANGED, account_ids)
+
+
+async def mark_base_budgets_changed(db: AsyncSession, base_budget_ids: Iterable[uuid.UUID]) -> None:
+    """Record a change to base budgets, or to their periods, for their owners and every group they are shared through
+
+    Args:
+        db: Active database session
+        base_budget_ids: The base budgets a write changed or is about to delete, each one the caller may change
+
+    Raises:
+        ProgrammingError: The caller may not change one of the base budgets
+    """
+    await _mark_records_changed(db, MARK_BASE_BUDGETS_CHANGED, base_budget_ids)
+
+
+async def _mark_records_changed(db: AsyncSession, function_name: str, record_ids: Iterable[uuid.UUID]) -> None:
+    """Call one of the security-definer functions that mark changed records, which reach other people's markers"""
+    unique_ids = list(set(record_ids))
+    if not unique_ids:
+        return
+
+    # Plain SQL doesn't flush the session, and the function refuses a record it can't find
+    await db.flush()
+    await db.execute(
+        text(f"SELECT {function_name}(:record_ids, :session_id)"),
+        {"record_ids": unique_ids, "session_id": current_session_id_ctx.get()},
+    )
+
+
 async def mark_cache_changed_for_scope(
     db: AsyncSession,
     *,
     user_id: uuid.UUID | None,
     group_id: uuid.UUID | None,
 ) -> None:
-    """Record a cache change for a personal or group-owned resource
+    """Record a cache change for a category, merchant, tag or tax-advantaged category, owned by a user or a group
 
     Args:
         db: Active database session

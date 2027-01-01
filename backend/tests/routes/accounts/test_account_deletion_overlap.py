@@ -71,14 +71,14 @@ async def test_an_account_delete_waits_for_a_transaction_change_that_reached_the
     headers, account_id, category_id, merchant_id, transaction_id, _ = await _setup(client)
     held, release, entered, deleted = asyncio.Event(), asyncio.Event(), asyncio.Event(), asyncio.Event()
     pids = []
-    original_mark = module.mark_cache_changed_for_scope
+    original_mark = module.mark_accounts_changed
     original_commit = AsyncSession.commit
 
-    async def hold_before_cache_mark(db, **scope):
+    async def hold_before_cache_mark(db, account_ids):
         pids.append(await _pid(db))
         held.set()
         await release.wait()
-        await original_mark(db, **scope)
+        await original_mark(db, account_ids)
 
     async def commit_then_wait_for_the_delete(session):
         await original_commit(session)
@@ -101,9 +101,9 @@ async def test_an_account_delete_waits_for_a_transaction_change_that_reached_the
         finally:
             deleted.set()
 
-    monkeypatch.setattr(module, "mark_cache_changed_for_scope", hold_before_cache_mark)
+    monkeypatch.setattr(module, "mark_accounts_changed", hold_before_cache_mark)
     monkeypatch.setattr(AsyncSession, "commit", commit_then_wait_for_the_delete)
-    _record_pid(monkeypatch, account_deletion_module, "check_account_access", pids, entered)
+    _record_pid(monkeypatch, account_deletion_module, "get_own_personal_account", pids, entered)
 
     changed, removed = await _overlap(
         transaction_change,
@@ -219,7 +219,7 @@ async def test_an_account_delete_overlapping_an_import_undo_still_deletes_the_ac
         return changed_at
 
     monkeypatch.setattr(run_history_module, "load_locked_change_marker", hold_after_marker)
-    _record_pid(monkeypatch, account_deletion_module, "check_account_access", pids, entered)
+    _record_pid(monkeypatch, account_deletion_module, "get_own_personal_account", pids, entered)
 
     undone, removed = await _overlap(
         lambda: client.post(f"/transactions/import/runs/{run_id}/undo", headers=headers),

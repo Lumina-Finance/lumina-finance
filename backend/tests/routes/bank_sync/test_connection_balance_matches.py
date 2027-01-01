@@ -28,8 +28,9 @@ from tests.routes.support.bank_sync_helpers import (
     _record_ledger,
     _sign_up,
 )
+from tests.routes.support.group_helpers import share_with_partner, shared_changed_at
 from tests.routes.support.lock_helpers import _cancel_unfinished, _wait_until_waiting_on
-from tests.routes.support.query_helpers import _get_with_selects, _recorded_statements
+from tests.routes.support.query_helpers import _get_with_selects, _marks_accounts_last, _recorded_statements
 
 
 async def _link_with_balance(client, headers, connection: BankConnection, external_id: str, name: str, balance: int | None, **fields) -> str:
@@ -116,9 +117,21 @@ async def test_matching_two_accounts_leaves_out_what_is_waiting(client):
 
     assert (recorded.status_code, recorded.json()) == (200, [])
     assert await _adjustments() == {everyday_id: (date(2026, 5, 31), 120000), savings_id: (date(2026, 5, 31), 3000)}
-    assert any("user_cache_states" in statement for statement in statements if not statement.startswith("SELECT")), (
-        "the user's other devices read the new balances"
-    )
+    assert _marks_accounts_last(statements), "the user's other devices read the new balances"
+
+
+async def test_matching_a_shared_account_refreshes_it_for_the_partner(client):
+    """Matching Everyday, which the partner can read, moves the marker their app checks"""
+    headers, user_id = await _sign_up(client)
+    connection = await _commit_listed_connection(user_id, "ACT-1", discovered_at=_NOW)
+    everyday_id = await _link_with_balance(client, headers, connection, "ACT-1", "Everyday", 100000)
+    partner_headers = await share_with_partner(client, headers, everyday_id)
+    before = await shared_changed_at(client, partner_headers)
+
+    recorded = await _record(client, headers, connection, {"account_id": everyday_id, "offered_amount": 100000})
+
+    assert recorded.status_code == 200, recorded.text
+    assert await shared_changed_at(client, partner_headers) != before
 
 
 async def test_accounts_that_cant_be_matched_are_listed_with_the_reason_beside_one_that_can(client):

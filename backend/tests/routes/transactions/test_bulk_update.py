@@ -18,13 +18,15 @@ from app.services.transactions import creation as creation_module
 from app.services.transactions import deletion as deletion_module
 from app.services.transactions import snapshots as transaction_snapshots_module
 from tests.conftest import TestSession
-from tests.routes.support import _create_user, _get_auth_header, _wait_until_blocked, sign_up_confirmed
+from tests.routes.support import _wait_until_blocked
 from tests.routes.support.group_helpers import (
+    add_partner,
     create_group,
-    seed_group_account,
-    seed_group_category,
     seed_group_member,
     seed_group_tag,
+    seed_shared_account,
+    setup_group_with_member,
+    share_account,
     user_id_of,
 )
 from tests.routes.transactions._helpers import (
@@ -99,16 +101,18 @@ async def test_bulk_update_clears_only_selected_transaction_tags(client):
         assert await session.get(Tag, uuid.UUID(holiday)) is not None
 
 
-async def test_bulk_update_clears_tags_across_personal_and_group_scopes(client):
-    """Removal operates where attached rather than requiring addition access in every scope."""
+async def test_bulk_update_clears_the_users_own_tags_and_a_groups(client):
+    """Removal takes off a tag the user could no longer add, in their own account and in one shared with them."""
     headers, personal, category = await _setup_user_with_deps(client)
-    group = await create_group(client, headers)
-    shared = await seed_group_account(client, headers, group, name="Shared")
-    shared_category = await seed_group_category(client, headers, group, name="Shared food")
+    partner_headers = await add_partner(client, headers)
+    shared = await seed_shared_account(client, partner_headers, headers, name="Shared")
     personal_tag = (await _create_tag(client, headers, name="Personal holiday")).json()["id"]
-    shared_tag = await seed_group_tag(client, headers, group, "Shared holiday")
     first = (await _create_transaction(client, headers, personal, category, tag_ids=[personal_tag])).json()["id"]
-    second = (await _create_transaction(client, headers, shared, shared_category, tag_ids=[shared_tag])).json()["id"]
+    second = (await _create_transaction(client, headers, shared, category)).json()["id"]
+    shared_tag = await seed_group_tag(client, headers, await create_group(client, headers), "Shared holiday")
+    async with TestSession() as session:
+        session.add(TransactionTag(transaction_id=uuid.UUID(second), tag_id=uuid.UUID(shared_tag)))
+        await session.commit()
     response = await client.patch(
         "/transactions/bulk",
         headers=headers,
@@ -148,21 +152,8 @@ async def test_bulk_tag_override_is_atomic_when_a_selected_row_or_detail_refuses
         )
         second_tag = (await _create_tag(client, second_headers, name="Holiday")).json()["id"]
         if failure == "read_only":
-            group = await create_group(client, second_headers)
-            second_account = await seed_group_account(client, second_headers, group, name="Shared")
-            second_category = await seed_group_category(client, second_headers, group, name="Shared food")
-            second_tag = await seed_group_tag(client, second_headers, group, "Shared holiday")
-            user_id = user_id_of(headers)
-            await seed_group_member(group, user_id)
-            permission = await client.post(
-                f"/accounts/{second_account}/permissions",
-                headers=second_headers,
-                json={
-                    "user_id": user_id,
-                    "level": "read",
-                },
-            )
-            assert permission.status_code == 201
+            await seed_group_member(await create_group(client, second_headers), user_id_of(headers))
+            await share_account(second_headers, second_account, user_id_of(headers), "read")
     else:
         second_account = (await _create_account(client, headers, name="Second")).json()["id"]
         second_category = category
@@ -1886,29 +1877,8 @@ async def test_bulk_transfer_to_on_a_zero_amount_row_moves_it_and_keeps_its_far_
 
 async def test_bulk_transfer_from_records_a_read_only_account_without_moving_into_it(client):
     """A far end only has to be readable, since recording an account writes nothing to it."""
-    admin_signup = await _create_user(client)
-    admin_headers = _get_auth_header(admin_signup)
-    group_id = await create_group(client, admin_headers)
-    cash_id = await seed_group_account(client, admin_headers, group_id, name="Cash")
-
-    member_signup = await sign_up_confirmed(
-        client,
-        {
-            "email": "member@example.com",
-            "password": "SecurePassword123!",
-            "first_name": "Member",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-    member_headers = _get_auth_header(member_signup)
-    member_id = member_signup.json()["user"]["id"]
-    await seed_group_member(group_id, member_id)
-    await client.post(
-        f"/accounts/{cash_id}/permissions",
-        json={"user_id": member_id, "level": "read"},
-        headers=admin_headers,
-    )
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    cash_id = await seed_shared_account(client, owner_headers, member_headers, level="read", name="Cash")
 
     chequing_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
     savings_id = (await _create_account(client, member_headers, name="Member Savings")).json()["id"]
@@ -1939,31 +1909,10 @@ async def test_bulk_transfer_from_records_a_read_only_account_without_moving_int
     assert str(row.counterparty_account_id) == cash_id
 
 
-async def test_bulk_transfer_from_leaves_an_expense_out_of_the_group_write_check(client):
+async def test_bulk_transfer_from_leaves_an_expense_out_of_the_write_check(client):
     """An expense resolves no end at all, so it never needs write access to the account From names."""
-    admin_signup = await _create_user(client)
-    admin_headers = _get_auth_header(admin_signup)
-    group_id = await create_group(client, admin_headers)
-    cash_id = await seed_group_account(client, admin_headers, group_id, name="Cash")
-
-    member_signup = await sign_up_confirmed(
-        client,
-        {
-            "email": "member2@example.com",
-            "password": "SecurePassword123!",
-            "first_name": "Member",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-    member_headers = _get_auth_header(member_signup)
-    member_id = member_signup.json()["user"]["id"]
-    await seed_group_member(group_id, member_id)
-    await client.post(
-        f"/accounts/{cash_id}/permissions",
-        json={"user_id": member_id, "level": "read"},
-        headers=admin_headers,
-    )
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    cash_id = await seed_shared_account(client, owner_headers, member_headers, level="read", name="Cash")
 
     chequing_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
     savings_id = (await _create_account(client, member_headers, name="Member Savings")).json()["id"]
@@ -2649,38 +2598,15 @@ async def test_bulk_direction_reverse_with_no_other_session_flips_the_stored_amo
     assert (await _read_transaction(transfer)).amount == 20000
 
 
-async def _setup_transfer_into_a_group_account(client):
-    """Put a member's transfer in their own account, recording a group account they can reach.
+async def _setup_transfer_into_a_shared_account(client):
+    """Put a member's transfer in their own account, recording an account its owner lets them write to
 
-    The member is granted write access first so the transfer can be recorded, which is what a real
-    one looks like before access is narrowed.
+    Returns:
+        Tuple of (owner_headers, member_headers, member_id, shared_id, own_account_id, transfer)
     """
-    admin_signup = await _create_user(client)
-    admin_headers = _get_auth_header(admin_signup)
-    group_id = await create_group(client, admin_headers)
-    shared_id = await seed_group_account(client, admin_headers, group_id, name="Shared Savings")
-
-    member_signup = await sign_up_confirmed(
-        client,
-        {
-            "email": "member@example.com",
-            "password": "SecurePassword123!",
-            "first_name": "Member",
-            "tz": "America/Toronto",
-            "base_currency": "CAD",
-        },
-    )
-    member_headers = _get_auth_header(member_signup)
-    member_id = member_signup.json()["user"]["id"]
-    await seed_group_member(group_id, member_id)
-    await client.post(
-        f"/accounts/{shared_id}/permissions",
-        json={"user_id": member_id, "level": "write"},
-        headers=admin_headers,
-    )
-
+    owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)
+    shared_id = await seed_shared_account(client, owner_headers, member_headers, name="Shared Savings")
     own_account_id = (await _create_account(client, member_headers, name="Member Chequing")).json()["id"]
-    own_category_id = (await _create_category(client, member_headers, name="Member Groceries")).json()["id"]
     transfer_id = await _get_system_category_id(client, member_headers, "Transfer")
     transfer = (
         await _create_transaction(
@@ -2693,28 +2619,13 @@ async def _setup_transfer_into_a_group_account(client):
         )
     ).json()["id"]
 
-    return (
-        admin_headers,
-        member_headers,
-        member_id,
-        group_id,
-        shared_id,
-        own_account_id,
-        own_category_id,
-        transfer,
-    )
+    return owner_headers, member_headers, member_id, shared_id, own_account_id, transfer
 
 
-async def test_bulk_transfer_from_refuses_a_group_account_the_caller_cannot_write(client):
+async def test_bulk_transfer_from_refuses_a_shared_account_the_caller_cannot_write(client):
     """An own end writes into the account it names, so reading it is not enough."""
-    admin_headers, member_headers, member_id, _group_id, shared_id, own_account_id, _cat, transfer = await _setup_transfer_into_a_group_account(
-        client
-    )
-    await client.post(
-        f"/accounts/{shared_id}/permissions",
-        json={"user_id": member_id, "level": "read"},
-        headers=admin_headers,
-    )
+    owner_headers, member_headers, member_id, shared_id, own_account_id, transfer = await _setup_transfer_into_a_shared_account(client)
+    await share_account(owner_headers, shared_id, member_id, "read")
 
     resp = await client.patch(
         "/transactions/bulk",
@@ -2729,22 +2640,10 @@ async def test_bulk_transfer_from_refuses_a_group_account_the_caller_cannot_writ
     assert str((await _read_transaction(transfer)).account_id) == own_account_id
 
 
-async def test_bulk_transfer_from_checks_a_chosen_category_against_the_group_it_lands_in(client):
-    """An end leaves its source account behind, so only the group it lands in has to reach the category."""
-    (
-        admin_headers,
-        member_headers,
-        _member_id,
-        group_id,
-        shared_id,
-        own_account_id,
-        _own_cat,
-        transfer,
-    ) = await _setup_transfer_into_a_group_account(client)
-
-    # Owned by the group, so it reaches the account the row lands in and nothing else. Checking it
-    # against the personal account the row is leaving as well would turn a valid request down
-    family_transfer = await seed_group_category(client, admin_headers, group_id, name="Family Transfer", kind="transfer")
+async def test_bulk_transfer_from_moves_a_row_into_a_shared_account_under_the_callers_own_category(client):
+    """The category chosen only has to be the caller's, whoever owns the account the row lands in."""
+    _, member_headers, _, shared_id, own_account_id, transfer = await _setup_transfer_into_a_shared_account(client)
+    family_transfer = (await _create_category(client, member_headers, name="Family Transfer", kind="transfer")).json()["id"]
 
     resp = await client.patch(
         "/transactions/bulk",

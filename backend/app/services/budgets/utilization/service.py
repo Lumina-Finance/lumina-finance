@@ -146,7 +146,7 @@ async def _get_budget_utilization_response(
             base=row.account_currency,
             quote=base_budget.currency,
             rate_date=row.date,
-            group_id=base_budget.group_id,
+            owner_id=base_budget.owner_id,
         )
         if converted_amount is None:
             continue

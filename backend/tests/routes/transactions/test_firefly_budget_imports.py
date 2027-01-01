@@ -368,7 +368,6 @@ async def _snapshot_personal_budget_state(owner_id) -> _PersonalBudgetState:
                 (
                     base_budget.id,
                     base_budget.owner_id,
-                    base_budget.group_id,
                     base_budget.name,
                     base_budget.currency,
                     base_budget.recurrence_freq,
@@ -531,7 +530,6 @@ async def _assert_compact_budget_import(client, record_property):
 
     assert {base_budget.id for base_budget in base_budgets} == set(base_budget_ids)
     assert {base_budget.owner_id for base_budget in base_budgets} == {owner_id}
-    assert {base_budget.group_id for base_budget in base_budgets} == {None}
     assert {base_budget.name for base_budget in base_budgets} == set(budget_names)
     assert len(budgets) == 16
     expected_periods = {

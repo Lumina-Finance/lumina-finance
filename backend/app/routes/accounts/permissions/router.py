@@ -1,4 +1,4 @@
-"""Account permission routes"""
+"""Account permission routes, left unmounted until sharing is built"""
 
 import uuid
 from typing import Annotated
@@ -10,8 +10,8 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
 from app.routes.accounts.permissions.grant_helpers import grant_account_permission_to_member
-from app.routes.accounts.permissions.listing_helpers import get_account_permissions_for_admin
-from app.routes.accounts.permissions.revoke_helpers import revoke_account_permission_for_admin
+from app.routes.accounts.permissions.listing_helpers import get_account_permissions_for_owner
+from app.routes.accounts.permissions.revoke_helpers import revoke_account_permission_for_owner
 from app.schemas.permission import AccountPermissionResponse, GrantAccountPermissionRequest
 
 router = APIRouter()
@@ -24,11 +24,11 @@ async def grant_account_permission(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Grant or update a member's access level on a group account
+    """Give a member of one of the owner's groups access to an account, or change the access they have
 
     Args:
         account_id: Account identifier from the route path
-        data: Requested member and permission level
+        data: Requested group, member and permission level
         user: Authenticated user making the change
         db: Active database session
 
@@ -36,7 +36,7 @@ async def grant_account_permission(
         Created or updated account permission row
 
     Raises:
-        HTTPException: Account is not group-scoped, actor is not admin, or target member is invalid
+        HTTPException: The account isn't the user's own, or the user or the member isn't in the group
     """
     permission = await grant_account_permission_to_member(db, account_id, user.id, data)
     return permission
@@ -49,7 +49,7 @@ async def revoke_account_permission(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Revoke a member's access to a group account
+    """Take back someone's access to one of the user's accounts
 
     Args:
         account_id: Account identifier from the route path
@@ -58,9 +58,9 @@ async def revoke_account_permission(
         db: Active database session
 
     Raises:
-        HTTPException: Account is not group-scoped, actor is not admin, or permission is missing
+        HTTPException: The account isn't the user's own, or the permission is missing
     """
-    await revoke_account_permission_for_admin(db, account_id, permission_id, user.id)
+    await revoke_account_permission_for_owner(db, account_id, permission_id, user.id)
 
 
 @router.get("/{account_id}/permissions", response_model=list[AccountPermissionResponse])
@@ -70,7 +70,7 @@ async def list_account_permissions(
     db: Annotated[AsyncSession, Depends(get_db)],
     user_id: uuid.UUID | None = None,
 ):
-    """List permissions for a group account
+    """List who the user shares one of their accounts with
 
     Args:
         account_id: Account identifier from the route path
@@ -82,7 +82,7 @@ async def list_account_permissions(
         Account permission rows ordered by creation time
 
     Raises:
-        HTTPException: Account is not group-scoped or actor is not admin
+        HTTPException: The account isn't the user's own
     """
-    permissions = await get_account_permissions_for_admin(db, account_id, user.id, user_id)
+    permissions = await get_account_permissions_for_owner(db, account_id, user.id, user_id)
     return permissions

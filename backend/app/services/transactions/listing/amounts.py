@@ -57,21 +57,21 @@ async def get_transaction_listing_converted_amounts(
             base=transaction.currency,
             quote=account.currency,
             rate_date=transaction.dt,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         base_amount = await converter.convert_minor_units(
             transaction.amount,
             base=transaction.currency,
             quote=base_currency,
             rate_date=transaction.dt,
-            group_id=account.group_id,
+            owner_id=account.owner_id,
         )
         account_amounts_by_transaction_id[transaction.id] = account_amount
         base_amounts_by_transaction_id[transaction.id] = base_amount
 
         # A missing amount is a withheld one while the converter withholds for this account, since it looks
         # up no rate for the account's amounts and so no amount goes missing for want of one
-        if (reason := converter.withheld_reason) and converter.withholds(account.group_id) and None in (account_amount, base_amount):
+        if (reason := converter.withheld_reason) and converter.withholds(account.owner_id) and None in (account_amount, base_amount):
             withheld_reasons_by_transaction_id[transaction.id] = reason
 
     return account_amounts_by_transaction_id, base_amounts_by_transaction_id, withheld_reasons_by_transaction_id

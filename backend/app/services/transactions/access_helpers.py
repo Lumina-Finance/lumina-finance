@@ -4,8 +4,8 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models.account import Account, AccountPermission
-from app.models.group import GroupMember
+from app.models.account import Account
+from app.permissions.accounts import visible_account_condition
 
 
 def accessible_account_ids_subquery(user_id: uuid.UUID):
@@ -15,19 +15,7 @@ def accessible_account_ids_subquery(user_id: uuid.UUID):
         user_id: Identifier for the user requesting transaction access
 
     Returns:
-        A scalar subquery of account IDs readable by the user through ownership,
-        group admin access, or explicit account permissions
+        A scalar subquery of account IDs readable by the user through ownership
+        or a permission the owner gave them
     """
-    return (
-        select(Account.id)
-        .outerjoin(GroupMember, Account.group_id == GroupMember.group_id)
-        .outerjoin(
-            AccountPermission,
-            (AccountPermission.account_id == Account.id) & (AccountPermission.user_id == user_id),
-        )
-        .where(
-            (Account.owner_id == user_id)
-            | ((GroupMember.user_id == user_id) & (GroupMember.is_admin.is_(True)))
-            | (AccountPermission.user_id == user_id),
-        )
-    ).scalar_subquery()
+    return select(Account.id).where(visible_account_condition(user_id)).scalar_subquery()

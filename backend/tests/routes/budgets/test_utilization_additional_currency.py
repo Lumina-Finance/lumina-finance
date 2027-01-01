@@ -13,61 +13,26 @@ from tests.routes.budgets._utilization_helpers import (
     _seed_usd_currency,
 )
 from tests.routes.support import _create_account, _create_user, _get_auth_header
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
+from tests.routes.support.transaction_helpers import _get_system_category_id
 
 # --- GET /base-budgets/{id}/utilizations — more scope and currency coverage ---
 
 
-async def test_get_budget_utilization_personal_budget_excludes_single_member_group_account(client):
-    """A personal budget excludes spending on a group account the user solely owns
+async def test_get_budget_utilization_sums_the_owners_accounts_and_excludes_one_shared_with_them(client):
+    """A budget sums across every account its owner has in the currency but excludes an account shared with them
 
-    Even when the user is the only admin of their own single-member group, the
-    group account's transactions must stay out of a personal base budget. Pins
-    the personal scope filter `Account.owner_id = base_budget.owner_id` — the
-    group account has `owner_id IS NULL`, so it cannot match
-    """
-    signup_resp = await _create_user(client)
-    headers = _get_auth_header(signup_resp)
-
-    personal_account_id = (await _create_account(client, headers)).json()["id"]
-    group_id = await create_group(client, headers)
-    group_account_id = await seed_group_account(client, headers, group_id, name="Joint")
-
-    groceries = await _create_category(client, headers, name="Test Groceries")
-
-    base_id, budget_id = await _create_base_with_instance(
-        client,
-        headers,
-        category_ids=[groceries],
-    )
-
-    await _create_transaction(client, headers, personal_account_id, groceries, amount=-5000)
-    await _create_transaction(client, headers, group_account_id, groceries, amount=-3000)
-
-    data = await _get_budget_utilization_entry(client, headers, base_id, budget_id)
-    # Only the 5000 from the personal account — the 3000 on the group account is excluded
-    assert data["total_spent"] == 5000
-    assert data["categories"][0]["spent"] == 5000
-
-
-async def test_get_budget_utilization_personal_budget_aggregates_multiple_personal_accounts_excludes_group(client):
-    """A personal budget sums across all personal accounts in the currency but excludes a group account
-
-    Strengthens the single-account scope test: with two personal CAD accounts
-    and one group CAD account all tracking the same category, the response
-    must sum the two personal-account spends and exclude the group-account
-    spend entirely. A regression that keyed the filter off a single account
-    (rather than `owner_id == base_budget.owner_id`) would fail this
+    A regression that keyed the filter off a single account (rather than
+    `owner_id == base_budget.owner_id`) would fail this
     """
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
 
     chequing_id = (await _create_account(client, headers, name="Chequing")).json()["id"]
     savings_id = (await _create_account(client, headers, name="Savings", account_type="savings")).json()["id"]
-    group_id = await create_group(client, headers)
-    group_account_id = await seed_group_account(client, headers, group_id, name="Joint")
+    shared_account_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Joint")
 
-    groceries = await _create_category(client, headers, name="Test Groceries")
+    groceries = await _get_system_category_id(client, headers)
 
     base_id, budget_id = await _create_base_with_instance(
         client,
@@ -84,15 +49,16 @@ async def test_get_budget_utilization_personal_budget_aggregates_multiple_person
         dt="2026-03-20",
         amount=-2500,
     )
-    # Group-account spend must not leak in
-    await _create_transaction(
+    # Shared-account spend must not leak in
+    shared_spend = await _create_transaction(
         client,
         headers,
-        group_account_id,
+        shared_account_id,
         groceries,
         dt="2026-03-22",
         amount=-9999,
     )
+    assert shared_spend.status_code == 201
 
     data = await _get_budget_utilization_entry(client, headers, base_id, budget_id)
     assert data["total_spent"] == 5500

@@ -1,15 +1,17 @@
+import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 import app.services.tax_advantaged_categories as tax_advantaged_category_services
+from app.models.account import Account
 from app.models.base import CategoryKind, TransferCounterpartyScope
 from app.models.category import Category
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.support import _create_account, _create_user, _get_auth_header, sign_up_confirmed
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member, seed_group_tax_advantaged_category
+from tests.routes.support.group_helpers import create_group, seed_group_member, seed_group_tax_advantaged_category, seed_shared_account
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -473,7 +475,7 @@ async def test_tax_advantaged_category_metrics_count_every_transfer_category_but
 
 
 async def test_group_tax_advantaged_category_counts_transaction_created_by_non_owner(client):
-    """Group account activity tallies to the linked category owner, not transaction creator."""
+    """Activity in a shared account tallies to the linked category owner, not transaction creator."""
     owner_resp = await _create_user(client)
     owner_headers = _get_auth_header(owner_resp)
     owner_id = owner_resp.json()["user"]["id"]
@@ -484,7 +486,14 @@ async def test_group_tax_advantaged_category_counts_transaction_created_by_non_o
     await seed_group_member(group_id, member_user_id)
 
     tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, owner_headers, group_id, name="TFSA")
-    account_id = await seed_group_account(client, owner_headers, group_id, tax_advantaged_category_id=tax_advantaged_category_id)
+    account_id = await seed_shared_account(client, owner_headers, _get_auth_header(member_resp))
+
+    # Only an account its group once owned still links to a group's category, and no request can set up that link now
+    async with TestSession() as session:
+        await session.execute(
+            update(Account).where(Account.id == uuid.UUID(account_id)).values(tax_advantaged_category_id=uuid.UUID(tax_advantaged_category_id))
+        )
+        await session.commit()
     transfer_id = await _get_system_category_id("Transfer")
     current_year = _NOW.year
     await _seed_transaction(account_id, transfer_id, member_user_id, 123_000, date(current_year, 2, 1))

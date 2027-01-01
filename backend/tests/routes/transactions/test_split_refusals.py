@@ -6,16 +6,16 @@ that another transaction's part id replaces, a part with a refund that a save dr
 bulk edit moves away from its split transaction
 """
 
-from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_category
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.support.merchant_helpers import _get_system_merchant_id
 from tests.routes.transactions._helpers import (
     _BULK_FOLDER,
     _BULK_SHARED,
-    _GROUP_SPLIT,
     _LINKED_PART_REMOVAL,
     _PART_FIELDS,
     _PART_SPLIT,
     _PART_TRANSFER,
+    _SHARED_SPLIT,
     _UNKNOWN_PART,
     NONEXISTENT_ID,
     _balance,
@@ -113,13 +113,11 @@ async def test_a_part_is_not_split_again(client):
     assert (await _get(client, headers, part_id))["is_split"] is False
 
 
-async def test_a_transaction_in_a_group_account_is_not_split(client):
-    """Splitting a group account's transaction is refused on create and on edit, and the transaction is left whole"""
-    headers, _, _ = await _setup_user_with_deps(client)
-    group = await create_group(client, headers)
-    account_id = await seed_group_account(client, headers, group, name="Shared")
-    food_id = await seed_group_category(client, headers, group, name="Shared food")
-    fun_id = await seed_group_category(client, headers, group, name="Shared fun")
+async def test_a_transaction_in_someone_elses_account_is_not_split(client):
+    """Splitting a transaction in an account shared with the user is refused on create and on edit, and the transaction is left whole"""
+    headers, _, food_id = await _setup_user_with_deps(client)
+    account_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="Shared")
+    fun_id = (await _create_category(client, headers, name="Fun")).json()["id"]
     merchant_id = await _get_system_merchant_id(client, headers)
     halves = [_part(food_id, merchant_id, -6000), _part(fun_id, merchant_id, -6000)]
     whole = (await _create_transaction(client, headers, account_id, food_id, amount=-12000, notes="whole")).json()
@@ -127,8 +125,8 @@ async def test_a_transaction_in_a_group_account_is_not_split(client):
     on_edit = await client.patch(f"/transactions/{whole['id']}", json={"parts": halves}, headers=headers)
     on_create = await _create_transaction(client, headers, account_id, food_id, amount=-12000, notes="new", parts=halves)
 
-    assert (on_edit.status_code, on_edit.json()["detail"]) == (422, _GROUP_SPLIT)
-    assert (on_create.status_code, on_create.json()["detail"]) == (422, _GROUP_SPLIT)
+    assert (on_edit.status_code, on_edit.json()["detail"]) == (422, _SHARED_SPLIT)
+    assert (on_create.status_code, on_create.json()["detail"]) == (422, _SHARED_SPLIT)
     assert await _get(client, headers, whole["id"]) == whole
     listed = await client.get("/transactions", headers=headers)
     assert [row["id"] for row in listed.json()] == [whole["id"]], "the refused create left no transaction behind"

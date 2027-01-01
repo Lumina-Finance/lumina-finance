@@ -11,7 +11,7 @@ from app.allowance_hook import AllowanceKind
 from app.models.transaction import Transaction
 from tests.conftest import TestSession
 from tests.routes.support.allowance_helpers import ALLOWANCE_REASON, install_check
-from tests.routes.support.group_helpers import create_group, seed_group_account
+from tests.routes.support.group_helpers import add_partner, seed_shared_account
 from tests.routes.transactions._helpers import (
     _create_account,
     _create_transaction,
@@ -19,12 +19,12 @@ from tests.routes.transactions._helpers import (
     _setup_user_with_deps,
 )
 
-# The group's US dollars converted, so the conversions that did happen are complete beside the reason
+# The shared account's US dollars converted, so the conversions that did happen are complete beside the reason
 _WITHHELD = {"state": "complete", "missing_pairs": [], "withheld_reason": ALLOWANCE_REASON}
 
 
 async def test_transactions_overview_leaves_out_accounts_in_another_currency_the_check_refuses_converting(client, monkeypatch):
-    """Spending of 50.00 Canadian, 30.00 US personal and 20.00 US in a group at 1.5 counts the personal US dollars out of every panel"""
+    """Spending of 50.00 Canadian, 30.00 US and 20.00 US in a shared account at 1.5 counts the user's own US dollars out of every panel"""
     from app.services.fx import FrankfurterProvider
 
     async def fake_get_rates(self, base, quote, start_date, end_date):
@@ -35,11 +35,10 @@ async def test_transactions_overview_leaves_out_accounts_in_another_currency_the
     await _seed_usd_currency()
     headers, cad_account_id, category_id = await _setup_user_with_deps(client)
     usd_account_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
-    group_id = await create_group(client, headers)
-    group_account_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
+    shared_account_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="USD Joint", currency="USD")
     await _create_transaction(client, headers, cad_account_id, category_id, amount=-5_000, dt="2026-03-14")
     await _create_transaction(client, headers, usd_account_id, category_id, amount=-3_000, currency="USD", dt="2026-03-14")
-    await _create_transaction(client, headers, group_account_id, category_id, amount=-2_000, currency="USD", dt="2026-03-15")
+    await _create_transaction(client, headers, shared_account_id, category_id, amount=-2_000, currency="USD", dt="2026-03-15")
     install_check(refused={AllowanceKind.FOREIGN_CURRENCIES})
 
     response = await client.get("/transactions/overview", headers=headers)
@@ -58,11 +57,11 @@ def _row_id(number: int) -> uuid.UUID:
     return uuid.UUID(f"00000000-0000-0000-0000-{number:012d}")
 
 
-async def test_transactions_overview_ranks_outliers_among_the_group_rows_alone_when_personal_rows_are_left_out(client, monkeypatch):
-    """Eight US dollar rows on one date with a personal 9 cent row above them rank among the group's four, ties included
+async def test_transactions_overview_ranks_outliers_among_the_shared_rows_alone_when_own_rows_are_left_out(client, monkeypatch):
+    """Eight US dollar rows on one date with the user's own 9 cent row above them rank among the shared account's four, ties included
 
-    At 0.4 a 3 or 2 cent amount converts to 1 Canadian cent, so the group's rows all tie at the panel's last place
-    and the lowest identifiers win. The personal rows, left out, neither take a place in the per-date ranking nor
+    At 0.4 a 3 or 2 cent amount converts to 1 Canadian cent, so the shared account's rows all tie at the panel's last place
+    and the lowest identifiers win. The user's own rows, left out, neither take a place in the per-date ranking nor
     fill the places read for ties
     """
     from app.services.fx import FrankfurterProvider
@@ -76,10 +75,9 @@ async def test_transactions_overview_ranks_outliers_among_the_group_rows_alone_w
     headers, _cad_account_id, category_id = await _setup_user_with_deps(client)
     user_id = uuid.UUID((await client.get("/me", headers=headers)).json()["id"])
     personal_id = (await _create_account(client, headers, name="USD Chequing", currency="USD")).json()["id"]
-    group_id = await create_group(client, headers)
-    joint_id = await seed_group_account(client, headers, group_id, name="USD Joint", currency="USD")
+    joint_id = await seed_shared_account(client, await add_partner(client, headers), headers, name="USD Joint", currency="USD")
     personal_rows = {_row_id(1): -9, _row_id(2): -2, _row_id(3): -2, _row_id(4): -2}
-    group_rows = {_row_id(10): -2, _row_id(11): -3, _row_id(12): -3, _row_id(13): -3}
+    shared_rows = {_row_id(10): -2, _row_id(11): -3, _row_id(12): -3, _row_id(13): -3}
     async with TestSession() as session:
         session.add_all(
             Transaction(
@@ -91,7 +89,7 @@ async def test_transactions_overview_ranks_outliers_among_the_group_rows_alone_w
                 amount=amount,
                 currency="USD",
             )
-            for account_id, rows in ((personal_id, personal_rows), (joint_id, group_rows))
+            for account_id, rows in ((personal_id, personal_rows), (joint_id, shared_rows))
             for transaction_id, amount in rows.items()
         )
         await session.commit()

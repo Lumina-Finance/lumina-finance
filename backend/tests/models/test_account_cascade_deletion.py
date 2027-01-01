@@ -1,7 +1,6 @@
 """Cascade deletion tests for the Account model
 
 Verifies that deleting an account removes its transactions at the DB level
-Covers both personal and group-scoped accounts
 """
 
 from datetime import date
@@ -13,7 +12,6 @@ from app.models.account import Account, AccountBalanceSnapshot
 from app.models.base import AccountKind, AccountType, CategoryKind
 from app.models.category import Category
 from app.models.currency import Currency
-from app.models.group import Group
 from app.models.transaction import Transaction
 from app.models.user import User
 
@@ -62,26 +60,6 @@ async def personal_account(db, user):
     return a
 
 
-@pytest.fixture
-async def group_account(db, user):
-    """Seed a group-scoped checking account."""
-    g = Group(owner_id=user.id, name="Test Group")
-    db.add(g)
-    await db.flush()
-
-    a = Account(
-        group_id=g.id,
-        owner_id=None,
-        account_kind=AccountKind.ASSET,
-        account_type=AccountType.CHECKING,
-        name="Joint Chequing",
-        currency="CAD",
-    )
-    db.add(a)
-    await db.flush()
-    return a
-
-
 def _make_transaction(user, account, category, amount):
     """Build a Transaction instance with default fields."""
     return Transaction(
@@ -111,27 +89,6 @@ async def test_delete_personal_account_cascades_to_transactions(
     txn_ids = [t1.id, t2.id]
 
     await db.delete(personal_account)
-    await db.flush()
-    db.expire_all()
-
-    result = await db.execute(select(Transaction).where(Transaction.id.in_(txn_ids)))
-    assert result.scalars().all() == []
-
-
-async def test_delete_group_account_cascades_to_transactions(
-    db,
-    user,
-    group_account,
-    category,
-):
-    """Deleting a group-scoped account removes all of its transactions."""
-    t1 = _make_transaction(user, group_account, category, -1000)
-    t2 = _make_transaction(user, group_account, category, -2000)
-    db.add_all([t1, t2])
-    await db.flush()
-    txn_ids = [t1.id, t2.id]
-
-    await db.delete(group_account)
     await db.flush()
     db.expire_all()
 
