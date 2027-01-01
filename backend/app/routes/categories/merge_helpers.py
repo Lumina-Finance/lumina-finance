@@ -5,6 +5,7 @@ import uuid
 import sqlalchemy as sa
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -138,7 +139,8 @@ async def merge_category_into_replacement_for_user(
         user_id: Authenticated user identifier
 
     Raises:
-        HTTPException: Category is inaccessible, immutable, or has an invalid replacement
+        HTTPException: Category is inaccessible, immutable, has an invalid replacement, or is still used by
+            a transaction or budget this can't change
     """
     category = await get_accessible_category_or_404(db, category_id, user_id)
     if category.is_system:
@@ -152,4 +154,16 @@ async def merge_category_into_replacement_for_user(
 
     # Delete the source category after all category references point to the replacement
     await db.delete(category)
-    await db.commit()
+
+    # A group category may still be named by what other members own and haven't shared for changing. A personal
+    # one is named only by something the user saved while this ran. The database rejects the delete either way
+    detail = (
+        "This category was just used somewhere else. Please try merging it again"
+        if category.group_id is None
+        else "Someone else's transactions or budgets use this category, so it can't be merged"
+    )
+    try:
+        await db.commit()
+    except IntegrityError as error:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail) from error

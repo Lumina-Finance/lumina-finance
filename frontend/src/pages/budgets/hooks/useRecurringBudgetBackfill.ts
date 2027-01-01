@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { CreateBudgetPayload } from '@/api/budgets'
-import { ApiError } from '@/api/auth'
 import type { BudgetCardViewModel } from '@/pages/budgets/types'
+import { createMissingPeriods } from '@/pages/budgets/utils/budgetBackfill'
 import { missingRecurringPeriodStarts } from '@/pages/budgets/utils/budgetPeriods'
 
 /**
@@ -53,28 +53,10 @@ export function useRecurringBudgetBackfill({
     let cancelled = false
 
     /**
-     * Runs period creation serially so a failed earlier period does not hide later backend state
+     * Creates the missing periods, then reads the budgets again when any changed
      */
     async function backfillPeriods() {
-      let shouldRefetch = false
-      for (const period of missingPeriods) {
-        try {
-          await createBudgetInstance({
-            baseBudgetId: period.baseBudgetId,
-            period_start: period.period_start,
-            overall_limit: period.overall_limit,
-          })
-          shouldRefetch = true
-        } catch (error) {
-          // A 409 means another request already created the period, so refetch to converge local query data with the backend
-          if (error instanceof ApiError && error.status === 409) {
-            shouldRefetch = true
-            continue
-          }
-          return
-        }
-      }
-
+      const shouldRefetch = await createMissingPeriods(missingPeriods, createBudgetInstance)
       if (!cancelled && shouldRefetch) {
         await refetchBudgets()
       }

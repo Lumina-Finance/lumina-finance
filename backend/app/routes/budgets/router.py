@@ -79,7 +79,7 @@ async def delete_budget(
         db: Active database session
 
     Raises:
-        HTTPException: User does not have admin access
+        HTTPException: The budget isn't visible to the user, or isn't their own
     """
     await delete_budget_for_user(db, budget_id, user)
 
@@ -106,7 +106,7 @@ async def update_budget(
         Updated budget instance response
 
     Raises:
-        HTTPException: User does not have admin access or update fields are invalid
+        HTTPException: User does not have write access or update fields are invalid
     """
     budget = await update_budget_for_user(db, budget_id, user, data)
     return budget

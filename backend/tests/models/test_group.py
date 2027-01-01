@@ -412,7 +412,7 @@ async def test_account_permission_cascades_on_group_deletion(db, group, member, 
         user_id=member.id,
         account_id=shared_account.id,
         owner_id=shared_account.owner_id,
-        level=PermissionLevel.ADMIN,
+        level=PermissionLevel.WRITE,
     )
     db.add(perm)
     await db.flush()

@@ -43,7 +43,7 @@ async def test_get_budget_utilization_personal_owner_can_read_own(client):
     assert entry["budget_id"] == budget_id
 
 
-@pytest.mark.parametrize("level", ["read", "write", "admin"])
+@pytest.mark.parametrize("level", ["read", "write"])
 async def test_get_budget_utilization_is_readable_at_every_shared_level(client, level):
     """A member of the owner's group gets 404 until the budget is shared with them, and then reads it at any level."""
     owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)

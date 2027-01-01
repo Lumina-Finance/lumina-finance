@@ -31,10 +31,12 @@ ADMINISTERED_GROUP_IDS = "public.administered_group_ids"
 ACCESSIBLE_GROUP_IDS = "public.accessible_group_ids"
 ACCESSIBLE_ACCOUNT_IDS = "public.accessible_account_ids"
 ACCESSIBLE_BASE_BUDGET_IDS = "public.accessible_base_budget_ids"
-MANAGEABLE_ACCOUNT_IDS = "public.manageable_account_ids"
 WRITABLE_ACCOUNT_IDS = "public.writable_account_ids"
-MANAGEABLE_BASE_BUDGET_IDS = "public.manageable_base_budget_ids"
+WRITABLE_BASE_BUDGET_IDS = "public.writable_base_budget_ids"
 KEEPS_TRANSACTION_IN = "public.keeps_transaction_in"
+KEEPS_TAX_ADVANTAGED_CATEGORY = "public.keeps_tax_advantaged_category"
+CHANGES_ONLY_BUDGET_NAME = "public.changes_only_budget_name"
+ADDS_NEXT_PERIOD = "public.adds_next_period"
 FIND_LOGIN_USER = "public.find_login_user"
 FIND_LOGIN_ACCOUNT = "public.find_login_account"
 USER_TZ = "public.user_tz"
@@ -106,6 +108,8 @@ def _owner_not_marked(alias: str) -> str:
 _OBSOLETE_SIGNATURES: tuple[str, ...] = (
     "public.bump_user_cache(uuid)",
     f"{BUDGET_SPEND_ROWS}(uuid[])",
+    "public.manageable_account_ids()",
+    "public.manageable_base_budget_ids()",
 )
 
 
@@ -118,7 +122,7 @@ class _Helper(NamedTuple):
     drop_signature: str
 
 
-def _mark_changed_helper(name: str, table: str, permissions: str, record_id: str, writing_levels: str) -> _Helper:
+def _mark_changed_helper(name: str, table: str, permissions: str, record_id: str) -> _Helper:
     """Return the helper recording a change to some records for their owners and the groups they are shared through
 
     Someone changing a record shared with them can write neither its owner's marker nor that of another group it
@@ -139,7 +143,7 @@ def _mark_changed_helper(name: str, table: str, permissions: str, record_id: str
                 SELECT 1 FROM public.{table} r WHERE r.id = wanted.id AND r.owner_id = {CURRENT_USER_ID}()
             ) AND NOT EXISTS (
                 SELECT 1 FROM public.{permissions} p
-                WHERE p.{record_id} = wanted.id AND p.user_id = {CURRENT_USER_ID}() AND p.level IN ({writing_levels})
+                WHERE p.{record_id} = wanted.id AND p.user_id = {CURRENT_USER_ID}() AND p.level = 'WRITE'
             )
         ) THEN
             RAISE EXCEPTION 'Not authorized to record a change to this record'
@@ -302,24 +306,10 @@ _HELPERS: tuple[_Helper, ...] = (
     """,
         f"{ACCESSIBLE_BASE_BUDGET_IDS}()",
     ),
-    # The sets the write rules test, by the permission level a change needs. An owner passes at every
-    # level, as check_account_access and check_base_budget_access decide
+    # The sets the write rules test: what the current user owns or was given write access to, as
+    # check_account_access and check_base_budget_access decide. Only an owner deletes or shares one
     #
-    # The accounts the current user may change, needing the admin level. Only an owner deletes one
-    _Helper(
-        f"""
-    CREATE OR REPLACE FUNCTION {MANAGEABLE_ACCOUNT_IDS}() RETURNS uuid[]
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-        SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
-            SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
-            UNION
-            SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level = 'ADMIN'
-        ) manageable
-    $$
-    """,
-        f"{MANAGEABLE_ACCOUNT_IDS}()",
-    ),
-    # The accounts whose transactions the current user may change, needing the write level or above
+    # The accounts the current user may change, with their transactions
     _Helper(
         f"""
     CREATE OR REPLACE FUNCTION {WRITABLE_ACCOUNT_IDS}() RETURNS uuid[]
@@ -327,26 +317,25 @@ _HELPERS: tuple[_Helper, ...] = (
         SELECT coalesce(array_agg(writable.id), '{{}}') FROM (
             SELECT a.id FROM public.accounts a WHERE a.owner_id = {CURRENT_USER_ID}()
             UNION
-            SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level IN ('WRITE', 'ADMIN')
+            SELECT ap.account_id FROM public.account_permissions ap WHERE ap.user_id = {CURRENT_USER_ID}() AND ap.level = 'WRITE'
         ) writable
     $$
     """,
         f"{WRITABLE_ACCOUNT_IDS}()",
     ),
-    # The base budgets the current user may change. Every route changing one, its periods or its
-    # categories asks for the admin level, so no set holds the write level
+    # The base budgets whose name and limits the current user may change. What a budget counts is its owner's alone
     _Helper(
         f"""
-    CREATE OR REPLACE FUNCTION {MANAGEABLE_BASE_BUDGET_IDS}() RETURNS uuid[]
+    CREATE OR REPLACE FUNCTION {WRITABLE_BASE_BUDGET_IDS}() RETURNS uuid[]
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-        SELECT coalesce(array_agg(manageable.id), '{{}}') FROM (
+        SELECT coalesce(array_agg(writable.id), '{{}}') FROM (
             SELECT b.id FROM public.base_budgets b WHERE b.owner_id = {CURRENT_USER_ID}()
             UNION
-            SELECT bp.base_budget_id FROM public.budget_permissions bp WHERE bp.user_id = {CURRENT_USER_ID}() AND bp.level = 'ADMIN'
-        ) manageable
+            SELECT bp.base_budget_id FROM public.budget_permissions bp WHERE bp.user_id = {CURRENT_USER_ID}() AND bp.level = 'WRITE'
+        ) writable
     $$
     """,
-        f"{MANAGEABLE_BASE_BUDGET_IDS}()",
+        f"{WRITABLE_BASE_BUDGET_IDS}()",
     ),
     # Whether an update leaves a transaction on one of the given accounts and found it on one. A write rule
     # sees only the row as changed, so testing that alone would let a transaction be moved out of an
@@ -362,6 +351,67 @@ _HELPERS: tuple[_Helper, ...] = (
     $$
     """,
         f"{KEEPS_TRANSACTION_IN}(uuid, uuid, uuid[])",
+    ),
+    # Whether an update of an account is its owner's or leaves its tax-advantaged category as it was. A
+    # category counts every account linked to it and isn't shared with an account, so nobody else may
+    # change what it counts. The stored row is found by id, as above
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {KEEPS_TAX_ADVANTAGED_CATEGORY}(p_account_id uuid, p_category_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT EXISTS (
+            SELECT 1 FROM public.accounts a
+            WHERE a.id = p_account_id
+                AND (a.owner_id = {CURRENT_USER_ID}() OR a.tax_advantaged_category_id IS NOT DISTINCT FROM p_category_id)
+        )
+    $$
+    """,
+        f"{KEEPS_TAX_ADVANTAGED_CATEGORY}(uuid, uuid)",
+    ),
+    # Whether an update of a base budget is its owner's or leaves everything but the name as it was. A
+    # budget shows spending from accounts only its owner may open, so its schedule and whether it is
+    # archived decide how much of that spending other people see. The whole row is compared, so a column
+    # added later is the owner's too. The stored row is found by id, as above
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {CHANGES_ONLY_BUDGET_NAME}(p_base_budget_id uuid, p_changed jsonb) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT EXISTS (
+            SELECT 1 FROM public.base_budgets b
+            WHERE b.id = p_base_budget_id
+                AND (b.owner_id = {CURRENT_USER_ID}() OR to_jsonb(b) - 'name' = p_changed - 'name')
+        )
+    $$
+    """,
+        f"{CHANGES_ONLY_BUDGET_NAME}(uuid, jsonb)",
+    ),
+    # Whether a new period is the next one a repeating budget's own schedule makes due, starting the day after
+    # its newest ends and lasting as long as its owner set. Someone with write access adds only that one, since
+    # any other dates would show them spending the owner never chose to. The end matches compute_period_end in
+    # Python. The day it starts has to have come for the owner, so nobody further ahead opens it early
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {ADDS_NEXT_PERIOD}(p_base_budget_id uuid, p_start date, p_end date) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT EXISTS (
+            SELECT 1 FROM public.base_budgets b
+            JOIN public.users budget_owner ON budget_owner.id = b.owner_id
+            CROSS JOIN LATERAL (
+                SELECT date_trunc('month', p_start::timestamp)
+                    + make_interval(months => b.instance_length * CASE b.recurrence_freq WHEN 'YEARLY' THEN 12 ELSE 1 END) AS month
+            ) following
+            WHERE b.id = p_base_budget_id AND b.recurs AND NOT b.is_archived
+                AND p_start = (SELECT max(p.period_end) + 1 FROM public.budgets p WHERE p.base_budget_id = b.id)
+                AND p_start <= (now() AT TIME ZONE budget_owner.tz)::date
+                AND p_end + 1 = CASE b.recurrence_freq
+                    WHEN 'WEEKLY' THEN p_start + 7 * b.instance_length
+                    ELSE following.month::date - 1
+                        + LEAST(b.recurrence_dom, extract(day FROM following.month + interval '1 month -1 day')::int)
+                END
+        )
+    $$
+    """,
+        f"{ADDS_NEXT_PERIOD}(uuid, date, date)",
     ),
     # Resolve a user id by email for the pre-identity login and signup flows, which run
     # before a request identity exists. Returns only the id so the definer never exposes
@@ -435,8 +485,8 @@ _HELPERS: tuple[_Helper, ...] = (
         f"{BUMP_GROUP_MEMBER_CACHE}(uuid, uuid)",
     ),
     # Record a change to accounts or to base budgets for everyone who can see them
-    _mark_changed_helper(MARK_ACCOUNTS_CHANGED, "accounts", "account_permissions", "account_id", "'WRITE', 'ADMIN'"),
-    _mark_changed_helper(MARK_BASE_BUDGETS_CHANGED, "base_budgets", "budget_permissions", "base_budget_id", "'ADMIN'"),
+    _mark_changed_helper(MARK_ACCOUNTS_CHANGED, "accounts", "account_permissions", "account_id"),
+    _mark_changed_helper(MARK_BASE_BUDGETS_CHANGED, "base_budgets", "budget_permissions", "base_budget_id"),
     # Aggregate spend per tracked category for budgets the current user can access
     # The visibility check makes the function self-authorizing rather than trusting its
     # callers, and returns category totals over accounts the reader cannot see row by
@@ -787,9 +837,8 @@ _SET_HELPER_SIGNATURES = (
     f"{ACCESSIBLE_GROUP_IDS}()",
     f"{ACCESSIBLE_ACCOUNT_IDS}()",
     f"{ACCESSIBLE_BASE_BUDGET_IDS}()",
-    f"{MANAGEABLE_ACCOUNT_IDS}()",
     f"{WRITABLE_ACCOUNT_IDS}()",
-    f"{MANAGEABLE_BASE_BUDGET_IDS}()",
+    f"{WRITABLE_BASE_BUDGET_IDS}()",
 )
 
 

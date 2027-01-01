@@ -1,6 +1,15 @@
+import asyncio
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import text
+
+from app.models.budget import BudgetTrackedCategory
+from tests.conftest import TestSession
 from tests.routes.categories._helpers import _create_category
 from tests.routes.support import _create_user, _get_auth_header, _get_system_merchant_id
-from tests.routes.support.group_helpers import seed_group_category, setup_group_with_member
+from tests.routes.support.group_helpers import seed_base_budget, seed_group_category, setup_group_with_member
+from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 # --- POST /categories/{category_id}/merge ---
 
@@ -150,6 +159,51 @@ async def test_merge_group_category_as_non_admin_returns_403(client):
 
     assert resp.status_code == 403
     assert resp.json()["detail"] == "Admin role required"
+
+
+async def test_merge_group_category_leaves_another_members_budget_alone(client):
+    """A group's admin can't change what a member's own budget tracks, so merging the category is refused and nothing moves."""
+    admin_headers, member_headers, _, group_id = await setup_group_with_member(client)
+    source_id = await seed_group_category(client, admin_headers, group_id, name="Shared Food")
+    replacement_id = await seed_group_category(client, admin_headers, group_id, name="Shared Dining")
+    own_id = (await _create_category(client, member_headers, name="Snacks")).json()["id"]
+    budget_id = await seed_base_budget(client, member_headers, [own_id])
+    async with TestSession() as session:
+        session.add(BudgetTrackedCategory(base_budget_id=UUID(budget_id), category_id=UUID(source_id), added_at=date(2026, 1, 1)))
+        await session.commit()
+
+    resp = await client.post(
+        f"/categories/{source_id}/merge",
+        json={"replacement_category_id": replacement_id},
+        headers=admin_headers,
+    )
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "Someone else's transactions or budgets use this category, so it can't be merged"
+    budget = (await client.get(f"/base-budgets/{budget_id}", headers=member_headers)).json()
+    assert set(budget["category_ids"]) == {own_id, source_id}
+
+
+async def test_merge_category_used_meanwhile_asks_to_try_again(client):
+    """A merge running while the user's own budget starts tracking the category is refused, and works once tried again."""
+    headers = _get_auth_header(await _create_user(client))
+    source_id, replacement_id, tracked_id = [
+        (await _create_category(client, headers, name=name)).json()["id"] for name in ("Old Groceries", "New Groceries", "Snacks")
+    ]
+    budget_id = await seed_base_budget(client, headers, [tracked_id])
+    merge = {"url": f"/categories/{source_id}/merge", "json": {"replacement_category_id": replacement_id}, "headers": headers}
+
+    async with TestSession() as tracking:
+        tracking.add(BudgetTrackedCategory(base_budget_id=UUID(budget_id), category_id=UUID(source_id), added_at=date(2026, 1, 1)))
+        await tracking.flush()
+        pid = await tracking.scalar(text("SELECT pg_backend_pid()"))
+        request = asyncio.create_task(client.post(**merge))
+        await _wait_until_waiting_on(pid, request)
+        await tracking.commit()
+    resp = await request
+
+    assert (resp.status_code, resp.json()["detail"]) == (409, "This category was just used somewhere else. Please try merging it again")
+    assert (await client.post(**merge)).status_code == 204
 
 
 async def test_merge_into_balance_adjustment_clears_the_recorded_counterparty_account(client):

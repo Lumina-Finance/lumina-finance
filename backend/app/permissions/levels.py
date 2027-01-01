@@ -9,7 +9,6 @@ from app.models.base import PermissionLevel
 _LEVEL_RANK = {
     PermissionLevel.READ: 0,
     PermissionLevel.WRITE: 1,
-    PermissionLevel.ADMIN: 2,
 }
 
 

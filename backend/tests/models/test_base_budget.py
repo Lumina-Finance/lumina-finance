@@ -675,7 +675,7 @@ async def test_budget_permission_cascades_on_group_deletion(
         user_id=member.id,
         base_budget_id=shared_base_budget.id,
         owner_id=shared_base_budget.owner_id,
-        level=PermissionLevel.ADMIN,
+        level=PermissionLevel.WRITE,
     )
     db.add(perm)
     await db.flush()

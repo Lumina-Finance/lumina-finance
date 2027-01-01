@@ -63,6 +63,30 @@ async def get_own_personal_account(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=not_own_detail)
 
 
+async def lock_account(db: AsyncSession, account_id: uuid.UUID) -> Account:
+    """Lock an account's row and return it as it now stands, so archiving and new transactions wait for this write
+
+    The key is left unlocked, since a transaction being saved elsewhere may point at this account while
+    it holds a lock this write needs next
+
+    Args:
+        db: Active database session
+        account_id: Account to lock
+
+    Returns:
+        The account, reloaded under the lock
+
+    Raises:
+        HTTPException: The account was deleted while this waited for the lock
+    """
+    account = await db.scalar(
+        select(Account).where(Account.id == account_id).with_for_update(key_share=True).execution_options(populate_existing=True),
+    )
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found")
+    return account
+
+
 async def check_own_personal_accounts(
     db: AsyncSession,
     account_ids: Sequence[uuid.UUID],

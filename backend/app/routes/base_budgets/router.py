@@ -1,7 +1,7 @@
 """Base budget route handlers"""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -51,7 +51,8 @@ async def update_base_budget(
         Updated base budget response
 
     Raises:
-        HTTPException: User lacks admin access or update fields are invalid, or the stored timezone does not resolve
+        HTTPException: User lacks write access, changes what only the owner may, or update fields are invalid, or
+            the stored timezone does not resolve
     """
     today = datetime.now(resolve_timezone(user.tz)).date()
     return await update_base_budget_and_get_response(db, user, base_budget_id, data, today)
@@ -190,7 +191,7 @@ async def create_budget_instance(
         Created budget instance response
 
     Raises:
-        HTTPException: User lacks admin access, the budget is read-only, period start is invalid,
-            or period overlaps
+        HTTPException: The user may not change the budget, or it is someone else's and its schedule doesn't
+            make the period due, the budget is read-only, period start is invalid, or period overlaps
     """
-    return await create_budget_instance_and_get_response(db, user, base_budget_id, data)
+    return await create_budget_instance_and_get_response(db, user, base_budget_id, data, datetime.now(UTC))

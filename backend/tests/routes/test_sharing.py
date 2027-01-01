@@ -202,7 +202,7 @@ async def test_owner_cannot_share_with_themself_or_outside_a_group_they_both_bel
     assert await _shared_with(world) == []
 
 
-@pytest.mark.parametrize("level", ["read", "write", "admin"])
+@pytest.mark.parametrize("level", ["read", "write"])
 async def test_only_the_owner_manages_sharing(client, world, level):
     """Someone the record is shared with can't share it on, list who has it or take it back, whatever their level"""
     grant_id = await _share(world, level=level)
@@ -224,11 +224,11 @@ async def test_only_the_owner_manages_sharing(client, world, level):
 async def test_the_apps_own_checks_keep_out_someone_else_while_the_database_rules_are_off(client, world):
     """The access the owner gave the member opens nothing for a third person, in a session the database rules don't cover"""
     outsider_id = uuid.UUID(user_id_of(_get_auth_header(await sign_up_confirmed(client, OUTSIDER_SIGNUP))))
-    await _share(world, level="admin")
+    await _share(world, level="write")
     record_id, kind = uuid.UUID(world.record_id), world.kind
 
     async with TestSession() as session:
-        opened = await kind.check_access(session, record_id, uuid.UUID(world.member_id), PermissionLevel.ADMIN)
+        opened = await kind.check_access(session, record_id, uuid.UUID(world.member_id), PermissionLevel.WRITE)
         with pytest.raises(HTTPException) as refused:
             await kind.check_access(session, record_id, outsider_id, PermissionLevel.READ)
         listed = [
