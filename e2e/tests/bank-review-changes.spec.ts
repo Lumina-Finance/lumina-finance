@@ -16,7 +16,6 @@ import {
   readTransaction,
   reviewBlock,
   reviewItem,
-  SEP_21,
   syncBankLinkNow,
   waitForReviewItems,
   type BankSource,
@@ -74,7 +73,7 @@ async function startWithCorrection(page: Page, request: APIRequestContext, edite
 }
 
 /**
- * Signs up with Everyday holding $100.00 and an $18.00 Uber trip on Sep 21, read as imported from
+ * Signs up with Everyday holding $100.00 and an $18.00 Uber trip two days ago, read as imported from
  * SimpleFIN with a removal of it waiting. Each decision on the removal is answered as the server answers
  * it, a removal with nothing and a keep with the transaction it kept, and the list is read as empty once
  * one has been sent. What a decision does to the ledger is the server's to decide and the backend
@@ -83,8 +82,9 @@ async function startWithCorrection(page: Page, request: APIRequestContext, edite
 async function startWithRemoval(page: Page, request: APIRequestContext): Promise<Setup & { decisions: string[] }> {
   const user = await signUpUser(request)
   const everyday = await createAccount(request, user, { name: 'Everyday', startingBalance: 10000 })
-  const id = await createTransaction(request, user, { accountId: everyday.id, categoryName: 'Groceries', amount: -1800, date: SEP_21 })
-  const bank = { ...BANK_SOURCE.bank_values, date: SEP_21, amount: -1800, description: 'UBER TRIP' }
+  const date = daysFromTodayInTestTimezone(-2)
+  const id = await createTransaction(request, user, { accountId: everyday.id, categoryName: 'Groceries', amount: -1800, date })
+  const bank = { ...BANK_SOURCE.bank_values, date, amount: -1800, description: 'UBER TRIP' }
   const item = reviewItem('removal', 'removal', everyday.id, bank, { transaction_id: id, current: bank })
   const source: BankSource = { ...BANK_SOURCE, bank_values: bank, review_item_id: item.id }
   const kept = { ...await readTransaction(request, user, id), bank_source: { ...source, review_item_id: null } }
