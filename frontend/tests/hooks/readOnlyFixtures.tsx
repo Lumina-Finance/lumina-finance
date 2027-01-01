@@ -76,8 +76,9 @@ export function expectHeldBack(markup: string, name: string): void {
   expect(tag, `${name} is drawn`).not.toBe('')
   expect(tag, `${name} is held back`).toContain('aria-disabled="true"')
   expect(tag, `${name} stays focusable`).not.toMatch(/\sdisabled=""/)
-  expect(tag, `${name} is described by the reason`).toContain('aria-describedby=')
-  expect(markup).toContain('Your data is read-only')
+  const describedBy = tag.match(/aria-describedby="([^"]*)"/)?.[1].split(' ') ?? []
+  const descriptions = describedBy.map((id) => markup.split(` id="${id}"`)[1]?.split('</')[0] ?? '')
+  expect(descriptions.join(' '), `${name} is described by the reason`).toContain('Your data is read-only')
 }
 
 /** Asserts that the named button is drawn and not held back */

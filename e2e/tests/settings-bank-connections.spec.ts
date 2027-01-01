@@ -216,6 +216,7 @@ test('adds a connection with a nickname and lists it with its bank accounts', NE
 
   await expect(toast(page, 'Connected to Joint banks with 2 bank accounts.')).toBeVisible()
   await expect(dialog).toBeHidden()
+  await page.getByRole('dialog', { name: 'Set up accounts' }).getByRole('button', { name: 'Skip for now' }).click()
   const row = connectionRow(section, 'Joint banks')
   await expect(row).toContainText('0 of 2')
   await expect(row).toContainText(formatToday())
@@ -457,6 +458,7 @@ test('waits on after a gateway timeout, and closes as connected once the server 
   listed = true
   await expect(dialog).toBeHidden()
   await expect(toast(page, 'Connected to SimpleFIN with 2 bank accounts.')).toBeVisible()
+  await page.getByRole('dialog', { name: 'Set up accounts' }).getByRole('button', { name: 'Skip for now' }).click()
   await expect(connectionRow(section, 'SimpleFIN')).toContainText('0 of 2')
   expect(failedClaims).toEqual([])
 })
@@ -509,6 +511,7 @@ test('takes a nickname of any length typed and refuses one over the limit once C
   await expect(nickname).not.toHaveAttribute('aria-invalid')
   await add.getByRole('button', { name: 'Connect' }).click()
   await expect(toast(page, `Connected to ${'n'.repeat(64)} with 2 bank accounts.`)).toBeVisible()
+  await page.getByRole('dialog', { name: 'Set up accounts' }).getByRole('button', { name: 'Skip for now' }).click()
 
   const dialog = await openConnection(page, section, 'n'.repeat(64))
   await dialog.getByRole('button', { name: 'Rename' }).click()

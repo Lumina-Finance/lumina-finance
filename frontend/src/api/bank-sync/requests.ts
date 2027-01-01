@@ -2,6 +2,7 @@ import { authenticatedFetch } from '@/api/client'
 import { REVIEW_PAGE_SIZE } from '@/api/bank-sync/constants'
 import type {
   AccountBankStatus,
+  AccountSetup,
   AddReviewItemPayload,
   ApplyRulesResult,
   ApproveAllResult,
@@ -19,6 +20,7 @@ import type {
   BulkAddReviewValues,
   BulkReviewResult,
   ClaimCredentialPayload,
+  ConnectionBalanceMatch,
   DiscoveredBankAccounts,
   EditableBankField,
   FinishBankAuthorizationPayload,
@@ -28,6 +30,8 @@ import type {
   BankHold,
   PendingBankTransaction,
   ReconnectConnectionResult,
+  RecordConnectionBalanceMatchesPayload,
+  SetUpAccountsPayload,
   StartBankAuthorizationPayload,
   StartBankAuthorizationResult,
   UnlinkResult,
@@ -251,6 +255,41 @@ export function recordBalanceMatch({ accountId, offeredAmount }: { accountId: st
   return post<AccountBankStatus>(`/accounts/${accountId}/bank-link/balance-match`, {
     offered_amount: offeredAmount,
   })
+}
+
+/**
+ * Fetches the bank accounts on a connection that no account follows yet
+ *
+ * @param signal - Aborts the request when the load that asked for it is abandoned
+ */
+export function fetchAccountSetup(connectionId: string, signal?: AbortSignal) {
+  return authenticatedFetch<AccountSetup>(`/bank-sync/connections/${connectionId}/setup`, { signal })
+}
+
+/**
+ * Links and creates accounts for a connection's bank accounts in one save, all or none of them
+ */
+export function setUpAccounts({ connectionId, ...payload }: SetUpAccountsPayload) {
+  return post<BankConnection>(`/bank-sync/connections/${connectionId}/setup`, payload)
+}
+
+/**
+ * Fetches the accounts linked through a connection whose balance differs from their bank's
+ *
+ * @param signal - Aborts the request when the load that asked for it is abandoned
+ */
+export function fetchConnectionBalanceMatches(connectionId: string, signal?: AbortSignal) {
+  return authenticatedFetch<ConnectionBalanceMatch[]>(`/bank-sync/connections/${connectionId}/balance-matches`, {
+    signal,
+  })
+}
+
+/**
+ * Records several accounts' balance matches in one save, all or none of them, and returns what is left
+ * to match. The server refuses once any amount has moved from the one shown
+ */
+export function recordConnectionBalanceMatches({ connectionId, matches }: RecordConnectionBalanceMatchesPayload) {
+  return post<ConnectionBalanceMatch[]>(`/bank-sync/connections/${connectionId}/balance-matches`, { matches })
 }
 
 /**

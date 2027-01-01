@@ -25,14 +25,13 @@ from app.schemas.bank_sync import (
     ConnectionBankAccountResponse,
     UpdateBankConnectionRequest,
 )
-from app.services.allowance.currency import find_read_only_reason
 from app.services.bank_sync.action_needed import ActionNeededKind, read_actions_needed
 from app.services.bank_sync.availability import (
     LIVE_LINK,
     adapter_for,
-    find_unavailability,
     get_institution_allowance,
-    list_link_candidates,
+    list_eligible_account_ids,
+    list_writable_link_candidates,
     provider_label,
     provider_site_label,
     read_linked_bank_accounts,
@@ -140,8 +139,7 @@ async def build_connection_responses(
             )
 
     budgets = await read_request_budgets(db, connections, now=now)
-    # A read-only account takes no link, so it is never offered one
-    candidates = [account for account in await list_link_candidates(db, user.id) if await find_read_only_reason(db, user, account) is None]
+    candidates = await list_writable_link_candidates(db, user)
     providers = {connection.provider for connection in connections}
     allowances = {provider: await get_institution_allowance(db, user.id, provider) for provider in providers}
 
@@ -154,19 +152,13 @@ async def build_connection_responses(
         accounts = []
         for bank_account in bank_accounts[connection.id]:
             link = linked_to.get((connection.provider, bank_account.external_id))
-            eligible = [
-                account.id
-                for account in candidates
-                if available
-                and find_unavailability(
-                    bank_account,
-                    account,
-                    linked_to=link[1] if link else None,
-                    allowance=allowances[connection.provider],
-                    provider_name=provider_name,
-                )
-                is None
-            ]
+            eligible = list_eligible_account_ids(
+                bank_account,
+                candidates if available else [],
+                linked_to=link[1] if link else None,
+                allowance=allowances[connection.provider],
+                provider_name=provider_name,
+            )
             accounts.append(
                 ConnectionBankAccountResponse(
                     external_id=bank_account.external_id,
@@ -175,6 +167,7 @@ async def build_connection_responses(
                     currency=bank_account.currency,
                     custom_currency=not is_iso_currency_code(bank_account.currency),
                     linked_account_id=link[0] if link else None,
+                    set_up_account_id=bank_account.set_up_account_id,
                     eligible_account_ids=eligible,
                     signin_needed=(connection.id, bank_account.external_id) in signin_needed,
                     signin_needed_message=signin_needed.get((connection.id, bank_account.external_id)),

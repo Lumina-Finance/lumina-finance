@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { useDisabledReason } from '@/hooks/useDisabledReason'
 import { getDisabledReasonProps } from '@/utils/disabledReasonControl'
 import { joinClassNames } from '@/utils/classNames'
-import { DropdownBadge, DropdownCount } from './Badge'
+import { DropdownBadge, DropdownCount, DropdownDetail } from './Badge'
 import { DROPDOWN_INSTANT_TRANSITION, DROPDOWN_SPRING } from './motion'
 import type { DropdownOption, DropdownSize } from './types'
 
@@ -127,6 +127,7 @@ export function DropdownHead({
             {emptySelectionIsBlank ? '' : (selected?.label ?? placeholder)}
           </span>
           {hasVisibleSelection && selected?.badge && <DropdownBadge label={selected.badge} />}
+          {hasVisibleSelection && selected?.detail && <DropdownDetail text={selected.detail} />}
           {hasVisibleSelection && selected?.count !== undefined && <DropdownCount count={selected.count} />}
         </span>
         <motion.span

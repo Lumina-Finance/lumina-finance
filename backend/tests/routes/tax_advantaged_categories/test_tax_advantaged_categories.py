@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 
+import pytest
 from sqlalchemy import select
 
 import app.services.tax_advantaged_categories as tax_advantaged_category_services
@@ -11,6 +12,15 @@ from tests.routes.support import _create_account, _create_user, _get_auth_header
 from tests.routes.support.group_helpers import create_group, seed_group_account, seed_group_member, seed_group_tax_advantaged_category
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
+
+# Late in a year already over, so every transaction these tests date in it has happened and the account can be archived
+_NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def fixed_now(freeze_now) -> None:
+    """Hold the category metrics at one moment, so the totals don't depend on the day the tests run."""
+    freeze_now(tax_advantaged_category_services, _NOW)
 
 
 async def _create_second_user(client):
@@ -249,7 +259,7 @@ async def test_tax_advantaged_category_detail_surfaces_current_year_limits(clien
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
     tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
     await client.post(
         f"/tax-advantaged-categories/{tax_advantaged_category_id}/limits",
         json={"year": current_year, "contribution_limit": 700_000},
@@ -268,7 +278,7 @@ async def test_tax_advantaged_category_detail_surfaces_accrued_lifetime_limit(cl
     signup_resp = await _create_user(client)
     headers = _get_auth_header(signup_resp)
     tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers, lifetime_contribution_limit=1_200_000)).json()["id"]
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await client.post(
         f"/tax-advantaged-categories/{tax_advantaged_category_id}/limits",
@@ -356,7 +366,7 @@ async def test_tax_advantaged_category_detail_aggregates_transfer_activity_acros
     transfer_id = await _get_system_category_id("Transfer")
     expense_id = await _seed_category(user_id, CategoryKind.EXPENSE, "Plan Groceries")
     income_id = await _seed_category(user_id, CategoryKind.INCOME, "Plan Salary")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(first_account_id, transfer_id, user_id, 50_000, date(current_year, 2, 1))
     await _seed_transaction(second_account_id, transfer_id, user_id, 30_000, date(current_year, 3, 1))
@@ -383,7 +393,7 @@ async def test_tax_advantaged_category_metrics_include_accrued_activity(client):
     tax_advantaged_category_id = (await _create_tax_advantaged_category(client, headers, accrued_contributions=90_000)).json()["id"]
     account_id = (await _create_account(client, headers, tax_advantaged_category_id=tax_advantaged_category_id)).json()["id"]
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
     await client.post(
         f"/tax-advantaged-categories/{tax_advantaged_category_id}/limits",
         json={
@@ -417,7 +427,7 @@ async def test_tax_advantaged_category_detail_includes_archived_linked_account_a
         "id"
     ]
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(account_id, transfer_id, user_id, 40_000, date(current_year, 2, 1))
     await _seed_transaction(account_id, transfer_id, user_id, -5_000, date(current_year, 3, 1))
@@ -444,7 +454,7 @@ async def test_tax_advantaged_category_metrics_count_every_transfer_category_but
     balance_adjustment_id = await _get_system_category_id("Balance Adjustment")
     credit_card_payment_id = await _get_system_category_id("Credit Card Payment")
     user_transfer_id = await _seed_category(user_id, CategoryKind.TRANSFER, "Plan Rebalance")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(account_id, transfer_id, user_id, 50_000, date(current_year, 2, 1))
     await _seed_transaction(account_id, transfer_id, user_id, -10_000, date(current_year, 3, 1))
@@ -476,7 +486,7 @@ async def test_group_tax_advantaged_category_counts_transaction_created_by_non_o
     tax_advantaged_category_id = await seed_group_tax_advantaged_category(client, owner_headers, group_id, name="TFSA")
     account_id = await seed_group_account(client, owner_headers, group_id, tax_advantaged_category_id=tax_advantaged_category_id)
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
     await _seed_transaction(account_id, transfer_id, member_user_id, 123_000, date(current_year, 2, 1))
 
     resp = await client.get(f"/tax-advantaged-categories/{tax_advantaged_category_id}", headers=owner_headers)
@@ -585,7 +595,7 @@ async def test_internal_transfer_is_left_out_of_both_totals(client):
     user_id = signup_resp.json()["user"]["id"]
     category_id, first_account_id, second_account_id = await _setup_category_with_two_accounts(client, headers)
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(
         first_account_id,
@@ -634,7 +644,7 @@ async def test_internal_transfer_counts_when_the_category_counts_them(client):
         counts_internal_transfers=True,
     )
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(
         first_account_id,
@@ -694,7 +704,7 @@ async def test_transfer_between_two_tax_advantaged_categories_counts_on_both_sid
         "id"
     ]
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(
         excluding_account_id,
@@ -733,7 +743,7 @@ async def test_transfer_recorded_as_leaving_the_tracked_accounts_counts(client):
     category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
     account_id = (await _create_account(client, headers, tax_advantaged_category_id=category_id)).json()["id"]
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(
         account_id,
@@ -759,7 +769,7 @@ async def test_transfer_with_no_recorded_counterparty_account_counts(client):
     category_id = (await _create_tax_advantaged_category(client, headers)).json()["id"]
     account_id = (await _create_account(client, headers, tax_advantaged_category_id=category_id)).json()["id"]
     transfer_id = await _get_system_category_id("Transfer")
-    current_year = datetime.now(UTC).year
+    current_year = _NOW.year
 
     await _seed_transaction(account_id, transfer_id, user_id, 30_000, date(current_year, 2, 1))
     await _seed_transaction(account_id, transfer_id, user_id, -5_000, date(current_year, 3, 1))

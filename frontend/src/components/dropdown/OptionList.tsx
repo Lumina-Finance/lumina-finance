@@ -1,7 +1,7 @@
 import { Fragment, type MouseEvent, type RefObject, type UIEvent } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { joinClassNames } from '@/utils/classNames'
-import { DropdownBadge, DropdownCount } from './Badge'
+import { DropdownBadge, DropdownCount, DropdownDetail } from './Badge'
 import { canEditDropdownOption, isDropdownOptionSelected } from './options'
 import type { DropdownOption, DropdownOptionGroup } from './types'
 
@@ -55,7 +55,6 @@ function DropdownOptionRow({
   const editable = canEditDropdownOption(option, Boolean(onEditOption))
 
   const handleEdit = (event: MouseEvent<HTMLSpanElement>) => {
-
     // The row itself chooses the option, so the click stops here rather than doing both
     event.stopPropagation()
     onEditOption?.(option.value)
@@ -86,7 +85,9 @@ function DropdownOptionRow({
           floating against a two-line block */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate" title={option.label}>{option.label}</span>
+          <span className="min-w-0 truncate" title={option.label}>
+            {option.label}
+          </span>
           {option.badge && <DropdownBadge label={option.badge} />}
         </span>
         {option.description && (
@@ -95,6 +96,7 @@ function DropdownOptionRow({
           </span>
         )}
       </span>
+      {option.detail && <DropdownDetail text={option.detail} />}
       {option.count !== undefined && <DropdownCount count={option.count} />}
 
       {/* Held in the row rather than mounted on hover, so the label truncates to one width

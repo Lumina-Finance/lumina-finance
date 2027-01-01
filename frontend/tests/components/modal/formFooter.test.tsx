@@ -24,6 +24,25 @@ describe('modal form footer', () => {
     expect(markup.match(/<button[^>]*>Cancel<\/button>/)?.[0]).toContain('disabled')
   })
 
+  it('puts an error between buttons drawn at the two edges, and before both otherwise', () => {
+    const order = (buttonsAtEdges: boolean) => {
+      const markup = renderToStaticMarkup(
+        <ModalFormFooter
+          submitLabel="Save"
+          submitDisabled={false}
+          submitWidthClassName="w-32"
+          error="Nothing was saved."
+          buttonsAtEdges={buttonsAtEdges}
+          onCancel={() => {}}
+        />,
+      )
+      return ['>Cancel<', 'Nothing was saved.', '>Save<'].sort((a, b) => markup.indexOf(a) - markup.indexOf(b))
+    }
+
+    expect(order(true)).toEqual(['>Cancel<', 'Nothing was saved.', '>Save<'])
+    expect(order(false)).toEqual(['Nothing was saved.', '>Cancel<', '>Save<'])
+  })
+
   it('fits a button to its current label, crossfading and easing its width when the label changes', () => {
     const draw = (submitLabel: string) => {
       swapKeys.length = 0

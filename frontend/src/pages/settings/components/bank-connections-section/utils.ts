@@ -192,6 +192,19 @@ export function countLinkedBankAccounts(connection: BankConnection): { linked: n
 }
 
 /**
+ * Whether the connection has a bank account an account could still be set up for, or is still listing
+ * them. One in a currency of the provider's own can only be skipped, so it doesn't count
+ */
+export function hasBankAccountsToSetUp(connection: BankConnection): boolean {
+  return (
+    connection.discovery_pending ||
+    connection.accounts.some(
+      (account) => account.linked_account_id === null && account.set_up_account_id === null && !account.custom_currency,
+    )
+  )
+}
+
+/**
  * The connection's bank accounts as settings shows and counts them. A link waiting on Choose bank
  * account has stopped and shows under Mismatch detected, so a bank account it still points at, as one
  * whose currency changed does, shows as not linked rather than twice

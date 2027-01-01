@@ -558,10 +558,9 @@ test("brings an account sent to settings for its first connection back to its li
   await connect.getByRole('button', { name: 'Connect' }).click()
 
   // The account's page opens with its link flow over it, listing the new connection's bank accounts,
-  // and the confirmation leaves out where to link them
+  // rather than the table that sets up accounts
   await expect(page).toHaveURL(new RegExp(`/accounts/${everyday.id}$`))
   await expect(toast(page, 'Connected to SimpleFIN with 2 bank accounts.')).toBeVisible()
-  await expect(toast(page, 'Connected to SimpleFIN')).not.toContainText('Please link each bank account')
   const flow = page.getByRole('dialog', { name: 'Link bank account' })
   await expect(flow.getByRole('radio', { name: new RegExp(`^${SAMPLE_CHEQUING}`) })).toBeVisible({ timeout: WORKER_RESULT_TIMEOUT_MS })
   await expect(page.getByRole('dialog')).toHaveCount(1)

@@ -186,6 +186,15 @@ export function refreshAfterFailedBalanceAdjustment(queryClient: QueryClient, ac
   invalidateViewsBuiltOnBalances(queryClient, getCachedAccount(queryClient, accountId))
 }
 
+/**
+ * Reads the account list and every view a starting balance changes again, after a save that created
+ * several accounts at once and named none of them in its answer
+ */
+export function refreshAfterCreatingAccounts(queryClient: QueryClient) {
+  invalidateAccountData(queryClient, [])
+  invalidateViewsBuiltOnBalances(queryClient, undefined)
+}
+
 function invalidateViewsBuiltOnBalances(
   queryClient: QueryClient,
   account: Pick<AccountsOverview, 'account_kind'> | undefined,

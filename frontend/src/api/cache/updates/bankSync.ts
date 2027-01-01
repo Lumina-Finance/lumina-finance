@@ -8,6 +8,7 @@ import {
 } from '@/api/cache/invalidation'
 import { invalidateTargets } from '@/api/cache/invalidation/types'
 import { bankSyncKeys, transactionKeys } from '@/api/cache/queryKeys'
+import { refreshAfterCreatingAccounts } from '@/api/cache/updates/accounts'
 import {
   invalidateFinancialTransactionData,
   invalidatePatchedTransactionData,
@@ -21,6 +22,7 @@ import type {
   BankReviewCounts,
   BankReviewItem,
   BankReviewPage,
+  ConnectionBalanceMatch,
   EditableBankField,
 } from '@/api/bank-sync/types'
 import type { Transaction } from '@/api/transactions/types'
@@ -83,6 +85,7 @@ export async function refreshBankLinkState(queryClient: QueryClient): Promise<vo
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.accountAll, refetchType: 'active' }),
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.connections(), exact: true, refetchType: 'active' }),
     queryClient.invalidateQueries({ queryKey: bankSyncKeys.providers(), exact: true, refetchType: 'active' }),
+    queryClient.invalidateQueries({ queryKey: bankSyncKeys.balanceMatchesAll, refetchType: 'active' }),
   ])
 }
 
@@ -395,6 +398,39 @@ export function applyRecordedBalanceMatch(queryClient: QueryClient, status: Acco
   applyAccountBankStatus(queryClient, status)
   invalidateTransactions(queryClient)
   invalidateFinancialTransactionData(queryClient, [status.account_id])
+}
+
+/**
+ * Refreshes everything setting up a connection's accounts can change, settling once the links and the
+ * connections are read again. Run after a refused or unanswered save too, since what is left to set up
+ * may have changed, or the save may have gone through
+ */
+export async function refreshAfterAccountSetup(queryClient: QueryClient, connectionId: string): Promise<void> {
+  refreshAfterCreatingAccounts(queryClient)
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: bankSyncKeys.accountSetup(connectionId), refetchType: 'active' }),
+    refreshBankLinkState(queryClient),
+  ])
+}
+
+/**
+ * Updates the views several recorded balance matches change. The list shows what is left to match, and
+ * each account's bank link, figures and transactions are read again
+ */
+export function applyConnectionBalanceMatches(
+  queryClient: QueryClient,
+  connectionId: string,
+  accountIds: string[],
+  left: ConnectionBalanceMatch[],
+): void {
+  queryClient.setQueryData(bankSyncKeys.balanceMatches(connectionId), left)
+  invalidateTargets(
+    queryClient,
+    accountIds.map((accountId) => ({ queryKey: bankSyncKeys.accountStatus(accountId), exact: true })),
+  )
+  invalidateBankLinks(queryClient)
+  invalidateTransactions(queryClient)
+  invalidateFinancialTransactionData(queryClient, accountIds)
 }
 
 /**

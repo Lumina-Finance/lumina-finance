@@ -89,6 +89,16 @@ _SEES_NAMED_CATEGORY = "(category_id IS NULL OR EXISTS (SELECT 1 FROM public.cat
 # from before the column existed is secured without it (see _check_expression)
 _SEES_NAMED_IMPORT_RUN_CLAUSE = " AND (import_run_id IS NULL OR EXISTS (SELECT 1 FROM public.import_runs r WHERE r.id = import_run_id))"
 
+# Whether the account a bank account was set up as, when it was, is one the current user can use. A database
+# from before the column existed is secured without it too
+_USES_SET_UP_ACCOUNT_CLAUSE = f" AND (set_up_account_id IS NULL OR {CAN_ACCESS_ACCOUNT}(set_up_account_id))"
+
+# The clauses naming a column younger than its table, by table, with that column
+_LATER_COLUMN_CLAUSES = {
+    "bank_transactions": ("import_run_id", _SEES_NAMED_IMPORT_RUN_CLAUSE),
+    "bank_external_accounts": ("set_up_account_id", _USES_SET_UP_ACCOUNT_CLAUSE),
+}
+
 
 class _CommandRules(NamedTuple):
     """The rule each command follows on a table people share, where reading a row doesn't allow changing it"""
@@ -214,7 +224,11 @@ SECURED_TABLES = (
     # keeps one user from attaching rows to another's
     ("bank_connections", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}()"),
     ("bank_provider_requests", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}"),
-    ("bank_external_accounts", f"owner_id = {CURRENT_USER_ID}()", f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}"),
+    (
+        "bank_external_accounts",
+        f"owner_id = {CURRENT_USER_ID}()",
+        f"owner_id = {CURRENT_USER_ID}() AND {_SEES_CONNECTION}" + _USES_SET_UP_ACCOUNT_CLAUSE,
+    ),
     (
         "bank_account_links",
         f"owner_id = {CURRENT_USER_ID}() AND {_SEES_ACCOUNT}",
@@ -365,12 +379,14 @@ def _column_exists(connection: Connection, table: str, column: str) -> bool:
 def _check_expression(connection: Connection, table: str, check_expr: str) -> str:
     """Return a table's write rule as the database can hold it now
 
-    The migration that creates the bank transactions table secures it with today's rule, before the
-    revision adding the import run column has run, so the clause naming that column stands out there.
-    The revision adding the column replaces the policy with the whole rule
+    The migration that creates a table secures it with today's rule, before a later revision has added
+    every column that rule names, so the clause naming such a column stands out there. The revision
+    adding the column replaces the policy with the whole rule
     """
-    if table == "bank_transactions" and not _column_exists(connection, table, "import_run_id"):
-        return check_expr.removesuffix(_SEES_NAMED_IMPORT_RUN_CLAUSE)
+    if table in _LATER_COLUMN_CLAUSES:
+        column, clause = _LATER_COLUMN_CLAUSES[table]
+        if not _column_exists(connection, table, column):
+            return check_expr.removesuffix(clause)
     return check_expr
 
 

@@ -80,7 +80,10 @@ export function findUncoveredUntil(range: BankImportRange, start: string): strin
  * @param range - Where the server allows the import to start
  * @param iso - The day, as "YYYY-MM-DD"
  */
-export function describeStartRefusal(range: BankImportRange, iso: string): string | null {
+export function describeStartRefusal(
+  range: Pick<BankImportRange, 'earliest_allowed' | 'latest_allowed'>,
+  iso: string,
+): string | null {
   if (iso < range.earliest_allowed) return `The earliest start is ${formatDateLabel(range.earliest_allowed)}`
   if (iso > range.latest_allowed) return `The latest start is ${formatDateLabel(range.latest_allowed)}`
   return null

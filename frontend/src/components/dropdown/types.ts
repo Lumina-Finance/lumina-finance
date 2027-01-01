@@ -23,6 +23,9 @@ export interface DropdownOption {
   /** Short qualifier shown as a pill beside the label, for a caveat the label itself should not carry */
   badge?: string
 
+  /** A plain fact about the option, such as an account's type, shown small and muted at the end of its row and of the field */
+  detail?: string
+
   /** Number shown at the end of the row, for a list whose options each cover a count of something */
   count?: number
 

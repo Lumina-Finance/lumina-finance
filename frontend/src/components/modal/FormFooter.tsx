@@ -5,8 +5,8 @@ import { MODAL_INSET_CLASS_NAME } from '@/components/modal/inset'
 import type { ModalLevel } from '@/components/modal/Shell'
 import { DisabledReasonButton } from '@/components/tooltips/DisabledReasonButton'
 
-// The justify side is applied separately below, since a footer drawn with the primary on the left
-// swaps it for sm:justify-between rather than adding to it
+// The justify side is applied separately below, since a footer with a button at each edge swaps it for
+// sm:justify-between rather than adding to it
 export const FOOTER_BASE_CLASS_NAME = 'grid shrink-0 grid-cols-2 gap-3 py-4 sm:flex min-[1050px]:py-5'
 
 interface ModalFormFooterProps {
@@ -51,6 +51,12 @@ interface ModalFormFooterProps {
    */
   primaryOnLeft?: boolean
 
+  /**
+   * From sm, draws Cancel at the left edge and the primary button at the right, with any error between
+   * them. It changes nothing beside primaryOnLeft, whose buttons already sit at the edges
+   */
+  buttonsAtEdges?: boolean
+
   /** Draws the primary action red, for a submission that removes something */
   tone?: 'primary' | 'danger'
 
@@ -87,6 +93,7 @@ export function ModalFormFooter({
   cancelLabel = 'Cancel',
   onPrimary,
   primaryOnLeft = false,
+  buttonsAtEdges = false,
   tone = 'primary',
   fadesLabelChanges = false,
   holdsButtonWidth = false,
@@ -103,13 +110,15 @@ export function ModalFormFooter({
     primaryHadFocus.current = false
   }, [submitDisabled])
 
+  const errorBetweenButtons = primaryOnLeft || buttonsAtEdges
+
   // Below sm an error between the buttons would split them across rows, so it is drawn first on a row of
   // its own, while it stays between them in the DOM and in the single row from sm
   const errorMessage = (
     <FormError
       message={error}
       id={errorId}
-      className={`col-span-2 sm:col-span-1 ${primaryOnLeft ? 'order-first sm:order-none' : 'sm:mr-auto'}`}
+      className={`col-span-2 sm:col-span-1 ${errorBetweenButtons ? 'order-first sm:order-none' : 'sm:mr-auto'}`}
     />
   )
   const cancelButton = (
@@ -160,7 +169,7 @@ export function ModalFormFooter({
   return (
     <div
       data-toast-keep-clear
-      className={`${FOOTER_BASE_CLASS_NAME} ${MODAL_INSET_CLASS_NAME[level]} ${primaryOnLeft ? 'sm:justify-between' : 'sm:justify-end'} ${error ? 'items-center' : ''}`}
+      className={`${FOOTER_BASE_CLASS_NAME} ${MODAL_INSET_CLASS_NAME[level]} ${errorBetweenButtons ? 'sm:justify-between' : 'sm:justify-end'} ${error ? 'items-center' : ''}`}
       style={{ borderTop: '1px solid var(--app-border)' }}
     >
       {primaryOnLeft ? (
@@ -171,8 +180,9 @@ export function ModalFormFooter({
         </>
       ) : (
         <>
-          {errorMessage}
+          {!buttonsAtEdges && errorMessage}
           {cancelButton}
+          {buttonsAtEdges && errorMessage}
           {primaryButton}
         </>
       )}

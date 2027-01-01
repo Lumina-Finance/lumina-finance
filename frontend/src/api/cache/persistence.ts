@@ -63,7 +63,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 23 adds how many of the account's own transactions are dated after today to a bank import's range
 // Version 24 adds what the provider said about a bank login to every bank link and listed bank account
 // Version 25 adds whether import rules set categories in either direction to the signed-in user's profile
-const PERSISTED_CACHE_SHAPE = '25'
+// Version 26 adds the account made from a bank account without a link to every connection's bank accounts
+const PERSISTED_CACHE_SHAPE = '26'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

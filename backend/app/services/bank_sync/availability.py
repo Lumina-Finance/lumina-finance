@@ -25,6 +25,7 @@ from app.models.base import AccountType
 from app.models.user import User
 from app.schemas.bank_sync import BankProviderResponse, BankProvidersResponse, CredentialFieldResponse
 from app.services.accounts.access import own_personal_account_condition
+from app.services.allowance.currency import find_read_only_reason
 from app.services.allowance.require import find_feature_refusal, require_feature
 from app.services.bank_sync import two_factor_requirement
 from app.services.bank_sync.heartbeat import is_sync_worker_running
@@ -252,6 +253,28 @@ async def list_link_candidates(db: AsyncSession, user_id: uuid.UUID) -> list[Acc
         .order_by(Account.name, Account.id)
     )
     return list(result.scalars())
+
+
+async def list_writable_link_candidates(db: AsyncSession, user: User) -> list[Account]:
+    """Return the user's link candidates that can change, since a read-only account takes no link and is never offered one"""
+    candidates = await list_link_candidates(db, user.id)
+    return [account for account in candidates if await find_read_only_reason(db, user, account) is None]
+
+
+def list_eligible_account_ids(
+    bank_account: BankExternalAccount,
+    candidates: Iterable[Account],
+    *,
+    linked_to: str | None,
+    allowance: InstitutionAllowance,
+    provider_name: str,
+) -> list[uuid.UUID]:
+    """Return which candidates a bank account can be linked to, in the candidates' order. The arguments are find_unavailability's"""
+    return [
+        account.id
+        for account in candidates
+        if find_unavailability(bank_account, account, linked_to=linked_to, allowance=allowance, provider_name=provider_name) is None
+    ]
 
 
 def find_unavailability(

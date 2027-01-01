@@ -550,6 +550,12 @@ def _owned_by(row, owner_id):
     return row
 
 
+def _set_up_as(bank_account, account_id):
+    """Return a bank account naming the account made from it"""
+    bank_account.set_up_account_id = account_id
+    return bank_account
+
+
 @pytest.fixture
 async def bank_records(users):
     """Seed one of each bank sync record for user A, returning A's connection"""
@@ -634,8 +640,9 @@ async def test_bank_record_naming_another_users_connection_is_refused(users, ban
             observed_at=datetime(2026, 10, 4, 9, 0, tzinfo=UTC),
         ),
         lambda account, _, owner_id: _build_bank_authorization(owner_id, "c" * 64, return_account_id=account.id),
+        lambda account, connection, _: _set_up_as(_build_external_account(connection, "ACT-B"), account.id),
     ],
-    ids=["account_link", "bank_transaction", "pending_transaction", "bank_hold", "bank_authorization"],
+    ids=["account_link", "bank_transaction", "pending_transaction", "bank_hold", "bank_authorization", "external_account"],
 )
 async def test_bank_record_on_another_users_account_is_refused(users, bank_records, build):
     """A user can't put bank records on someone else's account, even as the row's owner"""

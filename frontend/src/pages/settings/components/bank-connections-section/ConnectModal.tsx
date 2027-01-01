@@ -110,9 +110,15 @@ type ConnectModalProps = {
 
   /**
    * Takes the user back to the account's link flow once a connection is added or reconnected, as the
-   * dialogue closes on it. Its confirmation then leaves out where to link the bank accounts
+   * dialogue closes on it
    */
   onConnected?: (connectionId: string) => void
+
+  /** Goes on to set up the bank accounts of a connection just added, when no link flow waits for it */
+  onAdded: (connectionId: string) => void
+
+  /** Runs once the dialogue is fully gone, so another may open in its place */
+  onExitComplete: () => void
 
   /**
    * The account whose link flow sent the user here. A provider that signs in at the bank sends the
@@ -130,7 +136,8 @@ type ConnectModalProps = {
  * replaces its credential in place. Each provider says what its credential is called and how to get it
  *
  * A connection reaches every bank account the user holds with the provider, so connecting links
- * nothing by itself. Each account then chooses one of them. A refused credential is about the
+ * nothing by itself. The bank accounts are set up together afterwards, or chosen from the account's own
+ * link flow when it asked for the connection. A refused credential is about the
  * credential, so its reason sits on that field, and anything else, such as the provider being out of
  * reach, sits beside the actions. Callers remount it with a key for each opening, so nothing typed
  * carries over
@@ -144,6 +151,8 @@ export function ConnectModal({
   level = 'page',
   onClose,
   onConnected,
+  onAdded,
+  onExitComplete,
   returnToAccountId,
   onClaimUnanswered,
 }: ConnectModalProps) {
@@ -210,6 +219,9 @@ export function ConnectModal({
     },
   )
 
+  // Where a connection just added leads: back to the link flow that asked for it, or on to its bank accounts
+  const goOnWith = onConnected ?? onAdded
+
   const reportAnswered = (cause: ApiError) => {
     // A form with no field has nowhere to draw a field's message, so it goes beside the actions
     if (cause.status === 422 && fields.length > 0) {
@@ -271,9 +283,9 @@ export function ConnectModal({
       { provider: providerId, credentials: trimmed, nickname },
       {
         onSuccess: (connection) => {
-          showToast({ status: 'success', text: describeConnected(connection, onConnected !== undefined) })
+          showToast({ status: 'success', text: describeConnected(connection) })
           onClose()
-          onConnected?.(connection.id)
+          goOnWith(connection.id)
         },
         onError: (cause) => {
           if (isAnsweredByApp(cause)) {
@@ -295,9 +307,9 @@ export function ConnectModal({
   useEffect(() => {
     if (!open || !unanswered) return
     const connected = (connection: BankConnection) => {
-      showToast({ status: 'success', text: describeConnected(connection, onConnected !== undefined) })
+      showToast({ status: 'success', text: describeConnected(connection) })
       onClose()
-      onConnected?.(connection.id)
+      goOnWith(connection.id)
     }
     if (saved && settled) {
       connected(saved)
@@ -309,12 +321,13 @@ export function ConnectModal({
       else setError(describeUnansweredClaim(noun))
     }, unanswered.endsAt - Date.now())
     return () => window.clearTimeout(timer)
-  }, [open, unanswered, saved, settled, showToast, onClose, onConnected, noun])
+  }, [open, unanswered, saved, settled, showToast, onClose, goOnWith, noun])
 
   return (
     <ModalTitledPanel
       open={open}
       onClose={onClose}
+      onExitComplete={onExitComplete}
       onSubmit={submit}
       titleId="bank-connection-add-title"
       title={reconnecting ? `Reconnect ${connectionName(reconnecting)}` : 'Add a connection'}
@@ -402,7 +415,9 @@ export function ConnectModal({
             {signsInAtBank
               ? 'One connection covers the bank accounts you share when you sign in at your bank.'
               : `One connection covers every bank account you added in ${site}.`}{' '}
-            Each account then links to a bank account from the account&apos;s own page.
+            {onConnected
+              ? 'You can then choose the one your account links to.'
+              : 'You can then set up an account for each of them.'}
           </p>
         )}
         {provider && provider.connect_steps.length > 0 && (

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { X } from 'lucide-react'
+import { Unfold } from '@/components/display/Unfold'
 import { ModalShell } from '@/components/modal/Shell'
 
 type ModalWorkspacePanelProps = {
@@ -21,6 +23,8 @@ type ModalWorkspacePanelProps = {
   partsLabel: ReactNode
   /** Controls beside the parts' heading, such as a search field */
   partsTools?: ReactNode
+  /** Actions on several parts at once, on a line of their own above the parts */
+  partsActions?: ReactNode
   /** Blocks dismissal while an action is in flight */
   closeDisabled?: boolean
   /** Runs once the exit animation has finished, for work that must wait until the modal is fully gone */
@@ -49,6 +53,7 @@ export function ModalWorkspacePanel({
   actionsNote,
   partsLabel,
   partsTools,
+  partsActions,
   closeDisabled = false,
   onExitComplete,
   children,
@@ -122,6 +127,15 @@ export function ModalWorkspacePanel({
             )}
             {closeButton('hidden min-[1050px]:inline-flex')}
           </div>
+          <AnimatePresence initial={false}>
+            {partsActions && (
+              <div key="parts-actions" className="shrink-0">
+                <Unfold flush clipsOnlyWhileChanging>
+                  <div className="flex flex-wrap gap-2 px-4 pt-4 sm:px-6">{partsActions}</div>
+                </Unfold>
+              </div>
+            )}
+          </AnimatePresence>
           <div
             className="flex flex-1 flex-col px-4 pb-6 pt-4 sm:px-6 min-[1050px]:min-h-0 min-[1050px]:overflow-y-auto min-[1050px]:py-5 min-[1050px]:scroll-py-5"
             data-tooltip-bounds

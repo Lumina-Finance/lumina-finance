@@ -19,21 +19,33 @@ const linkListTarget: InvalidationTarget = { queryKey: bankSyncKeys.links(), exa
 
 const connectionsTarget: InvalidationTarget = { queryKey: bankSyncKeys.connections(), exact: true }
 
+// What is left to set up or to match on a connection, both worked out from its links and the accounts
+const connectionWorkTargets: InvalidationTarget[] = [
+  { queryKey: bankSyncKeys.accountSetupAll },
+  { queryKey: bankSyncKeys.balanceMatchesAll },
+]
+
 /**
  * What bank sync shows of the user's data besides each account's bank link: the review inbox with its
- * backlogs, the pending rows, the link list and the connections. A review
- * decision, sync, link or connection made in another tab or on another device changes them
+ * backlogs, the pending rows, the link list, and the connections with what is left to set up or match on
+ * each. A review decision, sync, link or connection made in another tab or on another device changes them
  */
-export const bankSyncTargets: InvalidationTarget[] = [...reviewTargets, linkListTarget, connectionsTarget]
+export const bankSyncTargets: InvalidationTarget[] = [
+  ...reviewTargets,
+  linkListTarget,
+  connectionsTarget,
+  ...connectionWorkTargets,
+]
 
 /**
  * Invalidates what shows how links and connections stand: each account's bank link status, the
- * connections with their request budgets, and the providers with the institutions in use
+ * connections with their request budgets and what is left to set up or match on each, and the providers with the institutions in use
  */
 export function invalidateBankSyncStatus(queryClient: QueryClient) {
   invalidateTargets(queryClient, [
     { queryKey: bankSyncKeys.accountAll },
     connectionsTarget,
+    ...connectionWorkTargets,
     { queryKey: bankSyncKeys.providers(), exact: true },
 
     // A sync pressed or refused may have changed whether the next one is open
@@ -63,11 +75,15 @@ export function invalidateBankLinks(queryClient: QueryClient) {
 }
 
 /**
- * Invalidates one account's bank link, with its balances and any offer it makes, and the link list
- * showing its status
+ * Invalidates one account's bank link, with its balances and any offer it makes, the link list showing
+ * its status and the balances left to match
  */
 export function invalidateAccountBankLink(queryClient: QueryClient, accountId: string) {
-  invalidateTargets(queryClient, [{ queryKey: bankSyncKeys.accountStatus(accountId), exact: true }, linkListTarget])
+  invalidateTargets(queryClient, [
+    { queryKey: bankSyncKeys.accountStatus(accountId), exact: true },
+    linkListTarget,
+    { queryKey: bankSyncKeys.balanceMatchesAll },
+  ])
 }
 
 /**

@@ -29,6 +29,7 @@ from tests.routes.support.authorization_helpers import (
     _stored_authorizations,
 )
 from tests.routes.support.bank_sync_helpers import (
+    BANK_ACCOUNT_ID,
     _commit_link,
     _commit_listed_connection,
     _link,
@@ -239,6 +240,17 @@ async def _import_a_date_range(client, headers, user_id, account_id, connection)
     )
 
 
+async def _list_accounts_to_set_up(client, headers, user_id, account_id, connection):
+    return await client.get(f"/bank-sync/connections/{connection.id}/setup", headers=headers)
+
+
+async def _set_up_accounts(client, headers, user_id, account_id, connection):
+    row = {"external_account_id": BANK_ACCOUNT_ID, "account_id": account_id}
+    return await client.post(
+        f"/bank-sync/connections/{connection.id}/setup", json={"start_date": "2026-09-01", "accounts": [row]}, headers=headers
+    )
+
+
 @pytest.mark.parametrize(
     "request_it",
     [
@@ -249,6 +261,8 @@ async def _import_a_date_range(client, headers, user_id, account_id, connection)
         pytest.param(_link_account, id="link-an-account"),
         pytest.param(_read_import_range, id="read-where-an-import-may-start"),
         pytest.param(_import_a_date_range, id="import-a-date-range"),
+        pytest.param(_list_accounts_to_set_up, id="list-accounts-to-set-up"),
+        pytest.param(_set_up_accounts, id="set-up-accounts"),
     ],
 )
 @pytest.mark.usefixtures("authorizing_provider")

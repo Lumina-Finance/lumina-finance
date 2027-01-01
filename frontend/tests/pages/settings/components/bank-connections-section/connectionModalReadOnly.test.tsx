@@ -33,6 +33,7 @@ function render(status: 'active' | 'credential_rejected', notice: typeof READ_ON
         connection={createConnection({ status })}
         accountNameFor={() => undefined}
         onReconnect={() => {}}
+        onSetUpAccounts={() => {}}
         onClose={() => {}}
         onExitComplete={() => {}}
         onDisconnected={() => {}}
@@ -48,6 +49,8 @@ describe('a bank connection dialogue', () => {
 
     expectHeldBack(markup, 'Rename')
     expectHeldBack(markup, 'Disconnect')
+    expectHeldBack(markup, 'Set up accounts')
+    expectHeldBack(markup, 'Match balances')
   })
 
   it('holds Reconnect back with the reason on a rejected connection while the user may only read', () => {

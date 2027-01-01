@@ -1,5 +1,7 @@
 import type { FormEvent, ReactNode, Ref } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { X, type LucideIcon } from 'lucide-react'
+import { Unfold } from '@/components/display/Unfold'
 import { ModalFooterSlot } from '@/components/modal/FooterSlot'
 import { MODAL_BODY_CLASS_NAME, MODAL_INSET_CLASS_NAME } from '@/components/modal/inset'
 import { MODAL_TITLE_CLASS_NAME, ModalRail } from '@/components/modal/Rail'
@@ -55,6 +57,9 @@ interface ModalTitledPanelProps {
   /** Shown beside the panel on wide screens, see ModalShell */
   aside?: ReactNode
 
+  /** Stays in view between the header and the body while the body scrolls, for a field the whole body depends on. It eases open and closed */
+  pinned?: ReactNode
+
   /** The body between the header and the footer. It scrolls when the content is taller than it */
   bodyRef?: Ref<HTMLDivElement>
 
@@ -86,6 +91,7 @@ export function ModalTitledPanel({
   onExitComplete,
   footer,
   aside,
+  pinned,
   bodyRef,
   keepsToastClear = false,
   children,
@@ -135,7 +141,28 @@ export function ModalTitledPanel({
         </div>
       </div>
 
-      <div ref={bodyRef} className={chrome.bodyClassName} data-tooltip-bounds data-dropdown-bounds>
+      <AnimatePresence initial={false}>
+        {pinned && (
+          <div key="pinned" className="shrink-0">
+            <Unfold flush>
+              <div
+                // The same scrollbar room as the body, so its columns line up with the body's where a scrollbar takes room
+                className={`overflow-hidden border-b py-4 [scrollbar-gutter:stable] ${MODAL_INSET_CLASS_NAME[level]}`}
+                style={{ borderColor: 'var(--app-border)' }}
+              >
+                {pinned}
+              </div>
+            </Unfold>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <div
+        ref={bodyRef}
+        className={`${chrome.bodyClassName} ${pinned ? '[scrollbar-gutter:stable]' : ''}`}
+        data-tooltip-bounds
+        data-dropdown-bounds
+      >
         {children}
       </div>
 

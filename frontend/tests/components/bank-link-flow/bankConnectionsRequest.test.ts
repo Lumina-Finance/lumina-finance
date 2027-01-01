@@ -38,6 +38,17 @@ describe('the bank connections request', () => {
     expect(readBankConnectionsRequest({ bankConnectionsRequest: { open: 'connect' } })).toEqual({ open: 'connect' })
   })
 
+  it("asks for a connection's set up table, replacing the return page's history entry when told to", () => {
+    const navigate = vi.fn()
+    openBankConnections(navigate, { open: 'setup', connectionId: 'conn-1' }, { replace: true })
+
+    const [path, options] = navigate.mock.calls[0]
+    expect(path).toBe(BANK_CONNECTIONS_SETTINGS_PATH)
+    expect(options.replace).toBe(true)
+    expect(readBankConnectionsRequest(options.state)).toEqual({ open: 'setup', connectionId: 'conn-1' })
+    expect(readBankConnectionsRequest({ bankConnectionsRequest: { open: 'setup' } })).toBeNull()
+  })
+
   it('reads back the account to return to, and drops one that is not an id', () => {
     expect(
       readBankConnectionsRequest({ bankConnectionsRequest: { open: 'connect', returnToAccountId: 'account-1' } }),

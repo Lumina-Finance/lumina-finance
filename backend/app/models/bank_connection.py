@@ -223,6 +223,10 @@ class BankExternalAccount(Base):
     # available balance can't tell that apart from one never sent
     available_balance_unreadable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
+    # The account made from it without a link, since bank sync doesn't take that type. It is kept so
+    # setting up accounts again never offers to make a second one. Deleting the account clears it
+    set_up_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), index=True)
+
     # Whether the latest discovery still listed it
     listed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

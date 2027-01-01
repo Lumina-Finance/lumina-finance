@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account, TaxAdvantagedCategory
 from app.models.base import AccountKind, AccountType, TaxTreatment
 from app.models.group import GroupMember
-from app.routes.accounts.creation_scope_helpers import AccountCreationScope
 from app.schemas.account import CreateAccountRequest
+from app.services.accounts.creation import AccountCreationScope
 from app.services.transactions.validation import ADJUSTMENT_ONLY_ACCOUNT_TYPES
 
 

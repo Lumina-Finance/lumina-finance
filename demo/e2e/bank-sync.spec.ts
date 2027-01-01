@@ -17,6 +17,11 @@ test('connects a made-up bank and syncs an account, with nothing leaving the pag
   await dialogue.getByRole('button', { name: 'Connect' }).click()
   await expect(page.getByText(/Connected to SimpleFIN with \d+ bank accounts/)).toBeVisible()
 
+  // Connecting opens the window that sets up every account at once. It covers the page until it closes
+  const setup = page.getByRole('dialog', { name: 'Set up accounts' })
+  await setup.getByRole('button', { name: 'Skip for now' }).click()
+  await expect(setup).toBeHidden()
+
   // An account the demo's data linked to a bank last synced earlier in the day, and syncs again from its own page
   await page.getByRole('link', { name: 'Accounts', exact: true }).first().click()
   await page.getByRole('link', { name: 'Everyday Chequing' }).click()

@@ -135,8 +135,9 @@ async def _store_bank_accounts(db: AsyncSession, connection: BankConnection, acc
     if not accounts:
         return
 
-    # One statement can't write a row twice, so a bank account the provider lists twice is stored once
-    unique = {account.external_id: account for account in accounts}
+    # One statement can't write a row twice, so a bank account the provider lists twice is stored once.
+    # Written by external id, the order setting up accounts locks them in, so the two queue rather than deadlock
+    unique = {account.external_id: account for account in sorted(accounts, key=lambda account: account.external_id)}
     rows = [
         {
             "id": uuid.uuid4(),

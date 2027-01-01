@@ -3,18 +3,29 @@ import { BANK_CONNECTIONS_SETTINGS_PATH } from '@/components/bank-link-flow/cons
 
 /**
  * What a link to Settings, Bank connections wants opened over the page once it has scrolled there:
- * the modal to add a connection, or the modal of one connection, where it is reconnected. A link from
- * an account's bank link flow names the account, so a connection made there returns to its flow
+ * the modal to add a connection, the modal of one connection, where it is reconnected, or the table that
+ * sets up one connection's accounts. A link from an account's bank link flow names the account, so a
+ * connection made there returns to its flow
  */
-export type BankConnectionsRequest = ({ open: 'connect' } | { open: 'connection'; connectionId: string }) & {
+export type BankConnectionsRequest = (
+  { open: 'connect' } | { open: 'connection'; connectionId: string } | { open: 'setup'; connectionId: string }
+) & {
   returnToAccountId?: string
 }
 
 const STATE_KEY = 'bankConnectionsRequest'
 
-/** Goes to Bank connections in Settings, asking for a modal there when a request is given */
-export function openBankConnections(navigate: NavigateFunction, request?: BankConnectionsRequest) {
-  navigate(BANK_CONNECTIONS_SETTINGS_PATH, request ? { state: { [STATE_KEY]: request } } : undefined)
+/**
+ * Goes to Bank connections in Settings, asking for a modal there when a request is given. The bank's
+ * return page asks to replace its own entry in the history, as returnToBankLink says
+ */
+export function openBankConnections(
+  navigate: NavigateFunction,
+  request?: BankConnectionsRequest,
+  options?: { replace?: boolean },
+) {
+  const state = request ? { state: { [STATE_KEY]: request } } : undefined
+  navigate(BANK_CONNECTIONS_SETTINGS_PATH, options?.replace ? { ...state, replace: true } : state)
 }
 
 /** The request a navigation carried in its router state, or null when it carried none or one it can't read */
@@ -25,7 +36,9 @@ export function readBankConnectionsRequest(state: unknown): BankConnectionsReque
   const { open, connectionId, returnToAccountId } = request as Record<string, unknown>
   const returnTo = typeof returnToAccountId === 'string' ? { returnToAccountId } : {}
   if (open === 'connect') return { open, ...returnTo }
-  if (open === 'connection' && typeof connectionId === 'string') return { open, connectionId, ...returnTo }
+  if ((open === 'connection' || open === 'setup') && typeof connectionId === 'string') {
+    return { open, connectionId, ...returnTo }
+  }
   return null
 }
 
