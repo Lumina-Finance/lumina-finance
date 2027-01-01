@@ -21,8 +21,10 @@ const SCREENS: { link: string; section?: string; shows: (page: Page) => Locator 
 ]
 
 // How long the demo may take to show the dashboard with its figures once a reload starts. The demo
-// aims for 15 seconds on a laptop, and takes about 7. A shared runner takes about twice as long again
-// with a trace recording, so this limit catches a startup that has grown, not one slow run
+// aims for 15 seconds on a laptop. It takes about 7 to start, and the loading bar adds a few more,
+// since its lighter fill plays at least twice on each step the bar shows. A shared runner takes about
+// twice as long again with a trace recording, so this limit catches a startup that has grown, not one
+// slow run
 const STARTUP_LIMIT_MS = 30_000
 
 /** Waits for the dashboard to show its net worth figure, in Canadian dollars as the browser's locale writes them */
@@ -98,6 +100,140 @@ test('sets the brand over the loading bar halfway between centring its edges and
   // The drawn edges sit left of the bar's centre by as much as the word sits right of it
   expect(Math.abs(edges + word)).toBeLessThanOrEqual(2)
   expect(edges).toBeLessThan(0)
+})
+
+test('shows a lighter fill on the bar while a step runs, unless the visitor asks for reduced motion', async ({ page }) => {
+  // The manifest never arrives, so the screen stays on its first step
+  await page.route('**/runtime/manifest.json', () => {})
+  await page.goto('/')
+  const bar = page.getByRole('progressbar', { name: 'Starting the demo' })
+  await expect(bar).toHaveAttribute('aria-valuenow', '0')
+
+  const stepFill = page.getByTestId('loading-step-fill')
+  await expect(stepFill).toBeVisible()
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(stepFill).toBeHidden()
+})
+
+/** Holds the start on its third step, and gives a promise that resolves once the start is there */
+async function holdOnThirdStep(page: Page): Promise<{ reached: Promise<void> }> {
+  let resolve: () => void
+  const reached = new Promise<void>((done) => (resolve = done))
+  await page.context().route('**/runtime/pyodide/*.whl', () => resolve())
+  return { reached }
+}
+
+/** Holds the lighter fill's animation at a time into it */
+async function holdFillAt(page: Page, ms: number): Promise<void> {
+  await page.getByTestId('loading-step-fill').evaluate((element, at) => {
+    const [animation] = element.getAnimations()
+    animation.pause()
+    animation.currentTime = at
+  }, ms)
+}
+
+/**
+ * Opens the demo with the page's clock held and the start waiting, and gives a function that lets the
+ * start go and waits for its third step
+ */
+async function openBeforeTheStart(page: Page): Promise<() => Promise<void>> {
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+  let release: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/runtime/manifest.json', async (route) => {
+    await held
+    await route.continue()
+  })
+  const thirdStep = await holdOnThirdStep(page)
+  await page.goto('/')
+  return async () => {
+    release()
+    await thirdStep.reached
+  }
+}
+
+// The lighter fill's cycle is 1.5 seconds, and the bar keeps a step for two of them at least
+for (const { title, reachedAt, stillHeldAt, movesAt } of [
+  { title: 'keeps a step on the loading bar until its lighter fill has played twice', reachedAt: 500, stillHeldAt: 2900, movesAt: 3000 },
+  { title: 'keeps a step on the loading bar until a later cycle of its lighter fill ends', reachedAt: 3500, stillHeldAt: 4400, movesAt: 4500 },
+]) {
+  test(title, async ({ page }) => {
+    const startToThirdStep = await openBeforeTheStart(page)
+    const bar = page.getByRole('progressbar', { name: 'Starting the demo' })
+
+    // The start moves on two steps while the first step's fill is at this time
+    await holdFillAt(page, reachedAt)
+    await startToThirdStep()
+
+    // The page's held clock runs its timers only here, for long enough that a screen moving early is caught
+    await holdFillAt(page, stillHeldAt)
+    await page.clock.runFor(2000)
+    await expect(bar).toHaveAttribute('aria-valuenow', '0')
+
+    await holdFillAt(page, movesAt)
+    await page.clock.runFor(2000)
+    await expect(bar).toHaveAttribute('aria-valuenow', '40')
+  })
+}
+
+test('moves the loading bar on when reduced motion is turned on while it waits', async ({ page }) => {
+  const startToThirdStep = await openBeforeTheStart(page)
+  await holdFillAt(page, 500)
+  await startToThirdStep()
+  const bar = page.getByRole('progressbar', { name: 'Starting the demo' })
+  await expect(bar).toHaveAttribute('aria-valuenow', '0')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.runFor(4000)
+  await expect(bar).toHaveAttribute('aria-valuenow', '40')
+})
+
+test('moves the loading bar on at once with reduced motion, having no cycle to wait for', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+  const thirdStep = await holdOnThirdStep(page)
+  await page.goto('/')
+  await thirdStep.reached
+
+  // The page's held clock moves on 10ms a look, so the looks never add up to a cycle and only a screen
+  // that doesn't wait gets to the third step
+  const bar = page.getByRole('progressbar', { name: 'Starting the demo' })
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(10)
+        return bar.getAttribute('aria-valuenow')
+      },
+      { intervals: [100], timeout: 10_000 },
+    )
+    .toBe('40')
+})
+
+test('closes the loading screen only after its last step has had two whole cycles', async ({ page }) => {
+  // Records each value the bar shows and the time of each change, its removal too
+  await page.addInitScript(() => {
+    const seen: { value: string | null; at: number }[] = []
+    Object.assign(window, { demoBarValues: seen })
+    new MutationObserver(() => {
+      const value = document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') ?? null
+      if (value !== (seen.at(-1)?.value ?? null)) seen.push({ value, at: performance.now() })
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ['aria-valuenow'] })
+  })
+  await page.goto('/')
+  await waitForDashboard(page)
+  const seen = await page.evaluate(
+    () => (window as unknown as { demoBarValues: { value: string | null; at: number }[] }).demoBarValues,
+  )
+
+  // The bar goes only after its last step, the sign-in
+  const [lastStep, removal] = seen.slice(-2)
+  expect([lastStep.value, removal.value]).toEqual(['80', null])
+
+  // Two cycles are 3 seconds, less a little for the browser's timing
+  expect(removal.at - lastStep.at).toBeGreaterThanOrEqual(2950)
 })
 
 test('opens on the day its data ends, wherever the visitor is', async ({ page }) => {

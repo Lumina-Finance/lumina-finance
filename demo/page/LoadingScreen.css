@@ -1,0 +1,41 @@
+/* The loading bar's lighter fill, behind the solid one. It shows that a step is still running: it
+   grows over that step's share of the bar, fades at full width and starts again. It eases in and out
+   rather than on the app's curve, since that curve covers most of the way at once and the fill seems to
+   jump */
+.demo-loading-step-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: 9999px;
+  background: var(--app-accent);
+  animation: demo-loading-step-fill var(--demo-step-cycle) ease-in-out infinite;
+}
+
+@keyframes demo-loading-step-fill {
+  0% {
+    width: var(--demo-step-start);
+    opacity: 0;
+  }
+
+  /* The solid fill takes this long to slide to a new step, so the lighter one never shows ahead of it
+     at full strength */
+  20% {
+    opacity: 0.55;
+  }
+
+  65% {
+    width: var(--demo-step-end);
+    opacity: 0.55;
+  }
+
+  100% {
+    width: var(--demo-step-end);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-loading-step-fill {
+    display: none;
+  }
+}
