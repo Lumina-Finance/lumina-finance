@@ -1,4 +1,5 @@
 """Budget permission checks"""
+
 import uuid
 
 from fastapi import HTTPException, status

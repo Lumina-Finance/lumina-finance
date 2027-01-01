@@ -1,4 +1,5 @@
 """Account permission listing helpers"""
+
 import uuid
 
 from sqlalchemy import select

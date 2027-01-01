@@ -3,6 +3,7 @@
 Verifies that deleting a group cascades through its accounts to their
 transactions at the DB level
 """
+
 from datetime import date
 
 import pytest
@@ -59,9 +60,12 @@ async def group(db, user):
 async def group_account(db, group):
     """Seed a group-scoped checking account."""
     a = Account(
-        group_id=group.id, owner_id=None,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING,
-        name="Joint Chequing", currency="CAD",
+        group_id=group.id,
+        owner_id=None,
+        account_kind=AccountKind.ASSET,
+        account_type=AccountType.CHECKING,
+        name="Joint Chequing",
+        currency="CAD",
     )
     db.add(a)
     await db.flush()
@@ -72,16 +76,28 @@ async def group_account(db, group):
 
 
 async def test_delete_group_cascades_to_accounts_and_transactions(
-    db, user, group, group_account, category,
+    db,
+    user,
+    group,
+    group_account,
+    category,
 ):
     """Deleting a group cascades through its accounts to their transactions."""
     t1 = Transaction(
-        created_by_user_id=user.id, account_id=group_account.id, category_id=category.id,
-        dt=date.today(), amount=-1000, currency="CAD",
+        created_by_user_id=user.id,
+        account_id=group_account.id,
+        category_id=category.id,
+        dt=date.today(),
+        amount=-1000,
+        currency="CAD",
     )
     t2 = Transaction(
-        created_by_user_id=user.id, account_id=group_account.id, category_id=category.id,
-        dt=date.today(), amount=-2000, currency="CAD",
+        created_by_user_id=user.id,
+        account_id=group_account.id,
+        category_id=category.id,
+        dt=date.today(),
+        amount=-2000,
+        currency="CAD",
     )
     db.add_all([t1, t2])
     await db.flush()

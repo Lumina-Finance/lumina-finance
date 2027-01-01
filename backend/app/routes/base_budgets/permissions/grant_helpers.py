@@ -1,4 +1,5 @@
 """Base budget permission grant helpers"""
+
 import uuid
 
 from fastapi import HTTPException, status

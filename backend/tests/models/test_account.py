@@ -99,10 +99,16 @@ async def test_group_account_accepted(db, group, currency):
 
 async def test_both_owner_and_group_rejected(db, user, group, currency):
     """Account with both owner_id and group_id should be rejected."""
-    db.add(Account(
-        owner_id=user.id, group_id=group.id,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING, name="Invalid", currency="CAD",
-    ))
+    db.add(
+        Account(
+            owner_id=user.id,
+            group_id=group.id,
+            account_kind=AccountKind.ASSET,
+            account_type=AccountType.CHECKING,
+            name="Invalid",
+            currency="CAD",
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 

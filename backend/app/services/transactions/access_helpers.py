@@ -1,4 +1,5 @@
 """Shared transaction access query helpers"""
+
 import uuid
 
 from sqlalchemy import select

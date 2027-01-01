@@ -3,6 +3,7 @@
 Verifies that deleting an account removes its transactions at the DB level
 Covers both personal and group-scoped accounts
 """
+
 from datetime import date
 
 import pytest
@@ -50,8 +51,11 @@ async def category(db, user):
 async def personal_account(db, user):
     """Seed a personal checking account."""
     a = Account(
-        owner_id=user.id, account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING,
-        name="Personal Chequing", currency="CAD",
+        owner_id=user.id,
+        account_kind=AccountKind.ASSET,
+        account_type=AccountType.CHECKING,
+        name="Personal Chequing",
+        currency="CAD",
     )
     db.add(a)
     await db.flush()
@@ -66,9 +70,12 @@ async def group_account(db, user):
     await db.flush()
 
     a = Account(
-        group_id=g.id, owner_id=None,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING,
-        name="Joint Chequing", currency="CAD",
+        group_id=g.id,
+        owner_id=None,
+        account_kind=AccountKind.ASSET,
+        account_type=AccountType.CHECKING,
+        name="Joint Chequing",
+        currency="CAD",
     )
     db.add(a)
     await db.flush()
@@ -78,8 +85,12 @@ async def group_account(db, user):
 def _make_transaction(user, account, category, amount):
     """Build a Transaction instance with default fields."""
     return Transaction(
-        created_by_user_id=user.id, account_id=account.id, category_id=category.id,
-        dt=date.today(), amount=amount, currency="CAD",
+        created_by_user_id=user.id,
+        account_id=account.id,
+        category_id=category.id,
+        dt=date.today(),
+        amount=amount,
+        currency="CAD",
     )
 
 
@@ -87,7 +98,10 @@ def _make_transaction(user, account, category, amount):
 
 
 async def test_delete_personal_account_cascades_to_transactions(
-    db, user, personal_account, category,
+    db,
+    user,
+    personal_account,
+    category,
 ):
     """Deleting a personal account removes all of its transactions."""
     t1 = _make_transaction(user, personal_account, category, -1000)
@@ -105,7 +119,10 @@ async def test_delete_personal_account_cascades_to_transactions(
 
 
 async def test_delete_group_account_cascades_to_transactions(
-    db, user, group_account, category,
+    db,
+    user,
+    group_account,
+    category,
 ):
     """Deleting a group-scoped account removes all of its transactions."""
     t1 = _make_transaction(user, group_account, category, -1000)
@@ -123,14 +140,19 @@ async def test_delete_group_account_cascades_to_transactions(
 
 
 async def test_delete_account_cascades_to_balance_snapshots(
-    db, personal_account,
+    db,
+    personal_account,
 ):
     """Deleting an account removes all of its balance snapshots."""
     s1 = AccountBalanceSnapshot(
-        account_id=personal_account.id, balance=10000, dt=date(2026, 3, 1),
+        account_id=personal_account.id,
+        balance=10000,
+        dt=date(2026, 3, 1),
     )
     s2 = AccountBalanceSnapshot(
-        account_id=personal_account.id, balance=15000, dt=date(2026, 3, 2),
+        account_id=personal_account.id,
+        balance=15000,
+        dt=date(2026, 3, 2),
     )
     db.add_all([s1, s2])
     await db.flush()

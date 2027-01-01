@@ -1,4 +1,5 @@
 """Account permission revoke helpers"""
+
 import uuid
 
 from fastapi import HTTPException, status

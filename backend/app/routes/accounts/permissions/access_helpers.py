@@ -1,4 +1,5 @@
 """Account permission access helpers"""
+
 import uuid
 
 from fastapi import HTTPException, status

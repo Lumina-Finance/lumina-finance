@@ -70,7 +70,6 @@ def build_import_summary[Summary: TransactionImportResponse](
         merchants_reused=stats.merchants_reused,
         tags_created=stats.tags_created,
         tags_reused=stats.tags_reused,
-
         # Sorted so every import lists the same accounts in the same order, whatever order its rows
         # reached them in
         affected_account_ids=sorted(first_import_date_by_account_id, key=str),

@@ -179,9 +179,12 @@ async def group_membership(db, group, member):
 async def group_account(db, group, currency):
     """Seed a group-scoped account."""
     a = Account(
-        group_id=group.id, owner_id=None,
-        account_kind=AccountKind.ASSET, account_type=AccountType.CHECKING,
-        name="Joint Checking", currency="CAD",
+        group_id=group.id,
+        owner_id=None,
+        account_kind=AccountKind.ASSET,
+        account_type=AccountType.CHECKING,
+        name="Joint Checking",
+        currency="CAD",
     )
     db.add(a)
     await db.flush()
@@ -194,8 +197,10 @@ async def group_account(db, group, currency):
 async def test_create_account_permission(db, group, member, group_membership, group_account):
     """Grant a permission and verify fields."""
     perm = AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.READ,
+        group_id=group.id,
+        user_id=member.id,
+        account_id=group_account.id,
+        level=PermissionLevel.READ,
     )
     db.add(perm)
     await db.flush()
@@ -212,8 +217,10 @@ async def test_create_account_permission(db, group, member, group_membership, gr
 async def test_delete_account_permission(db, group, member, group_membership, group_account):
     """Revoke a permission by deleting the row."""
     perm = AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.WRITE,
+        group_id=group.id,
+        user_id=member.id,
+        account_id=group_account.id,
+        level=PermissionLevel.WRITE,
     )
     db.add(perm)
     await db.flush()
@@ -231,56 +238,80 @@ async def test_delete_account_permission(db, group, member, group_membership, gr
 
 async def test_duplicate_account_permission_rejected(db, group, member, group_membership, group_account):
     """Same (group, user, account) combo cannot have two permission rows."""
-    db.add(AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.READ,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=group.id,
+            user_id=member.id,
+            account_id=group_account.id,
+            level=PermissionLevel.READ,
+        )
+    )
     await db.flush()
 
-    db.add(AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.WRITE,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=group.id,
+            user_id=member.id,
+            account_id=group_account.id,
+            level=PermissionLevel.WRITE,
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 
 
 async def test_account_permission_invalid_account_rejected(db, group, member, group_membership):
     """account_id must reference a valid account."""
-    db.add(AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=NONEXISTENT_ID, level=PermissionLevel.READ,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=group.id,
+            user_id=member.id,
+            account_id=NONEXISTENT_ID,
+            level=PermissionLevel.READ,
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 
 
 async def test_account_permission_invalid_group_rejected(db, member, group_account):
     """group_id must reference a valid group."""
-    db.add(AccountPermission(
-        group_id=NONEXISTENT_ID, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.READ,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=NONEXISTENT_ID,
+            user_id=member.id,
+            account_id=group_account.id,
+            level=PermissionLevel.READ,
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 
 
 async def test_account_permission_invalid_user_rejected(db, group, group_account):
     """user_id must reference a valid user."""
-    db.add(AccountPermission(
-        group_id=group.id, user_id=NONEXISTENT_ID,
-        account_id=group_account.id, level=PermissionLevel.READ,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=group.id,
+            user_id=NONEXISTENT_ID,
+            account_id=group_account.id,
+            level=PermissionLevel.READ,
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 
 
 async def test_account_permission_non_member_rejected(db, group, member, group_account):
     """User must be a group member to receive a permission."""
-    db.add(AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.READ,
-    ))
+    db.add(
+        AccountPermission(
+            group_id=group.id,
+            user_id=member.id,
+            account_id=group_account.id,
+            level=PermissionLevel.READ,
+        )
+    )
     with pytest.raises(IntegrityError):
         await db.flush()
 
@@ -291,8 +322,10 @@ async def test_account_permission_non_member_rejected(db, group, member, group_a
 async def test_account_permission_cascades_on_member_removal(db, group, member, group_membership, group_account):
     """Removing a member cascades to their account permissions."""
     perm = AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.READ,
+        group_id=group.id,
+        user_id=member.id,
+        account_id=group_account.id,
+        level=PermissionLevel.READ,
     )
     db.add(perm)
     await db.flush()
@@ -309,8 +342,10 @@ async def test_account_permission_cascades_on_member_removal(db, group, member, 
 async def test_account_permission_cascades_on_account_deletion(db, group, member, group_membership, group_account):
     """Deleting an account cascades to its permissions."""
     perm = AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.WRITE,
+        group_id=group.id,
+        user_id=member.id,
+        account_id=group_account.id,
+        level=PermissionLevel.WRITE,
     )
     db.add(perm)
     await db.flush()
@@ -327,8 +362,10 @@ async def test_account_permission_cascades_on_account_deletion(db, group, member
 async def test_account_permission_cascades_on_group_deletion(db, group, member, group_membership, group_account):
     """Deleting a group cascades to all its account permissions."""
     perm = AccountPermission(
-        group_id=group.id, user_id=member.id,
-        account_id=group_account.id, level=PermissionLevel.ADMIN,
+        group_id=group.id,
+        user_id=member.id,
+        account_id=group_account.id,
+        level=PermissionLevel.ADMIN,
     )
     db.add(perm)
     await db.flush()

@@ -1,5 +1,3 @@
-
-
 from tests.routes.accounts._account_helpers import (
     NONEXISTENT_ID,
     _create_second_user,

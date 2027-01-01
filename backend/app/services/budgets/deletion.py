@@ -1,4 +1,5 @@
 """Budget deletion services"""
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.budget import BaseBudget, Budget

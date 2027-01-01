@@ -1,4 +1,5 @@
 """Account permission checks"""
+
 import uuid
 from dataclasses import dataclass
 
@@ -29,7 +30,9 @@ class AccountAccessLookup:
 
 
 async def load_account_access_lookup(
-    db: AsyncSession, account_ids: set[uuid.UUID], user_id: uuid.UUID,
+    db: AsyncSession,
+    account_ids: set[uuid.UUID],
+    user_id: uuid.UUID,
 ) -> AccountAccessLookup:
     """Load account and caller access facts in sets without deciding authorization
 
@@ -46,25 +49,49 @@ async def load_account_access_lookup(
         return lookup
 
     # Include institutions in the account read so response data adds no per-account query
-    accounts = (await db.execute(
-        select(Account).where(Account.id.in_(account_ids)).options(joinedload(Account.institution)),
-    )).scalars().all()
+    accounts = (
+        (
+            await db.execute(
+                select(Account).where(Account.id.in_(account_ids)).options(joinedload(Account.institution)),
+            )
+        )
+        .scalars()
+        .all()
+    )
     lookup.accounts = {account.id: account for account in accounts}
     group_ids = {account.group_id for account in accounts if account.group_id is not None}
     if not group_ids:
         return lookup
 
     # Load only the caller's memberships for groups represented by the requested accounts
-    memberships = (await db.execute(select(GroupMember).where(
-        GroupMember.group_id.in_(group_ids), GroupMember.user_id == user_id,
-    ))).scalars().all()
+    memberships = (
+        (
+            await db.execute(
+                select(GroupMember).where(
+                    GroupMember.group_id.in_(group_ids),
+                    GroupMember.user_id == user_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     for membership in memberships:
         lookup.memberships.setdefault(membership.group_id, []).append(membership)
 
     # Retain every matching grant exactly as the single-account evaluator would read it
-    permissions = (await db.execute(select(AccountPermission).where(
-        AccountPermission.account_id.in_(account_ids), AccountPermission.user_id == user_id,
-    ))).scalars().all()
+    permissions = (
+        (
+            await db.execute(
+                select(AccountPermission).where(
+                    AccountPermission.account_id.in_(account_ids),
+                    AccountPermission.user_id == user_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     for permission in permissions:
         lookup.permissions.setdefault(permission.account_id, []).append(permission)
     return lookup
@@ -119,10 +146,7 @@ async def attach_account_write_capabilities(
     result = await db.execute(capability_query)
     capability_rows = {
         account_id: bool(is_group_admin)
-        or (
-            permission_level is not None
-            and is_permission_level_at_least(permission_level, PermissionLevel.WRITE)
-        )
+        or (permission_level is not None and is_permission_level_at_least(permission_level, PermissionLevel.WRITE))
         for account_id, is_group_admin, permission_level in result.all()
     }
     for account in accounts:

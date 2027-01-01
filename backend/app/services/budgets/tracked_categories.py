@@ -1,4 +1,5 @@
 """Tracked category validation shared by budget routes and importers"""
+
 import uuid
 
 from fastapi import HTTPException, status
