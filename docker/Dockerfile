@@ -80,10 +80,11 @@ COPY backend/scripts ./scripts
 COPY docker/Caddyfile docker/security-headers.caddy /etc/caddy/
 COPY docker/entrypoint.py /usr/local/bin/entrypoint.py
 
-EXPOSE 80
+# Web server port
+EXPOSE 8080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1/api/health', timeout=10)).get('status') == 'ok'"]
+    CMD ["python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=10)).get('status') == 'ok'"]
 
 ENTRYPOINT ["python", "/usr/local/bin/entrypoint.py"]
