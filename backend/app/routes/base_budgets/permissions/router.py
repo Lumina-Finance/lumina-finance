@@ -1,4 +1,5 @@
 """Base budget permission routes"""
+
 import uuid
 from typing import Annotated
 
