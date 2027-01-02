@@ -215,10 +215,10 @@ async def test_record_starting_balance_refreshes_what_someone_it_is_shared_with_
 
 
 async def test_record_starting_balance_on_someone_elses_account_returns_403(client):
-    """A member who runs the group and has the highest access the owner can give is told the account isn't theirs."""
+    """A member who runs the group and has write access is told the account isn't theirs."""
     owner_headers, member_headers, member_id, group_id = await setup_group_with_member(client)
     await promote_member(group_id, member_id)
-    account_id = await seed_shared_account(client, owner_headers, member_headers, level="admin")
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="write")
 
     # The grant lets the member edit the account, so only the ownership rule refuses the starting balance
     edited = await client.patch(f"/accounts/{account_id}", json={"name": "Shared"}, headers=member_headers)

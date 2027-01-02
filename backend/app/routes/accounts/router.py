@@ -235,7 +235,7 @@ async def update_account(
         Updated account with derived balance fields
 
     Raises:
-        HTTPException: User lacks admin access or update fields are invalid, or the stored timezone does not resolve
+        HTTPException: User lacks write access or update fields are invalid, or the stored timezone does not resolve
     """
     response_date = datetime.now(resolve_timezone(user.tz)).date()
     account = await update_account_for_user(db, account_id, data, user, response_date)

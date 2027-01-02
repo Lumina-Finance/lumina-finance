@@ -17,7 +17,7 @@ async def update_budget_for_user(
     user: User,
     data: UpdateBudgetRequest,
 ) -> BudgetResponse:
-    """Update a budget instance after checking admin access
+    """Update a budget instance after checking write access
 
     Args:
         db: Active database session
@@ -29,9 +29,9 @@ async def update_budget_for_user(
         Updated budget instance response
 
     Raises:
-        HTTPException: User does not have admin access or update fields are invalid
+        HTTPException: User does not have write access or update fields are invalid
     """
-    budget, base_budget = await check_budget_access(db, budget_id, user.id, PermissionLevel.ADMIN)
+    budget, base_budget = await check_budget_access(db, budget_id, user.id, PermissionLevel.WRITE)
     updates = data.model_dump(exclude_unset=True)
     response = await update_budget_instance(db, user, budget, base_budget, updates)
     return response

@@ -14,15 +14,17 @@ from app.db.rls.functions import (
     ACCESSIBLE_ACCOUNT_IDS,
     ACCESSIBLE_BASE_BUDGET_IDS,
     ACCESSIBLE_GROUP_IDS,
+    ADDS_NEXT_PERIOD,
     ADMINISTERED_GROUP_IDS,
     CAN_ACCESS_ACCOUNT,
     CAN_ACCESS_BASE_BUDGET,
     CAN_ACCESS_GROUP,
+    CHANGES_ONLY_BUDGET_NAME,
     CURRENT_USER_ID,
+    KEEPS_TAX_ADVANTAGED_CATEGORY,
     KEEPS_TRANSACTION_IN,
-    MANAGEABLE_ACCOUNT_IDS,
-    MANAGEABLE_BASE_BUDGET_IDS,
     WRITABLE_ACCOUNT_IDS,
+    WRITABLE_BASE_BUDGET_IDS,
     create_set_helpers,
 )
 
@@ -31,10 +33,12 @@ APP_TABLE_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 
 # The columns the app role may set on a new row and never update, by table. A policy judges an update
 # without the stored row beside it, so someone allowed to change a shared record could otherwise make it
-# their own, and a changed id would let a row pass for another
+# their own, and a changed id would let a row pass for another. A budget period's dates decide which of the
+# owner's spending it shows, so nobody moves a period either
 _FIXED_COLUMNS = {
     "accounts": ("id", "owner_id"),
     "base_budgets": ("id", "owner_id"),
+    "budgets": ("id", "base_budget_id", "period_start", "period_end"),
     "groups": ("id", "owner_id"),
     "transactions": ("id",),
 }
@@ -55,10 +59,9 @@ _SEES_ACCOUNT = _in_set("account_id", ACCESSIBLE_ACCOUNT_IDS)
 _SEES_BASE_BUDGET = _in_set("base_budget_id", ACCESSIBLE_BASE_BUDGET_IDS)
 _SEES_GROUP = _in_set("group_id", ACCESSIBLE_GROUP_IDS)
 
-# Write tests, by the level the change needs: an account's transactions and what follows from them need
-# the write level, and a budget needs the admin level
+# Write tests, passed by an account's or a budget's owner and by anyone they gave write access to it
 _WRITES_ACCOUNT = _in_set("account_id", WRITABLE_ACCOUNT_IDS)
-_MANAGES_BASE_BUDGET = _in_set("base_budget_id", MANAGEABLE_BASE_BUDGET_IDS)
+_WRITES_BASE_BUDGET = _in_set("base_budget_id", WRITABLE_BASE_BUDGET_IDS)
 _ADMINISTERS_GROUP = _in_set("group_id", ADMINISTERED_GROUP_IDS)
 
 
@@ -73,6 +76,9 @@ def _names(column: str, table: str, condition: str) -> str:
 
 # Whether the current user owns the group a row names
 _OWNS_GROUP = _names("group_id", "groups", f"named.owner_id = {CURRENT_USER_ID}()")
+
+# Whether the current user owns the base budget a row names
+_OWNS_BASE_BUDGET = _names("base_budget_id", "base_budgets", f"named.owner_id = {CURRENT_USER_ID}()")
 
 # Whether the bank connection a row names is one the current user can see
 _SEES_CONNECTION = "EXISTS (SELECT 1 FROM public.bank_connections c WHERE c.id = connection_id)"
@@ -121,7 +127,7 @@ def _shared(read: str, write: str) -> _CommandRules:
 def _grants(read: str, resources: str, resource_id: str) -> _CommandRules:
     """Return the rules of a table of grants, which only the resource's owner changes
 
-    A grant of the admin level doesn't count, so nobody raises their own or passes theirs on. The rule asks
+    Write access doesn't count, so nobody raises their own or passes theirs on. The rule asks
     the resource who owns it, since older migrations build this rule before a grant names the owner itself
     """
     return _shared(read, _names(resource_id, resources, f"named.owner_id = {CURRENT_USER_ID}()"))
@@ -146,7 +152,7 @@ COMMAND_SECURED_TABLES = {
         read=_READS_ACCOUNT_ROW,
         insert=_OWNS_ROW,
         update_using=_READS_ACCOUNT_ROW,
-        update_check=_in_set("id", MANAGEABLE_ACCOUNT_IDS),
+        update_check=f"{_in_set('id', WRITABLE_ACCOUNT_IDS)} AND {KEEPS_TAX_ADVANTAGED_CATEGORY}(id, tax_advantaged_category_id)",
         delete=_OWNS_ROW,
     ),
     "account_balance_snapshots": _shared(_SEES_ACCOUNT, _WRITES_ACCOUNT),
@@ -163,12 +169,21 @@ COMMAND_SECURED_TABLES = {
     "base_budgets": _CommandRules(
         read=f"{_OWNS_ROW} OR {_in_set('id', ACCESSIBLE_BASE_BUDGET_IDS)}",
         insert=_OWNS_ROW,
-        update_using=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
-        update_check=_in_set("id", MANAGEABLE_BASE_BUDGET_IDS),
+        update_using=_in_set("id", WRITABLE_BASE_BUDGET_IDS),
+        update_check=f"{_in_set('id', WRITABLE_BASE_BUDGET_IDS)} AND {CHANGES_ONLY_BUDGET_NAME}(id, to_jsonb(base_budgets))",
         delete=_OWNS_ROW,
     ),
-    "budgets": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
-    "budget_tracked_categories": _shared(_SEES_BASE_BUDGET, _MANAGES_BASE_BUDGET),
+    # A budget totals its owner's spending in its categories over its periods, from accounts other people
+    # may not open. So only the owner chooses either, and write access changes a period's limit and adds the
+    # next period the owner's own schedule makes due
+    "budgets": _CommandRules(
+        read=_SEES_BASE_BUDGET,
+        insert=f"{_OWNS_BASE_BUDGET} OR ({_WRITES_BASE_BUDGET} AND {ADDS_NEXT_PERIOD}(base_budget_id, period_start, period_end))",
+        update_using=_WRITES_BASE_BUDGET,
+        update_check=_WRITES_BASE_BUDGET,
+        delete=_OWNS_BASE_BUDGET,
+    ),
+    "budget_tracked_categories": _shared(_SEES_BASE_BUDGET, _OWNS_BASE_BUDGET),
     "budget_permissions": _grants(f"{CAN_ACCESS_BASE_BUDGET}(base_budget_id)", "base_budgets", "base_budget_id"),
     # Only the owner makes an admin. An admin adds and removes plain members and other admins but not
     # the owner, and anyone may leave

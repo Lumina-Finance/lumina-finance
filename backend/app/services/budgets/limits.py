@@ -124,15 +124,6 @@ async def ensure_one_off_budget_can_repeat(db: AsyncSession, base_budget: BaseBu
     )
 
 
-async def lock_base_budget_periods(db: AsyncSession, base_budget_id: uuid.UUID) -> None:
-    """Hold the base budget's row until commit, so periods added at once count and remove in turn
-
-    The row is read again rather than taken from the session, whose copy may predate the lock
-    """
-    lock_query = select(BaseBudget).where(BaseBudget.id == base_budget_id).with_for_update().execution_options(populate_existing=True)
-    await db.execute(lock_query)
-
-
 async def remove_oldest_periods_for_new_one(db: AsyncSession, base_budget: BaseBudget) -> None:
     """Remove a budget's oldest periods so it keeps at most the limit once a new period is added
 

@@ -133,8 +133,7 @@ class RecurrenceFreq(enum.StrEnum):
 
 
 class PermissionLevel(enum.StrEnum):
-    """Shared access level values"""
+    """What an owner lets someone do with a record they share: see it, or change it too"""
 
     READ = "read"
     WRITE = "write"
-    ADMIN = "admin"

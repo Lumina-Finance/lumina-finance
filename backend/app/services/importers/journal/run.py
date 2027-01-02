@@ -366,7 +366,7 @@ async def _archive_accounts(
 
     Raises:
         HTTPException: Raised with 422 naming the source when it is not an account this commit
-            created or has rows dated after today, and 404 when the user cannot administer it
+            created or has rows dated after today, and 404 when the user cannot open it
     """
     if not run.archive_account_sources:
         return 0, 0
@@ -385,7 +385,7 @@ async def _archive_accounts(
 
         # Archiving takes the same access as it does by hand. Every account created here is the
         # user's own, so this always holds, and it stays a named check
-        await check_account_access(db, account.id, user.id, PermissionLevel.ADMIN)
+        await check_account_access(db, account.id, user.id, PermissionLevel.WRITE)
 
         try:
             await validate_no_transactions_after_archive_date(db, account, archive_date)

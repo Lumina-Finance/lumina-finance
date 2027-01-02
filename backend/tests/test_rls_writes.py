@@ -7,19 +7,20 @@ and both count as refused
 
 import uuid
 from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import Executable, delete, insert, select, text, update
 from sqlalchemy.exc import ProgrammingError
 
 from app.db.rls.functions import MARK_ACCOUNTS_CHANGED, MARK_BASE_BUDGETS_CHANGED
-from app.models.account import Account, AccountBalanceSnapshot, AccountPermission
+from app.models.account import Account, AccountBalanceSnapshot, AccountPermission, TaxAdvantagedCategory
 from app.models.account_import_layout import AccountImportLayout
 from app.models.account_import_source import AccountImportSource
 from app.models.bank_hold import BankHold
-from app.models.base import AccountKind, AccountType, PermissionLevel, RecurrenceFreq
+from app.models.base import AccountKind, AccountType, PermissionLevel, RecurrenceFreq, TaxTreatment
 from app.models.budget import BaseBudget, Budget, BudgetPermission, BudgetTrackedCategory
 from app.models.cache_state import GroupCacheState, UserCacheState
 from app.models.category import Category
@@ -27,6 +28,7 @@ from app.models.group import Group, GroupMember
 from app.models.tag import Tag, TransactionTag
 from app.models.transaction import Transaction
 from app.models.transaction_link import TransactionLink
+from app.models.user import User
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
     _build_bank_transaction,
@@ -48,13 +50,12 @@ _LAYOUT = {
 }
 
 # Everyone in the shared world. The owner made the group, administers it and owns the account and
-# budget shared through it, the co-admin only administers it, and the next three hold that level on the
+# budget shared through it, the co-admin only administers it, and the next two hold that level on the
 # account and budget. The guest belongs to the group with no grant, and the stranger doesn't belong to it
-_ROLES = ("owner", "co_admin", "manager", "writer", "reader", "guest", "stranger")
+_ROLES = ("owner", "co_admin", "writer", "reader", "guest", "stranger")
 _ADMINS = {"owner", "co_admin"}
-_MANAGERS = {"owner", "manager"}
-_WRITERS = _MANAGERS | {"writer"}
-_LEVELS = {"manager": PermissionLevel.ADMIN, "writer": PermissionLevel.WRITE, "reader": PermissionLevel.READ}
+_WRITERS = {"owner", "writer"}
+_LEVELS = {"writer": PermissionLevel.WRITE, "reader": PermissionLevel.READ}
 
 
 class _Shared(NamedTuple):
@@ -64,13 +65,14 @@ class _Shared(NamedTuple):
     group: Group
     # The same people in the same roles with nothing shared, so deleting it meets no other rule
     empty_group: Group
-    # A second group with other roles. The guest owns it without being its admin, the manager is its
+    # A second group with other roles. The guest owns it without being its admin, the writer is its
     # admin, and the owner is a plain member
     guests_group: Group
     account: Account
     # A second account with the same owner and grants and nothing on it, so deleting it meets no other rule
     empty_account: Account
     base_budget: BaseBudget
+    period: Budget
     category_id: uuid.UUID
     other_category_id: uuid.UUID
     expense: Transaction
@@ -118,8 +120,14 @@ async def shared() -> _Shared:
     group = Group(id=uuid.uuid4(), owner_id=users["owner"], name="Household")
     empty_group = Group(id=uuid.uuid4(), owner_id=users["owner"], name="Friends")
     guests_group = Group(id=uuid.uuid4(), owner_id=users["guest"], name="Others")
-    account, empty_account = (Account(**_account_values(name, users["owner"])) for name in ("Joint", "Joint Savings"))
+    tfsa = TaxAdvantagedCategory(
+        id=uuid.uuid4(), category_owner_user_id=users["owner"], name="TFSA", tax_treatment=TaxTreatment.TAX_FREE, currency="CAD"
+    )
+    account, empty_account = (
+        Account(**_account_values(name, users["owner"]), tax_advantaged_category_id=tfsa.id) for name in ("Joint", "Joint Savings")
+    )
     base_budget = BaseBudget(**_base_budget_values("Food", users["owner"]))
+    period = Budget(id=uuid.uuid4(), base_budget_id=base_budget.id, **_PERIOD)
     own_accounts = {role: Account(**_account_values("Own", user_id)) for role, user_id in users.items()}
     own_base_budgets = {role: BaseBudget(**_base_budget_values("Own", user_id)) for role, user_id in users.items()}
     tag, own_rows_tag = (Tag(id=uuid.uuid4(), owner_id=users["owner"], group_id=group.id, name=name) for name in ("Trip", "Work"))
@@ -131,7 +139,7 @@ async def shared() -> _Shared:
         own_transactions = {
             role: Transaction(**_transaction_values(users[role], own.id, category_id, 500)) for role, own in own_accounts.items()
         }
-        session.add_all([group, empty_group, guests_group])
+        session.add_all([group, empty_group, guests_group, tfsa])
         await session.flush()
         session.add_all(
             GroupMember(group_id=joined.id, user_id=users[role], is_admin=role in _ADMINS)
@@ -140,7 +148,7 @@ async def shared() -> _Shared:
             if role != "stranger"
         )
         session.add_all(
-            GroupMember(group_id=guests_group.id, user_id=users[role], is_admin=role == "manager") for role in ("guest", "manager", "owner")
+            GroupMember(group_id=guests_group.id, user_id=users[role], is_admin=role == "writer") for role in ("guest", "writer", "owner")
         )
         session.add_all(
             [account, empty_account, base_budget, tag, own_rows_tag, private_tag, *own_accounts.values(), *own_base_budgets.values()]
@@ -161,7 +169,7 @@ async def shared() -> _Shared:
                 AccountBalanceSnapshot(account_id=account.id, dt=date(2026, 3, 5), balance=100),
                 AccountImportLayout(account_id=account.id, **_LAYOUT),
                 AccountImportSource(account_id=account.id, source="generic"),
-                Budget(base_budget_id=base_budget.id, **_PERIOD),
+                period,
                 BudgetTrackedCategory(base_budget_id=base_budget.id, category_id=category_id, added_at=date(2026, 1, 1)),
             ]
         )
@@ -174,6 +182,7 @@ async def shared() -> _Shared:
         account,
         empty_account,
         base_budget,
+        period,
         category_id,
         other_category_id,
         expense,
@@ -220,7 +229,13 @@ def _cases(*cases: tuple[str, Iterable[str], Callable[[_Shared, str], Executable
 
 
 _ACCOUNT_CHANGES = _cases(
-    ("rename", _MANAGERS, lambda s, _: update(Account).where(Account.id == s.account.id).values(name="Mine")),
+    ("rename", _WRITERS, lambda s, _: update(Account).where(Account.id == s.account.id).values(name="Mine")),
+    # The owner's tax-advantaged category counts every account linked to it, and isn't shared with the account
+    (
+        "unlink_tax_advantaged_category",
+        {"owner"},
+        lambda s, _: update(Account).where(Account.id == s.account.id).values(tax_advantaged_category_id=None),
+    ),
     ("delete", {"owner"}, lambda s, _: delete(Account).where(Account.id == s.empty_account.id)),
     ("add_in_the_owners_name", {"owner"}, lambda s, _: insert(Account).values(**_account_values("New", s.users["owner"]))),
     (
@@ -326,28 +341,32 @@ _ACCOUNT_CHANGES = _cases(
     ),
 )
 
+# A budget shows its owner's spending from accounts the others can't open, so everything deciding which
+# spending that is stays with the owner
 _BUDGET_CHANGES = _cases(
-    ("rename", _MANAGERS, lambda s, _: update(BaseBudget).where(BaseBudget.id == s.base_budget.id).values(name="Mine")),
+    ("rename", _WRITERS, lambda s, _: update(BaseBudget).where(BaseBudget.id == s.base_budget.id).values(name="Mine")),
+    ("repeat", {"owner"}, lambda s, _: update(BaseBudget).where(BaseBudget.id == s.base_budget.id).values(recurs=True)),
+    ("archive", {"owner"}, lambda s, _: update(BaseBudget).where(BaseBudget.id == s.base_budget.id).values(is_archived=True)),
     ("delete", {"owner"}, lambda s, _: delete(BaseBudget).where(BaseBudget.id == s.base_budget.id)),
     ("add_in_the_owners_name", {"owner"}, lambda s, _: insert(BaseBudget).values(**_base_budget_values("New", s.users["owner"]))),
     (
         "add_period",
-        _MANAGERS,
+        {"owner"},
         lambda s, _: insert(Budget).values(
             base_budget_id=s.base_budget.id, period_start=date(2026, 4, 1), period_end=date(2026, 4, 30), overall_limit=1
         ),
     ),
-    ("edit_period", _MANAGERS, lambda s, _: update(Budget).values(overall_limit=1)),
-    ("delete_period", _MANAGERS, lambda s, _: delete(Budget)),
+    ("edit_period", _WRITERS, lambda s, _: update(Budget).values(overall_limit=1)),
+    ("delete_period", {"owner"}, lambda s, _: delete(Budget)),
     (
         "track_category",
-        _MANAGERS,
+        {"owner"},
         lambda s, _: insert(BudgetTrackedCategory).values(
             base_budget_id=s.base_budget.id, category_id=s.other_category_id, added_at=date(2026, 1, 1)
         ),
     ),
-    ("stop_tracking_category", _MANAGERS, lambda s, _: update(BudgetTrackedCategory).values(removed_at=date(2026, 2, 1))),
-    ("delete_tracked_category", _MANAGERS, lambda s, _: delete(BudgetTrackedCategory)),
+    ("swap_category", {"owner"}, lambda s, _: update(BudgetTrackedCategory).values(category_id=s.other_category_id)),
+    ("delete_tracked_category", {"owner"}, lambda s, _: delete(BudgetTrackedCategory)),
 )
 
 _GROUP_CHANGES = _cases(
@@ -367,8 +386,8 @@ _GROUP_CHANGES = _cases(
     # The guest owns this group without being its admin
     (
         "remove_from_the_guests_group",
-        {"guest", "manager"},
-        lambda s, _: delete(GroupMember).where(GroupMember.group_id == s.guests_group.id, GroupMember.user_id == s.users["manager"]),
+        {"guest", "writer"},
+        lambda s, _: delete(GroupMember).where(GroupMember.group_id == s.guests_group.id, GroupMember.user_id == s.users["writer"]),
     ),
     ("remove_another", _ADMINS | {"guest"}, lambda s, _: delete(GroupMember).where(*_membership(s, "guest"))),
     ("remove_the_owner", {"owner"}, lambda s, _: delete(GroupMember).where(*_membership(s, "owner"))),
@@ -378,14 +397,97 @@ _GROUP_CHANGES = _cases(
 
 @pytest.mark.parametrize(("allowed", "build"), _ACCOUNT_CHANGES)
 async def test_only_people_with_the_level_a_change_needs_change_a_shared_account(shared, allowed, build):
-    """Read access changes nothing, write access changes transactions, a manager changes the account, and only its owner deletes it"""
+    """Read access changes nothing, write access changes the account and its transactions, and its owner keeps the rest"""
     assert await _roles_changing(shared, build) == allowed
 
 
 @pytest.mark.parametrize(("allowed", "build"), _BUDGET_CHANGES)
-async def test_only_managers_change_a_shared_budget(shared, allowed, build):
-    """Neither read nor write access changes a budget, as its routes ask for the admin level, and only its owner deletes it"""
+async def test_only_people_with_the_level_a_change_needs_change_a_shared_budget(shared, allowed, build):
+    """Read access changes nothing, write access changes the budget's name and limits, and the rest is its owner's"""
     assert await _roles_changing(shared, build) == allowed
+
+
+_MONTHLY = {"recurrence_freq": RecurrenceFreq.MONTHLY, "recurrence_dom": 31}
+_JANUARY = (date(2026, 1, 31), date(2026, 2, 27))
+_FAR_AHEAD = (date(2099, 1, 31), date(2099, 2, 27))
+
+
+@pytest.mark.parametrize(
+    ("allowed", "schedule", "newest", "period"),
+    [
+        pytest.param(_WRITERS, _MONTHLY, _JANUARY, (date(2026, 2, 28), date(2026, 3, 30)), id="monthly_from_a_short_month"),
+        pytest.param(
+            _WRITERS, _MONTHLY, (date(2025, 12, 31), date(2026, 1, 30)), (date(2026, 1, 31), date(2026, 2, 27)), id="monthly_to_a_short_month"
+        ),
+        pytest.param(
+            _WRITERS,
+            _MONTHLY | {"instance_length": 3},
+            (date(2025, 11, 30), date(2026, 2, 27)),
+            (date(2026, 2, 28), date(2026, 5, 30)),
+            id="every_three_months",
+        ),
+        pytest.param(
+            _WRITERS,
+            {"recurrence_freq": RecurrenceFreq.WEEKLY, "recurrence_weekday": 0, "instance_length": 2},
+            (date(2026, 1, 5), date(2026, 1, 18)),
+            (date(2026, 1, 19), date(2026, 2, 1)),
+            id="every_two_weeks",
+        ),
+        pytest.param(
+            _WRITERS,
+            {"recurrence_freq": RecurrenceFreq.YEARLY, "recurrence_month": 2, "recurrence_dom": 29},
+            (date(2022, 2, 28), date(2023, 2, 27)),
+            (date(2023, 2, 28), date(2024, 2, 28)),
+            id="yearly_into_a_leap_year",
+        ),
+        pytest.param({"owner"}, _MONTHLY, _JANUARY, (date(2026, 2, 28), date(2026, 3, 31)), id="ends_late"),
+        pytest.param({"owner"}, _MONTHLY, _JANUARY, (date(2026, 2, 28), date(2026, 3, 29)), id="ends_early"),
+        pytest.param({"owner"}, _MONTHLY, _JANUARY, (date(2026, 3, 31), date(2026, 4, 29)), id="skips_one"),
+        pytest.param({"owner"}, _MONTHLY, _JANUARY, (date(2025, 12, 31), date(2026, 1, 30)), id="before_the_first"),
+        pytest.param({"owner"}, _MONTHLY, _FAR_AHEAD, (date(2099, 2, 28), date(2099, 3, 30)), id="not_started"),
+        pytest.param({"owner"}, _MONTHLY | {"recurs": False}, _JANUARY, (date(2026, 2, 28), date(2026, 3, 30)), id="one_off"),
+        pytest.param({"owner"}, _MONTHLY | {"is_archived": True}, _JANUARY, (date(2026, 2, 28), date(2026, 3, 30)), id="archived"),
+    ],
+)
+async def test_write_access_adds_only_the_next_period_the_schedule_makes_due(shared, allowed, schedule, newest, period):
+    """Any other dates would show the owner's spending over a time they never chose, so they stay the owner's to add"""
+    async with TestSession() as session:
+        await session.execute(
+            update(BaseBudget).where(BaseBudget.id == shared.base_budget.id).values(**{"recurs": True, "instance_length": 1} | schedule)
+        )
+        await session.execute(update(Budget).values(period_start=newest[0], period_end=newest[1]))
+
+        # A later period of another budget says nothing about when this one's next is due
+        later = {"period_start": date(2099, 6, 1), "period_end": date(2099, 6, 30), "overall_limit": 1}
+        session.add(Budget(base_budget_id=shared.own_base_budgets["owner"].id, **later))
+        await session.commit()
+    start, end = period
+
+    def add(_shared: _Shared, _role: str) -> Executable:
+        return insert(Budget).values(base_budget_id=shared.base_budget.id, period_start=start, period_end=end, overall_limit=1)
+
+    assert await _roles_changing(shared, add) == allowed
+
+
+@pytest.mark.parametrize(
+    ("owner_tz", "allowed"), [("Pacific/Kiritimati", _WRITERS), ("Etc/GMT+12", {"owner"})], ids=["begun", "still_the_day_before"]
+)
+async def test_write_access_waits_until_the_period_starts_for_the_owner(shared, owner_tz, allowed):
+    """A period starting today on Kiritimati, a day ahead of the furthest-behind zone, is due only once it starts for the owner"""
+    start = datetime.now(ZoneInfo("Pacific/Kiritimati")).date()
+    week = timedelta(days=7)
+    async with TestSession() as session:
+        await session.execute(update(User).where(User.id == shared.users["owner"]).values(tz=owner_tz))
+        weekly = {"recurs": True, "recurrence_freq": RecurrenceFreq.WEEKLY, "recurrence_weekday": start.weekday(), "instance_length": 1}
+        await session.execute(update(BaseBudget).where(BaseBudget.id == shared.base_budget.id).values(**weekly))
+        await session.execute(update(Budget).values(period_start=start - week, period_end=start - timedelta(days=1)))
+        await session.commit()
+
+    def add(_shared: _Shared, _role: str) -> Executable:
+        end = start + week - timedelta(days=1)
+        return insert(Budget).values(base_budget_id=shared.base_budget.id, period_start=start, period_end=end, overall_limit=1)
+
+    assert await _roles_changing(shared, add) == allowed
 
 
 @pytest.mark.parametrize("model", [AccountPermission, BudgetPermission], ids=["account", "budget"])
@@ -396,10 +498,10 @@ async def test_only_the_owner_changes_grants(shared, model):
         return insert(model).values(**_grant(s, model, "guest", PermissionLevel.READ))
 
     def raise_own(s, role):
-        return update(model).where(model.user_id == s.users[role]).values(level=PermissionLevel.ADMIN)
+        return update(model).where(model.user_id == s.users[role]).values(level=PermissionLevel.WRITE)
 
     def raise_readers(s, _):
-        return update(model).where(model.user_id == s.users["reader"]).values(level=PermissionLevel.ADMIN)
+        return update(model).where(model.user_id == s.users["reader"]).values(level=PermissionLevel.WRITE)
 
     def take_away(s, _):
         return delete(model).where(model.user_id == s.users["reader"])
@@ -429,13 +531,14 @@ async def test_only_a_groups_admins_and_owner_change_it(shared, allowed, build):
     [
         (Account, "account", {"id", "owner_id"}),
         (BaseBudget, "base_budget", {"id", "owner_id"}),
+        (Budget, "period", {"id", "base_budget_id", "period_start", "period_end"}),
         (Group, "group", {"id", "owner_id"}),
         (Transaction, "expense", {"id"}),
     ],
-    ids=["account", "budget", "group", "transaction"],
+    ids=["account", "budget", "period", "group", "transaction"],
 )
-async def test_nobody_changes_who_owns_a_record_or_its_id(shared, model, record, fixed):
-    """Even its owner can't hand a record over or give it another's id, and can still change the rest"""
+async def test_nobody_changes_who_owns_a_record_its_id_or_a_periods_dates(shared, model, record, fixed):
+    """Even its owner can't hand a record over, give it another's id or move a budget's period, and can still change the rest"""
 
     async def set_again(columns):
         """Set columns to the values they hold, which needs the same permission as a new value"""
@@ -502,7 +605,7 @@ async def _marked_by(shared: _Shared, role: str, function: str, record_id: uuid.
 
 @pytest.mark.parametrize(
     ("function", "record", "allowed"),
-    [(MARK_ACCOUNTS_CHANGED, "account", _WRITERS), (MARK_BASE_BUDGETS_CHANGED, "base_budget", _MANAGERS)],
+    [(MARK_ACCOUNTS_CHANGED, "account", _WRITERS), (MARK_BASE_BUDGETS_CHANGED, "base_budget", _WRITERS)],
     ids=["account", "budget"],
 )
 async def test_only_people_who_may_change_a_record_mark_it_changed(shared, function, record, allowed):
@@ -517,20 +620,21 @@ async def test_only_people_who_may_change_a_record_mark_it_changed(shared, funct
         assert marked == ({shared.users["owner"]: seen_by_owner}, {shared.group.id: _SESSION_ID}), role
 
 
+@pytest.mark.parametrize("role", ["guest", "writer"])
 @pytest.mark.parametrize(
     ("function", "own"),
     [(MARK_ACCOUNTS_CHANGED, "own_accounts"), (MARK_BASE_BUDGETS_CHANGED, "own_base_budgets")],
     ids=["account", "budget"],
 )
-async def test_marking_is_refused_when_one_of_the_records_is_not_the_persons_to_change(shared, function, own):
-    """Naming someone else's record or one that doesn't exist beside your own refuses the whole call"""
+async def test_marking_is_refused_when_one_of_the_records_is_not_the_persons_to_change(shared, function, own, role):
+    """Naming someone else's record or one that doesn't exist beside your own refuses the whole call, whatever else is shared with you"""
     records = getattr(shared, own)
-    async with _act_as(shared.users["guest"]) as session:
+    async with _act_as(shared.users[role]) as session:
         for other_id in (records["stranger"].id, uuid.uuid4()):
             with pytest.raises(ProgrammingError, match="Not authorized to record a change"):
                 async with session.begin_nested():
                     await session.execute(
-                        text(f"SELECT {function}(:ids, :session_id)"), {"ids": [records["guest"].id, other_id], "session_id": _SESSION_ID}
+                        text(f"SELECT {function}(:ids, :session_id)"), {"ids": [records[role].id, other_id], "session_id": _SESSION_ID}
                     )
 
 

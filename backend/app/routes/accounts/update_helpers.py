@@ -15,6 +15,7 @@ from app.routes.accounts.request_validation_helpers import validate_update_accou
 from app.routes.accounts.response_loading_helpers import get_account_for_response
 from app.routes.accounts.tax_advantaged_category_link_helpers import validate_update_account_tax_advantaged_category_link
 from app.schemas.account import UpdateAccountRequest
+from app.services.accounts.access import lock_account
 from app.services.accounts.balance_adjustments import (
     validate_no_transactions_after_archive_date,
     zero_account_balance_for_archive,
@@ -44,13 +45,18 @@ async def update_account_for_user(
         Updated account with derived balance fields
 
     Raises:
-        HTTPException: User lacks admin access or update fields are invalid
+        HTTPException: User lacks write access, changes what only the owner may, or update fields are invalid
     """
-    account = await check_account_access(db, account_id, user.id, PermissionLevel.ADMIN, lock_against_delete=True)
+    account = await check_account_access(db, account_id, user.id, PermissionLevel.WRITE, lock_against_delete=True)
 
     updates = data.model_dump(exclude_unset=True)
     if not updates:
         return await get_account_for_response(db, user, account_id, response_date)
+
+    if account.owner_id != user.id:
+        # The access rules compare the account's tax-advantaged category with the stored one, so an owner's
+        # change saved meanwhile would otherwise read as this person's and fail the edit
+        account = await lock_account(db, account_id)
 
     # Archiving and unarchiving stay open on a read-only account, so it can always be put away. The edit
     # form sends every field with each save, so only a field it changes counts
@@ -58,7 +64,7 @@ async def update_account_for_user(
     if changed - {"is_archived"}:
         await require_writable_record(db, user, account)
     await validate_update_account_request(db, account, updates)
-    await validate_update_account_tax_advantaged_category_link(db, account, updates)
+    await validate_update_account_tax_advantaged_category_link(db, account, updates, user.id)
     await apply_account_updates(db, account, updates, user, response_date)
 
     # Mark the account changed before returning it with derived fields

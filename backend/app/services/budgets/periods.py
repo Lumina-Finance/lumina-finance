@@ -63,7 +63,8 @@ def compute_period_end(
 ) -> date:
     """Return the inclusive period end for a validated budget period
 
-    The end date is the day before the next cadence anchor for the same base budget
+    The end date is the day before the next cadence anchor for the same base budget. The database's
+    adds_next_period works out the same date, so a change here needs the same change there
 
     Args:
         period_start: Validated budget period start date

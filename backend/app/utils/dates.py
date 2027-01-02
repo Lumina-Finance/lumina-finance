@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 # its owner and by everyone sharing it, and only the first of them can act on "your profile"
 OWN_PROFILE = "your profile"
 ACCOUNT_OWNER_PROFILE = "the profile that owns this account"
+BUDGET_OWNER_PROFILE = "the profile that owns this budget"
 CATEGORY_OWNER_PROFILE = "the profile that owns this category"
 
 

@@ -22,14 +22,13 @@ _SET_HELPERS = (
     "accessible_group_ids",
     "accessible_account_ids",
     "accessible_base_budget_ids",
-    "manageable_account_ids",
     "writable_account_ids",
-    "manageable_base_budget_ids",
+    "writable_base_budget_ids",
 )
 
-# Newer than the last release too, but only the rule of a table it already had calls it, so the first
-# table secured doesn't need it
-_STORED_ROW_HELPER = "keeps_transaction_in"
+# Newer than the last release too, but only the rules of tables it already had call them, so the first
+# table secured doesn't need them
+_STORED_ROW_HELPERS = ("keeps_transaction_in", "keeps_tax_advantaged_category", "changes_only_budget_name", "adds_next_period")
 
 
 async def _set_helpers(conn: AsyncConnection) -> set[str]:
@@ -48,7 +47,7 @@ async def test_a_database_from_the_previous_release_upgrades_to_the_current_sche
         assert completed.returncode == 0, completed.stdout + completed.stderr
         async with engine.begin() as conn:
             # CASCADE takes today's rules calling them too. The upgrade rebuilds every rule
-            for helper in (*_SET_HELPERS, _STORED_ROW_HELPER):
+            for helper in (*_SET_HELPERS, *_STORED_ROW_HELPERS):
                 await conn.execute(text(f"DROP FUNCTION public.{helper} CASCADE"))
         async with engine.connect() as conn:
             assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == _PREVIOUS_RELEASE_REVISION

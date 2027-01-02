@@ -1,6 +1,7 @@
+import asyncio
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from app.models.account import Account
 from app.models.currency import Currency
@@ -12,6 +13,7 @@ from tests.routes.support.group_helpers import (
     seed_shared_account,
     setup_group_with_member,
 )
+from tests.routes.support.lock_helpers import _wait_until_waiting_on
 
 NONEXISTENT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -252,17 +254,46 @@ async def test_create_personal_account_rejects_group_scoped_tax_advantaged_categ
     assert resp.json()["detail"] == "Invalid tax-advantaged category"
 
 
-async def test_shared_account_rejects_the_tax_advantaged_category_of_someone_it_is_shared_with(client):
-    """An account only links a category its owner has, even when someone with the highest access links their own."""
+async def test_only_its_owner_changes_a_shared_accounts_tax_advantaged_category(client):
+    """Ben can write to Ana's TFSA account. He can't unlink it or link his own category, and his rename sending the link saves."""
     owner_headers, member_headers, _, _ = await setup_group_with_member(client)
-    account_id = await seed_shared_account(client, owner_headers, member_headers, level="admin")
-    members_category_id = (await _create_tax_advantaged_category(client, member_headers)).json()["id"]
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="write")
+    url = f"/accounts/{account_id}"
+    owners, members = [
+        {"tax_advantaged_category_id": (await _create_tax_advantaged_category(client, headers)).json()["id"]}
+        for headers in (owner_headers, member_headers)
+    ]
+    assert (await client.patch(url, json=owners, headers=owner_headers)).status_code == 200
 
-    resp = await client.patch(f"/accounts/{account_id}", json={"tax_advantaged_category_id": members_category_id}, headers=member_headers)
+    refusals = [await client.patch(url, json=link, headers=member_headers) for link in ({"tax_advantaged_category_id": None}, members)]
+    renamed = await client.patch(url, json={"name": "Renamed", **owners}, headers=member_headers)
 
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "Invalid tax-advantaged category"
-    assert (await client.get(f"/accounts/{account_id}", headers=owner_headers)).json()["tax_advantaged_category_id"] is None
+    detail = "Only an account's owner can change its tax-advantaged category"
+    assert [(resp.status_code, resp.json()["detail"]) for resp in refusals] == [(403, detail)] * 2, "unlinking, and linking his own"
+    assert renamed.status_code == 200, renamed.text
+    account = (await client.get(url, headers=owner_headers)).json()
+    assert (account["name"], account["tax_advantaged_category_id"]) == ("Renamed", owners["tax_advantaged_category_id"]), "after his rename"
+
+
+async def test_an_edit_waits_for_the_owners_new_tax_advantaged_category_and_keeps_it(client):
+    """Ben renames the account while Ana's new link is still saving, and both are kept."""
+    owner_headers, member_headers, _, _ = await setup_group_with_member(client)
+    account_id = await seed_shared_account(client, owner_headers, member_headers, level="write")
+    category_id = (await _create_tax_advantaged_category(client, owner_headers)).json()["id"]
+
+    async with TestSession() as owners_change:
+        await owners_change.execute(
+            update(Account).where(Account.id == UUID(account_id)).values(tax_advantaged_category_id=UUID(category_id)),
+        )
+        pid = await owners_change.scalar(text("SELECT pg_backend_pid()"))
+        rename = asyncio.create_task(client.patch(f"/accounts/{account_id}", json={"name": "Renamed"}, headers=member_headers))
+        await _wait_until_waiting_on(pid, rename)
+        await owners_change.commit()
+    resp = await rename
+
+    assert resp.status_code == 200, resp.text
+    account = (await client.get(f"/accounts/{account_id}", headers=owner_headers)).json()
+    assert (account["name"], account["tax_advantaged_category_id"]) == ("Renamed", category_id)
 
 
 async def test_account_keeps_a_group_tax_advantaged_category_it_already_links(client):

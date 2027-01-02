@@ -42,21 +42,30 @@ async def validate_update_account_tax_advantaged_category_link(
     db: AsyncSession,
     account: Account,
     updates: Mapping[str, Any],
+    user_id: uuid.UUID,
 ) -> None:
     """Validate tax-advantaged category linking for account updates
+
+    A category counts the contributions of every account linked to it, and sharing one of those accounts
+    shares nothing of the category. So only the owner links or unlinks their account
 
     Args:
         db: Active database session
         account: Account being updated
         updates: Explicit fields from the account update request
+        user_id: User updating the account
 
     Raises:
-        HTTPException: Tax-advantaged category is missing, inaccessible, or incompatible with the account
+        HTTPException: The user doesn't own the account, or the tax-advantaged category is missing,
+            inaccessible, or incompatible with the account
     """
     # An account keeps a link made before today's rules, such as one to a group's category or on a property,
     # so every other edit still saves
     if "tax_advantaged_category_id" not in updates or updates["tax_advantaged_category_id"] == account.tax_advantaged_category_id:
         return
+
+    if account.owner_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an account's owner can change its tax-advantaged category")
 
     await validate_tax_advantaged_category_link(
         db,

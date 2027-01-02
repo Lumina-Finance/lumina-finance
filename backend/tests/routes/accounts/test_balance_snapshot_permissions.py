@@ -51,7 +51,7 @@ async def test_list_snapshots_personal_owner_can_read_own_account(client):
     assert resp.json()[0]["balance"] == 0
 
 
-@pytest.mark.parametrize("level", ["read", "write", "admin"])
+@pytest.mark.parametrize("level", ["read", "write"])
 async def test_list_snapshots_is_readable_at_every_shared_level(client, level):
     """A member of the owner's group gets 404, not 403, until the account is shared with them, and then reads it at any level."""
     owner_headers, member_headers, member_id, _ = await setup_group_with_member(client)

@@ -32,7 +32,7 @@ async def test_an_account_not_shared_is_not_found_even_for_a_group_admin(client,
     assert (await client.get("/accounts", headers=headers)).json() == []
 
 
-@pytest.mark.parametrize(("level", "can_write"), [("read", False), ("write", True), ("admin", True)])
+@pytest.mark.parametrize(("level", "can_write"), [("read", False), ("write", True)])
 async def test_shared_account_reports_whether_the_member_can_write(client, shared, level, can_write):
     """The account and the account list both say what the level allows, archived or not, and running the group adds nothing"""
     owner_headers, headers, member_id, account_id = shared
@@ -48,22 +48,22 @@ async def test_shared_account_reports_whether_the_member_can_write(client, share
 
 
 @pytest.mark.parametrize(
-    ("level", "renamed", "refusal"),
-    [("read", 403, "Insufficient permissions"), ("write", 403, "Insufficient permissions"), ("admin", 200, None)],
+    ("level", "status", "refusal", "left"),
+    [("read", 403, "Insufficient permissions", ("Joint Checking", False)), ("write", 200, None, ("Renamed", True))],
 )
-async def test_only_the_admin_level_edits_a_shared_account(client, shared, level, renamed, refusal):
-    """Reading and writing transactions don't extend to the account's own details"""
+async def test_only_write_access_edits_a_shared_account(client, shared, level, status, refusal, left):
+    """Write access renames and archives the account as its owner can, and read access changes neither"""
     owner_headers, headers, member_id, account_id = shared
     await share_account(owner_headers, account_id, member_id, level)
 
-    resp = await client.patch(f"/accounts/{account_id}", json={"name": "Renamed"}, headers=headers)
+    resp = await client.patch(f"/accounts/{account_id}", json={"name": "Renamed", "is_archived": True}, headers=headers)
 
-    assert (resp.status_code, resp.json().get("detail")) == (renamed, refusal)
-    name = (await client.get(f"/accounts/{account_id}", headers=owner_headers)).json()["name"]
-    assert name == ("Renamed" if renamed == 200 else "Joint Checking")
+    assert (resp.status_code, resp.json().get("detail")) == (status, refusal)
+    account = (await client.get(f"/accounts/{account_id}", headers=owner_headers)).json()
+    assert (account["name"], account["is_archived"]) == left
 
 
-@pytest.mark.parametrize("level", ["read", "write", "admin"])
+@pytest.mark.parametrize("level", ["read", "write"])
 async def test_only_the_owner_deletes_an_account(client, shared, level):
     """No level lets someone else delete the account, and the owner still can"""
     owner_headers, headers, member_id, account_id = shared

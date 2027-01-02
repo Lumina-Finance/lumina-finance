@@ -80,9 +80,9 @@ async def test_update_value_dates_the_adjustment_on_the_users_day(client, freeze
 
 
 async def test_update_value_refuses_someone_elses_account(client):
-    """A house someone shares with the user is refused saying why, even at the highest level they can give."""
+    """A house someone shares with the user is refused saying why, even with write access."""
     headers = _get_auth_header(await _create_user(client))
-    account_id = await seed_shared_account(client, await add_partner(client, headers), headers, level="admin", account_type="property")
+    account_id = await seed_shared_account(client, await add_partner(client, headers), headers, level="write", account_type="property")
 
     resp = await _update_value(client, headers, account_id, 1_00)
 
