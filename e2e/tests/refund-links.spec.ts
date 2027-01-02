@@ -531,14 +531,13 @@ for (const size of [
       picker.getByPlaceholder('Merchant or note…'),
       phone ? picker.getByRole('button', { name: /^Filters/ }) : picker.getByRole('button', { name: 'Transaction filters' }),
     ]
-    // Measured from the dialog's own top, since a dialog that grows with the panel is centred and so moves as a whole.
-    // Everything is read in one call, as the dialog moves between separate reads while it grows
+    // Measured from the dialogue's own top, since a dialogue that grows with the panel is centred and so moves as a whole.
+    // Everything is read in one call, as the dialogue moves between separate reads while it grows. The Filters
+    // button is read by the box around it, since a press shrinks the button or shifts it down a little
     const tops = () =>
       picker.evaluate((dialog, isPhone) => {
         const dialogTop = dialog.getBoundingClientRect().top
-        const filters = isPhone
-          ? [...dialog.querySelectorAll('button')].find((button) => /^Filters/.test(button.textContent ?? ''))
-          : dialog.querySelector('button[aria-label="Transaction filters"]')
+        const filters = dialog.querySelector(isPhone ? 'button[aria-label^="Filters"]' : '.app-range-glass')?.parentElement
         const search = dialog.querySelector('input[placeholder="Merchant or note…"]')
         return [search, filters].map((node) => node!.getBoundingClientRect().top - dialogTop)
       }, phone)
