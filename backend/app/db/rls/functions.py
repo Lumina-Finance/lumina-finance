@@ -19,6 +19,7 @@ from app.config.imports import ABANDONED_RUN_AGE, IMPORT_UNDO_WINDOW
 from app.config.profile_deletion import DELETION_REMINDER_LEAD
 from app.models.bank_connection import FRESH_DISCOVERY_AGE
 from app.models.bank_sync_job import CLAIM_RANK
+from app.models.bank_transaction import DECISION_COLUMNS, OBSERVATION_COLUMNS
 
 # Schema-qualified helper names, the single source reused by the policies and the
 # application call sites so a rename is one edit rather than a search across files
@@ -43,6 +44,10 @@ USER_TZ = "public.user_tz"
 BUMP_GROUP_MEMBER_CACHE = "public.bump_group_member_cache"
 MARK_ACCOUNTS_CHANGED = "public.mark_accounts_changed"
 MARK_BASE_BUDGETS_CHANGED = "public.mark_base_budgets_changed"
+LIVE_BANK_LINKS = "public.live_bank_links"
+BANK_IMPORTED_TRANSACTION_IDS = "public.bank_imported_transaction_ids"
+LOCK_BANK_IMPORTS = "public.lock_bank_imports"
+RELEASE_BANK_IMPORTS = "public.release_bank_imports"
 BUDGET_SPEND_ROWS = "public.budget_spend_rows"
 PRUNE_EXPIRED_IMPORT_RUNS = "public.prune_expired_import_runs"
 CLAIM_BANK_SYNC_JOBS = "public.claim_bank_sync_jobs"
@@ -73,6 +78,9 @@ _CLAIM_RANK_OF_KIND = "CASE j.kind " + " ".join(f"WHEN '{kind}' THEN {rank}" for
 # compares against the model in Python, and the due scan function holds this copy, so a change to the
 # age reaches a database only through a migration that recreates the helpers
 _FRESH_DISCOVERY_AGE = f"interval '{int(FRESH_DISCOVERY_AGE.total_seconds())} seconds'"
+
+# Everything a dismissed bank transaction loses, from the record's model
+_CLEAR_DISMISSED_COLUMNS = ", ".join(f"{column} = NULL" for column in (*OBSERVATION_COLUMNS, *DECISION_COLUMNS))
 
 # How long a claimed job holds its claim before another run may take it. The worker's job time limit is
 # set well inside it, so a job is stopped before a later attempt could claim it. Copied into the claim
@@ -487,6 +495,81 @@ _HELPERS: tuple[_Helper, ...] = (
     # Record a change to accounts or to base budgets for everyone who can see them
     _mark_changed_helper(MARK_ACCOUNTS_CHANGED, "accounts", "account_permissions", "account_id"),
     _mark_changed_helper(MARK_BASE_BUDGETS_CHANGED, "base_budgets", "budget_permissions", "base_budget_id"),
+    # What a write to an account needs from its owner's bank records. Only the owner may read those, yet the
+    # days a bank supplies and the transactions it sent are protected from everyone who may change the
+    # account. Each of these four answers for, or acts on, only the accounts the caller may change
+    #
+    # The provider each linked account follows and the day its import starts, as a refusal names them
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {LIVE_BANK_LINKS}(p_account_ids uuid[])
+    RETURNS TABLE (account_id uuid, provider varchar, provider_name text, import_start date)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT l.account_id, l.provider, c.provider_name, l.import_start
+        FROM public.bank_account_links l
+        JOIN public.bank_connections c ON c.id = l.connection_id
+        WHERE l.account_id = ANY(p_account_ids)
+            AND l.account_id = ANY((SELECT {WRITABLE_ACCOUNT_IDS}())::uuid[])
+            AND l.state <> 'unlinked'
+    $$
+    """,
+        f"{LIVE_BANK_LINKS}(uuid[])",
+    ),
+    # Which of these ledger transactions came from a bank
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {BANK_IMPORTED_TRANSACTION_IDS}(p_transaction_ids uuid[]) RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+        SELECT b.transaction_id FROM public.bank_transactions b
+        WHERE b.transaction_id = ANY(p_transaction_ids)
+            AND b.account_id = ANY((SELECT {WRITABLE_ACCOUNT_IDS}())::uuid[])
+    $$
+    """,
+        f"{BANK_IMPORTED_TRANSACTION_IDS}(uuid[])",
+    ),
+    # Lock the bank transactions of these ledger transactions in id order until the caller commits
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {LOCK_BANK_IMPORTS}(p_transaction_ids uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+    BEGIN
+        PERFORM 1 FROM public.bank_transactions b
+        WHERE b.transaction_id = ANY(p_transaction_ids)
+            AND b.account_id = ANY((SELECT {WRITABLE_ACCOUNT_IDS}())::uuid[])
+        ORDER BY b.id FOR UPDATE;
+    END
+    $$
+    """,
+        f"{LOCK_BANK_IMPORTS}(uuid[])",
+    ),
+    # Part the bank transactions of these ledger transactions from them, before the ledger transactions are
+    # deleted or moved to another account. One whose account is linked is dismissed as mark_dismissed does in
+    # Python, and any other is deleted. The accounts are locked first, so a link being made is seen here
+    _Helper(
+        f"""
+    CREATE OR REPLACE FUNCTION {RELEASE_BANK_IMPORTS}(p_transaction_ids uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+    DECLARE
+        v_writable uuid[] := {WRITABLE_ACCOUNT_IDS}();
+    BEGIN
+        PERFORM 1 FROM public.accounts a
+        WHERE a.id = ANY(v_writable)
+            AND a.id IN (SELECT b.account_id FROM public.bank_transactions b WHERE b.transaction_id = ANY(p_transaction_ids))
+        ORDER BY a.id FOR SHARE;
+
+        UPDATE public.bank_transactions b
+        SET disposition = 'dismissed', version = b.version + 1, {_CLEAR_DISMISSED_COLUMNS}
+        WHERE b.transaction_id = ANY(p_transaction_ids)
+            AND b.account_id = ANY(v_writable)
+            AND EXISTS (SELECT 1 FROM public.bank_account_links l WHERE l.account_id = b.account_id AND l.state <> 'unlinked');
+
+        DELETE FROM public.bank_transactions b
+        WHERE b.transaction_id = ANY(p_transaction_ids) AND b.account_id = ANY(v_writable);
+    END
+    $$
+    """,
+        f"{RELEASE_BANK_IMPORTS}(uuid[])",
+    ),
     # Aggregate spend per tracked category for budgets the current user can access
     # The visibility check makes the function self-authorizing rather than trusting its
     # callers, and returns category totals over accounts the reader cannot see row by

@@ -14,7 +14,7 @@ from app.models.bank_connection import BankLinkState
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import _build_bank_link, _commit_listed_connection
 from tests.routes.support.lock_helpers import _wait_until_waiting_on
-from tests.routes.support.manual_entry_helpers import _commit_link, _ledger, _unlink
+from tests.routes.support.manual_entry_helpers import _acting_as_role, _commit_link, _ledger, _unlink
 
 _ARCHIVE_REFUSED = "This account is linked to Fake Bank. Please unlink the account first"
 
@@ -25,19 +25,27 @@ async def _is_archived(account_id: str) -> bool:
         return await session.scalar(select(Account.is_archived).where(Account.id == uuid.UUID(account_id)))
 
 
-@pytest.mark.parametrize("state", [BankLinkState.ACTIVE, BankLinkState.CHOOSE_ACCOUNT])
-async def test_archiving_a_linked_account_is_refused_until_it_is_unlinked(client, state):
-    """Everyday can't be archived while linked, whatever its link waits on, and archives once unlinked"""
+@pytest.mark.parametrize(
+    ("role", "state", "detail"),
+    [
+        ("owner", BankLinkState.ACTIVE, _ARCHIVE_REFUSED),
+        ("owner", BankLinkState.CHOOSE_ACCOUNT, _ARCHIVE_REFUSED),
+        ("writer", BankLinkState.ACTIVE, "This account is linked to Fake Bank. Please ask the owner to unlink the account first"),
+    ],
+)
+async def test_archiving_a_linked_account_is_refused_until_it_is_unlinked(client, role, state, detail):
+    """Nobody can archive Everyday while it's linked, whatever its link waits on, and it archives once its owner unlinks it"""
     ledger = await _ledger(client)
+    actor = await _acting_as_role(client, ledger, role)
     await _commit_link(ledger, ledger.everyday_id, state=state)
 
-    refused = await client.patch(f"/accounts/{ledger.everyday_id}", json={"is_archived": True}, headers=ledger.headers)
+    refused = await client.patch(f"/accounts/{ledger.everyday_id}", json={"is_archived": True}, headers=actor.headers)
     still_open = await _is_archived(ledger.everyday_id)
     await _unlink(client, ledger, ledger.everyday_id)
-    archived = await client.patch(f"/accounts/{ledger.everyday_id}", json={"is_archived": True}, headers=ledger.headers)
+    archived = await client.patch(f"/accounts/{ledger.everyday_id}", json={"is_archived": True}, headers=actor.headers)
 
     assert refused.status_code == 422, refused.text
-    assert refused.json()["detail"] == _ARCHIVE_REFUSED
+    assert refused.json()["detail"] == detail
     assert still_open is False
     assert archived.status_code == 200, archived.text
     assert await _is_archived(ledger.everyday_id) is True

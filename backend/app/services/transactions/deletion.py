@@ -16,7 +16,7 @@ from app.models.user import User
 from app.permissions import check_transaction_access
 from app.schemas.transaction import BulkDeleteTransactionsRequest, BulkDeleteTransactionsResponse
 from app.services.accounts.snapshots import recompute_account_snapshots
-from app.services.bank_sync.manual_entries import dismiss_deleted_bank_imports, lock_bank_imports
+from app.services.bank_sync.manual_entries import lock_bank_imports, release_bank_imports
 from app.services.cache_state import mark_accounts_changed
 from app.services.transactions.accounts import (
     get_parent_account_for_transaction,
@@ -67,7 +67,7 @@ async def delete_transaction_for_user(
         lock_for_update=True,
     )
     refuse_deleting_parts([txn])
-    await dismiss_deleted_bank_imports(db, [txn])
+    await release_bank_imports(db, [txn.id])
     account = await delete_transaction(db, txn)
 
     await mark_accounts_changed(db, [account.id])
@@ -146,7 +146,7 @@ async def bulk_delete_transactions(
     accounts = await load_writable_accounts(db, user, {t.account_id for t in transactions})
     _refuse_shared_accounts(accounts, user)
     refuse_deleting_parts(transactions)
-    await dismiss_deleted_bank_imports(db, transactions)
+    await release_bank_imports(db, requested_ids)
 
     await delete_locked_transactions(
         db,

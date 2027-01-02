@@ -15,8 +15,10 @@ from tests.conftest import TestSession
 from tests.routes.support.manual_entry_helpers import (
     BEFORE,
     INSIDE,
+    INSIDE_BY_ROLE,
     LATER,
     SUPPLIED_IN_EVERYDAY,
+    _acting_as_role,
     _commit_link,
     _dates_in,
     _Ledger,
@@ -104,13 +106,14 @@ def _journal_transfer(journal_id: str, day: date) -> dict:
     )
 
 
-@pytest.mark.parametrize("day", INSIDE)
-async def test_a_file_import_with_a_row_inside_the_range_is_refused_whole(client, day):
+@pytest.mark.parametrize(("role", "day"), INSIDE_BY_ROLE)
+async def test_a_file_import_with_a_row_inside_the_range_is_refused_whole(client, role, day):
     """A file importing 31 May and a day Fake Bank supplies into Everyday writes neither"""
     ledger = await _ledger(client)
+    actor = await _acting_as_role(client, ledger, role)
     await _commit_link(ledger, ledger.everyday_id)
 
-    imported = await _import_run(client, ledger.headers, _csv_import(ledger, date(2026, 5, 31), day))
+    imported = await _import_run(client, actor.headers, _csv_import(actor, date(2026, 5, 31), day))
 
     assert imported.status_code == 422, imported.text
     assert imported.json()["detail"] == SUPPLIED_IN_EVERYDAY
@@ -192,14 +195,15 @@ async def test_a_statement_import_leaves_out_a_row_already_held_inside_the_range
     assert await _dates_in(ledger.everyday_id) == [date(2026, 5, 31), date(2026, 7, 12)]
 
 
-@pytest.mark.parametrize("day", INSIDE)
-async def test_a_journal_import_with_a_row_inside_the_range_is_refused_whole(client, day):
+@pytest.mark.parametrize(("role", "day"), INSIDE_BY_ROLE)
+async def test_a_journal_import_with_a_row_inside_the_range_is_refused_whole(client, role, day):
     """A journal export with a 31 May Coffee and one on a day Fake Bank supplies writes neither"""
     ledger = await _ledger(client)
+    actor = await _acting_as_role(client, ledger, role)
     await _commit_link(ledger, ledger.everyday_id)
 
     imported = await _import_run(
-        client, ledger.headers, _journal_import(ledger, _journal_row("1", date(2026, 5, 31)), _journal_row("2", day)), source="firefly"
+        client, actor.headers, _journal_import(actor, _journal_row("1", date(2026, 5, 31)), _journal_row("2", day)), source="firefly"
     )
 
     assert imported.status_code == 422, imported.text

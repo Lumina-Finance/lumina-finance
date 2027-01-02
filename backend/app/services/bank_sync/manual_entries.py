@@ -18,6 +18,10 @@ again. Every check locks the accounts it reads the links of, in a mode a link re
 the account waits for, so a write and a link made at the same time never both go through: the link
 either sees the write's transactions when it works out where its import may start, or the write
 sees the link
+
+The rules hold whoever makes the change. Only an account's owner may read its bank records, so these
+checks ask the database through functions that answer anyone with write access. Those give the
+provider's name, the import start and which transactions the bank sent, and nothing more
 """
 
 import uuid
@@ -27,15 +31,14 @@ from datetime import date
 from typing import NamedTuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.rls.functions import BANK_IMPORTED_TRANSACTION_IDS, LIVE_BANK_LINKS, LOCK_BANK_IMPORTS, RELEASE_BANK_IMPORTS
 from app.models.account import Account
-from app.models.bank_connection import BankAccountLink, BankConnection
-from app.models.bank_transaction import BankTransaction
-from app.models.transaction import Transaction
+from app.models.bank_connection import BankAccountLink
+from app.models.user import User
 from app.services.bank_sync.availability import LIVE_LINK, provider_label
-from app.services.bank_sync.review_state import mark_dismissed
 from app.utils.dates import format_day
 
 
@@ -114,7 +117,8 @@ async def refuse_edits_a_bank_supplies(db: AsyncSession, edits: Sequence[LedgerE
         return
     bank_imported = set(
         await db.scalars(
-            select(BankTransaction.transaction_id).where(BankTransaction.transaction_id.in_([edit.transaction_id for edit in changed]))
+            text(f"SELECT {BANK_IMPORTED_TRANSACTION_IDS}(:transaction_ids)"),
+            {"transaction_ids": [edit.transaction_id for edit in changed]},
         )
     )
     for edit in changed:
@@ -144,9 +148,7 @@ async def lock_bank_imports(db: AsyncSession, transaction_ids: Iterable[uuid.UUI
         db: Active database session
         transaction_ids: The ledger transactions about to be deleted or moved
     """
-    await db.execute(
-        select(BankTransaction.id).where(BankTransaction.transaction_id.in_(transaction_ids)).order_by(BankTransaction.id).with_for_update()
-    )
+    await db.execute(text(f"SELECT {LOCK_BANK_IMPORTS}(:transaction_ids)"), {"transaction_ids": list(transaction_ids)})
 
 
 async def detach_moved_bank_imports(db: AsyncSession, edits: Sequence[LedgerEdit]) -> None:
@@ -161,33 +163,27 @@ async def detach_moved_bank_imports(db: AsyncSession, edits: Sequence[LedgerEdit
     """
     moved = [edit.transaction_id for edit in edits if edit.new_account_id != edit.account_id]
     if moved:
-        await db.execute(delete(BankTransaction).where(BankTransaction.transaction_id.in_(moved)))
+        await release_bank_imports(db, moved)
 
 
-async def dismiss_deleted_bank_imports(db: AsyncSession, transactions: Sequence[Transaction]) -> None:
-    """Dismiss the bank transaction of each bank-imported transaction about to be deleted while its account is linked
+async def release_bank_imports(db: AsyncSession, transaction_ids: Sequence[uuid.UUID]) -> None:
+    """Part each bank-imported transaction about to be deleted or moved from its bank transaction
 
-    A dismissed one no longer names its ledger row, so it outlives the delete and the bank sending the
-    transaction again brings nothing back. Any correction or removal open on it goes. Once the account
-    is unlinked, its bank transaction is left to go with the ledger row. Bank sync's own removals don't
-    come through here, so a bank removal the user approves leaves nothing of the transaction
+    While the account is linked, the bank transaction is dismissed. A dismissed one no longer names
+    its ledger row, so it outlives a delete and the bank sending the transaction again brings nothing
+    back. Any correction or removal open on it goes. Once the account is unlinked, its bank transaction
+    is deleted. Bank sync's own removals don't come through here, so a bank removal the user approves
+    leaves nothing of the transaction
 
     Args:
         db: Active database session
-        transactions: The transactions about to be deleted. The caller has locked them, and their bank
-            transactions before them with lock_bank_imports
+        transaction_ids: The transactions about to be deleted or moved. The caller has locked them, and
+            their bank transactions before them with lock_bank_imports
     """
-    records = (await db.scalars(select(BankTransaction).where(BankTransaction.transaction_id.in_([txn.id for txn in transactions])))).all()
-    if not records:
-        return
-    links = await _read_live_links(db, {record.account_id for record in records})
-    for record in records:
-        if record.account_id in links:
-            mark_dismissed(record)
-    await db.flush()
+    await db.execute(text(f"SELECT {RELEASE_BANK_IMPORTS}(:transaction_ids)"), {"transaction_ids": list(transaction_ids)})
 
 
-async def refuse_archiving_a_linked_account(db: AsyncSession, account: Account) -> None:
+async def refuse_archiving_a_linked_account(db: AsyncSession, account: Account, user: User) -> None:
     """Refuse to archive an account while it is linked
 
     The account is locked the way a link request locks it, so a link being made finishes first and
@@ -196,23 +192,20 @@ async def refuse_archiving_a_linked_account(db: AsyncSession, account: Account) 
     Args:
         db: Active database session
         account: Account being archived
+        user: The person archiving it. Only the owner can unlink an account, so anyone else is told to ask them
 
     Raises:
         HTTPException 422: The account is linked, saying to which provider
     """
     await db.execute(select(Account.id).where(Account.id == account.id).with_for_update(key_share=True))
-    linked = (
-        await db.execute(
-            select(BankAccountLink.provider, BankConnection.provider_name)
-            .join(BankConnection, BankConnection.id == BankAccountLink.connection_id)
-            .where(BankAccountLink.account_id == account.id, LIVE_LINK)
-        )
-    ).first()
-    if linked is not None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"This account is linked to {provider_label(*linked)}. Please unlink the account first",
-        )
+    links = await _query_live_links(db, {account.id: account.name})
+    if not links:
+        return
+    way_out = "Please unlink the account first" if account.owner_id == user.id else "Please ask the owner to unlink the account first"
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=f"This account is linked to {links[account.id].provider_name}. {way_out}",
+    )
 
 
 async def _read_live_links(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, _LiveLink]:
@@ -222,18 +215,21 @@ async def _read_live_links(db: AsyncSession, account_ids: Iterable[uuid.UUID]) -
     back until this write commits. Taken in id order, so writes over several accounts queue behind
     each other rather than deadlocking
     """
-    ids = sorted(set(account_ids))
-    await db.execute(select(Account.id).where(Account.id.in_(ids)).order_by(Account.id).with_for_update(read=True))
-    # A live link always has its connection. The connection stored the provider's name
+    locked = await db.execute(
+        select(Account.id, Account.name).where(Account.id.in_(set(account_ids))).order_by(Account.id).with_for_update(read=True)
+    )
+    return await _query_live_links(db, {account.id: account.name for account in locked})
+
+
+async def _query_live_links(db: AsyncSession, account_names: dict[uuid.UUID, str]) -> dict[uuid.UUID, _LiveLink]:
+    """Return the live link of each linked account among these, named by account and already locked by the caller"""
     rows = await db.execute(
-        select(BankAccountLink.account_id, Account.name, BankAccountLink.provider, BankConnection.provider_name, BankAccountLink.import_start)
-        .join(Account, Account.id == BankAccountLink.account_id)
-        .join(BankConnection, BankConnection.id == BankAccountLink.connection_id)
-        .where(BankAccountLink.account_id.in_(ids), LIVE_LINK)
+        text(f"SELECT account_id, provider, provider_name, import_start FROM {LIVE_BANK_LINKS}(:account_ids)"),  # noqa: S608
+        {"account_ids": list(account_names)},
     )
     return {
-        account_id: _LiveLink(name, provider_label(provider, stored_name), import_start)
-        for account_id, name, provider, stored_name, import_start in rows
+        account_id: _LiveLink(account_names[account_id], provider_label(provider, stored_name), import_start)
+        for account_id, provider, stored_name, import_start in rows
     }
 
 

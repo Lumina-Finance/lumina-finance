@@ -13,10 +13,11 @@ from tests.routes.support.bank_sync_helpers import _record_bank_source
 from tests.routes.support.manual_entry_helpers import (
     BEFORE,
     IMPORT_START,
-    INSIDE,
+    INSIDE_BY_ROLE,
     LATER,
     MOVE_REFUSED,
     SUPPLIED_IN_EVERYDAY,
+    _acting_as_role,
     _added_id,
     _commit_link,
     _dates_in,
@@ -31,17 +32,18 @@ async def _bulk_edit(client, ledger: _Ledger, transaction_ids: list[str], **fiel
     return await client.patch("/transactions/bulk", json={"transaction_ids": transaction_ids, **fields}, headers=ledger.headers)
 
 
-@pytest.mark.parametrize("day", INSIDE)
-async def test_a_bulk_edit_dating_manual_transactions_inside_the_range_is_refused_whole(client, day):
+@pytest.mark.parametrize(("role", "day"), INSIDE_BY_ROLE)
+async def test_a_bulk_edit_dating_manual_transactions_inside_the_range_is_refused_whole(client, role, day):
     """Two May Coffees can't both move to a day Fake Bank supplies, a later day included, and can move to 31 May"""
     ledger = await _ledger(client)
-    first_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 1))
-    second_id = await _added_id(client, ledger, ledger.everyday_id, date(2026, 5, 2))
+    actor = await _acting_as_role(client, ledger, role)
+    first_id = await _added_id(client, actor, ledger.everyday_id, date(2026, 5, 1))
+    second_id = await _added_id(client, actor, ledger.everyday_id, date(2026, 5, 2))
     await _commit_link(ledger, ledger.everyday_id)
 
-    redated = await _bulk_edit(client, ledger, [first_id, second_id], dt=day.isoformat())
+    redated = await _bulk_edit(client, actor, [first_id, second_id], dt=day.isoformat())
     unchanged = await _dates_in(ledger.everyday_id)
-    to_day_before = await _bulk_edit(client, ledger, [first_id, second_id], dt=BEFORE.isoformat())
+    to_day_before = await _bulk_edit(client, actor, [first_id, second_id], dt=BEFORE.isoformat())
 
     assert redated.status_code == 422, redated.text
     assert redated.json()["detail"] == SUPPLIED_IN_EVERYDAY
