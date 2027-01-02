@@ -35,7 +35,7 @@ test('connects Akahu with a personal app, links an account and shows an imported
   await section.getByRole('button', { name: 'Add a connection' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add a connection' })
   await chooseFromDropdown(dialog, 'Provider', /^Akahu/)
-  await expect(dialog.getByRole('combobox', { name: 'Provider' })).toContainText('AkahuBeta')
+  await expect(dialog.getByRole('combobox', { name: 'Provider' })).toHaveText('Akahu')
   await dialog.getByLabel('App ID token', { exact: true }).fill(scenario.appIdToken)
   await dialog.getByLabel('User access token', { exact: true }).fill(scenario.userAccessToken)
   await dialog.getByRole('button', { name: 'Connect' }).click()

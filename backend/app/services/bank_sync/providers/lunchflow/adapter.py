@@ -114,7 +114,6 @@ class LunchFlowAdapter(ProviderAdapter):
     display_order = 20
     provider_site = "Lunch Flow"
     provider_description = "One API key reaches every bank you connect in Lunch Flow."
-    in_beta = True
     credential_fields = (CredentialField(API_KEY_FIELD, "API key", "Paste the key", MAX_API_KEY_LENGTH),)
     connect_steps = (
         "Open Lunch Flow and connect your banks there.",

@@ -147,7 +147,6 @@ class AkahuAdapter(ProviderAdapter):
     display_order = 30
     provider_site = "my.akahu.nz"
     provider_description = "Lumina Finance reads the accounts you connect to your Akahu personal app."
-    in_beta = True
     credential_fields = (
         CredentialField(APP_ID_TOKEN_FIELD, "App ID token", "Paste the token", MAX_TOKEN_LENGTH),
         CredentialField(USER_ACCESS_TOKEN_FIELD, "User access token", "Paste the token", MAX_TOKEN_LENGTH),

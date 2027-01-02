@@ -64,7 +64,8 @@ const TIMED_SAVE_INTERVAL_MS = 1000
 // Version 24 adds what the provider said about a bank login to every bank link and listed bank account
 // Version 25 adds whether import rules set categories in either direction to the signed-in user's profile
 // Version 26 adds the account made from a bank account without a link to every connection's bank accounts
-const PERSISTED_CACHE_SHAPE = '26'
+// Version 27 drops whether the provider is in beta from every listed bank provider
+const PERSISTED_CACHE_SHAPE = '27'
 
 /**
  * What local storage holds: the saved cache sealed under the user's key, and in plain text only what

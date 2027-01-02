@@ -189,7 +189,6 @@ class PluggyAdapter(ProviderAdapter):
     display_order = 40
     provider_site = "pluggy.ai"
     provider_description = "One Pluggy application reaches all your Brazilian banks."
-    in_beta = True
     credential_fields = (
         CredentialField(CLIENT_ID_FIELD, "Client ID", "Paste the client ID", MAX_KEY_LENGTH),
         CredentialField(CLIENT_SECRET_FIELD, "Client secret", "Paste the client secret", MAX_KEY_LENGTH),

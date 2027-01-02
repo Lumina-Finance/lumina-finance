@@ -50,9 +50,6 @@ export type BankProvider = {
   /** One sentence on what connecting it reaches, shown where the user chooses a provider */
   description: string
 
-  /** Whether the provider shows a Beta pill where the user chooses one */
-  in_beta: boolean
-
   /**
    * The fields the user fills in to connect, in order. The connect form draws whatever is listed. A provider
    * that needs only the sign-in at the bank lists none

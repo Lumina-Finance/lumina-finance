@@ -344,7 +344,6 @@ async def list_providers(db: AsyncSession, user: User) -> BankProvidersResponse:
                 name=adapter.provider_name,
                 site=adapter.provider_site,
                 description=adapter.provider_description,
-                in_beta=adapter.in_beta,
                 credential_fields=[
                     CredentialFieldResponse(
                         key=entry.key,

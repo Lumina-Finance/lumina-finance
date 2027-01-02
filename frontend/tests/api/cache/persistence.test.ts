@@ -918,7 +918,7 @@ describe('a restore that fails', () => {
   async function entryHolding(text: string) {
     const key = await importSavedCopyKey(savedCopySession().saved_copy_key!)
     const entry = {
-      shape: '26',
+      shape: '27',
       userId: USER_A,
       keyNumber: 0,
       savedAt: Date.now(),
@@ -1102,7 +1102,7 @@ describe('what the saved copy keeps of the last check', () => {
         }),
       )
       const entry = {
-        shape: '26',
+        shape: '27',
         userId: USER_A,
         keyNumber: 0,
         savedAt: Date.now(),

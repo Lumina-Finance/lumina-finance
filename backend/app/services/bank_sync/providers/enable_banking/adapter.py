@@ -216,7 +216,6 @@ class EnableBankingAdapter(ProviderAdapter):
     display_order = 50
     provider_site = "enablebanking.com"
     provider_description = "Connect one European bank at a time through your own Enable Banking application."
-    in_beta = True
     authorizes_at_bank = True
     credential_fields = (
         CredentialField(APPLICATION_ID_FIELD, "Application ID", "Paste the application ID", 64),
