@@ -75,6 +75,24 @@ OBSERVATION_COLUMNS = (
     "observed_at",
 )
 
+# What a bank transaction holds beside its identity and the bank's own values: the ledger row it was
+# accepted as, the changes waiting on it or already decided, and what the import rules gave it. A
+# dismissed record keeps none of them either. Both lists are copied into the function in
+# app.db.rls.functions that releases bank imports. Each start recreates the function after migrating,
+# so a change reaches a database then
+DECISION_COLUMNS = (
+    "transaction_id",
+    "aligned_date",
+    "aligned_amount",
+    "open_kind",
+    "previous_values",
+    "declined_observation",
+    "kept_description",
+    "removed_at",
+    "rule_fill",
+    "rules_version",
+)
+
 
 class BankTransaction(Base):
     """One distinct booked transaction a provider reported for an account

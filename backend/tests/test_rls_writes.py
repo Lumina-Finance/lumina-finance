@@ -15,11 +15,19 @@ import pytest
 from sqlalchemy import Executable, delete, insert, select, text, update
 from sqlalchemy.exc import ProgrammingError
 
-from app.db.rls.functions import MARK_ACCOUNTS_CHANGED, MARK_BASE_BUDGETS_CHANGED
+from app.db.rls.functions import (
+    BANK_IMPORTED_TRANSACTION_IDS,
+    LIVE_BANK_LINKS,
+    LOCK_BANK_IMPORTS,
+    MARK_ACCOUNTS_CHANGED,
+    MARK_BASE_BUDGETS_CHANGED,
+    RELEASE_BANK_IMPORTS,
+)
 from app.models.account import Account, AccountBalanceSnapshot, AccountPermission, TaxAdvantagedCategory
 from app.models.account_import_layout import AccountImportLayout
 from app.models.account_import_source import AccountImportSource
 from app.models.bank_hold import BankHold
+from app.models.bank_transaction import BankTransaction
 from app.models.base import AccountKind, AccountType, PermissionLevel, RecurrenceFreq, TaxTreatment
 from app.models.budget import BaseBudget, Budget, BudgetPermission, BudgetTrackedCategory
 from app.models.cache_state import GroupCacheState, UserCacheState
@@ -31,9 +39,13 @@ from app.models.transaction_link import TransactionLink
 from app.models.user import User
 from tests.conftest import TestSession
 from tests.routes.support.bank_sync_helpers import (
+    _build_bank_link,
     _build_bank_transaction,
     _build_pending_transaction,
     _build_unlinked_link,
+    _commit_listed_connection,
+    _is_dismissed,
+    _still_stored,
 )
 from tests.routes.support.identity_helpers import _act_as, _seed_users
 
@@ -582,6 +594,46 @@ async def test_only_people_with_write_access_file_bank_rows_on_a_shared_account(
         return insert(type(row)).values({key: value for key, value in columns.items() if value is not None})
 
     assert await _roles_changing(shared, file) == _WRITERS
+
+
+async def _is_free(model: type, row_id: uuid.UUID) -> bool:
+    """Whether another session could take a row's lock right now"""
+    async with TestSession() as session:
+        query = select(model.id).where(model.id == row_id).with_for_update(skip_locked=True, key_share=True)
+        return await session.scalar(query) is not None
+
+
+@pytest.mark.parametrize("role", _ROLES)
+async def test_only_people_with_write_access_reach_the_owners_bank_records_on_a_shared_account(shared, role):
+    """Joint is linked and its expense came from the bank
+
+    Someone who may change Joint learns the provider, the import start and that the bank sent the expense, holds
+    the bank's record of it while changing it, and has it dismissed. Everyone else learns, holds and changes nothing
+    """
+    connection = await _commit_listed_connection(shared.users["owner"])
+    link = _build_bank_link(shared.account, connection)
+    record = _build_bank_transaction(shared.account, transaction=shared.expense)
+    async with TestSession() as session:
+        session.add_all([link, record])
+        await session.commit()
+    may_change = role in _WRITERS
+    accounts, expenses = {"ids": [shared.account.id]}, {"ids": [shared.expense.id]}
+
+    async with _act_as(shared.users[role]) as session:
+        links = (await session.execute(text(f"SELECT * FROM {LIVE_BANK_LINKS}(:ids)"), accounts)).all()  # noqa: S608
+        imported = (await session.scalars(text(f"SELECT {BANK_IMPORTED_TRANSACTION_IDS}(:ids)"), expenses)).all()
+        await session.execute(text(f"SELECT {LOCK_BANK_IMPORTS}(:ids)"), expenses)
+        record_is_free = await _is_free(BankTransaction, record.id)
+        await session.execute(text(f"SELECT {RELEASE_BANK_IMPORTS}(:ids)"), expenses)
+        account_is_free = await _is_free(Account, shared.account.id)
+        await session.commit()
+
+    assert links == ([(shared.account.id, link.provider, "Fake Bank", link.import_start)] if may_change else []), "the link"
+    assert imported == ([shared.expense.id] if may_change else []), "what the bank sent"
+    assert record_is_free != may_change, "holding the bank's record"
+    assert account_is_free != may_change, "holding the account"
+    assert await _is_dismissed(record.id) == may_change, "dismissing the bank's record"
+    assert await _still_stored(record.id), "deleting the bank's record"
 
 
 async def _marked_by(shared: _Shared, role: str, function: str, record_id: uuid.UUID) -> tuple[dict, dict] | None:

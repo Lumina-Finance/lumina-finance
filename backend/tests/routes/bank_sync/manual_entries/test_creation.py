@@ -22,6 +22,8 @@ from tests.routes.support.manual_entry_helpers import (
     INSIDE,
     LATER,
     SUPPLIED,
+    TODAY,
+    _acting_as_role,
     _add,
     _commit_link,
     _dates_in,
@@ -51,6 +53,21 @@ async def test_a_manual_transaction_dated_before_the_import_start_saves(client):
     added = await _add(client, ledger, ledger.everyday_id, BEFORE)
 
     assert added.status_code == 201, added.text
+    assert await _dates_in(ledger.everyday_id) == [BEFORE]
+
+
+async def test_someone_with_write_access_meets_the_days_the_bank_supplies(client):
+    """A person Everyday is shared with can't add a transaction today either, and can on 31 May"""
+    ledger = await _ledger(client)
+    writer = await _acting_as_role(client, ledger, "writer")
+    await _commit_link(ledger, ledger.everyday_id)
+
+    today = await _add(client, writer, ledger.everyday_id, TODAY)
+    day_before = await _add(client, writer, ledger.everyday_id, BEFORE)
+
+    assert today.status_code == 422, today.text
+    assert today.json()["detail"] == SUPPLIED
+    assert day_before.status_code == 201, day_before.text
     assert await _dates_in(ledger.everyday_id) == [BEFORE]
 
 
