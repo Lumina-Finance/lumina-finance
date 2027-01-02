@@ -65,7 +65,6 @@ async def test_providers_list_offers_akahu_with_its_two_token_fields_and_steps(c
         "name": "Akahu",
         "site": "my.akahu.nz",
         "description": "Lumina Finance reads the accounts you connect to your Akahu personal app.",
-        "in_beta": True,
         "authorizes_at_bank": False,
         "credential_fields": [
             {

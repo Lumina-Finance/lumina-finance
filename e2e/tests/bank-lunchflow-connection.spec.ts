@@ -35,7 +35,7 @@ test('connects Lunch Flow with an API key, links an account and shows an importe
   await section.getByRole('button', { name: 'Add a connection' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add a connection' })
   await chooseFromDropdown(dialog, 'Provider', /^Lunch Flow/)
-  await expect(dialog.getByRole('combobox', { name: 'Provider' })).toContainText('Lunch FlowBeta')
+  await expect(dialog.getByRole('combobox', { name: 'Provider' })).toHaveText('Lunch Flow')
   await dialog.getByLabel('API key', { exact: true }).fill(scenario.apiKey)
   await dialog.getByRole('button', { name: 'Connect' }).click()
 

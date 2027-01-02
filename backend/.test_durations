@@ -1303,7 +1303,6 @@
     "tests/routes/bank_sync/test_providers.py::test_providers_leave_out_a_provider_turned_off_or_removed[removed]": 0.1956768579999988,
     "tests/routes/bank_sync/test_providers.py::test_providers_leave_out_a_provider_turned_off_or_removed[turned-off]": 0.18670631000000526,
     "tests/routes/bank_sync/test_providers.py::test_providers_list_in_display_order_then_by_id": 0.1801540579999994,
-    "tests/routes/bank_sync/test_providers.py::test_providers_mark_a_provider_in_beta": 0.25965118299998835,
     "tests/routes/bank_sync/test_providers.py::test_providers_mark_a_provider_that_signs_in_at_the_bank_and_clear_the_flag_on_the_others": 0.2344678500000441,
     "tests/routes/bank_sync/test_providers.py::test_providers_offer_an_installed_provider_with_its_credential_steps_and_no_limit": 0.25350582899999097,
     "tests/routes/bank_sync/test_providers.py::test_providers_offer_nothing_to_a_user_who_may_not_link_bank_accounts": 0.269898478000016,

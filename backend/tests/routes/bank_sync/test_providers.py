@@ -32,7 +32,6 @@ _FAKE = {
     "name": "Fake Bank",
     "site": "Fake Bank Online",
     "description": "One access key reaches every account you hold at Fake Bank.",
-    "in_beta": False,
     "authorizes_at_bank": False,
     "credential_fields": [
         {"key": "access_key", "label": "Access key", "placeholder": "Paste the key", "max_length": 512, "file_extension": None, "masked": True}
@@ -119,18 +118,6 @@ async def test_providers_mark_a_provider_that_signs_in_at_the_bank_and_clear_the
         "signin_bank": True,
         "fake": False,
     }
-
-
-async def test_providers_mark_a_provider_in_beta(client, monkeypatch):
-    """A provider that says it is in beta is listed as in beta, and one that says nothing is not"""
-    beta = FakeProviderAdapter()
-    beta.provider_id, beta.in_beta = "beta_bank", True
-    use_adapter(monkeypatch, beta)
-    headers, _ = await _sign_up(client)
-
-    response = await client.get("/bank-sync/providers", headers=headers)
-
-    assert {provider["id"]: provider["in_beta"] for provider in response.json()["providers"]} == {"beta_bank": True, "fake": False}
 
 
 async def test_providers_list_in_display_order_then_by_id(client, monkeypatch):

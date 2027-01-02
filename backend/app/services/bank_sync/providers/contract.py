@@ -263,9 +263,6 @@ class ProviderAdapter(ABC):
     # One sentence on what connecting it reaches, shown where the user chooses a provider
     provider_description: ClassVar[str]
 
-    # Marks the provider as in beta where the user chooses one
-    in_beta: ClassVar[bool] = False
-
     # What the user pastes to connect, and the steps to get it from the provider, each a sentence. At
     # least one field, unless authorizes_at_bank is set and the sign-in needs nothing from the user first
     credential_fields: ClassVar[tuple[CredentialField, ...]]
